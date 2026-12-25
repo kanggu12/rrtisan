@@ -8,7 +8,7 @@ import { Columns, reveal } from "../parts/Columns";
 import { Drop, NumberField, Segments, Select, Switch, Tick } from "../parts/controls";
 import { About } from "../parts/paper";
 import { Duels, Rows, spread, type Line, type Measure } from "../parts/Rows";
-import { quantile } from "../stats";
+import { least, most, quantile } from "../stats";
 import { copyText, save } from "../files";
 import {
   alike,
@@ -355,21 +355,21 @@ const best = (r: Run[]) => r.reduce<Run | null>((a, b) => (b.cost !== null && (a
 // The cost of the path that each run holds at a moment, over all runs: the median, and the middle half.
 function progress(r: Table, name: string, x: "ms" | "samples"): Curve {
   const g = r.runs.map((q) => q.gains.map((k) => [Math.max(x === "ms" ? 1e-3 : 1, k[x]), k.cost] as const));
-  const end = Math.max(...r.runs.map((q) => (x === "ms" ? q.counts.plan_ms : q.counts.samples)), 1e-3);
-  const from = Math.min(...g.flatMap((k) => (k[0] ? [k[0][0]] : [])));
+  const end = Math.max(most(r.runs.map((q) => (x === "ms" ? q.counts.plan_ms : q.counts.samples))), 1e-3);
+  const from = least(g.flatMap((k) => (k[0] ? [k[0][0]] : [])));
   const out: Curve = { key: r.planner, name, ...face(r.planner), p: [], band: [], step: true };
   if (!Number.isFinite(from)) return out;
   const n = 140;
+  // How many of its paths each run has had, and what the last of them costs. Moments only go forward, so nothing is read twice.
+  const had = new Uint32Array(g.length);
+  const holds = new Float64Array(g.length).fill(Infinity);
   for (let i = 0; i <= n; i++) {
     const at = from * (Math.max(end, from) / from) ** (i / n);
-    const v = g
-      .map((k) => {
-        // The path it holds then, which is not always the cheapest so far: some planners look for the earliest arrival.
-        let c = Infinity;
-        for (const [when, cost] of k) if (when <= at * (1 + 1e-9)) c = cost;
-        return c;
-      })
-      .sort((a, b) => a - b);
+    // The path it holds then, which is not always the cheapest so far: some planners look for the earliest arrival.
+    g.forEach((k, j) => {
+      while (had[j]! < k.length && k[had[j]!]![0] <= at * (1 + 1e-9)) holds[j] = k[had[j]++]![1];
+    });
+    const v = holds.slice().sort();
     // Runs without a path count as infinitely bad, so the median begins when half of them have one.
     const q = (p: number) => v[Math.min(v.length - 1, Math.floor(p * (v.length - 1) + 0.5))]!;
     if (!Number.isFinite(q(0.5))) continue;

@@ -236,7 +236,8 @@ export type Done = { id: number; run: Run; trace?: Trace; flight?: Flight; of: M
 // Results of the map as it is now, the latest last.
 export const runs = cell<Done[]>([]);
 export const shown = cell<Done | null>(null);
-export const work = cell<{ samples: number; best: number; done: number; of: number } | null>(null);
+// How far the runs are that somebody waits for; `share` is that of a single one.
+export const work = cell<{ share: number; best: number; done: number; of: number } | null>(null);
 // The moment of the search that is shown; Infinity is the finished run.
 export const moment = cell(Infinity);
 // Seconds on the way.
@@ -248,9 +249,10 @@ export const radii = kept<Radii>("radii", { room: true, step: true, search: fals
 export const charts = kept("charts", false);
 
 let stopper: AbortController | null = null;
+let ender: (() => void) | null = null;
 let ids = 0;
 let groups = 0;
-export const stop = () => stopper?.abort();
+export const stop = () => ender?.();
 
 // The wind in which paths are flown. Another one flies the shown paths again.
 export const wind = kept<Wind>("wind", { speed: 0, to: 45, gusts: 1, seed: 1 });
@@ -308,20 +310,35 @@ export async function plan() {
   const group = ++groups;
   const n = usesSeed(set.planner) ? Math.max(1, repeat.get()) : 1;
   let done = 0;
-  work.set({ samples: 0, best: Infinity, done, of: n });
+  work.set({ share: 0, best: Infinity, done, of: n });
   const got: Done[] = [];
+  const [enough, begun] = [new AbortController(), performance.now()];
+  let ended = false;
+  // A single run gives what it has found until then.
+  ender = () => ((ended = true), n > 1 ? mine.abort() : enough.abort());
+  // How much of it is over: of the samples, or of the time if that is what will end it.
+  const share = (samples: number) => Math.min(1, Math.max(samples / set.samples, set.time_ms ? (performance.now() - begun) / set.time_ms : 0));
   const one = async (i: number) => {
     // The record of the first run comes with it; of a repetition only the paths are drawn, and the record of one
     // is fetched when it is looked at.
     const r = await ask<{ run: Run }>(
       { op: "run", map: of, settings: { ...set, seed: set.seed + i, threads: n > 1 ? 1 : 0 }, trace: n === 1 },
-      { signal: mine.signal, progress: (p) => n === 1 && work.set({ ...p, best: p.best ?? Infinity, done, of: n }) },
+      { signal: mine.signal, enough: enough.signal, progress: (p) => n === 1 && work.set({ share: share(p.samples), best: p.best, done, of: n }) },
     );
+    // With as many samples as it had come to, the same run can be had again.
+    if (ended && r.run.counts.samples) r.run.settings.samples = Math.min(r.run.settings.samples, r.run.counts.samples);
     got.push({ id: ++ids, run: r.run, trace: r.trace, of, group });
-    work.set({ samples: 0, best: Infinity, done: ++done, of: n });
+    work.set({ share: 0, best: Infinity, done: ++done, of: n });
+  };
+  let next = 0;
+  const lane = async () => {
+    while (next < n) await one(next++);
   };
   try {
-    await Promise.all(Array.from({ length: n }, (_, i) => one(i)));
+    await Promise.all(Array.from({ length: Math.min(n, lanes) }, lane)).catch((e: Error) => {
+      // Of several runs those that were done stay.
+      if (!ended || !got.length || e.name !== "AbortError") throw e;
+    });
     if (!renamed(of, map.get())) return;
     got.sort((a, b) => a.run.settings.seed - b.run.settings.seed);
     const best = got.reduce((a, b) => ((b.run.cost ?? Infinity) < (a.run.cost ?? Infinity) ? b : a));
@@ -336,11 +353,15 @@ export async function plan() {
     if ((e as Error).name !== "AbortError") say((e as Error).message, true);
   } finally {
     if (stopper === mine) {
-      stopper = null;
+      stopper = ender = null;
       work.set(null);
     }
   }
 }
+
+// How far the goal is, and whether the top speed is too low to be there in time. Where nothing moves there is no time.
+export const apart = (m: Map) => Math.hypot(...m.start.map((x, i) => x - m.goal[i]!));
+export const late = (m: Map) => changing(m) && apart(m) > m.vehicle.speed * (m.duration ?? 0) * (1 + 1e-9);
 
 // A map that is opened on the Plan page is planned at once, as soon as the engine has looked at it: an empty map says
 // nothing. `help` takes a planner that is made for the map if the chosen one is not; otherwise the page says why it is not.
@@ -350,7 +371,8 @@ export function begin(help = false) {
     const s = state.get();
     if (map.get() !== of || mode.get() !== "plan") return true;
     if (s?.of !== of) return false;
-    if (!s.ok) return true;
+    // The page says already why there is nothing to plan.
+    if (!s.ok || s.is.blocked.length || late(of)) return true;
     const set = settings.get();
     if (s.is.refused[set.planner]) {
       if (!help) return true;
@@ -597,6 +619,23 @@ export const tables = cell<Table[]>([]);
 export const compared = cell<Map | null>(null);
 // The run that was pressed on: it stays on the map until another one is.
 export const pinned = cell<{ planner: string; seed: number } | null>(null);
+// Draws a table while its runs come in, for no more than a fifth of the time: with thousands of them a picture takes
+// long, and the answers wait for it.
+function paced(draw: () => void) {
+  let [next, busy] = [0, false];
+  return () => {
+    const from = performance.now();
+    if (busy || from < next) return;
+    busy = true;
+    draw();
+    // The panes follow at once, and after that it is known how long they took.
+    setTimeout(() => {
+      const now = performance.now();
+      next = now + Math.max(120, 4 * (now - from));
+      busy = false;
+    });
+  };
+}
 export const comparing = cell<{ done: number; of: number } | null>(null);
 let halt: AbortController | null = null;
 export const endCompare = () => halt?.abort();
@@ -628,13 +667,13 @@ export async function compare() {
   pinned.set(null);
   tables.set(rows.map((r) => ({ ...r })));
   comparing.set({ done, of: total });
-  let drawn = 0;
   const draw = () => {
     // Removed, or another comparison has begun.
     if (halt !== mine) return;
     tables.set(rows.map((r) => ({ ...r, runs: [...r.runs].sort((a, b) => a.settings.seed - b.settings.seed) })));
     comparing.set({ done, of: total });
   };
+  const soon = paced(draw);
   const lane = async () => {
     for (let j = jobs.shift(); j; j = jobs.shift()) {
       const { run } = await ask<{ run: Run }>(
@@ -647,10 +686,7 @@ export async function compare() {
       );
       j.r.runs.push(run);
       done++;
-      if (performance.now() - drawn > 120) {
-        drawn = performance.now();
-        draw();
-      }
+      soon();
     }
   };
   try {
@@ -740,10 +776,10 @@ export async function flyAll() {
     sorties.set(rows.map((r) => ({ way: r.way, of: r.of, runs: [...r.runs].sort((a, b) => a.seed - b.seed) })));
     flying.set({ done, of: total });
   };
+  const soon = paced(draw);
   sortiesOf.set(of);
   seen.set(null);
   draw();
-  let drawn = 0;
   const lane = async () => {
     for (let j = jobs.shift(); j; j = jobs.shift()) {
       const { flown } = await ask<{ flown: Flown }>(
@@ -760,7 +796,7 @@ export async function flyAll() {
       done++;
       // The first flight of the first way is the one to look at, whichever of them is done first.
       if (land === mine && !seen.get() && j.r === rows[0]) void showFlight(one);
-      if (performance.now() - drawn > 120) ((drawn = performance.now()), draw());
+      soon();
     }
   };
   try {
@@ -849,12 +885,12 @@ export async function blow() {
   const total = list.length * c.flights * speeds.length;
   const set: Settings = { ...settings.get(), samples: c.samples, stop_at_goal: false, prove: false, threads: 1 };
   let done = 0;
-  let drawn = 0;
   const draw = () => {
     if (calm !== mine) return;
     gale.set({ of, settings: set, speeds, each: c.flights, rows: rows.map((r) => ({ ...r, runs: [...r.runs].sort((a, b) => a.seed - b.seed) })) });
     blowing.set({ done, of: total });
   };
+  const soon = paced(draw);
   held.set(null);
   draw();
   const jobs = Array.from({ length: c.flights }, (_, i) => rows.map((r) => ({ r, seed: i + 1 }))).flat();
@@ -881,7 +917,7 @@ export async function blow() {
       r.tried++;
       // Of the first planner in the list, whichever of them is done first.
       if (calm === mine && !held.get() && r === rows[0] && r.runs.length) void hold(r.runs.find((b) => b.wind.speed === gust.get()) ?? r.runs[0]!);
-      if (performance.now() - drawn > 150) ((drawn = performance.now()), draw());
+      soon();
     }
   };
   try {

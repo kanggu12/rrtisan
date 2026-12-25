@@ -1,5 +1,5 @@
 // Tables of runs as pictures: every row a planner, every mark a run.
-import { useContext, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { duel, labels, least, most, quantile, ticks, type Seen } from "../stats";
 import { fixed, t } from "../words";
 import { Figure, useWidth } from "./Chart";
@@ -118,25 +118,29 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
               >
                 <path d={`M0 15.5H${w}`} className="stroke-[var(--line)]" />
                 {v.length > 1 && <rect x={at(a!)} y="10" width={Math.max(1, at(b!) - at(a!))} height="11" fill={r.color} opacity="0.3" />}
-                {r.runs.map((q) => {
-                  const x = by.of(q);
-                  return x === null || (by.log && x <= 0) ? null : (
-                    <g
-                      key={seed(q)}
-                      role="option"
-                      aria-selected={q === one}
-                      aria-label={`#${seed(q)}: ${by.say(x)}`}
-                      data-tip={`#${seed(q)}: ${by.say(x)}`}
-                      className="cursor-pointer"
-                      onPointerEnter={() => peek?.(q)}
-                      onPointerLeave={() => peek && onKey(r.key)}
-                      onClick={() => pick(q)}
-                    >
-                      <rect x={at(x) - 3} y="4" width="6" height="22" fill="transparent" />
-                      <path d={`M${at(x).toFixed(1)} 8V23`} stroke={r.color} strokeWidth="1.5" opacity={v.length > 60 ? 0.45 : 0.75} />
-                    </g>
-                  );
-                })}
+                {r.runs.length > MANY && !paper ? (
+                  <Crowd {...{ r, by, seed, at, w, pick }} peek={(q) => peek?.(q)} leave={() => peek && onKey(r.key)} />
+                ) : (
+                  r.runs.map((q) => {
+                    const x = by.of(q);
+                    return x === null || (by.log && x <= 0) ? null : (
+                      <g
+                        key={seed(q)}
+                        role="option"
+                        aria-selected={q === one}
+                        aria-label={`#${seed(q)}: ${by.say(x)}`}
+                        data-tip={`#${seed(q)}: ${by.say(x)}`}
+                        className="cursor-pointer"
+                        onPointerEnter={() => peek?.(q)}
+                        onPointerLeave={() => peek && onKey(r.key)}
+                        onClick={() => pick(q)}
+                      >
+                        <rect x={at(x) - 3} y="4" width="6" height="22" fill="transparent" />
+                        <path d={`M${at(x).toFixed(1)} 8V23`} stroke={r.color} strokeWidth="1.5" opacity={v.length > 60 ? 0.45 : 0.75} />
+                      </g>
+                    );
+                  })
+                )}
                 {v.length > 0 && <path d={`M${at(m!)} 5V26`} className="pointer-events-none stroke-[var(--ink)]" strokeWidth="2.5" />}
                 {/* The run that is held, as a flag over its mark. */}
                 {one && by.of(one) !== null && (
@@ -172,6 +176,57 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
         <span className="col-span-2 text-xs text-ink-3 @max-[440px]:hidden">{by.unit}</span>
       </div>
     </>
+  );
+}
+
+// More runs than these are one line of marks: a page with thousands of elements would answer slowly.
+const MANY = 150;
+
+// So many runs that each is not an element of its own. The pointer finds the nearest one.
+function Crowd<T>({
+  r,
+  by,
+  seed,
+  at,
+  w,
+  peek,
+  pick,
+  leave,
+}: {
+  r: Line<T>;
+  by: Measure<T>;
+  seed: (r: T) => number;
+  at: (x: number) => number;
+  w: number;
+  peek: (r: T) => void;
+  pick: (r: T) => void;
+  leave: () => void;
+}) {
+  const [near, setNear] = useState<T | null>(null);
+  const list = useMemo(() => r.runs.filter((q) => by.of(q) !== null && !(by.log && by.of(q)! <= 0)).map((q) => ({ q, x: at(by.of(q)!) })), [r.runs, by, w]);
+  // Marks in the same place are one.
+  const d = useMemo(() => [...new Set(list.map((m) => m.x.toFixed(1)))].map((x) => `M${x} 8V23`).join(""), [list]);
+  const find = (e: PointerEvent<SVGElement>) => {
+    const x = e.clientX - e.currentTarget.querySelector("[data-field]")!.getBoundingClientRect().left;
+    let best = list[0];
+    for (const m of list) if (Math.abs(m.x - x) < Math.abs(best!.x - x)) best = m;
+    if (!best || best.q === near) return;
+    setNear(best.q);
+    peek(best.q);
+  };
+  const x = near === null ? null : by.of(near);
+  return (
+    <g className="cursor-pointer" onPointerMove={find} onPointerLeave={() => (setNear(null), leave())} onClick={() => near !== null && pick(near)}>
+      <rect data-field y="4" width={w} height="22" fill="transparent" />
+      <path d={d} stroke={r.color} strokeWidth="1.5" opacity="0.45" />
+      {/* A new element for each run, which the pointer enters: that is when its words are shown. */}
+      {near !== null && x !== null && (
+        <g key={seed(near)} data-tip={`#${seed(near)}: ${by.say(x)}`}>
+          <path d={`M${at(x)} 6V25`} stroke={r.color} strokeWidth="2.5" />
+          <rect x={at(x) - 3} y="4" width="6" height="22" fill="transparent" />
+        </g>
+      )}
+    </g>
   );
 }
 

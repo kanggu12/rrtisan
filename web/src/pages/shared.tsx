@@ -2,7 +2,7 @@
 import { RotateCcw } from "lucide-react";
 import type { Map, Run, Settings } from "../engine/types";
 import { reveal } from "../parts/Columns";
-import { alike, changing, fresh, map, mode, moment, plan, planners, repeat, settings, state, use } from "../store";
+import { alike, apart, changing, fresh, late, map, mode, moment, plan, planners, repeat, settings, state, use } from "../store";
 import { far, int, ms, num, per, t, told as fault } from "../words";
 
 // Why no planner can find a path on the map as it is now; empty if nothing is known against one. Asked by every page.
@@ -12,11 +12,7 @@ export function useHurdle(): string {
   if (!st.ok) return fault(st.fault);
   if (st.is.blocked.includes("start")) return t("The start lies inside an obstacle, or too close to one.");
   if (st.is.blocked.length) return t("The goal lies inside an obstacle, or too close to one.");
-  const [far, time] = [Math.hypot(...m.start.map((x, i) => x - m.goal[i]!)), m.duration ?? 0];
-  // Where nothing moves there is no time either.
-  return changing(m) && far > m.vehicle.speed * time * (1 + 1e-9)
-    ? t("The goal is {0} s away at top speed, and the map gives {1} s.", num(far / m.vehicle.speed, 3), num(time, 4))
-    : "";
+  return late(m) ? t("The goal is {0} s away at top speed, and the map gives {1} s.", num(apart(m) / m.vehicle.speed, 3), num(m.duration, 4)) : "";
 }
 // The same as a line over the button that it takes the use of.
 export function Hurdle() {

@@ -2,7 +2,7 @@
 import { ask } from "./engine/client";
 import type { Map, Obstacle } from "./engine/types";
 import { askUser } from "./parts/controls";
-import { adopt, dirty, map, mark, open, rename, say, stored } from "./store";
+import { adopt, dirty, map, mark, mode, open, opened, rename, say, stored, type Mode } from "./store";
 import { bar } from "./view/Canvas";
 import { setLang, t, type Lang } from "./words";
 
@@ -44,12 +44,14 @@ export async function leave(): Promise<boolean> {
   return !dirty.get() || (await askUser(t("Leave this map?"), t("It has changes that are not saved."), t("Leave without saving"), save));
 }
 
-// A map with changes that are not saved is there again when the page is loaded once more, as far as the browser has room.
+// The map and the page are there again when the window is loaded once more, as far as the browser has room.
 const DRAFT = stored("draft");
 export function keep() {
   try {
-    if (dirty.get()) sessionStorage.setItem(DRAFT, JSON.stringify(map.get()));
-    else sessionStorage.removeItem(DRAFT);
+    // The old one goes first: if there is no room for the new one, it is not there either.
+    sessionStorage.removeItem(DRAFT);
+    // Before the first map there is nothing to keep.
+    if (opened.get()) sessionStorage.setItem(DRAFT, JSON.stringify({ map: map.get(), saved: !dirty.get(), page: mode.get() }));
   } catch {
     // Too large, or a window that keeps nothing: then the question of the browser was the last word.
   }
@@ -58,8 +60,10 @@ export async function draft(): Promise<boolean> {
   try {
     const text = sessionStorage.getItem(DRAFT);
     if (!text) return false;
-    await openText(text);
-    mark(false);
+    const was = JSON.parse(text) as { map: Map; saved: boolean; page: Mode };
+    mode.set(was.page);
+    await openText(JSON.stringify(was.map));
+    mark(was.saved);
     return true;
   } catch {
     return false;
@@ -165,7 +169,7 @@ async function trace(f: File) {
   });
   // It is nowhere on disk yet.
   mark(false);
-  say(t("{0} obstacles from the picture", obstacles.length));
+  say(obstacles.length === 1 ? t("One obstacle from the picture") : t("{0} obstacles from the picture", obstacles.length));
 }
 
 // In the page itself: they are small, and choosing one works without asking for a file.

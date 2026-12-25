@@ -22,14 +22,17 @@ const cores = navigator.hardwareConcurrency || 4;
 export const lanes = Math.max(1, Math.min(16, Math.floor(cores / 2)));
 
 let runs = 0;
+// `signal` gives a request up. `enough` ends the run too, but its answer still comes: the best path until then.
+type More = { signal?: AbortSignal; enough?: AbortSignal; progress?: (p: Progress) => void };
 // The program behind the page has ended, or cannot be reached.
 export class Gone extends Error {}
 
-async function send(data: ArrayBuffer, signal?: AbortSignal, progress?: (p: Progress) => void): Promise<ArrayBuffer> {
+async function send(data: ArrayBuffer, { signal, enough, progress }: More): Promise<ArrayBuffer> {
   const id = `${Date.now().toString(36)}-${runs++}`;
   // The program goes on when a request is dropped, unless it is told.
-  const stop = () => void fetch(`./api/stop?${id}`, { method: "POST" });
+  const stop = () => void fetch(`./api/stop?${id}`, { method: "POST" }).catch(() => {});
   signal?.addEventListener("abort", stop);
+  enough?.addEventListener("abort", stop);
   const post = () => fetch("./api", { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Run": id }, body: data, signal });
   // Without an answer it is asked once more. The program keeps nothing between requests, so it does no harm if it had heard the first.
   const again = async (e: Error) => {
@@ -48,6 +51,7 @@ async function send(data: ArrayBuffer, signal?: AbortSignal, progress?: (p: Prog
   } finally {
     over = true;
     signal?.removeEventListener("abort", stop);
+    enough?.removeEventListener("abort", stop);
   }
 }
 
@@ -74,11 +78,8 @@ async function why(r: Response): Promise<string> {
   }
 }
 
-export async function ask<T>(
-  request: object,
-  more: { bytes?: Uint8Array; signal?: AbortSignal; progress?: (p: Progress) => void } = {},
-): Promise<T & { trace?: Trace }> {
-  const b = await send(pack(request, more.bytes), more.signal, more.progress);
+export async function ask<T>(request: object, more: More & { bytes?: Uint8Array } = {}): Promise<T & { trace?: Trace }> {
+  const b = await send(pack(request, more.bytes), more);
   const v = new DataView(b);
   const n = v.getUint32(0, true);
   const json = JSON.parse(words.decode(new Uint8Array(b, 4, n)));

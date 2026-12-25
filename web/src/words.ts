@@ -47,12 +47,22 @@ export function told(s: string): string {
   return f ? joined(s.replace(f[0], f[1])) : t(s);
 }
 
+// Writes numbers as they are read in English, in Korean too. A form is made once: making it takes longer than using it a
+// hundred times, and a comparison has thousands of numbers.
+const forms = new Map<number, Intl.NumberFormat>();
+export function written(x: number, most: number, least = 0): string {
+  const key = most * 100 + least;
+  let f = forms.get(key);
+  if (!f) forms.set(key, (f = new Intl.NumberFormat("en-US", { maximumFractionDigits: most, minimumFractionDigits: least, signDisplay: "negative" })));
+  return f.format(x);
+}
+
 // Numbers as they are read: as many digits as matter. What is nothing after rounding has no sign.
 export function num(x: number | null | undefined, digits = 4): string {
   if (x === null || x === undefined || !Number.isFinite(x)) return "–";
   const a = Math.abs(x);
   const d = a === 0 ? 0 : Math.max(0, digits - 1 - Math.max(0, Math.floor(Math.log10(a))));
-  return x.toLocaleString("en-US", { maximumFractionDigits: a < 1 ? digits : d, minimumFractionDigits: 0, signDisplay: "negative" });
+  return written(x, a < 1 ? digits : d);
 }
 // The same with the zeros at its end, for numbers below each other.
 export function full(x: number, digits: number): string {
@@ -64,7 +74,7 @@ type Sized = { dim: number };
 export const meters = (m: Sized) => (m.dim === 3 ? "m" : undefined);
 export const per = (m: Sized) => (m.dim === 3 ? "m/s" : "/s");
 export const far = (m: Sized, s: string) => (m.dim === 3 ? `${s} m` : s);
-export const fixed = (x: number, d: number) => x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d, signDisplay: "negative" });
+export const fixed = (x: number, d: number) => written(x, d, d);
 // The speed of a vehicle: the same digits wherever it is shown.
 export const swift = (v: number, dim: number) => (dim === 3 ? `${fixed(v, 1)} m/s` : `${num(v, 3)} /s`);
 export const ms = (x: number | null | undefined) =>
@@ -77,4 +87,4 @@ export const ms = (x: number | null | undefined) =>
         : x < 1000
           ? `${fixed(x, 1)} ms`
           : `${fixed(x / 1000, 2)} s`;
-export const int = (x: number) => Math.round(x).toLocaleString("en-US");
+export const int = (x: number) => written(Math.round(x), 0);

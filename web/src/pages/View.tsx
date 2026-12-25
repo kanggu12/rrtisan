@@ -51,7 +51,7 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
             {trace && row("samples", t("All samples"))}
             {trace && row("checks", t("Collision checks"))}
             {trace && row("tries", t("Paths on the way"))}
-            {(m.duration ?? 0) > 0 && row("motion", t("Paths of the moving obstacles"))}
+            {(m.duration ?? 0) > 0 && row("motion", t("Paths of moving obstacles"))}
             {!race && row("scales", t("Scales and readings"))}
           </div>
         )}

@@ -23,6 +23,9 @@ export function Settings() {
   const st = use(state);
   const n = use(repeat);
   const w = use(work);
+  // One that takes longer than a moment has said how far it is.
+  const long = w?.of === 1 && w.share > 0;
+  const percent = Math.floor((w?.share ?? 0) * 100);
   const m = use(map);
   const set = (x: Partial<Set>) => settings.set({ ...settings.get(), ...x });
   const now = list.find((p) => p.id === s.planner);
@@ -280,7 +283,8 @@ export function Settings() {
       <div className="pane-foot flex-col !gap-2">
         {hurdle ? <Hurdle /> : why && <p className="text-xs text-bad">{told(why)}</p>}
         <div className="flex gap-2">
-          {has("seed") && (
+          {/* A long run needs the room, and until it is over there is nothing to choose. */}
+          {has("seed") && !long && (
             <>
               <div className="w-[88px]" data-tip={t("Runs with seeds that follow each other. All paths are drawn, the best in gold.")}>
                 <NumberField
@@ -306,9 +310,18 @@ export function Settings() {
             </>
           )}
           {w ? (
-            <button type="button" className="btn flex-1" onClick={stop}>
-              <Square />
-              {w.of > 1 ? t("Stop ({0} of {1})", w.done, w.of) : Number.isFinite(w.best) ? t("Stop ({0})", num(w.best, 5)) : t("Stop")}
+            <button type="button" className="btn relative flex-1 overflow-hidden" onClick={stop}>
+              <span className="absolute inset-y-0 left-0 bg-[var(--accent-soft)]" style={{ width: `${(long ? w.share : w.done / w.of) * 100}%` }} />
+              <Square className="relative" />
+              <span className="relative">
+                {w.of > 1
+                  ? t("Stop ({0} of {1})", w.done, w.of)
+                  : !long
+                    ? t("Stop")
+                    : Number.isFinite(w.best)
+                      ? t("Stop ({0} %, best {1})", percent, num(w.best, 5))
+                      : t("Stop ({0} %)", percent)}
+              </span>
             </button>
           ) : (
             <button

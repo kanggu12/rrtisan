@@ -260,12 +260,13 @@ function usePlace(open: boolean, by: RefObject<HTMLElement | null>, panel: RefOb
     // The keyboard may walk out of it as well.
     addEventListener("focusin", away);
     addEventListener("keydown", key, true);
-    addEventListener("resize", close);
+    // The keyboard of a phone makes the window smaller, and one is about to type.
+    addEventListener("resize", place);
     return () => {
       removeEventListener("pointerdown", away, true);
       removeEventListener("focusin", away);
       removeEventListener("keydown", key, true);
-      removeEventListener("resize", close);
+      removeEventListener("resize", place);
     };
   });
 }

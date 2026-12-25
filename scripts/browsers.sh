@@ -11,7 +11,7 @@ cp target/release/rrtisan "$work/"
 cp -r test/ui "$work/ui"
 failed=0
 for browser in ${BROWSERS:-firefox webkit}; do
-  docker run --rm -v "$work:/in:ro" -e PROGRAM=/in/rrtisan -e BROWSER="$browser" -e TESTS="${*:-marks editor pages race paths gone}" "mcr.microsoft.com/playwright:v$version-noble" sh -c '
+  docker run --rm -v "$work:/in:ro" -e PROGRAM=/in/rrtisan -e BROWSER="$browser" -e TESTS="${*:-first runs marks editor pages race paths gone}" "mcr.microsoft.com/playwright:v$version-noble" sh -c '
     cp -r /in/ui /tmp/ui && cd /tmp/ui
     /in/rrtisan serve --no-open --port 8797 > /tmp/serve.log 2>&1 &
     sleep 1

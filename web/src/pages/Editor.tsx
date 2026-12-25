@@ -48,6 +48,38 @@ export function Tools() {
       {one("round", <Circle />, t("Regular polygon or ellipse"), 4)}
       {one("start", <MapPin />, t("Place the start"), 5)}
       {one("goal", <Flag />, t("Place the goal"), 6)}
+      {line}
+      <button
+        type="button"
+        className="btn btn-quiet btn-icon"
+        aria-label={t("Snap")}
+        aria-pressed={on}
+        data-tip={t("Snap to round numbers and to other obstacles. Alt switches it off for a moment.")}
+        onClick={() => magnet.set(!on)}
+      >
+        <Magnet />
+      </button>
+      <button
+        type="button"
+        className="btn btn-quiet btn-icon"
+        aria-label={t("Undo")}
+        data-tip={t("Undo (Ctrl Z)")}
+        disabled={!past.length}
+        onClick={() => back(-1)}
+      >
+        <Undo2 />
+      </button>
+      <button
+        type="button"
+        className="btn btn-quiet btn-icon"
+        aria-label={t("Redo")}
+        data-tip={t("Redo (Ctrl Shift Z)")}
+        disabled={!future.length}
+        onClick={() => back(1)}
+      >
+        <Redo2 />
+      </button>
+      {/* At the end, where it moves none of the others when it comes. */}
       {(now === "round" || (m.dim === 3 && now !== "select" && now !== "start" && now !== "goal")) && (
         <>
           {line}
@@ -87,37 +119,6 @@ export function Tools() {
           </Drop>
         </>
       )}
-      {line}
-      <button
-        type="button"
-        className="btn btn-quiet btn-icon"
-        aria-label={t("Snap")}
-        aria-pressed={on}
-        data-tip={t("Snap to round numbers and to other obstacles. Alt switches it off for a moment.")}
-        onClick={() => magnet.set(!on)}
-      >
-        <Magnet />
-      </button>
-      <button
-        type="button"
-        className="btn btn-quiet btn-icon"
-        aria-label={t("Undo")}
-        data-tip={t("Undo (Ctrl Z)")}
-        disabled={!past.length}
-        onClick={() => back(-1)}
-      >
-        <Undo2 />
-      </button>
-      <button
-        type="button"
-        className="btn btn-quiet btn-icon"
-        aria-label={t("Redo")}
-        data-tip={t("Redo (Ctrl Shift Z)")}
-        disabled={!future.length}
-        onClick={() => back(1)}
-      >
-        <Redo2 />
-      </button>
     </div>
   );
 }

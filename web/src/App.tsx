@@ -40,8 +40,8 @@ export function App() {
       if (document.querySelector("[aria-modal=true]") && !(cmd && k === "s")) return;
       if (cmd && k === "s") void saveMap();
       else if (cmd && k === "o") choose();
-      else if (cmd && k === "z" && !typing) back(e.shiftKey ? 1 : -1);
-      else if (cmd && k === "y" && !typing) back(1);
+      else if (cmd && k === "z" && !typing && mode.get() === "map") back(e.shiftKey ? 1 : -1);
+      else if (cmd && k === "y" && !typing && mode.get() === "map") back(1);
       else if (e.key === "?" && !typing) setHelp(true);
       // Also from a field, whose number is taken by then: one types it and wants to see what it does.
       else if (e.key === "Enter" && mode.get() !== "map" && !cmd && (typing ? typing.closest(".pane")?.contains(main()) : free(e))) main()?.click();

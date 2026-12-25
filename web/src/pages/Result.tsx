@@ -2,6 +2,7 @@
 import { Check, ClipboardCopy, Download, Trash2, TriangleAlert } from "lucide-react";
 import { useMemo } from "react";
 import { Segments } from "../parts/controls";
+import { reveal } from "../parts/Columns";
 import { Analysis } from "./Analysis";
 import { changing, charts, clear, type Done, edit, map, plan, planners, runs, seal, show, shown, use, usesSeed } from "../store";
 import type { Flight } from "../engine/types";
@@ -61,7 +62,8 @@ export function Result() {
           <Segments
             label={t("Result")}
             value={deep ? "charts" : "numbers"}
-            onChange={(v) => charts.set(v === "charts")}
+            // With the charts the pane is wider, and in a window of middle width it then takes turns with the map.
+            onChange={(v) => (charts.set(v === "charts"), reveal("right"))}
             options={[
               { value: "numbers", label: t("Numbers") },
               { value: "charts", label: t("Charts") },
@@ -283,7 +285,7 @@ function Flown({ d, f }: { d: Done; f: Flight }) {
           <Row k={t("Closest to an obstacle")} v={far(m, num(f.clearance, 3))} tip={t("From the surface of the vehicle; negative inside.")} />
         )}
         <Row
-          k={t("Farthest off the path")}
+          k={changing(m) ? t("Farthest from its place") : t("Farthest off the path")}
           v={far(m, num(f.off, 3))}
           tip={changing(m) ? t("From the place on the path at the same time.") : t("The vehicle cannot turn on the spot, and the air pushes it.")}
         />

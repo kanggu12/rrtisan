@@ -631,9 +631,10 @@ export function Histogram({
   const v = [...values].sort((p, q) => p - q);
   const iqr = v[Math.floor(v.length * 0.75)]! - v[Math.floor(v.length * 0.25)]!;
   const want = iqr > 0 && hi > lo ? (hi - lo) / ((2 * iqr) / Math.cbrt(v.length)) : 8;
-  const e = ticks(lo, hi > lo ? hi : lo + 1, Math.min(24, Math.max(5, want)));
+  const e = ticks(lo, hi > lo ? hi : lo + Math.max(1e-3 * Math.abs(lo), 1e-9), Math.min(24, Math.max(5, want)));
   const s = e.length > 1 ? e[1]! - e[0]! : 1;
-  const from = Math.floor(lo / s + 1e-9) * s;
+  // Values that are all the same stand in the middle.
+  const from = hi > lo ? Math.floor(lo / s + 1e-9) * s : lo - s / 2;
   const bins = Array.from({ length: Math.max(1, Math.floor((hi - from) / s + 1e-9) + 1) }, () => 0);
   v.forEach((q) => bins[Math.min(bins.length - 1, Math.floor((q - from) / s + 1e-9))]!++);
   const ay: Axis = { label: t("runs"), say: (q) => (Number.isInteger(q) ? String(q) : "") };
@@ -648,18 +649,13 @@ export function Histogram({
           <Axes x={x} y={y} ax={ax} ay={ay} w={w} h={height} l={l} b={b} up={up} />
           {bins.map((n, i) => {
             const [p, q] = [x(from + i * s) + 1, x(from + (i + 1) * s) - 1];
+            // One bar alone would fill the whole chart.
+            const wide = Math.max(1, bins.length > 1 ? q - p : Math.min(q - p, 40));
             return (
               <g key={i} onPointerEnter={() => setOver(i)}>
                 <rect x={p - 1} y={top} width={Math.max(1, q - p + 2)} height={height - b - top} fill="transparent" />
                 {n > 0 && (
-                  <rect
-                    x={p}
-                    y={y(n)}
-                    width={Math.max(1, Math.min(q - p, 40))}
-                    height={y(0) - y(n)}
-                    fill={color}
-                    opacity={over === null || over === i ? 1 : 0.55}
-                  />
+                  <rect x={(p + q - wide) / 2} y={y(n)} width={wide} height={y(0) - y(n)} fill={color} opacity={over === null || over === i ? 1 : 0.55} />
                 )}
               </g>
             );
