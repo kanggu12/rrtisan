@@ -175,15 +175,19 @@ const film = async () => {
 };
 if (!only.length || only.includes("hero")) await film();
 
-// The drawing of how it works, for pages in both themes.
-if (!only.length || only.includes("works"))
-  for (const theme of ["dark", "light"]) {
-    const c = await browser.newContext({ viewport: { width: 1240, height: 652 }, deviceScaleFactor: 2 });
+// The drawings, for pages in both themes: scripts/figures has them, each with its height.
+for (const [name, height] of [
+  ["how-it-works", 652],
+  ["architecture", 744],
+  ["request", 648],
+])
+  for (const theme of !only.length || only.includes(name) ? ["dark", "light"] : []) {
+    const c = await browser.newContext({ viewport: { width: 1240, height }, deviceScaleFactor: 2 });
     const p = await c.newPage();
-    await p.goto(new URL("../../scripts/figures/how-it-works.html", import.meta.url).href);
+    await p.goto(new URL(`../../scripts/figures/${name}.html`, import.meta.url).href);
     await p.evaluate((dark) => (document.documentElement.classList.toggle("dark", dark), document.fonts.ready), theme === "dark");
     await p.waitForTimeout(400);
-    await p.screenshot({ path: `${out}/how-it-works-${theme}.png` });
+    await p.screenshot({ path: `${out}/${name}-${theme}.png` });
     await c.close();
   }
 

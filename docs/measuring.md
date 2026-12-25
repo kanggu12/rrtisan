@@ -119,6 +119,8 @@ Twice as much is close to the best for the first four, with 2000 to 20,000 sampl
 is what they have by default on such maps. The two kinds of Quick-RRT\* look at the ancestors of a neighbor too, which
 reaches as far with fewer checks, and keep the narrow one. No radius closes the gap to Contact Rewiring.
 
+The third number of RRT\* on Eight lanes, with three times the bound:
+
 ```bash
 rrtisan bench lanes -p rrt-star -r 50 --time-ms 200 --all-samples --samples 20000000 --set gamma=390 --set reach=72
 ```

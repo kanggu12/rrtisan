@@ -1,7 +1,13 @@
 # Commands
 
 `rrtisan COMMAND --help` lists every option. A map is a file, `-` for the standard input, or the name of an example:
-`rrtisan map examples` lists these.
+`rrtisan map examples` lists these. Results go to the standard output, and what is wrong to the standard error.
+
+```bash
+rrtisan run city                                   # one path
+rrtisan bench city -p rrt-star,contact -r 20       # two planners, twenty seeds each
+rrtisan map random forest my.rrtmap --seed 7       # a map of your own
+```
 
 - [serve](#serve)
 - [run](#run)
@@ -10,6 +16,8 @@
 - [wind](#wind)
 - [map](#map)
 - [planners](#planners)
+- [What a command ends with](#what-a-command-ends-with)
+- [JSON](#json)
 
 ## serve
 
@@ -49,31 +57,47 @@ flight      12.00 s, up to 5.5471 off the path, clearance 0.5080 at 11.07 s
 run         e2fa29d0c9b09855
 ```
 
-The last line is a hash of the path and the counts. It is the same on every machine for the same map and settings, as
-long as no time limit ends the search.
+| Line | What it says |
+| :--- | :--- |
+| `length` | Of the path, in the unit of the map. |
+| `action` | Only where something moves: [the cost](planners.md#what-they-look-for) that is lowered there. |
+| `bound` | What no path on this map can cost less than. |
+| `clearance` | The least distance between the vehicle and an obstacle. |
+| `check` | Whether the path holds when it is measured against the shapes as they were drawn. |
+| `time` | For the whole search, and until the first path. It depends on the machine. |
+| `effort` | The work of the search. It does not. |
+| `note` | What the planner has to say, such as how large its cells were. |
+| `flight` | What became of a vehicle with mass that followed the path. |
+| `run` | A hash of the path and the counts. It is the same on every machine for the same map and settings, as long as no time limit ends the search. |
 
 The wind comes from behind here, since `--wind-to` is 0, the direction of the x axis. In still air the same flight takes
 40.3 kJ. `--json` prints everything, with the path.
-
-| It ends with | When |
-| ---: | :--- |
-| 0 | The path passed the check. |
-| 1 | No path was found, or the check failed. |
-| 2 | The request was wrong, and the reason is on the standard error. |
 
 The options that `run`, `bench`, `fly` and `wind` share:
 
 | Option | What it sets |
 | :--- | :--- |
-| `--samples N`, `--time-ms T` | The end of the search. |
+| `--samples N`, `--time-ms T` | The end of the search. Without them it is 5000 samples, and no limit of time. |
 | `--all-samples` | Goes on after the first path. |
 | `--step L`, `--margin D` | The greatest length of a branch, and the distance to the obstacles in place of the one in the map. |
-| `--post NAME` | [The improvement of the finished path](planners.md#improving-a-finished-path). |
-| `--set NAME=VALUE` | [Any other setting](planners.md#settings), as often as needed. One that none of the planners uses is refused. |
+| `--post NAME` | [The improvement of the finished path](planners.md#improving-a-finished-path). In `fly` that of every new plan. |
+| `--set NAME=VALUE` | [Any other setting](planners.md#settings), as often as needed. |
+
+An option that would change nothing is refused, such as a step length for planners that have none.
 
 ## bench
 
 Runs every planner with many seeds and prints medians and quarters.
+
+```console
+$ rrtisan bench clutter -p rrt-star,contact -r 10 --time-ms 100 --all-samples --samples 1000000
+clutter, 10 seeds, 16 at a time
+                            solved        cost     quarter    three q.   first ms    time ms    checks
+RRT*                         10/10     897.761     897.457     897.923      0.768    100.181     77304
+Contact Rewiring             10/10     894.921     894.921     894.921      0.683    100.298    284141
+```
+
+Half of the runs cost less than `cost`, a quarter of them less than `quarter` and three quarters less than `three q.`
 
 ```bash
 rrtisan bench clutter city -r 50 --time-ms 200 --all-samples --samples 20000000
@@ -85,7 +109,7 @@ rrtisan bench clutter --ompl-log logs
 Each run has one thread. `-j` says how many run at the same time; without it these are half of the logical processors,
 because two runs on one core would slow each other down. [Measuring](measuring.md) explains the columns.
 
-A path that fails the check is counted as `wrong` in its row, and the command then ends with 1.
+A path that fails the check is counted as `wrong` in its row.
 
 `--csv` prints one line for each run instead: `map`, `planner`, `seed`, `solved`, `cost`, `length`, `clearance`,
 `first_ms`, `plan_ms`, `post_ms`, `samples`, `nodes`, `checks`, `hash`, `settings`. The last column has every setting
@@ -97,7 +121,8 @@ with their paths.
 `--ompl-log` writes a log for each map. OMPL's `ompl_benchmark_statistics.py`, which comes with `pip install ompl`,
 turns it into the database that [Planner Arena](https://plannerarena.org) reads.
 
-`--plug` adds [a planner of your own](api.md#a-planner-of-your-own). If it never answers, the command ends with 2.
+`--plug` adds [a planner of your own](api.md#a-planner-of-your-own). If one gives no usable answer to any seed, the
+command ends with 2. After ten seconds without an answer and without `--time-ms`, it says that it is waiting.
 
 ## fly
 
@@ -147,7 +172,11 @@ rrtisan map convert old.jgk new.rrtmap                     # maps of the JGK RRT
 rrtisan map picture plan.pgm plan.rrtmap --tolerance 2     # dark areas become obstacles
 ```
 
-`-` for the file to write prints the map, so the commands can follow each other:
+`map check` also names what has no effect, such as a duration where nothing moves, and an end that is blocked or too far
+away for the top speed.
+
+`-` for the file to write prints the map, and `-` for the file to read takes the standard input, also for a picture. So
+the commands can follow each other:
 
 ```bash
 rrtisan map random forest - --seed 3 | rrtisan run - -p contact --all-samples
@@ -155,4 +184,31 @@ rrtisan map random forest - --seed 3 | rrtisan run - -p contact --all-samples
 
 ## planners
 
-Lists the planners, the maps that each one works on, and its settings. `--json` prints it for programs.
+Lists the planners, the maps that each one works on, and its settings. `--json` prints it for programs. In `-p` the names
+may be written as they are shown, `RRT*` for `rrt-star`, in small or capital letters.
+
+## What a command ends with
+
+| | 0 | 1 |
+| :--- | :--- | :--- |
+| `run` | The path passed the check. | There is no path, or the check failed. |
+| `bench` | Every path that was found passed the check. | One failed. |
+| `fly` | At least one flight arrived. | None did. |
+| `map check` | Start and goal are free, and the goal is near enough. | Otherwise. |
+
+Every command ends with 2 if the request was wrong, with the reason on the standard error, and with 130 after Ctrl C.
+
+## JSON
+
+With `--json` the answer is one object, and that of the first four has the `version` of the program.
+
+| Command | What is in it |
+| :--- | :--- |
+| `run` | `run`, and with `--fly` the `flight` |
+| `bench` | `jobs`, how many ran at a time, and `rows`: `map`, `planner`, `runs`, `solved`, `wrong`, the quarters of `cost`, `first_ms`, `time_ms`, `samples` and `checks`, and every run in `all` |
+| `fly` | `flights`: the `name` that was asked for, such as `contact:again`, and `flown` with its `steps` |
+| `wind` | `flights`: `planner`, `margin`, `seed`, `wind` and `flight` |
+| `map check` | `ok`, `dim`, `obstacles`, `moving`, `edges`, `blocked`, `too_far`, `open`, as [`inspect`](api.md#what-an-answer-has) has them, and `without_effect` |
+| `planners` | A list with the `id`, `name`, `source` and `idea` of each, the maps that it takes, and `uses`, its settings |
+
+[What an answer has](api.md#what-an-answer-has) lists the fields of a run and a flight.

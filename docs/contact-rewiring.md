@@ -85,7 +85,8 @@ path is the best one of the map, and the run says so.
 - Obstacles that touch or overlap are allowed. The search then also counts the places where a path comes back to a face
   that it has left.
 - Obstacles have to move uniformly. On a map with waypoints there is no proof.
-- It can take minutes on a map with hundreds of edges in the way. The city takes about a second.
+- It can take minutes on a map with hundreds of edges in the way. The city takes less than a second with 32
+  logical processors, and about six with 8.
 
 ## Where a better path can be
 

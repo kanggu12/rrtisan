@@ -34,7 +34,7 @@ a line.
 ```
 
 `rrtisan map check FILE` says what is in a map, or what is wrong with it and where. A name that the format does not know
-is an error, so that a typing mistake does not pass in silence.
+is an error, so that a typing mistake does not pass in silence. What is allowed and has no effect is named as well.
 
 ## The map
 
@@ -45,9 +45,9 @@ is an error, so that a typing mistake does not pass in silence.
 | `dim` | `2` for a flat map, `3` for space. |
 | `area` | Two opposite corners of the box that the path must not leave. |
 | `duration` | Time from start to goal in seconds. Needed if anything moves. |
-| `start`, `goal` | Points with as many numbers as `dim`. |
+| `start`, `goal` | Points with as many numbers as `dim`. In space a missing height is 0. |
 
-A map can have 20,000 obstacles with 400,000 corners together.
+A map can have 20,000 obstacles with 400,000 corners together, and one outline 5000.
 
 ## The vehicle
 

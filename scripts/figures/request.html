@@ -1,0 +1,149 @@
+<!doctype html>
+<!-- The picture "The way of a run" of docs/architecture.md. test/ui/pictures.mjs takes it, once for each theme. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>The way of a run through rrtisan</title>
+    <link rel="stylesheet" href="../../web/node_modules/pretendard/dist/web/variable/pretendardvariable.css" />
+    <link rel="stylesheet" href="../../web/node_modules/@fontsource/jetbrains-mono/400.css" />
+    <link rel="stylesheet" href="figures.css" />
+    <style>
+      body {
+        height: 648px;
+      }
+      /* Three lanes, and time runs down through all of them. */
+      .lane {
+        top: 32px;
+        height: 584px;
+        padding: 0;
+      }
+      .lane > header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 52px;
+        padding: 0 18px;
+        border-bottom: 1px solid var(--line);
+      }
+      .lane > header b {
+        font-size: 17px;
+        font-weight: 700;
+      }
+      .step {
+        position: absolute;
+        left: 18px;
+        right: 18px;
+      }
+      .step h3 {
+        justify-content: flex-start;
+        gap: 10px;
+      }
+      .step h3 i {
+        font:
+          13.5px/21px "JetBrains Mono",
+          monospace;
+        color: var(--flow);
+      }
+      .step p {
+        margin-top: 2px;
+        padding-left: 18px;
+      }
+      .how {
+        position: absolute;
+        width: 116px;
+        text-align: center;
+        font:
+          13px/18px "JetBrains Mono",
+          monospace;
+        color: var(--ink-2);
+      }
+      .loop path {
+        stroke-dasharray: 5 4;
+      }
+      .loop .tip {
+        stroke-dasharray: none;
+      }
+    </style>
+  </head>
+  <body>
+    <section class="lane" style="left: 32px; width: 300px">
+      <header><b>Page</b><span class="mono">client.ts</span></header>
+      <div class="step" style="top: 70px">
+        <h3><i>1</i>Plan is pressed</h3>
+        <p>The map, the planner and its settings become one request, with a name for the run.</p>
+      </div>
+      <div class="step" style="top: 206px">
+        <h3><i>5</i>It watches</h3>
+        <p>How many samples there are, and the best cost, four times a second. Stop is a request, too.</p>
+      </div>
+      <div class="step" style="top: 428px">
+        <h3><i>9</i>It plays the record</h3>
+        <p>Every line knows when it came and went, so the time bar moves without another request.</p>
+      </div>
+    </section>
+
+    <section class="lane" style="left: 470px; width: 300px">
+      <header><b>Program</b><span class="mono">http.rs serve.rs</span></header>
+      <div class="step" style="top: 70px">
+        <h3><i>2</i>A thread takes it</h3>
+        <p>Pages of other sites are refused. The run is on the list before its map has arrived, so no stop is lost.</p>
+      </div>
+      <div class="step" style="top: 206px">
+        <h3><i>6</i>May it go on?</h3>
+        <p>Not if somebody stopped it, and not if the one who asked has gone.</p>
+      </div>
+      <div class="step" style="top: 428px">
+        <h3><i>8</i>The answer goes back</h3>
+        <p>Pages get it with the record. A script that asks in plain JSON gets the run alone.</p>
+      </div>
+    </section>
+
+    <section class="lane" style="left: 908px; width: 300px">
+      <header><b>Engine</b><span class="mono">api.rs planner/</span></header>
+      <div class="step" style="top: 70px">
+        <h3><i>3</i>Map, world, settings</h3>
+        <p>What cannot work is refused here, in words: a blocked start, or a planner for flat maps in space.</p>
+      </div>
+      <div class="step" style="top: 206px">
+        <h3><i>4</i>The search</h3>
+        <p>After every 64 samples it asks whether it may go on.</p>
+        <svg width="250" height="122" viewBox="0 0 250 122" style="margin: 12px 0 0 18px; display: block">
+          <path class="still" d="M84 40h52v44H84z" />
+          <path class="still" d="M158 12h30v40h-30z" opacity="0.8" />
+          <path
+            class="tree"
+            d="M8 108L34 88L30 56L52 38M34 88L64 96L92 104L118 98M30 56L10 40M64 96L58 70M242 14L214 28L206 62L226 84M214 28L200 6M206 62L176 70L152 96M176 70L166 60"
+          />
+          <path class="way" d="M8 108L84 86H136L188 53L242 14" />
+        </svg>
+      </div>
+      <div class="step" style="top: 428px">
+        <h3><i>7</i>Improve, check, count</h3>
+        <p>Other code measures the path against the drawn shapes. A hash of the path and the counts goes with it.</p>
+      </div>
+      <div class="step" style="top: 528px">
+        <p class="mono" style="line-height: 20px">cost, bound, times, checks<br />+ tree, samples, rings, paths</p>
+      </div>
+    </section>
+
+    <svg class="flow" viewBox="0 0 1240 648">
+      <!-- There. -->
+      <path d="M334 114H460M772 114H898" />
+      <path class="tip" d="M468 114l-9-5v10zM906 114l-9-5v10z" />
+      <!-- While it runs. -->
+      <g class="loop">
+        <path d="M344 250H460M782 250H898" />
+        <path class="tip" d="M468 250l-9-5v10zM334 250l9-5v10zM906 250l-9-5v10zM772 250l9-5v10z" />
+      </g>
+      <!-- And back. -->
+      <path d="M344 472H470M782 472H908" />
+      <path class="tip" d="M334 472l9-5v10zM772 472l9-5v10z" />
+    </svg>
+    <div class="how" style="left: 343px; top: 74px">POST /api<br />X-Run: name</div>
+    <div class="how" style="left: 781px; top: 92px">call</div>
+    <div class="how" style="left: 343px; top: 210px">/api/progress<br />/api/stop</div>
+    <div class="how" style="left: 781px; top: 228px">go</div>
+    <div class="how" style="left: 343px; top: 432px">JSON, then<br />plain numbers</div>
+    <div class="how" style="left: 781px; top: 450px">reply</div>
+  </body>
+</html>

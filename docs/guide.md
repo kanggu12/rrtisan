@@ -2,12 +2,35 @@
 
 The pages one after the other, and what to try on each. `rrtisan` opens them in the browser.
 
+- [Your first path](#your-first-path)
 - [Around the pages](#around-the-pages)
 - [Plan](#plan)
 - [Map](#map)
 - [Compare](#compare)
 - [Flight](#flight)
+- [Words](#words)
 - [Keys](#keys)
+
+## Your first path
+
+The first start opens **City crossing**: 34 buildings, 14 aircraft between them, a start at the left and a goal at the
+right. The vehicle has 12 seconds to cross it.
+
+1. Press **Plan**. Contact Rewiring is chosen, and a few milliseconds later the panel at the right shows its result:
+
+   | It says | That means |
+   | :--- | :--- |
+   | **Cost** 2,673.9 | The price of the path. Where something moves this is the action, which grows with the speed and so punishes haste and detours. Less is better. |
+   | **Above the bound** 7.7 % | No path at all can cost less than the bound, which is the straight way without obstacles. The path is at most this far from the best one. |
+   | **Closest to an obstacle** 0.800 m | The margin of the map: the path touches the grown bodies where it bends, and keeps exactly the distance that was asked for. |
+   | **Checked** | A second measurement, against the shapes as they were drawn, agrees. |
+
+2. Press play in the bar below. **Search** shows how the path was found, and **Time** flies it among the aircraft.
+3. Choose **RRT\*** at the left and press **Plan** again. With the same 5000 samples its path costs 3,125.9, and it stays
+   away from the obstacles where the shorter one touches their margin.
+4. Press the wind in the bar. A vehicle with mass now follows the path in a wind, and you see where it is blown off.
+
+Which planner is better after one run is chance. **Compare** plans with twenty seeds and shows the spread.
 
 ## Around the pages
 
@@ -33,16 +56,13 @@ settings and turns between **Result** and **Map**.
 
 ## Plan
 
-The first start opens **City crossing**: 34 buildings, 14 aircraft between them, and a path from the start at the left to
-the goal at the right.
-
 1. Choose a planner, such as RRT\*, and press **Plan**. The bar below plays the search: every sample, every branch, and
    the best path so far. **Search** plays how the planner searched, **Time** how the vehicle moves among the obstacles.
    On a map where nothing moves the second one is called **Flight**.
 2. The panel at the right has the cost, how far it is above the bound, and the check of the path. **Charts** shows the
    cost during the search, the distance to the obstacles, the height, the speed and the turns along the way. Press into
-   a chart to go to that moment. Below the list of runs stand the settings of the one that is
-   shown, and the button at the top copies all of it as text.
+   a chart to go to that moment. Below the list of runs stand the settings of the one that is shown, and the button at the
+   top copies all of it as text.
 3. Choose Contact Rewiring and plan again. Both runs stay in the list below, and a press on one shows it.
 4. Choose **Time** in the bar. The video camera there follows the vehicle, and the wind beside it flies the path in wind.
 
@@ -76,8 +96,8 @@ in which [a better path can still be](contact-rewiring.md#where-a-better-path-ca
 dropped onto the page. A map that is not saved is still there after the page was loaded again, and before you leave it
 for another one the page offers to save it.
 
-1. Draw an obstacle with **Polygon**, **Rectangle** or **Regular polygon**. In space it stands on the ground, and a
-   second movement gives its height.
+1. Draw an obstacle with **Polygon**, **Rectangle** or **Regular polygon**. In space it stands on
+   the ground and is as high as **Height** beside the tools says; the arrow above it changes that.
 2. Drag it, turn it at the round handle, or type its numbers at the right. Double click it to move single corners.
 3. Give it a **Motion**: straight, or waypoints with their times. **Obstacles move** at the left sets the time from start
    to goal. Switched off, all of them stand still; switched on again, they have their ways back.
@@ -97,8 +117,7 @@ for another one the page offers to save it.
 | see what the map asks for | **Blocked** and **Free line of sight** at the left, as in [the table of the examples](maps.md#the-examples). |
 
 Lines snap to the raster on the ground and to other obstacles; Alt switches that off for a moment, and the magnet for
-good. Closer, the raster gets finer. Beside the tools stands where on
-the map the pointer is.
+good. Closer, the raster gets finer. Beside the tools stands where on the map the pointer is.
 
 At the left is also the vehicle: its radius, the margin it keeps, its top speed and its acceleration. The start and the
 goal are moved with the mouse or by their numbers, in space with their height.
@@ -110,9 +129,9 @@ the row of its planner, so you see the spread as well as the median.
 
 | Below | |
 | :--- | :--- |
-| Time and cost | What a better path costs in time or in collision checks |
-| Cost over the search | How it falls, by time or by samples |
-| Runs with a path | How likely a planner is to have one after a given time |
+| Cost against planning time | What a better path costs, in time or in collision checks |
+| Cost over time | How it falls, by time or by samples |
+| Share of runs with a path | How likely a planner is to have one after a given time |
 | Who beats whom | On how many of the same seeds one is better than the other |
 
 - Press on a run to see it on the map. A trial that was stopped keeps what is done and says how much that is.
@@ -134,6 +153,20 @@ it on the map, and go through its cycles in the bar.
 speed in the first chart to see how the flights in it ended.
 
 [Flight](flight.md) explains both.
+
+## Words
+
+| Word | What it means here |
+| :--- | :--- |
+| Seed | The number that the chance of a run comes from. The same seed gives the same run. |
+| Cost | The length of the path where nothing moves, and the action where something does. |
+| Action | Half the squared speed, summed over the time. For equal times a shorter and more even path has less of it. |
+| Bound | What no path can cost less than. |
+| Clearance | The distance between the vehicle and the nearest obstacle. |
+| Radius, margin | The size of the vehicle, and the room that it keeps beyond that. |
+| Taut | Pulled tight like a string: no small change makes the path shorter. |
+| Hindsight | The best path that somebody could have flown who had known all changes in advance. |
+| Effort | Samples, nodes and collision checks: the work of a search, the same on every machine. |
 
 ## Keys
 
