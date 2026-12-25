@@ -184,6 +184,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx)
                 "parts": w.parts.len(),
                 "edges": w.bodies.iter().map(|b| b.edges.len()).sum::<usize>(),
                 "floor": w.floor(),
+                "open": crate::open::open(&w),
             }))
         }
         Ask::Run { map, settings, trace } => {

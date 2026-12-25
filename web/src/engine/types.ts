@@ -65,7 +65,7 @@ export type Run = {
   note: string;
   hash: string;
 };
-export type Inspect = { values: Values; blocked: ("start" | "goal")[]; refused: Record<string, string>; moving: boolean; bodies: number; parts: number; edges: number; floor: number };
+export type Inspect = { values: Values; blocked: ("start" | "goal")[]; refused: Record<string, string>; moving: boolean; bodies: number; parts: number; edges: number; floor: number; open: { blocked: number; way: number; share: number } };
 // Mean wind ten metres up, where it blows to in degrees counterclockwise from the x axis, and its gusts.
 export type Wind = { speed: number; to: number; gusts: number; seed: number };
 export type Contact = { t: number; at: P3; obstacle: number | null; speed: number };

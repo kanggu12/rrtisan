@@ -122,6 +122,19 @@ export function MapPane() {
             <NumberField label={t("Acceleration")} value={m.vehicle.accel} onChange={(x) => car("accel", x!)} min={1e-6} max={1e7} />
           </div>
         </div>
+        {/* What makes two maps comparable: how full they are, and how far one gets in them. */}
+        {st?.ok && (
+          <dl className="part !mt-1 grid grid-cols-[1fr_auto] gap-y-1.5">
+            <dt className="text-ink-2" data-tip={t("Share of the map in which the vehicle cannot be, with its radius and margin.")}>
+              {t("Blocked")}
+            </dt>
+            <dd className="mono text-right">{num(st.is.open.blocked * 100, 3)} %</dd>
+            <dt className="text-ink-2" data-tip={t("From a free place chosen by chance, in a direction chosen by chance, to the first obstacle or the edge. The share is that of the way in an empty map.")}>
+              {t("Mean free way")}
+            </dt>
+            <dd className="mono text-right">{t("{0}, {1} % of an empty map", num(st.is.open.way, 3), num(st.is.open.share * 100, 3))}</dd>
+          </dl>
+        )}
       </div>
       <div className="pane-foot flex-col !gap-1">
         <Switch label={t("Plan while editing")} on={on} onChange={(v) => (live.set(v), v ? edit((n) => ({ ...n })) : shown.set(null))} tip={t("After every change {0} plans again.", name)} />

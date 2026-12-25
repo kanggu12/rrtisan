@@ -294,14 +294,21 @@ fn map(w: &MapWhat) -> Result<bool, String> {
             let w = World::new(&s)?;
             let blocked: Vec<&str> = [("start", w.start), ("goal", w.goal)].iter().filter(|e| !w.free_at(e.1, -1e-6)).map(|e| e.0).collect();
             let edges: usize = w.bodies.iter().map(|b| b.edges.len()).sum();
+            let open = rrtisan_engine::open::open(&w);
             if *json {
                 say(&format!(
                     "{}\n",
-                    serde_json::json!({ "ok": blocked.is_empty(), "dim": s.dim, "obstacles": s.obstacles.len(), "moving": s.moving(), "edges": edges, "blocked": blocked })
+                    serde_json::json!({ "ok": blocked.is_empty(), "dim": s.dim, "obstacles": s.obstacles.len(), "moving": s.moving(), "edges": edges, "blocked": blocked, "open": open })
                 ));
             } else {
                 let moving = s.obstacles.iter().filter(|o| o.motion.is_some()).count();
                 say(&format!("{}D, {} obstacles, {moving} of them moving, {edges} edges\n", s.dim, s.obstacles.len()));
+                say(&format!(
+                    "{:.1} % of it is blocked for the vehicle; a mean free way of {:.4}, {:.1} % of that in an empty map\n",
+                    open.blocked * 100.0,
+                    open.way,
+                    open.share * 100.0
+                ));
                 blocked.iter().for_each(|b| say(&format!("the {b} lies inside an obstacle\n")));
             }
             Ok(blocked.is_empty())
