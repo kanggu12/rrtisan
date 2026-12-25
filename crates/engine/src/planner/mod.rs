@@ -237,7 +237,7 @@ macro_rules! info {
 pub const PLANNERS: &[Info] = &[
     info!("rrt", "RRT", "LaValle 1998", "Grows a tree from the start toward random samples.", 1 1 1 1, TREE),
     info!("rrt-connect", "RRT-Connect", "Kuffner and LaValle 2000", "Grows two trees, from start and goal, that run toward each other.", 1 1 1 1, PAIR),
-    info!("tri-rrt", "Triangular RRT", "Kang et al. 2021", "RRT whose new nodes hang from the farthest ancestor they can see.", 1 1 1 1, TREE),
+    info!("tri-rrt", "Triangular RRT", "after Kang et al. 2021", "RRT whose new nodes hang from the farthest ancestor they can see.", 1 1 1 1, TREE),
     info!("tri-rrt-connect", "Triangular RRT-Connect", "Kang et al. 2021", "RRT-Connect whose new nodes hang from the farthest ancestor they can see.", 1 1 1 1, PAIR),
     info!("rrt-star", "RRT*", "Karaman and Frazzoli 2011", "RRT that picks the best parent nearby and rewires its neighbors.", 1 1 1 1, STAR),
     info!("rrt-star-connect", "RRT*-Connect", "Klemm et al. 2015", "Two RRT* trees that run toward each other.", 1 1 1 1, STAR_PAIR),
@@ -736,7 +736,10 @@ pub(crate) fn start(c: &mut Ctx, id: &str) {
         "st-rrt-star" => rrt::earliest(c),
         "bit-star" => batch::plan(c),
         "contact" => contact::plan(c),
-        _ => rrt::plan(c, id),
+        "rrt" | "rrt-connect" | "tri-rrt" | "tri-rrt-connect" | "rrt-star" | "rrt-star-connect" => rrt::plan(c, id),
+        "quick-rrt-star" | "quick-rrt-star-connect" | "informed-rrt-star" => rrt::plan(c, id),
+        // A planner that was put into the list and not here must not run as another one.
+        _ => panic!("nothing runs {id}"),
     }
 }
 

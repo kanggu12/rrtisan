@@ -57,7 +57,7 @@ enum What {
         #[arg(long)]
         json: bool,
     },
-    /// Check a map, or convert one to the current format
+    /// Check, make or convert maps, and list the examples
     Map {
         #[command(subcommand)]
         what: MapWhat,
@@ -106,7 +106,7 @@ enum MapWhat {
 /// Settings of a planner, the same for `run` and `bench`.
 #[derive(Args, Clone)]
 pub struct Tune {
-    /// Greatest number of samples
+    /// Greatest number of samples; without it 5000
     #[arg(long)]
     samples: Option<usize>,
     /// Greatest planning time in milliseconds
@@ -345,7 +345,10 @@ fn planners(json: bool) -> Result<bool, String> {
     }
     for p in PLANNERS {
         let maps = [(p.flat, "2D"), (p.space, "3D"), (p.moving, "moving")].iter().filter(|m| m.0).map(|m| m.1).collect::<Vec<_>>().join(" ");
-        say(&format!("{:24}{:18}{}\n{:24}{:18}{}\n", p.id, maps, p.idea, "", "", p.uses.join(" ")));
+        say(&format!("{:24}{:18}{}\n", p.id, maps, p.idea));
+        if !p.uses.is_empty() {
+            say(&format!("{:42}{}\n", "", p.uses.join(" ")));
+        }
     }
     Ok(true)
 }

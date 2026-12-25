@@ -249,7 +249,56 @@ impl Poly {
             }
         }
         let mid = self.verts.iter().fold(V3::ZERO, |s, &p| s + p) / self.verts.len() as f64;
-        from_planes(&planes, mid)
+        // A slender body can still have spikes. The distance to a convex body is greatest at a corner of what lies around
+        // it, so it is enough to look at those: each one too far out is cut off by the plane that touches the rounding on
+        // the way to it, the farthest first.
+        let mut b = from_planes(&planes, mid)?;
+        for _ in 0..40 {
+            let mut out: Vec<(f64, V3, V3)> =
+                b.verts.iter().map(|&v| (v, self.nearest(v))).map(|(v, q)| ((v - q).len(), v, q)).filter(|x| x.0 > 1.5 * r).collect();
+            if out.is_empty() {
+                break;
+            }
+            out.sort_by(|x, y| y.0.total_cmp(&x.0));
+            let first = planes.len();
+            for (d, v, q) in out {
+                // Another plane of this round may have taken it already.
+                if planes[first..].iter().all(|h| h.n.dot(v) <= h.d + 1e-9 * r) {
+                    let n = (v - q) / d;
+                    planes.push(Plane { n, d: n.dot(q) + r });
+                }
+            }
+            // Planes that rounding makes unusable leave the body as it was, which is only larger than it has to be.
+            match from_planes(&planes, mid) {
+                Some(x) => b = x,
+                None => break,
+            }
+        }
+        Some(b)
+    }
+
+    /// The point of the body that is nearest to a point outside of it.
+    fn nearest(&self, p: V3) -> V3 {
+        let mut best = (f64::INFINITY, p);
+        let mut take = |q: V3| {
+            let d = (p - q).len2();
+            if d < best.0 {
+                best = (d, q);
+            }
+        };
+        for (f, h) in self.faces.iter().zip(&self.planes) {
+            // Straight down onto the face, if that falls on it.
+            let q = p - h.n * (h.n.dot(p) - h.d);
+            let ring = || (0..f.len()).map(|i| (self.verts[f[i]], self.verts[f[(i + 1) % f.len()]]));
+            if ring().all(|(a, b)| (b - a).cross(q - a).dot(h.n) >= 0.0) {
+                take(q);
+            }
+            for (a, b) in ring() {
+                let e = b - a;
+                take(a + e * ((p - a).dot(e) / e.len2()).clamp(0.0, 1.0));
+            }
+        }
+        best.1
     }
 
     pub fn contains(&self, p: V3, tol: f64) -> bool {
@@ -315,6 +364,26 @@ mod tests {
     #[test]
     fn flat_input_is_refused() {
         assert!(hull(&[v3(0., 0., 1.), v3(1., 0., 1.), v3(1., 1., 1.), v3(0., 1., 1.), v3(0.5, 0.2, 1.)]).is_none());
+    }
+
+    /// Without spikes: they would block the air around a slender body.
+    #[test]
+    fn a_grown_body_stands_out_by_half_of_the_radius_at_most() {
+        let mut g = Rng::new(5);
+        let mut most: f64 = 0.0;
+        for _ in 0..3000 {
+            let f = v3(g.range(0.1, 1.0), g.range(0.1, 1.0), g.range(0.1, 1.0));
+            let n = 4 + g.below(9);
+            let p: Vec<V3> = (0..n).map(|_| v3(g.range(-10.0, 10.0) * f.x, g.range(-10.0, 10.0) * f.y, g.range(-10.0, 10.0) * f.z)).collect();
+            let Some(h) = hull(&p) else { continue };
+            let r = g.range(0.1, 2.0);
+            let b = h.grown(r).unwrap();
+            let far = b.verts.iter().map(|&v| (v - h.nearest(v)).len() / r).fold(0.0, f64::max);
+            assert!(far < 1.5 + 1e-9, "{far} with {} faces around {}", b.planes.len(), h.planes.len());
+            assert!(b.planes.len() < 80, "{} faces around {}", b.planes.len(), h.planes.len());
+            most = most.max(far);
+        }
+        assert!(most > 1.3, "{most}: nothing here was slender");
     }
 
     #[test]
