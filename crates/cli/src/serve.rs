@@ -1,14 +1,14 @@
 //! The web app and the API for this machine.
 
+use crate::http::{Reply, Request, listen};
 use clap::Args;
 use rrtisan_engine::api::call_bytes;
 use rust_embed::RustEmbed;
 use std::collections::HashMap;
-use std::io::{Cursor, Read};
+use std::net::{Ipv4Addr, Ipv6Addr, TcpListener};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
-use tiny_http::{Header, Method, Request, Response, Server};
 
 #[derive(RustEmbed)]
 #[folder = "../../web/dist"]
@@ -33,119 +33,105 @@ const MOST: u64 = 80 << 20;
 
 pub fn serve(a: &Serve) -> Result<bool, String> {
     // Only this machine: the API runs planners for whoever asks.
-    let bind = |p: u16| Server::http(("127.0.0.1", p));
-    let server = match a.port {
+    let bind = |p: u16| TcpListener::bind((Ipv4Addr::LOCALHOST, p));
+    let one = match a.port {
         Some(p) => bind(p).map_err(|e| format!("port {p}: {e}"))?,
         // The usual port may be taken by another rrtisan.
         None => bind(PORT).or_else(|_| bind(0)).map_err(|e| e.to_string())?,
     };
-    let port = server.server_addr().to_ip().map_or(PORT, |a| a.port());
+    let port = one.local_addr().map_err(|e| e.to_string())?.port();
+    // The name localhost may stand for either address, and some systems wait for a while before they try the second one.
+    let two = TcpListener::bind((Ipv6Addr::LOCALHOST, port)).ok();
     let url = format!("http://localhost:{port}");
     println!("rrtisan {} at {url}", env!("CARGO_PKG_VERSION"));
     println!("Ctrl+C ends it");
     if !a.no_open {
         open(&url);
     }
-    let server = Arc::new(server);
-    let n = std::thread::available_parallelism().map_or(4, |n| n.get()).max(4);
     std::thread::scope(|s| {
-        for _ in 0..n {
-            let server = server.clone();
-            s.spawn(move || {
-                while let Ok(r) = server.recv() {
-                    answer(r, port);
-                }
-            });
+        if let Some(two) = two {
+            s.spawn(move || listen(two, move |r| answer(r, port)));
         }
+        listen(one, move |r| answer(r, port));
     });
     Ok(true)
 }
 
-fn header(k: &str, v: &str) -> Header {
-    Header::from_bytes(k, v).expect("a plain header")
-}
-
-fn answer(mut r: Request, port: u16) {
-    let get = |k: &'static str| r.headers().iter().find(|h| h.field.equiv(k)).map(|h| h.value.as_str().to_string());
+fn answer(r: &mut Request, port: u16) -> Reply {
     // A page from elsewhere must not use the server through the browser, neither by a name that it points to this
     // machine nor by a form.
-    let here = |h: &str| ["localhost", "127.0.0.1"].iter().any(|n| h == format!("{n}:{port}"));
-    let host = get("Host").is_some_and(|h| here(&h));
-    let origin = get("Origin").is_none_or(|o| o.strip_prefix("http://").is_some_and(here));
+    let here = |h: &str| ["localhost", "127.0.0.1", "[::1]"].iter().any(|n| h == format!("{n}:{port}"));
+    let host = r.header("Host").is_some_and(here);
+    let origin = r.header("Origin").is_none_or(|o| o.strip_prefix("http://").is_some_and(here));
     if !host || !origin {
-        let _ = r.respond(Response::from_string("this address is not served").with_status_code(403));
-        return;
+        return Reply::text(403, "this address is not served");
     }
-    let (path, query) = r.url().split_once('?').map_or((r.url().to_string(), String::new()), |(p, q)| (p.to_string(), q.to_string()));
-    if path == "/api/stop" && *r.method() == Method::Post {
-        if let Some(stop) = RUNS.lock().ok().as_mut().and_then(|m| m.get_or_insert_default().get(&query).cloned()) {
-            stop.store(true, Ordering::Relaxed);
+    let post = r.method == "POST";
+    match r.path.as_str() {
+        "/api/stop" if post => {
+            if let Some(stop) = RUNS.lock().ok().as_mut().and_then(|m| m.get_or_insert_default().get(&r.query).cloned()) {
+                stop.store(true, Ordering::Relaxed);
+            }
+            Reply::text(204, "")
         }
-        let _ = r.respond(Response::empty(204));
-        return;
+        "/api" if post => api(r),
+        "/api" | "/api/stop" => Reply::text(405, "the API takes POST"),
+        _ if post => Reply::text(405, "pages are read with GET"),
+        path => page(path.trim_start_matches('/')),
     }
-    if path == "/api" {
-        if *r.method() != Method::Post {
-            let _ = r.respond(Response::from_string("the API takes POST").with_status_code(405));
-            return;
-        }
-        let name = get("X-Run").filter(|n| n.len() < 64);
-        let mut body = Vec::new();
-        if r.as_reader().take(MOST + 1).read_to_end(&mut body).is_err() || body.len() as u64 > MOST {
-            let _ = r.respond(Response::from_string("the request is too large").with_status_code(413));
-            return;
-        }
-        let stop = Arc::new(AtomicBool::new(false));
-        if let (Some(n), Ok(mut m)) = (&name, RUNS.lock()) {
-            m.get_or_insert_default().insert(n.clone(), stop.clone());
-        }
-        let t = Instant::now();
-        // Plain JSON for people and scripts, the packed form for the app.
-        let packed = get_type(&r) == "application/octet-stream";
-        if !packed {
-            let mut b = (body.len() as u32).to_le_bytes().to_vec();
-            b.append(&mut body);
-            body = b;
-        }
-        // A planner that breaks takes its request with it and not the server.
-        let out = std::panic::catch_unwind(|| call_bytes(&body, &|| t.elapsed().as_secs_f64() * 1e3, &|_| !stop.load(Ordering::Relaxed)));
-        if let (Some(n), Ok(mut m)) = (&name, RUNS.lock()) {
-            m.get_or_insert_default().remove(n);
-        }
-        let Ok(mut out) = out else {
-            let _ = r.respond(Response::from_string("{\"error\":\"the planner failed\"}").with_status_code(500));
-            return;
-        };
-        if !packed {
-            let n = u32::from_le_bytes([out[0], out[1], out[2], out[3]]) as usize;
-            out = out[4..4 + n].to_vec();
-        }
-        let kind = if packed { "application/octet-stream" } else { "application/json" };
-        let _ = r.respond(Response::from_data(out).with_header(header("Content-Type", kind)));
-        return;
-    }
-    let name = path.trim_start_matches('/');
-    let file = App::get(if name.is_empty() { "index.html" } else { name });
-    let _ = match file {
-        Some(f) => {
-            let kind = f.metadata.mimetype().to_string();
-            // Files with a hash in their name never change.
-            let keep = if name.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
-            let n = f.data.len();
-            r.respond(Response::new(
-                200.into(),
-                vec![header("Content-Type", &kind), header("Cache-Control", keep)],
-                Cursor::new(f.data.into_owned()),
-                Some(n),
-                None,
-            ))
-        }
-        None => r.respond(Response::from_string("not found").with_status_code(404)),
-    };
 }
 
-fn get_type(r: &Request) -> String {
-    r.headers().iter().find(|h| h.field.equiv("Content-Type")).map_or(String::new(), |h| h.value.as_str().to_string())
+/// A name for a run is there while it runs, also if that ends in a crash.
+struct Named(Option<String>);
+
+impl Drop for Named {
+    fn drop(&mut self) {
+        if let (Some(n), Ok(mut m)) = (&self.0, RUNS.lock()) {
+            m.get_or_insert_default().remove(n);
+        }
+    }
+}
+
+fn api(r: &mut Request) -> Reply {
+    let name = r.header("X-Run").filter(|n| n.len() < 64).map(str::to_string);
+    // Plain JSON for people and scripts, the packed form for the app.
+    let packed = r.header("Content-Type") == Some("application/octet-stream");
+    let Some(mut body) = r.body(MOST) else {
+        return Reply::text(413, "the request is too large");
+    };
+    let stop = Arc::new(AtomicBool::new(false));
+    if let (Some(n), Ok(mut m)) = (&name, RUNS.lock()) {
+        m.get_or_insert_default().insert(n.clone(), stop.clone());
+    }
+    let _named = Named(name);
+    let t = Instant::now();
+    if !packed {
+        let mut b = (body.len() as u32).to_le_bytes().to_vec();
+        b.append(&mut body);
+        body = b;
+    }
+    // A planner that breaks takes its request with it and not the server.
+    let out = std::panic::catch_unwind(|| call_bytes(&body, &|| t.elapsed().as_secs_f64() * 1e3, &|_| !stop.load(Ordering::Relaxed)));
+    match out {
+        Err(_) => Reply::new(500, "application/json", &b"{\"error\":\"the planner failed\"}"[..]),
+        Ok(out) if packed => Reply::new(200, "application/octet-stream", out),
+        Ok(out) => {
+            let n = u32::from_le_bytes([out[0], out[1], out[2], out[3]]) as usize;
+            Reply::new(200, "application/json", out[4..4 + n].to_vec())
+        }
+    }
+}
+
+fn page(name: &str) -> Reply {
+    let name = if name.is_empty() { "index.html" } else { name };
+    match App::get(name) {
+        // Files with a hash in their name never change.
+        Some(f) => {
+            let keep = if name.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
+            Reply { keep, ..Reply::new(200, f.metadata.mimetype().to_string(), f.data) }
+        }
+        None => Reply::text(404, "not found"),
+    }
 }
 
 /// Opens the browser; without one the address in the terminal is enough.

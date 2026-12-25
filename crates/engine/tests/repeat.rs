@@ -1,0 +1,47 @@
+//! Equal settings give equal runs on every machine: every planner and its flight against hashes that are written down.
+
+use rrtisan_engine::fly::fly;
+use rrtisan_engine::physics::Wind;
+use rrtisan_engine::planner::{PLANNERS, Settings, hash, refuses, run};
+use rrtisan_engine::scene::Scene;
+use rrtisan_engine::world::World;
+
+const MAPS: &[(&str, &str)] = &[
+    ("clutter", include_str!("../../../examples/clutter.rrtmap")),
+    ("forest", include_str!("../../../examples/forest.rrtmap")),
+    ("city", include_str!("../../../examples/city.rrtmap")),
+    ("lanes", include_str!("../../../examples/lanes.rrtmap")),
+    ("low-altitude-traffic", include_str!("../../../examples/low-altitude-traffic.rrtmap")),
+];
+
+/// One line for each run: the map, the planner, the hash of the run and that of its flight in wind.
+fn told() -> String {
+    let mut out = String::new();
+    for (name, text) in MAPS {
+        let s = Scene::read(text).unwrap();
+        let w = World::new(&s).unwrap();
+        for p in PLANNERS.iter().filter(|p| refuses(p, &w).is_none()) {
+            let set = Settings { planner: p.id.into(), samples: 2000, stop_at_goal: false, ..Default::default() };
+            // The clock stands still: it must not have a say.
+            let r = run(&s, &w, &set, false, &|| 0.0, &|_| true).unwrap().0;
+            let wind = Wind { speed: 5.0, to: 137.5, gusts: 1.0, seed: 3 };
+            // The last place, speed and attitude depend on every step before them.
+            let f = fly(&s, &r.path, wind).map(|f| hash(f.track.last().unwrap().iter().chain([&f.jerk, &f.seconds]).map(|x| x.to_bits())));
+            out += &format!("{name} {} {} {}\n", p.id, r.hash, f.unwrap_or("-".into()));
+        }
+    }
+    out
+}
+
+#[test]
+fn runs_and_flights_are_the_ones_that_are_written_down() {
+    let now = told();
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/hashes.txt");
+    if std::env::var_os("RRTISAN_WRITE_HASHES").is_some() {
+        return std::fs::write(file, now).unwrap();
+    }
+    // A checkout may have changed the line ends.
+    let then = std::fs::read_to_string(file).unwrap().replace('\r', "");
+    let other: Vec<&str> = now.lines().filter(|l| !then.lines().any(|t| t == *l)).collect();
+    assert!(other.is_empty() && now.lines().count() == then.lines().count(), "these differ from tests/hashes.txt:\n{}", other.join("\n"));
+}

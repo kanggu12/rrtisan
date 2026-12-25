@@ -14,7 +14,7 @@ path = "src/main.rs"
 rrtisan-engine = { path = "../engine" }
 clap = { version = "4.6.10", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
-# A small HTTP server without a runtime around it: the program serves one person at a time.
-tiny_http = "0.12.0"
 # The web app inside the program, so that one file is all there is to install.
 rust-embed = { version = "8.14.0", features = ["mime-guess"] }
+# Memory by one allocator on every system: those of the systems differ in speed by a multiple, and times are compared here.
+mimalloc = { version = "3.7.3", default-features = false }

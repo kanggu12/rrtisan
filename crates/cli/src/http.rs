@@ -1,0 +1,184 @@
+//! A small HTTP server for one person on this machine.
+//!
+//! Every connection has a thread of its own. A browser opens a handful at the same moment and keeps them for minutes,
+//! so none may wait for another one to end.
+
+use std::borrow::Cow;
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// The longest head of a request; browsers send about one thousandth of it.
+const HEAD: u64 = 64 << 10;
+/// Connections at the same time. A page has six.
+const MOST: usize = 256;
+
+pub struct Request<'a> {
+    pub method: String,
+    pub path: String,
+    pub query: String,
+    headers: Vec<(String, String)>,
+    /// What is left of the body, and where it comes from.
+    left: u64,
+    from: &'a mut BufReader<TcpStream>,
+    /// The client waits for a word before it sends the body.
+    asks: bool,
+}
+
+impl Request<'_> {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.iter().find(|h| h.0.eq_ignore_ascii_case(name)).map(|h| h.1.as_str())
+    }
+
+    /// The body, or `None` if it is longer than `most` or does not come.
+    pub fn body(&mut self, most: u64) -> Option<Vec<u8>> {
+        if self.left > most {
+            return None;
+        }
+        if self.asks && self.left > 0 {
+            self.from.get_mut().write_all(b"HTTP/1.1 100 Continue\r\n\r\n").ok()?;
+        }
+        let mut b = Vec::with_capacity(self.left as usize);
+        let n = self.from.take(self.left).read_to_end(&mut b).ok()? as u64;
+        let whole = n == self.left;
+        self.left -= n;
+        whole.then_some(b)
+    }
+}
+
+pub struct Reply {
+    pub status: u16,
+    pub kind: Cow<'static, str>,
+    /// For the header Cache-Control.
+    pub keep: &'static str,
+    pub body: Cow<'static, [u8]>,
+}
+
+impl Reply {
+    pub fn new(status: u16, kind: impl Into<Cow<'static, str>>, body: impl Into<Cow<'static, [u8]>>) -> Reply {
+        Reply { status, kind: kind.into(), keep: "no-store", body: body.into() }
+    }
+
+    pub fn text(status: u16, t: &'static str) -> Reply {
+        Reply::new(status, "text/plain; charset=utf-8", t.as_bytes())
+    }
+}
+
+/// Answers whoever comes, for ever.
+pub fn listen(at: TcpListener, answer: impl Fn(&mut Request) -> Reply + Send + Sync + Copy + 'static) {
+    static OPEN: AtomicUsize = AtomicUsize::new(0);
+    /// Counts the connection for as long as it is there, however its thread ends.
+    struct Seat;
+    impl Drop for Seat {
+        fn drop(&mut self) {
+            OPEN.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+    for s in at.incoming() {
+        let Ok(s) = s else {
+            // Too many open files, or a client that has gone already. The next one may do better in a moment.
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            continue;
+        };
+        OPEN.fetch_add(1, Ordering::Relaxed);
+        let seat = Seat;
+        if OPEN.load(Ordering::Relaxed) > MOST {
+            continue;
+        }
+        let run = move || {
+            let _seat = seat;
+            // Errors here are those of a client that has gone.
+            let _ = talk(s, answer);
+        };
+        // Without another thread the client is turned away, and the others go on.
+        let _ = std::thread::Builder::new().name("connection".into()).spawn(run);
+    }
+}
+
+/// One request after the other, until one side has enough.
+fn talk(s: TcpStream, answer: impl Fn(&mut Request) -> Reply) -> io::Result<()> {
+    // Answers are written in one piece; nothing is won by waiting for more.
+    s.set_nodelay(true)?;
+    let mut from = BufReader::new(s);
+    loop {
+        let mut r = match head(&mut from) {
+            Ok(Some(r)) => r,
+            Ok(None) => return Ok(()),
+            Err(why) => return send(from.get_mut(), &why, false, false),
+        };
+        let mut go_on = r.header("Connection").is_none_or(|c| !c.eq_ignore_ascii_case("close"));
+        let only_head = r.method == "HEAD";
+        let reply = answer(&mut r);
+        // A body that nobody has read is in the way of the next request.
+        go_on &= r.left == 0;
+        send(from.get_mut(), &reply, only_head, go_on)?;
+        if !go_on {
+            return Ok(());
+        }
+    }
+}
+
+/// Reads up to the empty line; `None` if the client has gone, and the answer to give if this is no request.
+fn head(from: &mut BufReader<TcpStream>) -> Result<Option<Request<'_>>, Reply> {
+    let mut lines = Vec::new();
+    let mut room = HEAD;
+    loop {
+        let mut l = Vec::new();
+        match from.by_ref().take(room).read_until(b'\n', &mut l) {
+            Ok(0) if room > 0 => return Ok(None),
+            Err(_) => return Ok(None),
+            Ok(n) => room -= n as u64,
+        }
+        if !l.ends_with(b"\n") {
+            return if room == 0 { Err(Reply::text(431, "the head of the request is too long")) } else { Ok(None) };
+        }
+        let l = String::from_utf8_lossy(&l).trim_end_matches(['\r', '\n']).to_string();
+        match l.is_empty() {
+            // Some clients end the request before with one line too many.
+            true if lines.is_empty() => {}
+            true => break,
+            false => lines.push(l),
+        }
+    }
+    let bad = || Reply::text(400, "this is not a request");
+    let mut first = lines[0].split(' ');
+    let (Some(method), Some(target), Some("HTTP/1.1" | "HTTP/1.0"), None) = (first.next(), first.next(), first.next(), first.next()) else {
+        return Err(bad());
+    };
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let headers: Vec<(String, String)> =
+        lines[1..].iter().map(|l| l.split_once(':').map(|(k, v)| (k.to_string(), v.trim().to_string()))).collect::<Option<_>>().ok_or_else(bad)?;
+    let get = |k: &str| headers.iter().find(|h| h.0.eq_ignore_ascii_case(k)).map(|h| h.1.as_str());
+    if get("Transfer-Encoding").is_some() {
+        return Err(Reply::text(411, "the request needs a Content-Length"));
+    }
+    let left = get("Content-Length").map_or(Ok(0), str::parse).map_err(|_| bad())?;
+    let asks = get("Expect").is_some_and(|e| e.eq_ignore_ascii_case("100-continue"));
+    Ok(Some(Request { method: method.into(), path: path.into(), query: query.into(), headers, left, from, asks }))
+}
+
+fn send(to: &mut TcpStream, r: &Reply, only_head: bool, go_on: bool) -> io::Result<()> {
+    let word = match r.status {
+        200 => "OK",
+        204 => "No Content",
+        400 => "Bad Request",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        411 => "Length Required",
+        413 => "Content Too Large",
+        431 => "Request Header Fields Too Large",
+        _ => "Internal Server Error",
+    };
+    let mut b = format!("HTTP/1.1 {} {word}\r\n", r.status);
+    // An answer without content has neither a length nor a kind.
+    if r.status != 204 {
+        b += &format!("Content-Length: {}\r\nContent-Type: {}\r\nCache-Control: {}\r\nX-Content-Type-Options: nosniff\r\n", r.body.len(), r.kind, r.keep);
+    }
+    b += if go_on { "\r\n" } else { "Connection: close\r\n\r\n" };
+    let mut b = b.into_bytes();
+    if !only_head && r.status != 204 {
+        b.extend_from_slice(&r.body);
+    }
+    to.write_all(&b)
+}

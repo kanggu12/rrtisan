@@ -2,6 +2,7 @@
 
 mod bench;
 mod drill;
+mod http;
 mod lessons;
 mod plug;
 mod serve;
@@ -17,6 +18,10 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
+
+/// The same on every system, so that times can be compared.
+#[global_allocator]
+static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 #[derive(Parser)]
 #[command(name = "rrtisan", version, about = "Path planning simulator: RRT and its relatives in the plane, in space, and among moving obstacles")]
