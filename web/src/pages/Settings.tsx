@@ -2,16 +2,8 @@
 import { Play, Shuffle, Square } from "lucide-react";
 import type { Post, Settings as Set } from "../engine/types";
 import { NumberField, Segments, Select, Switch } from "../parts/controls";
-import { map, plan, planners, repeat, settings, state, stop, use, work } from "../store";
+import { kinds, map, plan, planners, repeat, settings, state, stop, use, work } from "../store";
 import { num, t } from "../words";
-
-const groups: [string, string[]][] = [
-  ["Tight paths", ["contact"]],
-  ["Trees", ["rrt", "rrt-connect", "tri-rrt", "tri-rrt-connect", "rrt-star", "rrt-star-connect", "quick-rrt-star", "quick-rrt-star-connect", "informed-rrt-star"]],
-  ["Trees in space-time", ["st-rrt-star"]],
-  ["Graphs and grids", ["visibility-graph", "a-star", "theta-star", "sipp"]],
-];
-export const order = groups.flatMap((g) => g[1]);
 
 // Why a planner cannot take the map, in a few words.
 export function no(id: string, refused: Record<string, string>): string | undefined {
@@ -47,7 +39,7 @@ export function Settings() {
           label={t("Planner")}
           value={s.planner}
           onChange={(planner) => set({ planner })}
-          options={groups.flatMap(([g, ids]) => ids.flatMap((id) => list.filter((p) => p.id === id).map((p) => ({ value: id, label: p.name, disabled: no(id, refused), group: t(g) }))))}
+          options={kinds.flatMap(([g, ids]) => ids.flatMap((id) => list.filter((p) => p.id === id).map((p) => ({ value: id, label: p.name, disabled: no(id, refused), group: t(g) }))))}
         />
         {now && (
           <p className="mt-2 text-xs text-ink-2">
@@ -70,6 +62,7 @@ export function Settings() {
           {has("cell") && <NumberField label={t("Cell size")} value={s.cell} auto={field.cell} onChange={(cell) => set({ cell })} min={1e-9} tip={t("Distance of the points of the grid.")} />}
           {has("speed") && <NumberField label={t("Speed")} value={s.speed} auto={field.speed} onChange={(speed) => set({ speed })} min={1e-9} tip={t("Speed of the vehicle on the grid.")} />}
           {has("batch") && <NumberField label={t("Candidates")} value={s.batch} onChange={(x) => set({ batch: x })} min={1} max={256} whole tip={t("Paths per round, of which the most promising is pulled tight.")} />}
+          <NumberField label={t("Margin")} value={s.margin} onChange={(x) => set({ margin: x! })} min={0} max={1e6} tip={t("Distance that is kept from the obstacles beyond the radius of the vehicle, as room for the arcs in which it turns.")} />
         </div>
         <div className="mt-2">
           {has("stop_at_goal") && <Switch label={t("Stop at the first path")} on={s.stop_at_goal} onChange={(x) => set({ stop_at_goal: x })} />}

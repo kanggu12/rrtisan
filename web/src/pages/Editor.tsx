@@ -117,8 +117,8 @@ export function MapPane() {
           <h3 className="mb-2">{t("Vehicle")}</h3>
           <div className="grid grid-cols-3 gap-3">
             <NumberField label={t("Radius")} value={m.vehicle.radius} onChange={(x) => car("radius", x!)} min={0} max={1e6} />
-            <NumberField label={t("Top speed")} value={m.vehicle.speed} onChange={(x) => car("speed", x!)} min={1e-6} max={1e7} />
-            <NumberField label={t("Acceleration")} value={m.vehicle.accel} onChange={(x) => car("accel", x!)} min={1e-6} max={1e7} />
+            <NumberField label={t("Speed")} value={m.vehicle.speed} onChange={(x) => car("speed", x!)} min={1e-6} max={1e7} />
+            <NumberField label={t("Accel.")} value={m.vehicle.accel} onChange={(x) => car("accel", x!)} min={1e-6} max={1e7} />
           </div>
         </div>
       </div>

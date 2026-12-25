@@ -126,7 +126,9 @@ impl Region {
                 if k == l && (j == i + 1 || (i == 0 && j == n - 1)) {
                     continue;
                 }
-                if turn(a, b, c) * turn(a, b, d) <= 0.0 && turn(c, d, a) * turn(c, d, b) <= 0.0 {
+                // Edges on one line pass the test of the sides wherever they are, so their boxes have to meet too.
+                let meet = |k: usize| a[k].min(b[k]) <= c[k].max(d[k]) && c[k].min(d[k]) <= a[k].max(b[k]);
+                if meet(0) && meet(1) && turn(a, b, c) * turn(a, b, d) <= 0.0 && turn(c, d, a) * turn(c, d, b) <= 0.0 {
                     return true;
                 }
             }

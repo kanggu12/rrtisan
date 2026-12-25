@@ -35,7 +35,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
   }, [flight]);
   const [land, setLand] = useState<ReturnType<NonNullable<typeof s>["heights"]> | null>(null);
   useEffect(() => {
-    setLand(m.dim === 3 && s && flight && flight.track.length > 2 ? s.heights(flight.track, 160) : null);
+    setLand(m.dim === 3 && s && flight && flight.track.length > 2 ? s.heights(flight.track, 400) : null);
   }, [m, s, flight]);
 
   // ---- the shape of the path: by how much it turns at each corner, and where
@@ -98,13 +98,13 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
         </Figure>
       )}
       {fly && land && (
-        <Figure title={t("Height over the ground")} keys={[{ key: "h", name: t("vehicle"), color: "var(--gold)" }, { key: "u", name: t("under it"), color: "var(--ink-3)" }, ...(land.over.length ? [{ key: "o", name: t("over it"), color: "var(--blue)" }] : [])]}>
+        <Figure title={t("Height over the ground")} keys={[{ key: "h", name: t("vehicle"), color: "var(--gold)" }, { key: "u", name: t("under it"), color: "var(--ink-3)" }, ...(land.over.some((p) => Number.isFinite(p[1])) ? [{ key: "o", name: t("over it"), color: "var(--blue)" }] : [])]}>
           <Curves
             name={t("Height over the ground")}
             height={140}
             curves={[
               { key: "u", name: t("under it"), color: "var(--ink-3)", p: land.under, fill: true, width: 1.5 },
-              ...(land.over.length ? [{ key: "o", name: t("over it"), color: "var(--blue)", p: land.over, width: 1.5, dash: true }] : []),
+              ...(land.over.some((p) => Number.isFinite(p[1])) ? [{ key: "o", name: t("over it"), color: "var(--blue)", p: land.over, width: 1.5 }] : []),
               { key: "h", name: t("vehicle"), color: "var(--gold)", p: fly.height },
             ]}
             ax={time}

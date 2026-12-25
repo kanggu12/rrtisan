@@ -10,6 +10,7 @@ pub mod kd;
 pub mod math;
 pub mod planner;
 pub mod polygon;
+pub mod random;
 pub mod scene;
 pub mod taut;
 pub mod trace;

@@ -112,10 +112,11 @@ void ask<{ planners: Info[] }>({ op: "planners" }).then(
 export const settings = kept<Settings>("settings", {
   planner: "contact",
   seed: 1,
-  samples: 2000,
+  samples: 5000,
   stop_at_goal: true,
   depth: 1,
   goal_bias: 0.05,
+  margin: 0,
   skip_blocked: false,
   informed: false,
   post: "none",
@@ -141,8 +142,8 @@ async function look() {
   while (stale) {
     stale = false;
     try {
-      const { planner, step, gamma, reach, epsilon, cell, speed } = settings.get();
-      state.set({ ok: true, is: await ask<Inspect>({ op: "inspect", map: map.get(), settings: { planner, step, gamma, reach, epsilon, cell, speed } }) });
+      const { planner, step, gamma, reach, epsilon, cell, speed, margin } = settings.get();
+      state.set({ ok: true, is: await ask<Inspect>({ op: "inspect", map: map.get(), settings: { planner, step, gamma, reach, epsilon, cell, speed, margin } }) });
     } catch (e) {
       state.set({ ok: false, fault: (e as Error).message });
     }
@@ -273,6 +274,15 @@ map.on(() => mode.get() === "map" && live.get() && void follow());
 
 // ---- comparing
 
+// The order in which planners are listed everywhere, by kind.
+export const kinds: [string, string[]][] = [
+  ["Tight paths", ["contact"]],
+  ["Trees", ["rrt", "rrt-connect", "tri-rrt", "tri-rrt-connect", "rrt-star", "rrt-star-connect", "quick-rrt-star", "quick-rrt-star-connect", "informed-rrt-star"]],
+  ["Trees in space-time", ["st-rrt-star"]],
+  ["Graphs and grids", ["visibility-graph", "a-star", "theta-star", "sipp"]],
+];
+export const order = kinds.flatMap((g) => g[1]);
+
 // A planner keeps its colour for as long as it is chosen; more than six at once cannot be told apart by colour, so
 // the others are grey and carry their names.
 export const slots = kept<Record<string, number>>("slots", { contact: 1, "informed-rrt-star": 2, "quick-rrt-star-connect": 3, "tri-rrt-connect": 4, "rrt-connect": 5 });
@@ -304,7 +314,7 @@ export async function compare() {
   const c = chosen.get();
   const s = state.get();
   const refused = s?.ok ? s.is.refused : {};
-  const list = planners.get().filter((p) => c.list.includes(p.id) && !refused[p.id]);
+  const list = order.flatMap((id) => planners.get().filter((p) => p.id === id && c.list.includes(id) && !refused[id]));
   const rows = list.map((p) => ({ planner: p.id, runs: [] as Run[], of: p.uses.includes("seed") ? c.seeds : 1 }));
   const jobs = rows.flatMap((r) => Array.from({ length: r.of }, (_, i) => ({ r, seed: c.first + i })));
   // Seeds first, then planners: the picture of all of them grows at the same time.

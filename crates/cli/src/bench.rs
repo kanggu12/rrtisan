@@ -4,7 +4,6 @@ use crate::{Tune, read_map, say};
 use clap::Args;
 use rrtisan_engine::exact::each;
 use rrtisan_engine::planner::{Run, info, refuses, run};
-use rrtisan_engine::world::World;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -62,7 +61,7 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
     }
     for path in &b.maps {
         let s = read_map(path)?;
-        let w = World::new(&s)?;
+        let w = b.tune.settings("rrt", 1)?.world(&s)?;
         let every = b.planners.iter().any(|p| p == "all");
         let list: Vec<String> = if every {
             rrtisan_engine::planner::PLANNERS.iter().filter(|p| refuses(p, &w).is_none()).map(|p| p.id.into()).collect()

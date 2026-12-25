@@ -33,6 +33,7 @@ export type Settings = {
   reach?: number;
   depth: number;
   goal_bias: number;
+  margin: number;
   skip_blocked: boolean;
   informed: boolean;
   post: Post;

@@ -14,6 +14,8 @@ async function page(theme, lang, size = [1440, 900]) {
   const c = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1, colorScheme: theme, locale: lang === "ko" ? "ko-KR" : "en-US" });
   await c.addInitScript(([t, l]) => (localStorage.setItem("theme", t), localStorage.setItem("lang", l)), [theme, lang]);
   const p = await c.newPage();
+  p.setDefaultTimeout(4000);
+  p.setDefaultNavigationTimeout(20000);
   const said = new Set();
   p.on("console", (m) => !said.has(m.text().slice(-60)) && said.add(m.text().slice(-60)) && ["error", "warning"].includes(m.type()) && !m.text().includes("GPU stall") && console.log(`  ${m.type()}: ${m.text().slice(0, 300)}`));
   p.on("pageerror", (e) => console.log("  page error:", e.message));

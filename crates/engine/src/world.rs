@@ -359,6 +359,11 @@ impl World {
         self.inside(a.q, 1e-9) && !self.near(a, a, |i| self.parts[i].holds(a, grow))
     }
 
+    /// Whether an event lies inside one obstacle.
+    pub fn inside_body(&self, body: usize, a: Event) -> bool {
+        self.parts.iter().any(|p| p.body as usize == body && p.holds(a, MARGIN))
+    }
+
     pub fn cost(&self, a: Event, b: Event) -> f64 {
         if self.moving { action(a, b) } else { (b.q - a.q).len() }
     }

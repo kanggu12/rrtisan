@@ -23,7 +23,7 @@ pub struct Flight {
     pub accel: Vec<f64>,
     pub near: Vec<Option<f64>>,
     pub seconds: f64,
-    /// Greatest distance from the planned place at the same time.
+    /// Greatest distance from the path: on maps with motion from its place at the same time.
     pub off: f64,
     /// Least distance between the surface of the vehicle and an obstacle, and when that was.
     pub clearance: Option<f64>,
@@ -78,6 +78,8 @@ pub fn fly(s: &Scene, path: &[Event]) -> Option<Flight> {
         (v, a, (c - a) / LAG)
     };
     let mut skip = 0usize;
+    // The line of the path that the vehicle is on.
+    let mut leg = 0usize;
     for k in 0..=steps {
         let t = k as f64 * dt;
         if k % every == 0 || k == steps {
@@ -85,7 +87,20 @@ pub fn fly(s: &Scene, path: &[Event]) -> Option<Flight> {
             f.accel.push(a.len());
             f.near.push(distance_at(s, Event { q, t }).map(|d| d - s.vehicle.radius));
         }
-        f.off = f.off.max((q - at(t).0).len());
+        f.off = f.off.max(if s.moving() {
+            while leg + 2 < p.len() && p[leg + 1].t <= t {
+                leg += 1;
+            }
+            let (a, b) = (p[leg], p[leg + 1]);
+            (a.q.lerp(b.q, ((t - a.t) / (b.t - a.t).max(1e-9)).clamp(0.0, 1.0)) - q).len()
+        } else {
+            // The corner that it comes from may still be the nearest one, or the next line already.
+            let far = |k: usize| to_line(q, p[k].q, p[k + 1].q);
+            while leg + 2 < p.len() && far(leg + 1) <= far(leg) {
+                leg += 1;
+            }
+            far(leg)
+        });
         f.top_speed = f.top_speed.max(v.len());
         f.top_accel = f.top_accel.max(a.len());
         if skip == 0 {
@@ -116,6 +131,12 @@ pub fn fly(s: &Scene, path: &[Event]) -> Option<Flight> {
     }
     f.hit = f.clearance.is_some_and(|c| c < 0.0);
     Some(f)
+}
+
+fn to_line(q: V3, a: V3, b: V3) -> f64 {
+    let u = b - a;
+    let r = ((q - a).dot(u) / u.len2().max(1e-300)).clamp(0.0, 1.0);
+    (a + u * r - q).len()
 }
 
 fn fastest(s: &Scene) -> f64 {

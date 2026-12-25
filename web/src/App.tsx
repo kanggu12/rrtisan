@@ -1,10 +1,11 @@
-import { CircleHelp, FilePlus, FolderOpen, Moon, Save, Sun } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { CircleHelp, Dices, FilePlus, FolderOpen, Moon, Save, Sun } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { choose, example, examples, leave, openFile, saveMap } from "./files";
 import { Compare } from "./pages/Compare";
 import { EditorLayer, MapPane, ObstaclePane, Tools } from "./pages/Editor";
 import { Help } from "./pages/Help";
 import { Playback } from "./pages/Playback";
+import { Random } from "./pages/Random";
 import { Result } from "./pages/Result";
 import { Settings } from "./pages/Settings";
 import { View } from "./pages/View";
@@ -16,13 +17,20 @@ import { lang, setLang, t } from "./words";
 import { version } from "./version";
 
 const titles: Record<string, string> = {
+  city: "City crossing",
   "low-altitude-traffic": "Low-altitude traffic",
+  forest: "Forest",
+  lanes: "Eight lanes",
+  clutter: "Clutter",
+  maze: "Maze",
 };
 
 export function App() {
   const page = use(mode);
   const [help, setHelp] = useState(false);
+  const [dice, setDice] = useState(false);
   const [over, setOver] = useState(false);
+  const [closeHelp, closeDice] = [useCallback(() => setHelp(false), []), useCallback(() => setDice(false), [])];
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement).closest("input, textarea");
@@ -57,7 +65,7 @@ export function App() {
   }, []);
   // The first picture is a finished plan on a map that has something to show.
   useEffect(() => {
-    void example("low-altitude-traffic").then(() => {
+    void example("city").then(() => {
       const off = state.on(() => state.get()?.ok && (off(), void plan()));
     });
   }, []);
@@ -65,9 +73,10 @@ export function App() {
     <>
       <Canvas />
       {page === "map" && <EditorLayer />}
-      <Header onHelp={() => setHelp(true)} />
+      <Header onHelp={() => setHelp(true)} onRandom={() => setDice(true)} />
       {page === "compare" ? <Compare /> : <Panes left={page === "plan" ? <Settings /> : <MapPane />} right={page === "plan" ? <Result /> : <ObstaclePane />} />}
-      {help && <Help onClose={() => setHelp(false)} />}
+      {dice && <Random onClose={closeDice} />}
+      {help && <Help onClose={closeHelp} />}
       {over && (
         <div className="veil pointer-events-none fixed inset-0 z-50 grid place-items-center">
           <p className="sheet px-5 py-3 font-semibold">{t("Drop a map or a picture")}</p>
@@ -131,7 +140,7 @@ function Right({ box, children }: { box: React.RefObject<HTMLDivElement | null>;
   );
 }
 
-function Header({ onHelp }: { onHelp: () => void }) {
+function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void }) {
   const page = use(mode);
   const dark = use(theme) === "dark";
   const m = use(map);
@@ -183,10 +192,11 @@ function Header({ onHelp }: { onHelp: () => void }) {
             <div className="w-64 py-1">
               {row(<FilePlus size={15} />, t("New flat map"), () => void start(2))}
               {row(<FilePlus size={15} />, t("New map with height"), () => void start(3))}
+              {row(<Dices size={15} />, t("Random map"), onRandom)}
               {row(<FolderOpen size={15} />, t("Open"), () => choose(), "Ctrl O")}
               {row(<Save size={15} />, t("Save"), () => void saveMap(), "Ctrl S")}
               <h3 className="mt-1 border-t border-line px-[10px] pt-2 pb-1">{t("Examples")}</h3>
-              {examples.map((e) => (
+              {[...examples].sort((a, b) => Object.keys(titles).indexOf(a.id) - Object.keys(titles).indexOf(b.id)).map((e) => (
                 <button key={e.id} type="button" className="row" onClick={async () => (close(), (await leave()) && void example(e.id))}>
                   {t(titles[e.id] ?? e.id)}
                 </button>

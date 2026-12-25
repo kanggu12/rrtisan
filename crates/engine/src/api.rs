@@ -9,7 +9,7 @@ use crate::planner::{Ctx, PLANNERS, Settings, Values, refuses, run};
 use crate::polygon::{Region, minus, union};
 use crate::scene::{Obstacle, Scene};
 use crate::world::World;
-use crate::{fly, hull, image, taut};
+use crate::{fly, hull, image, random, taut};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -29,6 +29,15 @@ enum Ask {
     Read { text: String },
     /// A map to the text of its file.
     Write { map: Scene },
+    /// A map by chance.
+    Random {
+        kind: String,
+        seed: u64,
+        #[serde(default = "forty")]
+        count: usize,
+        #[serde(default)]
+        moving: f64,
+    },
     /// Mistakes of a map, the settings that suit it, and why some planners cannot take it.
     Inspect {
         map: Scene,
@@ -61,6 +70,10 @@ enum Ask {
         #[serde(default = "pixel")]
         tolerance: f64,
     },
+}
+
+fn forty() -> usize {
+    40
 }
 
 fn half() -> u8 {
@@ -106,8 +119,9 @@ pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx)
             map.check()?;
             plain(json!({ "text": map.write() }))
         }
+        Ask::Random { kind, seed, count, moving } => plain(json!({ "map": random::random(&kind, seed, count, moving)? })),
         Ask::Inspect { map, settings } => {
-            let w = World::new(&map)?;
+            let w = settings.world(&map)?;
             let ends = [("start", w.start), ("goal", w.goal)];
             let blocked: Vec<&str> = ends.iter().filter(|e| !w.free_at(e.1, -1e-6)).map(|e| e.0).collect();
             let refused: serde_json::Map<String, Value> = PLANNERS.iter().filter_map(|p| refuses(p, &w).map(|r| (p.id.to_string(), json!(r)))).collect();
@@ -123,7 +137,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx)
             }))
         }
         Ask::Run { map, settings, trace } => {
-            let w = World::new(&map)?;
+            let w = settings.world(&map)?;
             let (r, t) = run(&map, &w, &settings, trace, clock, go)?;
             let mut json = json!({ "run": r });
             let mut arrays = Vec::new();

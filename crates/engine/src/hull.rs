@@ -1,6 +1,6 @@
 //! Convex polytopes in space: from points, and from half-spaces.
 
-use crate::math::{V3, v3};
+use crate::math::V3;
 
 /// Half-space `n · x <= d` with a unit normal that points out of the body.
 #[derive(Clone, Copy, Debug)]
@@ -20,34 +20,23 @@ pub struct Poly {
     pub edges: Vec<([usize; 2], [usize; 2])>,
 }
 
-struct Tri {
-    v: [usize; 3],
-    n: V3,
-    d: f64,
+/// Which side of the plane through a, b and c the point d lies on, without a rounding error: positive outside,
+/// where a, b, c run counterclockwise seen from outside.
+fn side(a: V3, b: V3, c: V3, d: V3) -> f64 {
+    let p = |p: V3| robust::Coord3D { x: p.x, y: p.y, z: p.z };
+    -robust::orient3d(p(a), p(b), p(c), p(d))
 }
 
-fn tri(p: &[V3], v: [usize; 3]) -> Option<Tri> {
-    let n = (p[v[1]] - p[v[0]]).cross(p[v[2]] - p[v[0]]);
-    let l = n.len();
-    // A sliver has no normal to speak of.
-    if l < 1e-14 {
-        return None;
-    }
-    let n = n / l;
-    Some(Tri { v, n, d: n.dot(p[v[0]]) })
-}
-
-/// The convex hull, or `None` if the points lie in a plane.
-pub fn hull(points: &[V3]) -> Option<Poly> {
+/// The surface of the hull in triangles, counterclockwise from outside. Every edge has exactly two of them, because
+/// the only question that is asked is answered exactly.
+fn surface(points: &[V3]) -> Option<Vec<[usize; 3]>> {
     if points.len() < 4 || points.iter().any(|p| !p.finite()) {
         return None;
     }
-    // Distances are judged against the size of the body.
+    // Flat bodies are refused by a measure relative to the size.
     let lo = points.iter().fold(points[0], |a, &b| a.min(b));
     let hi = points.iter().fold(points[0], |a, &b| a.max(b));
-    let size = (hi - lo).len();
-    let eps = 1e-10 * size.max(1e-9);
-
+    let eps = 1e-10 * (hi - lo).len().max(1e-9);
     // The first tetrahedron: two points far apart, one far from their line, one far from that plane.
     let far = |f: &dyn Fn(V3) -> f64| -> (usize, f64) {
         let mut best = (0, f64::NEG_INFINITY);
@@ -72,20 +61,16 @@ pub fn hull(points: &[V3]) -> Option<Poly> {
     if d3 < 1e3 * eps {
         return None;
     }
-    let mid = (a + points[i1] + points[i2] + points[i3]) * 0.25;
-    let mut tris: Vec<Tri> = Vec::new();
-    for v in [[i0, i1, i2], [i0, i1, i3], [i0, i2, i3], [i1, i2, i3]] {
-        let t = tri(points, v)?;
-        // The normal has to point away from the middle.
-        tris.push(if t.n.dot(mid) > t.d { tri(points, [v[0], v[2], v[1]])? } else { t });
+    let first = [i0, i1, i2, i3];
+    let mut tris: Vec<[usize; 3]> = Vec::new();
+    for k in 0..4 {
+        let v = [first[(k + 1) % 4], first[(k + 2) % 4], first[(k + 3) % 4]];
+        // The fourth corner is behind each face.
+        let out = side(points[v[0]], points[v[1]], points[v[2]], points[first[k]]);
+        tris.push(if out > 0.0 { [v[0], v[2], v[1]] } else { v });
     }
-
-    for i in 0..points.len() {
-        if [i0, i1, i2, i3].contains(&i) {
-            continue;
-        }
-        let p = points[i];
-        let seen: Vec<bool> = tris.iter().map(|t| t.n.dot(p) - t.d > eps).collect();
+    for i in (0..points.len()).filter(|i| !first.contains(i)) {
+        let seen: Vec<bool> = tris.iter().map(|t| side(points[t[0]], points[t[1]], points[t[2]], points[i]) > 0.0).collect();
         if !seen.contains(&true) {
             continue;
         }
@@ -93,8 +78,8 @@ pub fn hull(points: &[V3]) -> Option<Poly> {
         let mut rim = Vec::new();
         for (t, _) in tris.iter().zip(&seen).filter(|(_, s)| **s) {
             for k in 0..3 {
-                let e = [t.v[k], t.v[(k + 1) % 3]];
-                let twin = |o: &Tri| (0..3).any(|j| o.v[j] == e[1] && o.v[(j + 1) % 3] == e[0]);
+                let e = [t[k], t[(k + 1) % 3]];
+                let twin = |o: &[usize; 3]| (0..3).any(|j| o[j] == e[1] && o[(j + 1) % 3] == e[0]);
                 if tris.iter().zip(&seen).any(|(o, s)| !*s && twin(o)) {
                     rim.push(e);
                 }
@@ -105,96 +90,109 @@ pub fn hull(points: &[V3]) -> Option<Poly> {
             k += 1;
             !seen[k - 1]
         });
-        // Slivers are left out: their neighbours lie in the same plane and are merged below anyway.
-        tris.extend(rim.into_iter().filter_map(|e| tri(points, [e[0], e[1], i])));
+        tris.extend(rim.into_iter().map(|e| [e[0], e[1], i]));
     }
-
-    // Faces: the distinct planes. Every plane keeps all points that lie in it.
-    let mut planes: Vec<Plane> = Vec::new();
-    for t in &tris {
-        if !planes.iter().any(|q| q.n.dot(t.n) > 1.0 - 1e-12 && (q.d - t.d).abs() < 1e-7 * size) {
-            // The support in this direction, so that no point is outside by a rounding error.
-            let d = points.iter().map(|p| p.dot(t.n)).fold(f64::NEG_INFINITY, f64::max);
-            planes.push(Plane { n: t.n, d });
-        }
-    }
-    assemble(points, planes, 1e-8 * size)
+    Some(tris)
 }
 
-/// Corners, faces and edges from the planes of a hull and the points that may be its corners.
-fn assemble(points: &[V3], planes: Vec<Plane>, tol: f64) -> Option<Poly> {
-    let mut out = Poly::default();
-    let id = |p: V3, verts: &mut Vec<V3>| -> usize {
-        match verts.iter().position(|q| (*q - p).len2() < tol * tol) {
-            Some(k) => k,
-            None => {
-                verts.push(p);
-                verts.len() - 1
-            }
+/// The convex hull, or `None` if the points lie in a plane.
+pub fn hull(points: &[V3]) -> Option<Poly> {
+    // Points in nearly one place are one: a body has no use for edges of no length.
+    let lo = points.iter().fold(*points.first()?, |a, &b| a.min(b));
+    let hi = points.iter().fold(points[0], |a, &b| a.max(b));
+    let size = (hi - lo).len().max(1e-9);
+    let mut p: Vec<V3> = Vec::with_capacity(points.len());
+    for &q in points {
+        if !p.iter().any(|&o| (o - q).len2() < 1e-16 * size * size) {
+            p.push(q);
         }
-    };
-    for pl in planes {
-        let on: Vec<V3> = points.iter().copied().filter(|p| (p.dot(pl.n) - pl.d).abs() < tol).collect();
-        let ring = outline(&on, pl.n, tol);
-        if ring.len() < 3 {
+    }
+    let tris = surface(&p)?;
+    let normal = |t: &[usize; 3]| (p[t[1]] - p[t[0]]).cross(p[t[2]] - p[t[0]]);
+    let n: Vec<V3> = tris.iter().map(normal).collect();
+
+    // Triangles in nearly one plane are one face. The largest triangle of each says where that plane is.
+    let mut order: Vec<usize> = (0..tris.len()).collect();
+    order.sort_by(|&a, &b| n[b].len2().total_cmp(&n[a].len2()));
+    let mut face = vec![usize::MAX; tris.len()];
+    let mut planes: Vec<Plane> = Vec::new();
+    for &s in &order {
+        if face[s] != usize::MAX {
             continue;
         }
-        let f: Vec<usize> = ring.into_iter().map(|p| id(p, &mut out.verts)).collect();
-        out.faces.push(f);
-        out.planes.push(pl);
-    }
-    for (i, f) in out.faces.iter().enumerate() {
-        for k in 0..f.len() {
-            let (a, b) = (f[k], f[(k + 1) % f.len()]);
-            // The other face runs along the edge the other way round.
-            let j = out.faces.iter().position(|g| (0..g.len()).any(|k| g[k] == b && g[(k + 1) % g.len()] == a))?;
-            if i < j {
-                out.edges.push(([a, b], [i, j]));
+        let u = n[s].unit();
+        if u == V3::ZERO {
+            return None;
+        }
+        let d = p.iter().map(|q| q.dot(u)).fold(f64::NEG_INFINITY, f64::max);
+        let (k, mut open) = (planes.len(), vec![s]);
+        face[s] = k;
+        while let Some(t) = open.pop() {
+            for (o, v) in tris.iter().enumerate() {
+                let beside = || (0..3).any(|i| (0..3).any(|j| v[j] == tris[t][(i + 1) % 3] && v[(j + 1) % 3] == tris[t][i]));
+                if face[o] == usize::MAX && v.iter().all(|&i| d - p[i].dot(u) < 1e-8 * size) && beside() {
+                    face[o] = k;
+                    open.push(o);
+                }
             }
         }
+        // The plane supports the body, so no point is outside by a rounding error.
+        planes.push(Plane { n: u, d });
+    }
+
+    // The edges between two faces, in the direction of the first.
+    let mut next: Vec<Vec<(usize, usize, usize)>> = vec![Vec::new(); planes.len()];
+    for (i, t) in tris.iter().enumerate() {
+        for k in 0..3 {
+            let (a, b) = (t[k], t[(k + 1) % 3]);
+            let o = tris.iter().position(|v| (0..3).any(|j| v[j] == b && v[(j + 1) % 3] == a))?;
+            if face[o] != face[i] {
+                next[face[i]].push((a, b, face[o]));
+            }
+        }
+    }
+    // A corner is where three faces meet; what lies on an edge between two is none.
+    let mut meets = vec![Vec::new(); p.len()];
+    for (f, e) in next.iter().enumerate() {
+        for &(a, _, _) in e {
+            if !meets[a].contains(&f) {
+                meets[a].push(f);
+            }
+        }
+    }
+    let mut out = Poly { planes, ..Default::default() };
+    let mut id = vec![usize::MAX; p.len()];
+    for (i, m) in meets.iter().enumerate() {
+        if m.len() > 2 {
+            id[i] = out.verts.len();
+            out.verts.push(p[i]);
+        }
+    }
+    for (f, e) in next.iter().enumerate() {
+        let Some(&(from, ..)) = e.iter().find(|e| id[e.0] != usize::MAX) else { return None };
+        let (mut ring, mut at) = (Vec::new(), from);
+        for _ in 0..e.len() {
+            if id[at] != usize::MAX {
+                ring.push(id[at]);
+            }
+            let &(_, b, o) = e.iter().find(|e| e.0 == at)?;
+            // The edge ends at the next corner; it is taken from one of its faces only.
+            if f < o && id[at] != usize::MAX {
+                let mut end = b;
+                while id[end] == usize::MAX {
+                    end = e.iter().find(|e| e.0 == end)?.1;
+                }
+                out.edges.push(([id[at], id[end]], [f, o]));
+            }
+            at = b;
+        }
+        if at != from || ring.len() < 3 {
+            return None;
+        }
+        out.faces.push(ring);
     }
     // Euler's formula holds for every closed convex surface and for hardly any broken one.
     (out.verts.len() + out.faces.len() == out.edges.len() + 2).then_some(out)
-}
-
-/// Corners of the flat convex hull of points in one plane, counterclockwise seen against `n`.
-fn outline(p: &[V3], n: V3, tol: f64) -> Vec<V3> {
-    // Two axes in the plane; the first from the smallest component of the normal, so it is never short.
-    let a = if n.x.abs() < 0.6 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0) };
-    let u = a.cross(n).unit();
-    let w = n.cross(u);
-    let mut q: Vec<(f64, f64, V3)> = p.iter().map(|&p| (p.dot(u), p.dot(w), p)).collect();
-    q.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
-    q.dedup_by(|a, b| (a.2 - b.2).len2() < tol * tol);
-    if q.len() < 3 {
-        return Vec::new();
-    }
-    let mut chain = Vec::new();
-    // Andrew's two chains; a corner that turns by less than the tolerance is none.
-    for pass in 0..2 {
-        let base = chain.len();
-        let mut take = |s: &(f64, f64, V3)| {
-            while chain.len() >= base + 2 {
-                let (b, a): (&(f64, f64, V3), &(f64, f64, V3)) = (&chain[chain.len() - 1], &chain[chain.len() - 2]);
-                let turn = (b.0 - a.0) * (s.1 - a.1) - (b.1 - a.1) * (s.0 - a.0);
-                let long = ((s.0 - a.0) * (s.0 - a.0) + (s.1 - a.1) * (s.1 - a.1)).sqrt();
-                if turn <= tol * long {
-                    chain.pop();
-                } else {
-                    break;
-                }
-            }
-            chain.push(*s);
-        };
-        if pass == 0 {
-            q.iter().for_each(&mut take);
-        } else {
-            q.iter().rev().for_each(&mut take);
-        }
-        // The last one of a chain is the first of the next.
-        chain.pop();
-    }
-    chain.into_iter().map(|c| c.2).collect()
 }
 
 /// The polytope that a set of half-spaces encloses, given a point strictly inside.
@@ -207,8 +205,16 @@ pub fn from_planes(planes: &[Plane], inside: V3) -> Option<Poly> {
             (d > 1e-12).then(|| p.n / d)
         })
         .collect::<Option<_>>()?;
-    let h = hull(&dual)?;
-    let verts: Vec<V3> = h.planes.iter().map(|p| inside + p.n / p.d).collect();
+    let mut verts = Vec::new();
+    for [a, b, c] in surface(&dual)? {
+        // The face through three points of the dual is a corner of the body. Points on almost one line name no
+        // face; their neighbours name the same corner.
+        let n = (dual[b] - dual[a]).cross(dual[c] - dual[a]);
+        let (l, d) = (n.len(), n.dot(dual[a]));
+        if l > 1e-12 * (dual[b] - dual[a]).len() * (dual[c] - dual[a]).len() && d > 0.0 {
+            verts.push(inside + n / d);
+        }
+    }
     hull(&verts)
 }
 
@@ -254,7 +260,7 @@ impl Poly {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::math::Rng;
+    use crate::math::{Rng, v3};
 
     fn cube(s: f64) -> Vec<V3> {
         (0..8).map(|i| v3((i & 1) as f64, (i >> 1 & 1) as f64, (i >> 2 & 1) as f64) * s).collect()
@@ -282,6 +288,27 @@ mod tests {
                 let n = (h.verts[f[1]] - h.verts[f[0]]).cross(h.verts[f[2]] - h.verts[f[1]]);
                 assert!(n.dot(pl.n) > 0.0);
             }
+        }
+    }
+
+    #[test]
+    fn bodies_with_nearly_flat_corners_can_be_grown() {
+        // Rings of corners on two decimals, as from a drawing program: many faces that are almost one.
+        let mut g = Rng::new(3);
+        let cent = |x: f64| (x * 100.0).round() / 100.0;
+        for _ in 0..1500 {
+            let (n, r) = (5 + g.below(6), g.range(1.0, 9.0));
+            let mut p = Vec::new();
+            for (k, z) in [(0.75, 0.0), (1.0, 0.14 * r), (g.range(0.4, 0.8), r)] {
+                for i in 0..n {
+                    let a = i as f64 * std::f64::consts::TAU / n as f64;
+                    p.push(v3(cent(50.0 + r * k * libm::cos(a)), cent(20.0 + r * k * libm::sin(a)), cent(4.0 + z)));
+                }
+            }
+            p.push(v3(50.0, 20.0, cent(4.0 + 1.3 * r)));
+            let h = hull(&p).unwrap();
+            let big = h.grown(g.range(0.1, 2.0)).unwrap();
+            assert!(p.iter().all(|&q| h.contains(q, 1e-9) && big.contains(q, -0.099)));
         }
     }
 

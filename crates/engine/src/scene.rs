@@ -3,17 +3,21 @@
 use crate::hull;
 use crate::math::{V3, v3};
 use crate::polygon::{P2, Region};
-use serde::{Deserialize, Serialize};
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Serialize, Serializer};
+use std::collections::HashMap;
 
 /// A point in a file: `[x, y]` or `[x, y, z]`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Pt(pub V3);
 
-impl Serialize for Pt {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+/// A point as it is written: with as many numbers as the map has dimensions.
+struct Short(V3, usize);
+
+impl Serialize for Short {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let p = self.0;
-        // The height is left out where it is zero: flat maps then read as flat.
-        if p.z == 0.0 { [p.x, p.y].serialize(s) } else { [p.x, p.y, p.z].serialize(s) }
+        if self.1 == 2 { [p.x, p.y].serialize(s) } else { [p.x, p.y, p.z].serialize(s) }
     }
 }
 
@@ -47,7 +51,7 @@ impl Default for Vehicle {
 }
 
 /// How an obstacle moves away from the place where it is drawn.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Motion {
     /// Uniform motion; the obstacle is where it is drawn at time zero.
@@ -56,7 +60,7 @@ pub enum Motion {
     Path(Vec<Key>),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Key {
     pub t: f64,
@@ -64,45 +68,38 @@ pub struct Key {
     pub by: Pt,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Obstacle {
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub name: String,
     /// What it stands for (`building`, `drone`, `car`, …). Only the picture depends on it.
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub kind: String,
     /// Outline seen from above, for flat obstacles and for upright bodies.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub outline: Vec<P2>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub holes: Vec<Vec<P2>>,
     /// Lower and upper end of an upright body; without it the body has no end.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub z: Option<[f64; 2]>,
     /// Points whose convex hull is the body. Either these or an outline.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub points: Vec<V3>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub motion: Option<Motion>,
 }
 
 /// A map: where, what is in the way, from where to where, and with what.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Scene {
     pub format: String,
     pub version: u32,
     #[serde(default)]
     pub name: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(default)]
     pub note: String,
     /// 2 for a flat map, 3 for space.
     pub dim: usize,
     /// Two opposite corners of the box that the path must not leave.
     pub area: [Pt; 2],
     /// Time from start to goal. Needed if anything moves.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub duration: Option<f64>,
     #[serde(default)]
     pub vehicle: Vehicle,
@@ -110,6 +107,72 @@ pub struct Scene {
     pub goal: Pt,
     #[serde(default)]
     pub obstacles: Vec<Obstacle>,
+}
+
+/// An obstacle of a map with a number of dimensions, without what it does not have.
+struct Body<'a>(&'a Obstacle, usize);
+
+impl Serialize for Body<'_> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let (o, dim) = (self.0, self.1);
+        let mut m = s.serialize_map(None)?;
+        if !o.name.is_empty() {
+            m.serialize_entry("name", &o.name)?;
+        }
+        if !o.kind.is_empty() {
+            m.serialize_entry("kind", &o.kind)?;
+        }
+        if !o.outline.is_empty() {
+            m.serialize_entry("outline", &o.outline)?;
+        }
+        if !o.holes.is_empty() {
+            m.serialize_entry("holes", &o.holes)?;
+        }
+        if let Some(z) = &o.z {
+            m.serialize_entry("z", z)?;
+        }
+        if !o.points.is_empty() {
+            m.serialize_entry("points", &o.points)?;
+        }
+        match &o.motion {
+            Some(Motion::Velocity(v)) => m.serialize_entry("motion", &HashMap::from([("velocity", Short(v.0, dim))]))?,
+            Some(Motion::Path(k)) => {
+                #[derive(Serialize)]
+                struct At {
+                    t: f64,
+                    by: Short,
+                }
+                let k: Vec<At> = k.iter().map(|k| At { t: k.t, by: Short(k.by.0, dim) }).collect();
+                m.serialize_entry("motion", &HashMap::from([("path", k)]))?;
+            }
+            None => {}
+        }
+        m.end()
+    }
+}
+
+impl Serialize for Scene {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let p = |p: &Pt| Short(p.0, self.dim);
+        let mut m = s.serialize_map(None)?;
+        m.serialize_entry("format", &self.format)?;
+        m.serialize_entry("version", &self.version)?;
+        m.serialize_entry("name", &self.name)?;
+        if !self.note.is_empty() {
+            m.serialize_entry("note", &self.note)?;
+        }
+        m.serialize_entry("dim", &self.dim)?;
+        m.serialize_entry("area", &[p(&self.area[0]), p(&self.area[1])])?;
+        if let Some(t) = self.duration {
+            m.serialize_entry("duration", &t)?;
+        }
+        m.serialize_entry("vehicle", &self.vehicle)?;
+        m.serialize_entry("start", &p(&self.start))?;
+        m.serialize_entry("goal", &p(&self.goal))?;
+        let all: Vec<Body> = self.obstacles.iter().map(|o| Body(o, self.dim)).collect();
+        m.serialize_entry("obstacles", &all)?;
+        m.end()
+    }
 }
 
 /// Limits against files that would only exhaust the memory.
@@ -152,12 +215,32 @@ impl Scene {
         let mut head = self.clone();
         head.obstacles.clear();
         let mut out = serde_json::to_string_pretty(&head).unwrap_or_default();
-        let rows: Vec<String> = self.obstacles.iter().map(|o| format!("    {}", serde_json::to_string(o).unwrap_or_default())).collect();
+        let rows: Vec<String> = self.obstacles.iter().map(|o| format!("    {}", serde_json::to_string(&Body(o, self.dim)).unwrap_or_default())).collect();
         if !rows.is_empty() {
             out = out.replacen("\"obstacles\": []", &format!("\"obstacles\": [\n{}\n  ]", rows.join(",\n")), 1);
         }
         out.push('\n');
-        out
+        // Points of the head on one line each.
+        let (head, rest) = out.split_at(out.find("\"obstacles\"").unwrap_or(out.len()));
+        let mut short = String::new();
+        let mut depth = 0;
+        for line in head.lines() {
+            let t = line.trim();
+            if depth == 0 {
+                short.push_str(line);
+            } else {
+                short.push_str(t);
+            }
+            depth += t.matches('[').count() as i32 - t.matches(']').count() as i32;
+            short.push_str(if depth == 0 {
+                "\n"
+            } else if t.ends_with(',') {
+                " "
+            } else {
+                ""
+            });
+        }
+        short.trim_end().to_string() + if head.ends_with("  ") { "\n  " } else { "" } + rest
     }
 
     pub fn moving(&self) -> bool {

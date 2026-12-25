@@ -38,14 +38,14 @@ export class Stage {
   private tested = new Lines({ color: "#0a0", width: 1, alpha: 0.4, cap: false, passing: true, lift: 2e-5 });
   private refused = new Lines({ color: "#a00", width: 1.2, alpha: 0.55, cap: false, passing: true, lift: 2e-5 });
   private radii = new Dots({ color: "#888", line: 1.2, alpha: 0.5, passing: true, lift: 1e-5 });
-  private tracks = new Lines({ color: "#888", width: 1.6, alpha: 0.9, dash: 9 });
+  private tracks = new Lines({ color: "#888", width: 1.3, alpha: 0.6, dash: 9, boxed: true });
   private many = new Lines({ color: "#888", width: 1.4, alpha: 0.3 });
   private tries = new Lines({ color: "#888", width: 1.4, alpha: 0.35 });
   private raw = new Lines({ color: "#888", width: 1.6, alpha: 0.75, dash: 8, lift: 2e-5 });
   private casing = new Lines({ color: "#000", width: 7, lift: 3e-5, alpha: 0.9 });
   // The path behind a body, faint, so that it is never lost.
-  private ghost = new Lines({ color: "#888", width: 3, alpha: 0.3, depth: false, dash: 7 });
-  private path = new Lines({ color: "#888", width: 3.6, lift: 4e-5, passed: 0.55 });
+  private ghost = new Lines({ color: "#888", width: 3, alpha: 0.6, behind: true, dash: 7, least: 0.8 });
+  private path = new Lines({ color: "#888", width: 3.6, lift: 4e-5, passed: 0.55, least: 0.6 });
   private bends = new Dots({ color: "#000", radius: 3.4, lift: 5e-5 });
   private rims = new Dots({ color: "#888", radius: 3.4, line: 1.8, lift: 6e-5 });
   private stems = new Lines({ color: "#888", width: 1, alpha: 0.5, cap: false });
@@ -54,6 +54,7 @@ export class Stage {
   private craft = drone();
 
   private map: Plan | null = null;
+  private edgeOf = { w: new THREE.Plane(new THREE.Vector3(1, 0, 0)), e: new THREE.Plane(new THREE.Vector3(-1, 0, 0)), s: new THREE.Plane(new THREE.Vector3(0, 1, 0)), n: new THREE.Plane(new THREE.Vector3(0, -1, 0)) };
   private solids: (THREE.Mesh | null)[] = [];
   private look: (typeof themes)["dark"] | (typeof themes)["light"] = themes.dark;
   private inset = { l: 0, r: 0, t: 0, b: 0 };
@@ -73,6 +74,7 @@ export class Stage {
 
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+    this.renderer.localClippingEnabled = true;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -95,6 +97,11 @@ export class Stage {
     this.watch.observe(host);
     this.resize();
     this.listen(c);
+    // A browser may take the drawing device away and give it back, such as after the computer slept.
+    c.addEventListener("webglcontextrestored", () => {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.draw();
+    });
   }
 
   end() {
@@ -200,6 +207,18 @@ export class Stage {
     // Marks of a flat map lie on the bodies' tops, where nothing hides them.
     this.marks.position.z = m.dim === 2 ? side(m) * 0.0225 : 0;
 
+    // Nothing is drawn beyond the border of a flat map. In space a body that comes in from outside stays whole.
+    const e = side(m) * 1e-6;
+    shared.low.value.set(p[0]! - e, p[1]! - e, z - side(m));
+    shared.high.value.set(p[2]! + e, p[3]! + e, (m.dim === 3 ? hi[2]! : 0) + side(m));
+    [this.edgeOf.w, this.edgeOf.e, this.edgeOf.s, this.edgeOf.n].forEach((q, i) => (q.constant = i === 0 ? -p[0]! : i === 1 ? p[2]! : i === 2 ? -p[1]! : p[3]!));
+    for (const b of this.solids) {
+      if (!b) continue;
+      const k = b.material as THREE.MeshLambertMaterial;
+      if (!!k.clippingPlanes?.length !== (m.dim === 2)) (k.clippingPlanes = m.dim === 2 ? Object.values(this.edgeOf) : null), (k.needsUpdate = true);
+      (b.children[0] as Lines).set("boxed", m.dim === 2 ? 1 : 0);
+    }
+
     const mid = this.ground.position;
     const r = Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, m.dim === 3 ? hi[2]! - z : 0) / 2;
     this.sun.position.set(mid.x - r * 0.9, mid.y + r * 0.55, mid.z + r * 2);
@@ -216,7 +235,8 @@ export class Stage {
     this.ringed.fill(at, new Float32Array(6));
     if (m.dim === 3) this.stems.chains([[from, [from[0]!, from[1]!, z]], [to, [to[0]!, to[1]!, z]]]);
     else this.stems.visible = false;
-    this.tracks.chains(
+    // Vehicles behind each other share a line: the longest one of those that lie on each other is enough.
+    this.tracks.chains(lanes(
       m.obstacles.flatMap((o) => {
         if (!o.motion || !moving(m)) return [];
         const q = plan(o);
@@ -225,7 +245,8 @@ export class Stage {
         const ts = "velocity" in o.motion ? [0, m.duration!] : [0, ...o.motion.path.map((k) => k.t).filter((t) => t > 0 && t < m.duration!), m.duration!];
         return [ts.map((t) => offset(o.motion, t)).map((d) => [c[0]! + d[0], c[1]! + d[1], h + d[2]])];
       }),
-    );
+      side(m) * 0.002,
+    ));
     // Things near the time that is shown stand out within a tenth of the whole time.
     shared.fade.value = moving(m) ? m.duration! / 10 : 0;
     this.path.set("passed", moving(m) ? 0.55 : 0);
@@ -479,7 +500,7 @@ export class Stage {
       if (c) o = c.point.z;
       near.forEach((b) => ((b.material as THREE.Material).side = THREE.FrontSide));
       out.under.push([t, u]);
-      if (o < top) out.over.push([t, o]);
+      out.over.push([t, o < top ? o : NaN]);
     }
     this.solids.forEach((b, i) => b && was[i] && (b.position.copy(was[i]!), b.updateMatrixWorld()));
     return out;
@@ -506,6 +527,7 @@ export class Stage {
   }
 
   private aim() {
+    this.sun.castShadow = this.view.free || this.map?.dim === 3;
     const { x, y, z, far, turn, tilt, free } = this.view;
     const [dx, dy] = [(this.inset.r - this.inset.l) / 2, (this.inset.b - this.inset.t) / 2];
     if (free) {
@@ -702,4 +724,28 @@ export class Stage {
       { passive: false },
     );
   }
+}
+
+// Straight ways on one line become one way, so that their dashes do not run together.
+function lanes(ways: number[][][], tol: number): number[][][] {
+  const out: number[][][] = [];
+  for (const w of ways) {
+    const [a, b] = [w[0]!, w[w.length - 1]!];
+    const l = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!);
+    const u = [0, 1, 2].map((k) => (b[k]! - a[k]!) / (l || 1));
+    const far = (p: number[], q: number[], v: number[]) => {
+      const d = [0, 1, 2].map((k) => p[k]! - q[k]!);
+      const s = d[0]! * v[0]! + d[1]! * v[1]! + d[2]! * v[2]!;
+      return [Math.hypot(...d.map((x, k) => x - s * v[k]!)), s] as const;
+    };
+    const twin = w.length === 2 && l > 0 ? out.find((o) => o.length === 2 && far(o[0]!, a, u)[0] < tol && far(o[1]!, a, u)[0] < tol) : undefined;
+    if (!twin) {
+      out.push(w);
+      continue;
+    }
+    // From the first to the last end of both.
+    const ends = [a, b, twin[0]!, twin[1]!].sort((p, q) => far(p, a, u)[1] - far(q, a, u)[1]);
+    [twin[0], twin[1]] = [ends[0]!, ends[3]!];
+  }
+  return out;
 }

@@ -3,7 +3,7 @@ import { Check, Download, Trash2, TriangleAlert } from "lucide-react";
 import { useMemo } from "react";
 import { Segments } from "../parts/controls";
 import { Analysis } from "./Analysis";
-import { charts, clear, map, planners, runs, show, shown, use, type Done } from "../store";
+import { charts, clear, map, plan, planners, runs, settings, show, shown, use, type Done } from "../store";
 import { Strip } from "../parts/Strip";
 import { fixed, int, ms, num, t } from "../words";
 import { save } from "../files";
@@ -40,7 +40,10 @@ export function Result() {
     <section className="pane" aria-label={t("Result")}>
       <div className="pane-head">
         <h2 className="flex-1 truncate">{name(d.run.settings.planner)}</h2>
-        <div className="w-36 flex-none">
+      </div>
+      <div className="pane-body">
+        <RunHead d={d} />
+        <div className="mt-3">
           <Segments
             label={t("Result")}
             value={deep ? "charts" : "numbers"}
@@ -51,9 +54,6 @@ export function Result() {
             ]}
           />
         </div>
-      </div>
-      <div className="pane-body">
-        <RunHead d={d} />
         {deep ? <Analysis d={d} group={all.filter((r) => r.group === d.group)} /> : <Numbers d={d} />}
         <div className="part !px-0 !pb-0">
           <div className="flex items-center pr-2 pl-4">
@@ -98,6 +98,13 @@ function Group({ g, on, name, range }: { g: Done[]; on: Done; name: string; rang
   );
 }
 
+// How much farther away the path must be for the flight not to touch, with a fifth to spare, in two digits.
+function room(d: Done): number {
+  const x = (d.run.settings.margin + Math.max(0, -(d.flight?.clearance ?? 0))) * 1.2;
+  const k = 10 ** (Math.floor(Math.log10(x)) - 1);
+  return +(Math.ceil(x / k) * k).toPrecision(2);
+}
+
 const isExact = (r: Done["run"]) => r.note.includes("exact:");
 
 function RunHead({ d }: { d: Done }) {
@@ -106,9 +113,10 @@ function RunHead({ d }: { d: Done }) {
   return (
     <>
         <div className="flex items-baseline gap-2">
-          <span className="text-[28px] leading-[34px] font-semibold tracking-tight text-gold-ink">{r.cost === null ? t("No path") : num(r.cost, 6)}</span>
+          <span className={`text-[28px] leading-[34px] font-semibold tracking-tight ${r.cost === null ? "" : "text-gold-ink"}`}>{r.cost === null ? t("No path") : num(r.cost, 6)}</span>
           {r.cost !== null && <span className="text-ink-3">{r.verdict.action !== null ? t("action") : t("length")}</span>}
         </div>
+        {r.cost === null && r.counts.samples > 0 && <p className="text-xs text-ink-3">{t("{0} samples did not lead to one.", int(r.counts.samples))}</p>}
         {r.cost !== null && (
           <p className={`mt-1 flex items-start gap-1.5 text-xs ${r.verdict.ok ? "text-ok" : "text-bad"}`}>
             {r.verdict.ok ? <Check size={14} className="mt-px flex-none" /> : <TriangleAlert size={14} className="mt-px flex-none" />}
@@ -138,10 +146,15 @@ function Numbers({ d }: { d: Done }) {
           {d.flight && <Row k={t("Flight time")} v={`${fixed(d.flight.seconds, 2)} s`} tip={t("With the speed and acceleration of the vehicle; up to {0} off the path.", num(d.flight.off, 2))} />}
         </dl>
         {d.flight?.hit && r.verdict.ok && (
+          <>
           <p className="mt-2 flex items-start gap-1.5 text-xs text-bad">
             <TriangleAlert size={14} className="mt-px flex-none" />
-            {t("In flight the vehicle touches an obstacle after {0} s: it cannot turn on the spot. A greater radius in the map leaves room for that.", fixed(d.flight.closest_at, 2))}
+            {t("In flight the vehicle touches an obstacle after {0} s, because it cannot turn on the spot.", fixed(d.flight.closest_at, 2))}
           </p>
+          <button type="button" className="btn mt-2 w-full" onClick={() => (settings.set({ ...settings.get(), margin: room(d) }), void plan())}>
+            {t("Plan with a margin of {0}", room(d))}
+          </button>
+          </>
         )}
     </>
   );

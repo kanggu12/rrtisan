@@ -52,6 +52,19 @@ enum MapWhat {
     },
     /// Write a map in the current format; reads .rrtmap and .jgk
     Convert { map: PathBuf, out: PathBuf },
+    /// Make a map by chance: clutter, maze, traffic, city or forest
+    Random {
+        kind: String,
+        out: PathBuf,
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+        /// About how many obstacles
+        #[arg(long, default_value_t = 40)]
+        count: usize,
+        /// Share of them that moves, in clutter and city
+        #[arg(long, default_value_t = 0.0)]
+        moving: f64,
+    },
     /// Make a flat map from the dark areas of a PGM picture
     Picture {
         picture: PathBuf,
@@ -80,6 +93,9 @@ pub struct Tune {
     /// Greatest length of a new branch
     #[arg(long)]
     step: Option<f64>,
+    /// Distance to keep from the obstacles beyond the radius of the vehicle
+    #[arg(long)]
+    margin: Option<f64>,
     /// Any other setting, as in `--set depth=2`; see `rrtisan planners`
     #[arg(long = "set", value_name = "NAME=VALUE")]
     set: Vec<String>,
@@ -119,6 +135,7 @@ impl Tune {
         s.samples = self.samples.unwrap_or(s.samples);
         s.time_ms = self.time_ms.or(s.time_ms);
         s.step = self.step.or(s.step);
+        s.margin = self.margin.unwrap_or(s.margin);
         s.stop_at_goal &= !self.all_samples;
         s.post = self.post.clone().unwrap_or(s.post);
         Ok(s)
@@ -173,8 +190,8 @@ fn planners(json: bool) -> Result<bool, String> {
 
 fn plan(a: &RunArgs) -> Result<bool, String> {
     let s = read_map(&a.map)?;
-    let w = World::new(&s)?;
     let set = a.tune.settings(&a.planner, a.seed)?;
+    let w = set.world(&s)?;
     let t = Instant::now();
     let (r, _) = run(&s, &w, &set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_| true)?;
     let flight = if a.fly { fly::fly(&s, &r.path) } else { None };
@@ -231,6 +248,11 @@ fn map(w: &MapWhat) -> Result<bool, String> {
         }
         MapWhat::Convert { map, out } => {
             let s = read_map(map)?;
+            std::fs::write(out, s.write()).map_err(|e| format!("{}: {e}", out.display()))?;
+            Ok(true)
+        }
+        MapWhat::Random { kind, out, seed, count, moving } => {
+            let s = rrtisan_engine::random::random(kind, *seed, *count, *moving)?;
             std::fs::write(out, s.write()).map_err(|e| format!("{}: {e}", out.display()))?;
             Ok(true)
         }

@@ -184,7 +184,8 @@ function value(c: Curve, x: number): number | null {
   }
   if (c.step) return p[i]![1];
   const s = (x - p[i]![0]) / (p[j]![0] - p[i]![0] || 1);
-  return p[i]![1] + s * (p[j]![1] - p[i]![1]);
+  const v = p[i]![1] + s * (p[j]![1] - p[i]![1]);
+  return Number.isFinite(v) ? v : null;
 }
 
 export function Curves({ curves, ax, ay, lines = [], height = 150, at, onAt, onPick, on, name }: { curves: Curve[]; ax: Axis; ay: Axis; lines?: { y: number; label: string }[]; height?: number; at?: number; onAt?: (x: number | null) => void; onPick?: (x: number) => void; on?: string | null; name: string }) {
@@ -202,12 +203,16 @@ export function Curves({ curves, ax, ay, lines = [], height = 150, at, onAt, onP
   const path = (c: Curve) => {
     let s = "";
     let prev = 0;
+    let pen = false;
     c.p.forEach(([a, v], i) => {
+      // A value that is not there leaves a gap.
+      if (!Number.isFinite(v)) return void (pen = false);
       const [px, py] = [x(a), y(v)];
       // More points than pixels are not drawn.
-      if (i && i < c.p.length - 1 && !c.step && Math.abs(px - prev) < 0.6) return;
-      s += i ? (c.step ? `H${px.toFixed(1)}V${py.toFixed(1)}` : `L${px.toFixed(1)} ${py.toFixed(1)}`) : `M${px.toFixed(1)} ${py.toFixed(1)}`;
+      if (pen && i < c.p.length - 1 && !c.step && Math.abs(px - prev) < 0.6) return;
+      s += pen ? (c.step ? `H${px.toFixed(1)}V${py.toFixed(1)}` : `L${px.toFixed(1)} ${py.toFixed(1)}`) : `M${px.toFixed(1)} ${py.toFixed(1)}`;
       prev = px;
+      pen = true;
     });
     return s;
   };
@@ -297,20 +302,17 @@ export function Scatter({ clouds, ax, ay, height = 230, on, onKey, name, line }:
       onKey?.(next?.c.key ?? null);
     }
   };
-  // Names beside the medians, kept apart from each other.
+  // Names beside the medians: at the first free place around the dot, and none where all are taken.
   const names = useMemo(() => {
-    const put: { x: number; y: number; w: number }[] = [];
-    return clouds
-      .filter((c) => c.mid)
-      .map((c) => {
-        const [mx, my] = [x(c.mid![0]), y(c.mid![1])];
-        const len = c.name.length * 6.3;
-        const left = mx + 10 + len > w;
-        const at = { x: left ? mx - 10 - len : mx + 10, y: my + 4, w: len };
-        for (let k = 0; k < 12 && put.some((q) => Math.abs(q.y - at.y) < 13 && at.x < q.x + q.w + 4 && q.x < at.x + at.w + 4); k++) at.y += (k % 2 ? -1 : 1) * 13 * Math.ceil((k + 1) / 2);
-        put.push(at);
-        return { c, mx, my, ...at };
-      });
+    const mids = clouds.filter((c) => c.mid).map((c) => ({ c, mx: x(c.mid![0]), my: y(c.mid![1]) }));
+    const put: { x: number; y: number; w: number }[] = mids.map((m) => ({ x: m.mx - 7, y: m.my + 4, w: 14 }));
+    return mids.map((m) => {
+      const len = m.c.name.length * 6.1;
+      const free = (q: { x: number; y: number; w: number }) => q.x >= l && q.x + q.w <= w && q.y >= top && q.y <= height - b - 3 && !put.some((o) => Math.abs(o.y - q.y) < 13 && q.x < o.x + o.w + 3 && o.x < q.x + q.w + 3);
+      const at = [0, -12, 12, -20, 20, -30, 30].flatMap((d) => [{ x: m.mx + 10, y: m.my + 4 + d, w: len }, { x: m.mx - 10 - len, y: m.my + 4 + d, w: len }, ...(Math.abs(d) > 14 ? [{ x: m.mx - len / 2, y: m.my + 4 + d, w: len }] : [])]).find(free);
+      if (at) put.push(at);
+      return { ...m, at };
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clouds, w, height, xs[0], xs[1], ys[0], ys[1]]);
   const p = over && over.c.p[over.i];
@@ -334,12 +336,14 @@ export function Scatter({ clouds, ax, ay, height = 230, on, onKey, name, line }:
               ))}
             </g>
           ))}
-          {names.map(({ c, mx, my, x: nx, y: ny }) => (
+          {names.map(({ c, mx, my, at }) => (
             <g key={c.key} style={{ opacity: on && on !== c.key ? 0.25 : 1 }} className="transition-opacity">
               <circle cx={mx} cy={my} r="6" fill={c.color} className="stroke-[var(--panel)] stroke-2" />
-              <text x={nx} y={ny} className="fill-[var(--ink)] text-[11px]" paintOrder="stroke" stroke="var(--panel)" strokeWidth="3" strokeLinejoin="round">
-                {c.name}
-              </text>
+              {at && (
+                <text x={at.x} y={at.y} className="fill-[var(--ink)] text-[11px]" paintOrder="stroke" stroke="var(--panel)" strokeWidth="3" strokeLinejoin="round">
+                  {c.name}
+                </text>
+              )}
             </g>
           ))}
           {p && <circle data-live cx={x(p.x)} cy={y(p.y)} r="5" fill={over.c.color} className="stroke-[var(--ink)] stroke-[1.5]" />}

@@ -6,10 +6,10 @@ import { Curves, Figure, Scatter, ticks, useWidth, type Axis, type Curve } from 
 import { Drop, NumberField, Segments, Select, Switch } from "../parts/controls";
 import { quantile } from "../parts/Strip";
 import { save } from "../files";
-import { choose, chosen, colour, compare, compared, comparing, endCompare, map, planners, say, slots, state, tables, use, type Table } from "../store";
+import { choose, chosen, colour, compare, compared, comparing, endCompare, map, order, planners, say, slots, state, tables, use, type Table } from "../store";
 import { singled, stage } from "../view/Canvas";
 import { fixed, int, ms, num, t } from "../words";
-import { no, order } from "./Settings";
+import { no } from "./Settings";
 
 // What can be read off a run: its name, its value, whether less is better, and whether it spans decades.
 type Measure = { id: string; label: () => string; of: (r: Run) => number | null; log?: boolean; more?: boolean; say: (x: number) => string };

@@ -12,6 +12,9 @@ export const shared = {
   // Seconds on maps with motion, and how fast things fade with the distance in time; 0 for no fading.
   clock: { value: 0 },
   fade: { value: 0 },
+  // The box of the map; boxed lines end at it.
+  low: { value: new THREE.Vector3(-1e30, -1e30, -1e30) },
+  high: { value: new THREE.Vector3(1e30, 1e30, 1e30) },
 };
 
 // The moment from which marks of a passing kind are kept; the others stay from the beginning.
@@ -23,6 +26,7 @@ attribute vec3 life;
 uniform vec2 size;
 uniform float dpr, now, since, width, cap, lift, clock, fade, fresh;
 varying float along, across, len, glow, when;
+varying vec3 place;
 void main() {
   if (life.x > now || life.y <= now || life.x <= since) { gl_Position = vec4(2., 2., 2., 1.); return; }
   mat4 m = projectionMatrix * modelViewMatrix;
@@ -46,19 +50,23 @@ void main() {
   gl_Position = vec4(at / half_ * c.w, c.z - lift * c.w, c.w);
   glow = fresh > 0. ? clamp(1. - (now - life.x) / fresh, 0., 1.) : 0.;
   when = mix(a.w, b.w, position.x);
+  place = (modelMatrix * vec4(mix(a.xyz, b.xyz, position.x), 1.)).xyz;
 }`;
 
 const LINE_F = /* glsl */ `
 precision highp float;
 uniform vec3 color, bright;
-uniform float dpr, width, alpha, clock, fade, dash, passed;
+uniform float dpr, width, alpha, clock, fade, dash, passed, least, boxed;
+uniform vec3 low, high;
 varying float along, across, len, glow, when;
+varying vec3 place;
 void main() {
+  if (boxed > 0. && (any(lessThan(place, low)) || any(greaterThan(place, high)))) discard;
   float d = length(vec2(along - clamp(along, 0., len), across));
   float w = width * dpr * .5;
   float o = alpha * clamp(w + .5 - d, 0., 1.);
   if (dash > 0. && fract(along / (dash * dpr)) > .55) discard;
-  if (fade > 0.) o *= mix(.22, 1., exp(-abs(when - clock) / fade));
+  if (fade > 0.) o *= mix(least, 1., exp(-abs(when - clock) / fade));
   // The part of the way that lies behind the vehicle.
   if (passed > 0. && when < clock) o *= 1. - passed;
   o = mix(o, min(1., o * 2.4), glow);
@@ -70,7 +78,7 @@ void main() {
 // The corners of a line: which end, and which side. three.js draws nothing without a position.
 const quad = new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, -1, 0, 1, 1, 0, 0, 1, 0]);
 
-export type Look = { color: string; bright?: string; width: number; alpha?: number; cap?: boolean; dash?: number; fresh?: number; lift?: number; depth?: boolean; passed?: number; passing?: boolean };
+export type Look = { color: string; bright?: string; width: number; alpha?: number; cap?: boolean; dash?: number; fresh?: number; lift?: number; depth?: boolean; passed?: number; least?: number; boxed?: boolean; behind?: boolean; passing?: boolean };
 
 export class Lines extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
   constructor(look: Look) {
@@ -83,6 +91,7 @@ export class Lines extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shade
       transparent: true,
       depthWrite: false,
       depthTest: look.depth ?? true,
+      depthFunc: look.behind ? THREE.GreaterDepth : THREE.LessEqualDepth,
       // Two-dimensional marks have no back.
       side: THREE.DoubleSide,
       uniforms: {
@@ -97,6 +106,9 @@ export class Lines extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shade
         fresh: { value: look.fresh ?? 0 },
         lift: { value: look.lift ?? 0 },
         passed: { value: look.passed ?? 0 },
+        // What stays of a line far from the time that is shown.
+        least: { value: look.least ?? 0.22 },
+        boxed: { value: look.boxed ? 1 : 0 },
       },
     });
     super(g, m);
@@ -140,7 +152,7 @@ export class Lines extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shade
   }
 
   set(k: "color" | "bright", v: string): void;
-  set(k: "width" | "alpha" | "fresh" | "passed", v: number): void;
+  set(k: "width" | "alpha" | "fresh" | "passed" | "boxed", v: number): void;
   set(k: string, v: string | number) {
     const u = this.material.uniforms[k]!;
     if (typeof v === "string") u.value.set(v);
