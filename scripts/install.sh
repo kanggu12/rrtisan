@@ -152,8 +152,16 @@ learn() {
       line='fish_add_path "$HOME/.local/bin"'
       mkdir -p "${file%/*}" 2>/dev/null || return 1
       ;;
-    # On macOS every terminal is a login, and that reads another file.
-    */bash) if [ "$system" = macos ]; then file=$HOME/.bash_profile; else file=$HOME/.bashrc; fi ;;
+    */bash)
+      file=$HOME/.bashrc
+      if [ "$system" = macos ]; then
+        # Every terminal there is a login, which reads only the first of these files that exists. A new one before an old one
+        # would put the old one out of use.
+        for file in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile" "$HOME/.bash_profile"; do
+          [ ! -e "$file" ] || break
+        done
+      fi
+      ;;
     *) file=$HOME/.profile ;;
   esac
   grep -qsxF "$line" "$file" || { printf '\n# rrtisan\n%s\n' "$line" >> "$file"; } 2>/dev/null

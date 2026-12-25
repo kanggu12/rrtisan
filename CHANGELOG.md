@@ -6,6 +6,55 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
+One line installs rrtisan and opens it, there is an image for containers, large maps and large comparisons are several
+times faster, and mistakes in the engine, the commands and the pages are corrected.
+
+### Added
+
+- An image for containers, `ghcr.io/kanggu12/rrtisan`, for x64 and arm64: the program of the release in 11 MB. It opens the
+  pages, and takes every other command as well.
+- The install scripts add the program to your `PATH` and start it, so that [one line](README.md#quick-start) is enough.
+- `rrtisan serve --listen` and `--name` open the pages to other machines.
+- A long plan says how far it is and what its best path costs so far. **Stop** keeps that path, and in a comparison the runs
+  that are done.
+- The map and the page are there again after a reload.
+- `rrtisan map check` names what has no effect in a map and an end that is out of reach, `-` reads a map or a picture from
+  the standard input, and names of planners may be written as they are shown.
+- The pages on [the architecture](docs/architecture.md), [the first hour](docs/guide.md), [the commands](docs/commands.md)
+  and [the API](docs/api.md) are written anew or have grown: pictures of the parts and of the way of a request, a first path
+  step by step, the exit codes, and every field of an answer.
+
+### Changed
+
+- RRT\*, Informed RRT\* and BIT\* find their neighbors in 40 to 65 % of the time, with the same paths and counts.
+- A flight over a large map is computed two and a half to three times as fast.
+- A picture of a map with 1000 obstacles takes a tenth of the calls to the graphics card.
+- A comparison of 1000 seeds and five planners takes 12 seconds; it took over five minutes, as the page drew its whole
+  result again after every run. Hundreds of runs in a row are one line of marks.
+- The tools of the editor and of the view have names beside their symbols where there is room.
+- Options of a command that would change nothing are refused, such as a step length for planners that have none.
+- `fly --json` and `wind --json` give an object with the version, like the other commands, and no bare list.
+- Undo works only on the page where the map is changed.
+- The vehicle of the example Low-altitude traffic keeps 0.7 m from the obstacles, and so arrives without a collision.
+
+### Fixed
+
+- Obstacles of a few centimeters in the coordinates of a web map had no area after rounding, and paths went through them.
+- With a top speed far above what the way needs, most searches among moving obstacles found nothing.
+- Pulling a path tight could ask for more speed than the vehicle has, and a sound path was given away for it.
+- Contact Rewiring could exceed its time limit many times over, and **Stop** did not reach the improvement of a path.
+- A planner from outside that was ended at its time limit left its child processes running, and one that hung was waited for
+  without a word.
+- `fly --post` had no effect, `bench --ompl-log` wrote over its own files, and `map random` changed a number that was too
+  large without saying so.
+- The pages went white when the charts of a very long flight were opened.
+- A body with waypoints can be dragged by its middle, and Escape keeps the steps that can be redone.
+- "0,5" in a field was read as 5.
+- The page Plan said "Loading" for ever after a map was drawn from nothing.
+- Maps less than 0.1 across are refused with a reason. On these the check failed for sound paths.
+
 ## [0.2.0] - 2026-12-25
 
 Maps are lit now, flat ones have some depth, scales and readings stand beside the picture, and the editor and the results
@@ -65,6 +114,7 @@ move.
   OMPL logs.
 - The pages in English and Korean, dark and light.
 
-[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/kanggu12/rrtisan/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/kanggu12/rrtisan/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kanggu12/rrtisan/releases/tag/v0.1.0

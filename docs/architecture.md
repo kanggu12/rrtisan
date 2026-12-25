@@ -212,6 +212,10 @@ the model and its numbers.
 ## Speed
 
 - The first path in the city takes about a tenth of a millisecond with two trees, and under two with Contact Rewiring.
+- 20,000 samples of RRT\* in the city take 0.13 s, those of BIT\* 0.19 s. A node looks only at parents that are cheaper
+  than its nearest one, and only at neighbors that have something to gain from it.
+- A comparison of 1000 seeds and five planners takes 12 s in the browser with 32 threads. The page shows new results for at
+  most a fifth of the time, however many come in.
 - A picture with the tree of 100,000 samples takes 3.6 ms at 3840 × 2160 on an RTX 4090.
 - A picture of a city with 1000 obstacles takes 218 calls to the graphics card. One object for each body and one for its
   edges would take 2000.

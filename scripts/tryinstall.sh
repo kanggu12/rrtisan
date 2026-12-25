@@ -34,7 +34,13 @@ if [ "${OS:-}" = Windows_NT ]; then
 else
   # A shell that does not find the folder yet is told of it once, however often this is done.
   export SHELL=/bin/bash
-  if [ "$(uname -s)" = Darwin ]; then file=$HOME/.bash_profile; else file=$HOME/.bashrc; fi
+  file=$HOME/.bashrc
+  if [ "$(uname -s)" = Darwin ]; then
+    # A bash with a file of the older name keeps it.
+    file=$HOME/.profile
+    rm -f "$HOME/.bash_profile" "$HOME/.bash_login"
+    touch "$file"
+  fi
   for _ in 1 2; do curl -fsSL "$script.sh" | PATH=/usr/bin:/bin:/usr/sbin:/sbin sh; done
   # shellcheck disable=SC2016
   test "$(grep -cxF 'export PATH="$HOME/.local/bin:$PATH"' "$file")" = 1

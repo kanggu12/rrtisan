@@ -21,6 +21,7 @@ The equations of the simulated vehicle are those of RotorPy, written anew. No co
 | `arrayvec` | 0.7.9 | MIT OR Apache-2.0 | https://crates.io/crates/arrayvec |
 | `bitflags` | 2.13.2 | MIT OR Apache-2.0 | https://crates.io/crates/bitflags |
 | `block-buffer` | 0.12.3 | MIT OR Apache-2.0 | https://crates.io/crates/block-buffer |
+| `block2` | 0.6.2 | MIT | https://crates.io/crates/block2 |
 | `bytemuck` | 1.25.2 | Zlib OR Apache-2.0 OR MIT | https://crates.io/crates/bytemuck |
 | `byteorder` | 1.5.1 | Unlicense OR MIT | https://crates.io/crates/byteorder |
 | `cfg-if` | 1.0.5 | MIT OR Apache-2.0 | https://crates.io/crates/cfg-if |
@@ -32,7 +33,9 @@ The equations of the simulated vehicle are those of RotorPy, written anew. No co
 | `const-oid` | 0.10.3 | Apache-2.0 OR MIT | https://crates.io/crates/const-oid |
 | `cpufeatures` | 0.3.2 | MIT OR Apache-2.0 | https://crates.io/crates/cpufeatures |
 | `crypto-common` | 0.2.2 | MIT OR Apache-2.0 | https://crates.io/crates/crypto-common |
+| `ctrlc` | 3.5.4 | MIT OR Apache-2.0 | https://crates.io/crates/ctrlc |
 | `digest` | 0.11.3 | MIT OR Apache-2.0 | https://crates.io/crates/digest |
+| `dispatch2` | 0.3.1 | Zlib OR Apache-2.0 OR MIT | https://crates.io/crates/dispatch2 |
 | `downcast-rs` | 2.0.2 | MIT OR Apache-2.0 | https://crates.io/crates/downcast-rs |
 | `either` | 1.19.0 | MIT OR Apache-2.0 | https://crates.io/crates/either |
 | `ena` | 0.14.4 | MIT OR Apache-2.0 | https://crates.io/crates/ena |
@@ -64,11 +67,14 @@ The equations of the simulated vehicle are those of RotorPy, written anew. No co
 | `mime_guess` | 2.0.5 | MIT | https://crates.io/crates/mime_guess |
 | `nalgebra` | 0.35.0 | Apache-2.0 | https://crates.io/crates/nalgebra |
 | `nalgebra-macros` | 0.3.0 | Apache-2.0 | https://crates.io/crates/nalgebra-macros |
+| `nix` | 0.32.0 | MIT | https://crates.io/crates/nix |
 | `num-complex` | 0.4.6 | MIT OR Apache-2.0 | https://crates.io/crates/num-complex |
 | `num-derive` | 0.5.1 | MIT OR Apache-2.0 | https://crates.io/crates/num-derive |
 | `num-integer` | 0.1.47 | MIT OR Apache-2.0 | https://crates.io/crates/num-integer |
 | `num-rational` | 0.4.2 | MIT OR Apache-2.0 | https://crates.io/crates/num-rational |
 | `num-traits` | 0.2.19 | MIT OR Apache-2.0 | https://crates.io/crates/num-traits |
+| `objc2` | 0.6.5 | MIT | https://crates.io/crates/objc2 |
+| `objc2-encode` | 4.1.0 | MIT | https://crates.io/crates/objc2-encode |
 | `once_cell_polyfill` | 1.70.2 | MIT OR Apache-2.0 | https://crates.io/crates/once_cell_polyfill |
 | `ordered-float` | 5.5.1 | MIT | https://crates.io/crates/ordered-float |
 | `parry3d-f64` | 0.31.1 | Apache-2.0 | https://crates.io/crates/parry3d-f64 |
@@ -447,6 +453,30 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
+### block2, objc2, objc2-encode
+
+```text
+Copyright (c) Mads Marquart
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ### bytemuck
 
 ```text
@@ -577,6 +607,34 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
+### ctrlc, glam, glamx, itoa, proc-macro2, quote, serde, serde_core, serde_derive, serde_json, syn, syn, thiserror, thiserror-impl, unicode-ident, zmij
+
+```text
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
 ### digest
 
 ```text
@@ -606,6 +664,30 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+```
+
+### dispatch2
+
+```text
+Copyright (c) Mads Marquart, Mary
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ### downcast-rs
@@ -750,34 +832,6 @@ the following restrictions:
     misrepresented as being the original software.
 
 3. This notice may not be removed or altered from any source distribution.
-```
-
-### glam, glamx, itoa, proc-macro2, quote, serde, serde_core, serde_derive, serde_json, syn, syn, thiserror, thiserror-impl, unicode-ident, zmij
-
-```text
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
 ```
 
 ### hash32
@@ -1665,6 +1719,32 @@ Apache License
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+```
+
+### nix
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2015 Carl Lerche + nix-rust Authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 ```
 
 ### ordered-float

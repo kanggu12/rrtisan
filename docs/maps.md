@@ -43,7 +43,7 @@ is an error, so that a typing mistake does not pass in silence. What is allowed 
 | `format`, `version` | `"rrtmap"` and `1`. |
 | `name`, `note` | Free text. |
 | `dim` | `2` for a flat map, `3` for space. |
-| `area` | Two opposite corners of the box that the path must not leave. |
+| `area` | Two opposite corners of the box that the path must not leave, at least 0.1 apart. For a smaller world take a smaller unit. |
 | `duration` | Time from start to goal in seconds. Needed if anything moves. |
 | `start`, `goal` | Points with as many numbers as `dim`. In space a missing height is 0. |
 

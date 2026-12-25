@@ -5,8 +5,8 @@ title: "rrtisan: a path planning simulator for RRT and its relatives"
 authors:
   - family-names: Kang
     given-names: J.-G.
-version: 0.2.0
-date-released: 2026-12-25
+version: 0.3.0
+date-released: 2026-12-26
 license: MIT
 repository-code: https://github.com/kanggu12/rrtisan
 url: https://github.com/kanggu12/rrtisan
