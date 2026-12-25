@@ -469,7 +469,7 @@ impl Sim {
         }
         // Obstacles are where the map says at the end of the step; Rapier gives them the velocity that this takes.
         // Those that cannot come near before the next look are left out of it, as hundreds of them would take most of the time.
-        if self.steps % LOOK == 0 {
+        if self.steps.is_multiple_of(LOOK) {
             for m in &mut self.movers {
                 let by = s.obstacles[m.obstacle].offset(self.t);
                 let far = |k: usize| (m.lo[k] + by[k] - q[k]).max(q[k] - m.hi[k] - by[k]).max(0.0);

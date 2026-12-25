@@ -109,7 +109,8 @@ const shots = {
     await press(p, radio(p, "Race"));
     await press(p, button(p, "Race"));
     await until(p, () => document.querySelector('[role="slider"][aria-label="Race"]'));
-    await wait(p, 8000);
+    // Near the end, when every planner has had its chance.
+    await wait(p, 10500);
   },
   async flight(p) {
     await map(p, "Drifting clutter");
