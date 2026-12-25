@@ -36,6 +36,13 @@ const seen = () =>
       craft: s.craft.visible,
     };
   });
+// The picture once it is as it should be, or as it is after 15 seconds: a slow machine draws a few pictures a second.
+const once = async (right) => {
+  for (const end = Date.now() + 15000; ; await p.waitForTimeout(100)) {
+    const s = await seen();
+    if (right(s) || Date.now() > end) return s;
+  }
+};
 const menu = () => p.getByRole("button", { name: "Radii" }).click();
 const tick = (name) => p.getByRole("checkbox", { name });
 
@@ -44,16 +51,15 @@ await p.waitForSelector("header");
 await p.waitForFunction(() => window.stage?.map && window.stage.path.visible);
 // The first picture takes seconds where the processor draws it.
 await p.waitForFunction(() => window.stage.ends.geometry.getAttribute("kind").getX(0) > 0);
-await p.waitForTimeout(1500);
-let s = await seen();
-is("from far away the start has its stone, and no vehicle over it", s.stones[0] > 0 && s.stones[1] > 0 && !s.craft, s);
+const far = (s) => s.stones[0] > 0 && s.stones[1] > 0 && !s.craft;
+let s = await once(far);
+is("from far away the start has its stone, and no vehicle over it", far(s), s);
 await p.evaluate(() => window.stage.setChase(true));
-await p.waitForTimeout(300);
-s = await seen();
-is("from near the vehicle is seen instead of the stone", s.stones[0] === 0 && s.craft, s);
+const near = (s) => s.stones[0] === 0 && s.craft;
+s = await once(near);
+is("from near the vehicle is seen instead of the stone", near(s), s);
 await p.evaluate(() => window.stage.setChase(false));
-await p.waitForTimeout(900);
-s = await seen();
+s = await once(far);
 is("the room of the vehicle lies along the path", s.room[0] === 0.6 && s.room[1] === 0.8, s.room);
 is("one step is drawn around both roots", s.step.length === 2 && s.step.every((r) => Math.abs(r - 13) < 1e-4), s.step);
 await menu();
@@ -106,9 +112,9 @@ await p.getByRole("button", { name: "100 steps" }).click();
 s = await seen();
 is("circles of the step that is played", s.nodes && s.searched && !s.search.length, s);
 await p.getByRole("radio", { name: "Map", exact: true }).click();
-await p.waitForTimeout(400);
-s = await seen();
-is("the map page shows the whole plan", !s.nodes && s.search.length > 0 && s.bends > 10, s);
+const whole = (s) => !s.nodes && s.search.length > 0 && s.bends > 10;
+s = await once(whole);
+is("the map page shows the whole plan", whole(s), s);
 
 // The choice is kept.
 await p.reload();
