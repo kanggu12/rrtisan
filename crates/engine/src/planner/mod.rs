@@ -183,11 +183,14 @@ impl Values {
         let volume = w.volume * if w.moving { pace } else { 1.0 };
         // BIT* connects a random graph, whose bound is another one: 2 outside of the root instead of inside.
         let graph = s.planner == "bit-star";
-        let gamma = 1.1 * if graph { 2.0 } else { 1.0 } * libm::pow(if graph { 1.0 } else { 2.0 } * (1.0 + 1.0 / dim) * volume / ball, 1.0 / dim);
+        // The bounds hold for lengths. For the action twice the radius finds much better paths, with few samples and with
+        // many. Quick-RRT* looks at ancestors as well and gains nothing from it.
+        let wide = if w.moving && ["rrt-star", "rrt-star-connect", "informed-rrt-star", "bit-star"].contains(&s.planner.as_str()) { 2.0 } else { 1.0 };
+        let gamma = 1.1 * wide * if graph { 2.0 } else { 1.0 } * libm::pow(if graph { 1.0 } else { 2.0 } * (1.0 + 1.0 / dim) * volume / ball, 1.0 / dim);
         Ok(Values {
             step,
             gamma: positive(s.gamma, "gamma")?.unwrap_or(round(gamma)),
-            reach: positive(s.reach, "reach")?.unwrap_or(2.0 * step),
+            reach: positive(s.reach, "reach")?.unwrap_or(2.0 * wide * step),
             epsilon: positive(s.epsilon, "epsilon")?.unwrap_or(round(step / 3.0)),
             cell: positive(s.cell, "cell")?.unwrap_or(round(side / if w.dim == 3 { 40.0 } else { 80.0 })),
             // Fast enough for a detour of a third of the way.

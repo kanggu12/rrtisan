@@ -37,6 +37,8 @@ flight = ask(op="fly", map=city, path=run["path"], wind={"speed": 6}, brief=True
 print(flight["arrived"], flight["clearance"])
 ```
 
+The server keeps to these limits:
+
 | What | Limit |
 | :--- | :--- |
 | Address | `127.0.0.1` and `[::1]`. A request with another `Host` or `Origin` gets 403. |
@@ -96,7 +98,7 @@ Give the request a name of up to 63 characters in the header `X-Run`:
 
 ```bash
 curl -s http://localhost:8797/api -H 'X-Run: long' -d @request.json > answer.json &
-curl -s 'http://localhost:8797/api/progress?long'                # {"samples":183000,"best":2676.8}
+curl -s 'http://localhost:8797/api/progress?long'                # {"samples":183000,"best":2669.96}
 curl -s -X POST 'http://localhost:8797/api/stop?long'
 ```
 

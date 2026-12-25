@@ -111,8 +111,8 @@ fn gusts_have_the_strength_of_the_model() {
     }
     let mean = sum / n as f64;
     let sigma = (sq / n as f64 - mean * mean).sqrt();
-    // At ten meters Dryden's model has about 1.9 m/s along a wind of ten.
-    assert!((mean - 10.0).abs() < 0.7 && (sigma - 1.9).abs() < 0.5, "{mean} {sigma}");
+    // At ten meters Dryden's model has 1.76 m/s along a wind of ten there, which is 9.32 m/s at 20 feet.
+    assert!((mean - 10.0).abs() < 0.6 && (sigma - 1.76).abs() < 0.35, "{mean} {sigma}");
 }
 
 /// At the start the rotors turn as they must against the wind, but no faster than they can.

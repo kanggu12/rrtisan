@@ -318,7 +318,7 @@ fn a_repeated_pull_leaves_nothing_to_pull() {
     for seed in 1..=60 {
         let s = random("city", seed, 40, 0.25).unwrap();
         let set = |mode: &str| Settings {
-            planner: "rrt-star".into(),
+            planner: "rrt".into(),
             seed,
             samples: 3000,
             stop_at_goal: false,

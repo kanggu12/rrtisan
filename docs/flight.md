@@ -49,9 +49,8 @@ One step of the simulation takes 2 ms. A flight can last 4000 s; a longer one is
 ## The wind
 
 The mean wind is given for a height of ten meters and grows with the height to the power of 1/7, as over open ground. The
-gusts follow the model of Dryden for low heights (MIL-F-8785C): their strength is a share of the wind that falls with the
-height, and they change over lengths that grow with it. The norm takes the wind at 20 feet for that share; here it is the
-one at ten meters, which makes the gusts 7 % stronger. `gusts` scales their strength.
+gusts follow the model of Dryden for low heights (MIL-F-8785C): their strength is a share of the wind at 20 feet, which
+falls with the height, and they change over lengths that grow with it. `gusts` scales their strength.
 
 The speed can be from 0 to 1000 and the strength of the gusts from 0 to 100. A flight begins as if the vehicle had
 hovered in this wind for a while: it leans against the mean wind already.

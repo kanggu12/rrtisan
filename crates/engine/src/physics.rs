@@ -402,7 +402,8 @@ impl Sim {
         }
         let ft = ((z - self.floor) / 0.3048).clamp(10.0, 1000.0);
         let k = 0.177 + 0.000823 * ft;
-        let up = 0.1 * w;
+        // A tenth of the wind at 20 feet, which blows a little less than at ten meters.
+        let up = 0.1 * w * libm::pow(0.6096, 1.0 / 7.0);
         let flat = up / libm::pow(k, 0.4);
         let long = ft / libm::pow(k, 1.2) * 0.3048;
         (v3(flat, flat, up), v3(long, long, ft * 0.3048))
