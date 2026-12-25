@@ -1,22 +1,27 @@
 // The server of the program: many connections at once, what it refuses, and requests in pieces.
 //   node test/server/server.mjs        after `cargo build --release`
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { fileURLToPath } from "node:url";
 
 const windows = process.platform === "win32";
 const program = process.env.PROGRAM ?? fileURLToPath(new URL(`../../target/release/rrtisan${windows ? ".exe" : ""}`, import.meta.url));
-const it = spawn(program, ["serve", "--no-open", "--port", "0"], { stdio: ["ignore", "pipe", "inherit"] });
-const said = await new Promise((ok) => it.stdout.once("data", (d) => ok(String(d))));
-const port = Number(/localhost:(\d+)/.exec(said)[1]);
+// A server of the program, and the port that it has found.
+const start = async (...more) => {
+  const it = spawn(program, ["serve", "--no-open", "--port", "0", ...more], { stdio: ["ignore", "pipe", "inherit"] });
+  const said = await new Promise((ok) => it.stdout.once("data", (d) => ok(String(d))));
+  return [it, Number(/http:\/\/[^/]*?:(\d+)/.exec(said)[1])];
+};
+const [it, port] = await start();
 let bad = 0;
 const is = (what, ok, saw) => (console.log(`${ok ? "ok  " : "FAIL"} ${what}${ok || saw === undefined ? "" : `: ${JSON.stringify(saw)}`}`), ok || bad++);
 
 // Sends text on a connection of its own, which stays open, and gives the first bytes that come back.
 const open = [];
-const talk = (parts, wait = 5000) =>
+const talk = (parts, wait = 5000, to = port, at = "127.0.0.1") =>
   new Promise((ok) => {
-    const s = connect(port, "127.0.0.1");
+    const s = connect(to, at);
     open.push(s);
     let got = "";
     const end = () => ok(got);
@@ -92,7 +97,27 @@ is("a run is told to end", (await status(`POST /api/stop?one HTTP/1.1\r\n${host}
 const answer = await run;
 is("and answers with what it has", answer.includes('"cost"') && Date.now() - began < 10000, `${Date.now() - began} ms, ${answer.slice(0, 100)}`);
 
+is("a name that is too long is refused", (await status(post(planners, `X-Run: ${"n".repeat(65)}\r\n`))).includes(" 400 "));
+
+// The pages know the planners by a list of their own, which says where each of them stands.
+const all = JSON.parse((await talk(post(planners))).split("\r\n\r\n")[1]).planners.map((q) => q.id);
+const store = readFileSync(new URL("../../web/src/store.ts", import.meta.url), "utf8");
+const listed = [...store.slice(store.indexOf("export const kinds"), store.indexOf("export const order")).matchAll(/"([a-z0-9-]+)"/g)].map((m) => m[1]);
+is("every planner has its place on the pages", all.length > 10 && all.every((q) => listed.includes(q)) && listed.every((q) => all.includes(q)), [all, listed]);
+
+// Opened to others by an address and a name, which the first server is not.
+const [wide, there] = await start("--listen", process.platform === "linux" ? "0.0.0.0" : "127.0.0.1", "--name", "lab.example");
+const reach = async (name, at) => (await talk(`GET / HTTP/1.1\r\nHost: ${name}:${there}\r\n\r\n`, 5000, there, at)).split("\r\n")[0];
+is("a name that it was told is answered", (await reach("lab.example")).includes(" 200 "));
+is("and no other one", (await reach("evil.example")).includes(" 403 "));
+// Only Linux has more than one address without being asked for it.
+if (process.platform === "linux") {
+  is("another address of this machine is answered", (await reach("127.0.0.2", "127.0.0.2")).includes(" 200 "));
+  is("but not by a server that was not opened", (await talk(`GET / HTTP/1.1\r\n${host}\r\n`, 2000, port, "127.0.0.2")) === "");
+}
+
 for (const s of open) s.destroy();
 it.kill();
+wide.kill();
 console.log(bad ? `${bad} failed` : "all good");
 process.exit(bad ? 1 : 0);
