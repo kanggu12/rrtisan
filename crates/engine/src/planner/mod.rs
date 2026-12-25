@@ -387,11 +387,23 @@ impl<'a> Ctx<'a> {
         if self.samples % 64 == 0 && self.samples > 0 && !self.pause() {
             return false;
         }
+        if self.samples % 16 == 0 {
+            self.mark();
+        }
         self.samples += 1;
         if let Some(t) = &mut self.trace {
             t.now += 1;
         }
         true
+    }
+
+    /// Notes in the record what the clock says now.
+    pub fn mark(&mut self) {
+        let (clock, born, samples) = (self.clock, self.born, self.samples as f32);
+        // Without a record the clock is not even read.
+        if let Some(t) = &mut self.trace {
+            t.clocked.extend([t.now as f32, (clock() - born) as f32, samples]);
+        }
     }
 
     /// Lets the outside look in and checks the time limit.
@@ -505,6 +517,7 @@ impl<'a> Ctx<'a> {
         }
         self.best_cost = cost;
         self.gains.push(Gain { samples: self.samples, ms: self.clock_ms(), cost });
+        self.mark();
         if let Some(t) = &mut self.trace {
             t.path(&p, cost, crate::trace::BEST);
         }
@@ -744,6 +757,7 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &dyn Fn() -
     let val = Values::of(w, set)?;
     let mut c = Ctx::new(w, set.clone(), val, set.seed, trace, clock, go);
     start(&mut c, p.id);
+    c.mark();
     let plan_ms = c.clock_ms();
     let mut raw = Vec::new();
     if set.post != "none" && c.best.len() > 1 {
@@ -754,6 +768,7 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &dyn Fn() -
             c.offer(q, cost);
         }
     }
+    c.mark();
     let post_ms = c.clock_ms() - plan_ms;
     let first = c.gains.first().copied();
     let mut path = c.best.clone();

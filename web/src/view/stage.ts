@@ -16,7 +16,26 @@ export type Way = ArrayLike<number>[];
 type Hit = { x: number; y: number; ground: [number, number]; body: number | null; button: number; shift: boolean; ctrl: boolean; alt: boolean };
 export type Hands = { down?: (h: Hit) => boolean; move?: (h: Hit) => void; up?: (h: Hit) => void; hover?: (h: Hit) => void; twice?: (h: Hit) => void; cursor?: string };
 
+// A box of the window with a picture of its own: the same map, seen from the same place, with another tree and path.
+type Box = { x: number; y: number; w: number; h: number };
+type Tile = { now: number; own: Lines[]; tree: Lines; twin: Lines; path: Lines[] };
+
 type View = { x: number; y: number; z: number; far: number; turn: number; tilt: number; free: boolean };
+
+// Two trees in two tones, tested lines by their result.
+function split(e: Float32Array, k: number, of: Float32Array, life: (i: number) => [number, number, number]) {
+  const n = e.length / 8;
+  let a = 0;
+  for (let i = 0; i < n; i++) a += of[i * k + k - 1]! > 0.5 ? 0 : 1;
+  const out = [new Float32Array(a * 8), new Float32Array(a * 3), new Float32Array((n - a) * 8), new Float32Array((n - a) * 3)] as const;
+  const at = [0, 0];
+  for (let i = 0; i < n; i++) {
+    const s = of[i * k + k - 1]! > 0.5 ? 1 : 0;
+    out[s * 2]!.set(e.subarray(i * 8, i * 8 + 8), at[s]! * 8);
+    out[s * 2 + 1]!.set(life(i), at[s]!++ * 3);
+  }
+  return out;
+}
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
@@ -60,6 +79,11 @@ export class Stage {
   private reach = Infinity;
   private wrecks = new Dots({ color: "#a00", radius: 3.6, alpha: 0.8, lift: 8e-5, depth: false });
   private crash = new Dots({ color: "#a00", radius: 9, line: 2, lift: 8e-5, depth: false });
+
+  private tiles: Tile[] = [];
+  private boxes: Box[] = [];
+  // The box that the camera looks into, or none for the whole window.
+  private into: Box | null = null;
 
   private map: Plan | null = null;
   private edgeOf = { w: new THREE.Plane(new THREE.Vector3(1, 0, 0)), e: new THREE.Plane(new THREE.Vector3(-1, 0, 0)), s: new THREE.Plane(new THREE.Vector3(0, 1, 0)), n: new THREE.Plane(new THREE.Vector3(0, -1, 0)) };
@@ -155,6 +179,13 @@ export class Stage {
       [this.here, c.fresh, c.fresh],
       [this.wrecks, c.bad, c.bad],
       [this.crash, c.bad, c.bad],
+      ...this.tiles.flatMap((t) => [
+        [t.tree, c.tree, c.fresh],
+        [t.twin, c.twin, c.fresh],
+        [t.path[0], c.case, c.case],
+        [t.path[1], c.gold, c.gold],
+        [t.path[2], c.gold, c.gold],
+      ]),
     ] as [Lines | Dots, string, string][]) {
       m.set("color", k);
       m.set("bright", b);
@@ -273,6 +304,7 @@ export class Stage {
 
   setLayers(l: Layers) {
     const has = (o: Lines | Dots) => o.geometry.instanceCount > 0;
+    for (const t of this.tiles) [t.tree, t.twin].forEach((o) => (o.visible = l.tree && has(o)));
     this.tree.visible = l.tree && has(this.tree);
     this.twin.visible = l.tree && has(this.twin);
     this.samples.visible = l.samples && has(this.samples);
@@ -285,32 +317,21 @@ export class Stage {
     this.draw();
   }
 
+  private grow(t: Trace, tree: Lines, twin: Lines) {
+    const [a, al, b, bl] = split(t.ends, 3, t.life, (i) => [t.life[i * 3]!, t.life[i * 3 + 1]!, 0]);
+    tree.fill(a, al);
+    twin.fill(b, bl);
+  }
+
   // The record of a run; step is the greatest length of a branch.
   setTrace(t: Trace | null, step = 0) {
-
     const none = new Float32Array(0);
     if (!t) {
       for (const l of [this.tree, this.twin, this.tested, this.refused]) l.fill(none);
       for (const d of [this.samples, this.steps, this.radii]) d.fill(none);
       return this.draw();
     }
-    // Two trees in two tones, tested lines by their result.
-    const split = (e: Float32Array, k: number, of: Float32Array, life: (i: number) => [number, number, number]) => {
-      const n = e.length / 8;
-      let a = 0;
-      for (let i = 0; i < n; i++) a += of[i * k + k - 1]! > 0.5 ? 0 : 1;
-      const out = [new Float32Array(a * 8), new Float32Array(a * 3), new Float32Array((n - a) * 8), new Float32Array((n - a) * 3)] as const;
-      const at = [0, 0];
-      for (let i = 0; i < n; i++) {
-        const s = of[i * k + k - 1]! > 0.5 ? 1 : 0;
-        out[s * 2]!.set(e.subarray(i * 8, i * 8 + 8), at[s]! * 8);
-        out[s * 2 + 1]!.set(life(i), at[s]!++ * 3);
-      }
-      return out;
-    };
-    const [a, al, b, bl] = split(t.ends, 3, t.life, (i) => [t.life[i * 3]!, t.life[i * 3 + 1]!, 0]);
-    this.tree.fill(a, al);
-    this.twin.fill(b, bl);
+    this.grow(t, this.tree, this.twin);
     const [c, cl, d, dl] = split(t.checks, 2, t.checked, (i) => [t.checked[i * 2]!, 2e9, 0]);
     this.refused.fill(c, cl);
     this.tested.fill(d, dl);
@@ -413,11 +434,61 @@ export class Stage {
 
   // ---- the view
 
+  // The part of the window that a picture of the map has for itself.
+  private get room(): Box {
+    const i = this.inset;
+    return this.into ?? { x: i.l, y: i.t, w: this.w - i.l - i.r, h: this.h - i.t - i.b };
+  }
+
+  // The same place in the box that the camera looks into, for a place in any of the boxes.
+  private inside(x: number, y: number): [number, number] {
+    const b = this.boxes.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+    return b && this.into ? [x - b.x + this.into.x, y - b.y + this.into.y] : [x, y];
+  }
+
+  // Pictures side by side, one for each record, or none for one picture in the whole window.
+  setTiles(of: Trace[]) {
+    for (const t of this.tiles)
+      for (const l of t.own) {
+        l.geometry.dispose();
+        l.material.dispose();
+        this.marks.remove(l);
+      }
+    this.tiles = of.map((t) => {
+      const like = { cap: false, fresh: 40, lift: 1e-5 };
+      const tree = new Lines({ color: "#888", width: 1.05, alpha: 0.42, ...like });
+      const twin = new Lines({ color: "#888", width: 1.05, alpha: 0.42, ...like });
+      const path = [new Lines({ color: "#000", width: 6, lift: 3e-5, alpha: 0.9 }), new Lines({ color: "#888", width: 2.6, alpha: 0.6, behind: true, dash: 7, least: 0.8 }), new Lines({ color: "#888", width: 3.2, lift: 4e-5, least: 0.82 })];
+      this.grow(t, tree, twin);
+      const own = [twin, tree, ...path];
+      // Between the marks of the map itself, in the same order as those of a single picture.
+      own.forEach((l, i) => ((l.renderOrder = [13, 14, 22, 23, 24][i]!), this.marks.add(l)));
+      return { now: 2e9, own, tree, twin, path };
+    });
+    if (!of.length) this.setBoxes([]);
+    this.theme(this.look === themes.dark ? "dark" : "light");
+  }
+
+  setBoxes(b: Box[]) {
+    if (JSON.stringify(b) === JSON.stringify(this.boxes)) return;
+    this.boxes = b;
+    this.into = b[0] ?? null;
+    this.fit(false);
+  }
+
+  setTile(i: number, now: number, path: Way) {
+    const t = this.tiles[i];
+    if (!t) return;
+    t.now = now;
+    t.path.forEach((l) => l.chain(path));
+    this.draw();
+  }
+
   fit(smooth = true) {
     const m = this.map;
     if (!m) return;
     const [lo, hi] = m.area;
-    const [w, h] = [this.w - this.inset.l - this.inset.r, this.h - this.inset.t - this.inset.b];
+    const { w, h } = this.room;
     const [x, y] = [hi[0]! - lo[0]!, hi[1]! - lo[1]!];
     const v = { ...this.view, x: (lo[0]! + hi[0]!) / 2, y: (lo[1]! + hi[1]!) / 2, z: floor(m) };
     if (v.free) {
@@ -429,7 +500,8 @@ export class Stage {
       if (m.dim === 3) (v.turn = -0.62), (v.tilt = 0.72);
     } else {
       // far is the number of units over the height of the window.
-      v.far = Math.max(y / (h - 48), x / (w - 48)) * this.h;
+      const edge = this.into ? 20 : 48;
+      v.far = Math.max(y / (h - edge), x / (w - edge)) * this.h;
       v.turn = 0;
     }
     this.go(v, smooth);
@@ -454,7 +526,7 @@ export class Stage {
     else this.fit(this.last > 0);
   }
 
-  zoom(by: number, x = this.w / 2 + (this.inset.l - this.inset.r) / 2, y = this.h / 2 + (this.inset.t - this.inset.b) / 2) {
+  zoom(by: number, x = this.room.x + this.room.w / 2, y = this.room.y + this.room.h / 2) {
     const v = this.goal ?? this.view;
     if (this.chase) return this.go({ ...v, far: Math.max(this.map!.vehicle.radius * 6, side(this.map!) * 0.01, v.far * by) }, false);
     const a = this.onGround(x, y);
@@ -572,7 +644,8 @@ export class Stage {
   private aim() {
     this.sun.castShadow = this.view.free || this.map?.dim === 3;
     const { x, y, z, far, turn, tilt, free } = this.view;
-    const [dx, dy] = [(this.inset.r - this.inset.l) / 2, (this.inset.b - this.inset.t) / 2];
+    const b = this.room;
+    const [dx, dy] = [this.w / 2 - b.x - b.w / 2, this.h / 2 - b.y - b.h / 2];
     if (free) {
       const c = this.eye;
       c.aspect = this.w / this.h;
@@ -620,10 +693,41 @@ export class Stage {
         this.goal = null;
       } else this.draw();
     }
-    this.aim();
-    if (this.craft.visible) this.sizeCraft();
-    this.renderer.render(this.scene, this.camera);
+    this.shoot();
     this.drawn.forEach((f) => f());
+  }
+
+  // Draws the window: one picture, or one for each box.
+  private shoot() {
+    const r = this.renderer;
+    if (!this.boxes.length || !this.tiles.length) {
+      this.aim();
+      if (this.craft.visible) this.sizeCraft();
+      return r.render(this.scene, this.camera);
+    }
+    const now = shared.now.value;
+    const seen = this.tiles.map((t) => t.own.map((l) => l.visible));
+    this.tiles.forEach((t) => t.own.forEach((l) => (l.visible = false)));
+    r.setScissorTest(false);
+    r.clear();
+    r.setScissorTest(true);
+    this.tiles.forEach((t, i) => {
+      const b = this.boxes[i];
+      if (!b) return;
+      t.own.forEach((l, k) => (l.visible = seen[i]![k]!));
+      shared.now.value = t.now;
+      this.into = b;
+      this.aim();
+      r.setScissor(b.x, this.h - b.y - b.h, b.w, b.h);
+      r.render(this.scene, this.camera);
+      t.own.forEach((l) => (l.visible = false));
+    });
+    // Everything as it was: the lines of all, and the camera in the first box.
+    this.tiles.forEach((t, i) => t.own.forEach((l, k) => (l.visible = seen[i]![k]!)));
+    r.setScissorTest(false);
+    shared.now.value = now;
+    this.into = this.boxes[0]!;
+    this.aim();
   }
 
   // A picture of what is seen, as large as asked for.
@@ -635,8 +739,7 @@ export class Stage {
     r.setSize(w, h, false);
     shared.dpr.value = k;
     shared.size.value.set(w * k, h * k);
-    this.aim();
-    r.render(this.scene, this.camera);
+    this.shoot();
     const b = await new Promise<Blob | null>((f) => r.domElement.toBlob(f, "image/png"));
     this.scene.background = null;
     this.resize();
@@ -731,7 +834,7 @@ export class Stage {
 
   private hit(e: PointerEvent | MouseEvent): Hit {
     const r = this.host.getBoundingClientRect();
-    const [x, y] = [e.clientX - r.left, e.clientY - r.top];
+    const [x, y] = this.inside(e.clientX - r.left, e.clientY - r.top);
     return { x, y, ground: this.onGround(x, y), body: this.bodyAt(x, y), button: e.button, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey };
   }
 
@@ -742,7 +845,7 @@ export class Stage {
       // What is followed stays in the middle.
       if (this.chase) return turn(dx, dy);
       const v = this.goal ?? this.view;
-      const [x, y] = [this.w / 2 + (this.inset.l - this.inset.r) / 2, this.h / 2 + (this.inset.t - this.inset.b) / 2];
+      const [x, y] = [this.room.x + this.room.w / 2, this.room.y + this.room.h / 2];
       const [a, b] = [this.onGround(x, y), this.onGround(x + dx, y + dy)];
       this.go({ ...v, x: v.x + a[0] - b[0], y: v.y + a[1] - b[1] }, false);
     };
@@ -818,7 +921,7 @@ export class Stage {
         const r = this.host.getBoundingClientRect();
         // Lines of a wheel, pixels of a touch pad.
         const d = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
-        this.zoom(Math.exp(Math.max(-240, Math.min(240, d)) * (e.ctrlKey ? 0.008 : 0.0016)), e.clientX - r.left, e.clientY - r.top);
+        this.zoom(Math.exp(Math.max(-240, Math.min(240, d)) * (e.ctrlKey ? 0.008 : 0.0016)), ...this.inside(e.clientX - r.left, e.clientY - r.top));
       },
       { passive: false },
     );

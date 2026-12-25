@@ -46,5 +46,5 @@ export function num(x: number | null | undefined, digits = 4): string {
   return x.toLocaleString("en-US", { maximumFractionDigits: a < 1 ? digits : d, minimumFractionDigits: 0 });
 }
 export const fixed = (x: number, d: number) => x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
-export const ms = (x: number | null | undefined) => (x === null || x === undefined || !Number.isFinite(x) ? "–" : x < 10 ? `${fixed(x, 2)} ms` : x < 1000 ? `${fixed(x, 1)} ms` : `${fixed(x / 1000, 2)} s`);
+export const ms = (x: number | null | undefined) => (x === null || x === undefined || !Number.isFinite(x) ? "–" : x > 0 && x < 0.1 ? `${fixed(x, 3)} ms` : x < 10 ? `${fixed(x, 2)} ms` : x < 1000 ? `${fixed(x, 1)} ms` : `${fixed(x / 1000, 2)} s`);
 export const int = (x: number) => Math.round(x).toLocaleString("en-US");

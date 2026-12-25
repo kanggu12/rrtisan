@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { ask, lanes } from "./engine/client";
 import type { Drill, Flight, Flown, Info, Inspect, Map, P4, Run, Settings, Trace, Wind } from "./engine/types";
 import type { Layers } from "./view/stage";
+import { clocked, type By, type Tick } from "./race";
 import { t } from "./words";
 
 export type Cell<T> = { get: () => T; set: (v: T) => void; on: (f: () => void) => () => void };
@@ -323,6 +324,8 @@ export const kinds: [string, string[]][] = [
   ["Graphs and grids", ["visibility-graph", "a-star", "theta-star", "sipp"]],
 ];
 export const order = kinds.flatMap((g) => g[1]);
+// Planners that look for the earliest arrival. Their cost can rise while their arrival improves.
+export const early = new Set(["st-rrt-star", "sipp"]);
 
 // A planner keeps its colour for as long as it is chosen; more than six at once cannot be told apart by colour, so
 // the others are grey and carry their names.
@@ -342,6 +345,63 @@ function colours(list: string[], had: Record<string, number>): Record<string, nu
   }
   return s;
 }
+
+// ---- a race: planners on the same map with the same seed, seen at the same time of the clock
+
+export type Racer = { planner: string; run: Run; trace: Trace; clock: Tick[] };
+export const contest = kept<{ what: "all" | "race"; by: By; seconds: number }>("contest", { what: "all", by: "ms", seconds: 12 });
+export const racers = cell<Racer[]>([]);
+export const raced = cell<Map | null>(null);
+// The place on the bar, from 0 to 1.
+export const lap = cell(1);
+
+export async function race() {
+  halt?.abort();
+  const mine = (halt = new AbortController());
+  const of = map.get();
+  const c = chosen.get();
+  const s = state.get();
+  const refused = s?.ok ? s.is.refused : {};
+  const list = order.filter((id) => c.list.includes(id) && !refused[id] && planners.get().some((p) => p.id === id));
+  const got: Racer[] = [];
+  raced.set(of);
+  racers.set([]);
+  lap.set(1);
+  comparing.set({ done: 0, of: list.length });
+  try {
+    // One after the other: a planner that shares the machine is not timed fairly.
+    for (const planner of list) {
+      const set = { ...settings.get(), planner, seed: c.first, samples: c.samples, stop_at_goal: !c.all, prove: false, threads: 1 };
+      const took = (r: Run) => r.counts.plan_ms + r.counts.post_ms;
+      let run: Run | null = null;
+      // The first run of all pays for memory and caches, so short ones are timed again and the fastest counts.
+      for (let i = 0, sum = 0; i < 7 && sum < 60; i++) {
+        const r = (await ask<{ run: Run }>({ op: "run", map: of, settings: set }, { signal: mine.signal })).run;
+        sum += took(r);
+        if (!run || took(r) < took(run)) run = r;
+      }
+      // A limit of time would end the slower run with a record earlier; its samples end it at the same point.
+      const again = set.time_ms ? { ...set, time_ms: undefined, samples: run!.counts.samples } : set;
+      const t = (await ask({ op: "run", map: of, settings: again, trace: true }, { signal: mine.signal })).trace!;
+      // Only what a race shows is kept: the checks of ten planners would fill the memory.
+      const none = new Float32Array(0);
+      const trace: Trace = { ...t, ends: t.ends.slice(), life: t.life.slice(), points: t.points.slice(), clocked: none, samples: none, sampled: none, checks: none, checked: none, rings: none, ringed: none };
+      got.push({ planner, run: run!, trace, clock: clocked(t, run!.gains, took(run!)) });
+      racers.set([...got]);
+      comparing.set({ done: got.length, of: list.length });
+    }
+    lap.set(0);
+  } catch (e) {
+    if ((e as Error).name !== "AbortError") say((e as Error).message, true);
+  } finally {
+    if (halt === mine) {
+      halt = null;
+      comparing.set(null);
+    }
+  }
+}
+
+// ---- many runs of each planner
 
 export type Table = { planner: string; runs: Run[]; of: number };
 export const chosen = kept<{ list: string[]; seeds: number; samples: number; all: boolean; first: number }>("compare", { list: ["rrt-connect", "tri-rrt-connect", "quick-rrt-star-connect", "informed-rrt-star", "contact"], seeds: 30, samples: 2000, all: true, first: 1 });

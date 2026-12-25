@@ -534,6 +534,16 @@
   }
 
   /* The time bar: a line, what has passed of it, and a square to hold. */
+  /* One planner of a race. The canvas behind the page draws into its middle. */
+  .lane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+  }
   .scrub {
     position: relative;
     height: 36px;

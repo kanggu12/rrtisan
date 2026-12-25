@@ -201,8 +201,8 @@ pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx)
                     points.extend(p.p.iter().flat_map(|e| [e.q.x as f32, e.q.y as f32, e.q.z as f32, e.t as f32]));
                 }
                 json["paths"] = json!(list);
-                json["arrays"] = json!(["ends", "life", "samples", "sampled", "checks", "checked", "rings", "ringed", "points"]);
-                arrays = vec![t.ends, t.life, t.samples, t.sampled, t.checks.into_inner(), t.checked.into_inner(), t.rings, t.ringed, points];
+                json["arrays"] = json!(["ends", "life", "samples", "sampled", "checks", "checked", "rings", "ringed", "points", "clocked"]);
+                arrays = vec![t.ends, t.life, t.samples, t.sampled, t.checks.into_inner(), t.checked.into_inner(), t.rings, t.ringed, points, t.clocked];
             }
             Ok(Reply { json, arrays })
         }

@@ -8,7 +8,7 @@ import { bar, known, stage, stride } from "../view/Canvas";
 import { fixed, int, num, t } from "../words";
 
 // A bar over a span of time. What stands behind it is drawn by the caller in a box of 100 by 36.
-function Scrub({ at, to, onChange, label, value, children }: { at: number; to: number; onChange: (v: number) => void; label: string; value: string; children?: ReactNode }) {
+export function Scrub({ at, to, onChange, label, value, children, over }: { at: number; to: number; onChange: (v: number) => void; label: string; value: string; children?: ReactNode; over?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const move = (e: PointerEvent) => {
     const r = box.current!.getBoundingClientRect();
@@ -42,6 +42,7 @@ function Scrub({ at, to, onChange, label, value, children }: { at: number; to: n
       <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true">
         {children}
       </svg>
+      {over}
       <div className="absolute inset-x-0 bottom-[5px] h-[2px] bg-[var(--track)]" />
       <div className="absolute bottom-[5px] left-0 h-[2px] bg-[var(--ink)]" style={{ width: `${p}%` }} />
       <div className="absolute bottom-0 h-3 w-[7px] -translate-x-1/2 rounded-[2px] bg-[var(--ink)]" style={{ left: `${p}%` }} />
@@ -50,7 +51,7 @@ function Scrub({ at, to, onChange, label, value, children }: { at: number; to: n
 }
 
 // Calls back on every picture while on, with the seconds that have passed.
-function useTicks(on: boolean, f: (dt: number) => void) {
+export function useTicks(on: boolean, f: (dt: number) => void) {
   const now = useRef(f);
   now.current = f;
   useEffect(() => {
@@ -65,7 +66,7 @@ function useTicks(on: boolean, f: (dt: number) => void) {
   }, [on]);
 }
 
-const Key = ({ label, onClick, children, on }: { label: string; onClick: () => void; children: ReactNode; on?: boolean }) => (
+export const Key = ({ label, onClick, children, on }: { label: string; onClick: () => void; children: ReactNode; on?: boolean }) => (
   <button type="button" className={`btn btn-quiet ${typeof children === "string" ? "!px-2" : "btn-icon"}`} aria-label={label} data-tip={label} aria-pressed={on} onClick={onClick}>
     {children}
   </button>
@@ -310,7 +311,7 @@ function Follow() {
 }
 
 // The space bar plays, unless something that takes it has the keyboard.
-function useSpace(f: () => void) {
+export function useSpace(f: () => void) {
   const now = useRef(f);
   now.current = f;
   useEffect(() => {

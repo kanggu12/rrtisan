@@ -52,6 +52,16 @@ const shots = {
     await p.getByRole("button", { name: /^(Building|건물) 12$/ }).click();
     await p.waitForTimeout(500);
   },
+  // Five planners at the same time of the clock, about halfway.
+  async race(p) {
+    await p.getByRole("radio", { name: /^(Compare|비교)$/ }).click();
+    await p.getByRole("radio", { name: /^(Race|경주)$/ }).click();
+    await p.getByRole("button", { name: /^(Race|경주)$/ }).click();
+    await p.getByRole("slider", { name: /^(Race|경주)$/ }).waitFor({ timeout: 60000 });
+    await p.waitForTimeout(Number(process.env.WAIT ?? 6500));
+    await p.getByRole("button", { name: /^(Pause|멈춤|일시 정지)$/ }).click().catch(() => {});
+    await p.waitForTimeout(400);
+  },
   async compare(p) {
     await p.getByRole("radio", { name: /^(Compare|비교)$/ }).click();
     await p.waitForTimeout(300);

@@ -1,0 +1,242 @@
+// A race: the search of every planner beside the others, all at the same time of the clock or after as many samples.
+import { ArrowUpRight, ChevronDown, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Drop, NumberField, Segments } from "../parts/controls";
+import { Curves, type Curve } from "../parts/Chart";
+import { columns, lapOf, latest, placed, reached, timed } from "../race";
+import { colour, comparing, contest, lap, map, mode, moment, plan, planners, raced, racers, settings, slots, use, type Racer } from "../store";
+import { stage } from "../view/Canvas";
+import { int, ms, num, t } from "../words";
+import { Key, Scrub, useSpace, useTicks } from "./Playback";
+import { View } from "./View";
+
+const HEAD = 34;
+const FOOT = 26;
+const GAP = 12;
+
+// What the bar covers, and where on it each planner had its first path and its end.
+export function useLap() {
+  const list = use(racers);
+  const { by } = use(contest);
+  return useMemo(() => {
+    const at = list.map((r) => {
+      const end = r.clock[r.clock.length - 1]!;
+      const g = r.run.gains[0];
+      return by === "ms" ? { first: g ? g.ms : null, end: end[1] } : { first: g ? g.samples : null, end: end[2] };
+    });
+    return { span: lapOf(at), at };
+  }, [list, by]);
+}
+
+export function Race() {
+  const s = use(stage);
+  const list = use(racers);
+  const m = use(map);
+  const of = use(raced);
+  const { by } = use(contest);
+  const place = use(lap);
+  const busy = use(comparing);
+  const { span } = useLap();
+  const field = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  // A race on another state of the map would show paths through its obstacles.
+  const here = of === m ? list : [];
+  const n = here.length;
+  const shape = (m.area[1][0]! - m.area[0][0]!) / (m.area[1][1]! - m.area[0][1]!);
+  // The last cell holds the costs of all.
+  const c = n ? columns(n + 1, size.w, size.h, m.dim === 3 ? Math.max(1.3, shape) : shape, GAP, HEAD + FOOT) : 1;
+  useLayoutEffect(() => {
+    const o = new ResizeObserver(([e]) => setSize({ w: e!.contentRect.width, h: e!.contentRect.height }));
+    o.observe(field.current!);
+    return () => o.disconnect();
+  }, []);
+  // The canvas draws into the boxes that the page lays out.
+  useLayoutEffect(() => {
+    if (!s || !field.current) return;
+    s.setBoxes(
+      [...field.current.querySelectorAll("[data-box]")].map((e) => {
+        const r = e.getBoundingClientRect();
+        return { x: r.x, y: r.y, w: r.width, h: r.height };
+      }),
+    );
+  }, [s, n, c, size]);
+  const x = timed(span, place);
+  const now = here.map((r) => {
+    const at = reached(r.clock, x, by);
+    const k = latest(r.trace.paths, at === Infinity ? r.trace.moments : at).best;
+    return { over: at === Infinity, cost: at === Infinity ? r.run.cost : k < 0 ? null : r.trace.paths[k]![3] };
+  });
+  const least = Math.min(...now.map((q) => q.cost ?? Infinity));
+  return (
+    <div className="!pointer-events-none flex min-w-0 flex-1 flex-col gap-3 *:pointer-events-auto">
+      <div className="!pointer-events-none flex justify-end *:pointer-events-auto">
+        <View trace={false} race={n > 0} />
+      </div>
+      <div ref={field} className="!pointer-events-none grid min-h-0 flex-1" style={{ gridTemplateColumns: `repeat(${c}, minmax(0, 1fr))`, gridAutoRows: "minmax(0, 1fr)", gap: GAP }}>
+        {here.map((r, i) => (
+          <Lane key={r.planner} of={r} cost={now[i]!.cost} over={now[i]!.over} least={least} />
+        ))}
+        {n > 0 && <Costs of={here} x={x} span={span} height={(size.h - GAP * (Math.ceil((n + 1) / c) - 1)) / Math.ceil((n + 1) / c) - HEAD - 2} />}
+      </div>
+      {n > 0 && !busy && <Clock x={x} />}
+    </div>
+  );
+}
+
+// One planner: its name and what it has, the box for the picture, and when it got there.
+function Lane({ of, cost, over, least }: { of: Racer; cost: number | null; over: boolean; least: number }) {
+  const name = use(planners).find((p) => p.id === of.planner)?.name ?? of.planner;
+  use(slots);
+  const { by } = use(contest);
+  const g = of.run.gains[0];
+  const end = of.clock[of.clock.length - 1]!;
+  const say = (msec: number, samples: number) => (by === "ms" ? ms(msec) : t("{0} samples", int(samples)));
+  const more = cost === null ? null : (cost / least - 1) * 100;
+  const open = () => {
+    const q = of.run.settings;
+    settings.set({ ...settings.get(), planner: q.planner, seed: q.seed, samples: q.samples, stop_at_goal: q.stop_at_goal });
+    mode.set("plan");
+    moment.set(Infinity);
+    void plan();
+  };
+  const has = (
+    <>
+      <span className="mono">{cost === null ? <span className={over ? "text-bad" : "text-ink-3"}>{over ? t("no path") : t("no path yet")}</span> : num(cost, 6)}</span>
+      {more !== null && <span className={`mono w-[62px] text-right ${more < 1e-4 ? "font-semibold" : "text-ink-3"}`}>{more < 1e-4 ? t("best") : `+${num(more, 3)} %`}</span>}
+    </>
+  );
+  return (
+    <section className="lane @container" aria-label={name} data-over={over}>
+      <div className="bar pointer-events-auto flex flex-none items-center gap-2 border-b border-line pr-1 pl-3" style={{ height: HEAD }}>
+        <i className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: colour(of.planner) }} />
+        <h3 className="min-w-0 flex-1 truncate font-semibold">{name}</h3>
+        <span className="flex flex-none @max-[320px]:hidden">{has}</span>
+        <button type="button" className="btn btn-quiet btn-icon !h-7 !w-7" aria-label={t("Open on the Plan page")} data-tip={t("Open on the Plan page")} onClick={open}>
+          <ArrowUpRight />
+        </button>
+      </div>
+      <div data-box className="min-h-0 flex-1" />
+      {/* A narrow box has its name above and what it has below; when it got there stands on the bar. */}
+      <div className="flex flex-none items-center justify-between px-3 @min-[320px]:hidden" style={{ height: FOOT }}>
+        {has}
+      </div>
+      <div className="mono flex flex-none items-center justify-between px-3 whitespace-nowrap text-ink-3 @max-[320px]:hidden" style={{ height: FOOT }}>
+        <span>{g && cost !== null ? t("First path {0}", say(g.ms, g.samples)) : ""}</span>
+        <span>{over ? t("Done {0}", say(end[1], end[2])) : ""}</span>
+      </div>
+    </section>
+  );
+}
+
+// Who is ahead: the best cost of each planner over the race, with the place of the bar in it.
+function Costs({ of, x, span, height }: { of: Racer[]; x: number; span: [number, number]; height: number }) {
+  const list = use(planners);
+  const { by } = use(contest);
+  const m = use(map);
+  use(slots);
+  const curves: Curve[] = useMemo(() => of.map((r) => ({ key: r.planner, name: list.find((p) => p.id === r.planner)?.name ?? r.planner, color: colour(r.planner), step: true, p: r.run.gains.map((g) => [Math.max(span[0], g[by]), g.cost] as [number, number]) })), [of, by, span, list]);
+  return (
+    <section className="lane !overflow-visible" aria-label={t("Cost over the race")}>
+      <div className="bar flex flex-none items-center border-b border-line px-3" style={{ height: HEAD }}>
+        <h3 className="truncate font-semibold">{t("Cost over the race")}</h3>
+      </div>
+      <div className="pointer-events-auto px-2 pt-1">
+        {height > 80 && <Curves name={t("Cost over the race")} height={height - 4} curves={curves} ax={{ label: by === "ms" ? "ms" : t("samples"), log: true, from: span[0], to: span[1] }} ay={{ label: (m.duration ?? 0) > 0 ? t("action") : t("length") }} at={Math.max(span[0], x)} onPick={(v) => lap.set(placed(span, v))} />}
+      </div>
+    </section>
+  );
+}
+
+// The bar of the race: a decade of the clock takes as long as any other.
+function Clock({ x }: { x: number }) {
+  const { by, seconds } = use(contest);
+  const place = use(lap);
+  const list = use(racers);
+  const name = use(planners);
+  const { span, at } = useLap();
+  const [on, setOn] = useState(true);
+  const set = (v: Partial<ReturnType<typeof contest.get>>) => contest.set({ ...contest.get(), ...v });
+  useTicks(on, (dt) => {
+    const v = lap.get() + dt / seconds;
+    lap.set(Math.min(1, v));
+    if (v >= 1) setOn(false);
+  });
+  // A race that has just been run begins at once.
+  useEffect(() => (lap.set(0), setOn(true)), [list]);
+  const go = (v: number) => (setOn(false), lap.set(v));
+  const start = () => {
+    if (!on && place >= 1) lap.set(0);
+    setOn(!on);
+  };
+  useSpace(start);
+  const marks = useMemo(() => {
+    const out: number[] = [];
+    for (let k = Math.ceil(Math.log10(span[0])); 10 ** k < span[1]; k++) out.push(10 ** k);
+    // Not where its number would hang over the end of the bar.
+    return out.filter((v) => placed(span, v) > 0.02 && placed(span, v) < 0.97);
+  }, [span]);
+  const say = (v: number) => (by === "ms" ? ms(v) : int(v));
+  return (
+    <div className="pane @container">
+      <div className="flex items-center gap-3 px-3 py-2">
+        <div className="w-40 flex-none">
+          <Segments
+            label={t("Compared at")}
+            value={by}
+            onChange={(by) => set({ by })}
+            options={[
+              { value: "ms", label: t("Time"), tip: t("All at the same time of the clock. Every planner was timed alone on one thread, without a record.") },
+              { value: "samples", label: t("Samples"), tip: t("All after the same number of samples, whatever each one costs.") },
+            ]}
+          />
+        </div>
+        <div className="flex flex-none items-center">
+          <Key label={t("To the beginning")} onClick={() => go(0)}>
+            <SkipBack />
+          </Key>
+          <Key label={on ? t("Pause") : t("Play")} onClick={start}>
+            {on ? <Pause /> : <Play />}
+          </Key>
+          <Key label={t("To the end")} onClick={() => go(1)}>
+            <SkipForward />
+          </Key>
+          <Drop label={t("Playing")} className="btn btn-quiet btn-icon !w-6" tip={t("Speed")} button={<ChevronDown />}>
+            {() => (
+              <div className="w-52 p-3">
+                <NumberField label={t("Whole race in")} value={seconds} onChange={(v) => set({ seconds: v! })} min={1} max={600} step={2} unit="s" />
+              </div>
+            )}
+          </Drop>
+        </div>
+        <Scrub
+          at={place}
+          to={1}
+          onChange={go}
+          label={t("Race")}
+          value={say(x)}
+          over={
+            <>
+              {marks.map((v) => (
+                <span key={v} className="mono pointer-events-none absolute top-0 -translate-x-1/2 text-[11px] text-ink-3" style={{ left: `${placed(span, v) * 100}%` }}>
+                  {by === "ms" ? num(v, 3) : int(v)}
+                </span>
+              ))}
+              {/* When each planner had its first path. */}
+              {list.map((r, i) =>
+                at[i]!.first === null ? null : (
+                  <i
+                    key={r.planner}
+                    className="absolute bottom-[14px] h-2 w-2 -translate-x-1/2 rounded-full"
+                    style={{ left: `${placed(span, at[i]!.first!) * 100}%`, background: colour(r.planner), boxShadow: "0 0 0 1.5px var(--panel)" }}
+                    data-tip={t("{0}, first path {1}", name.find((p) => p.id === r.planner)?.name ?? r.planner, say(at[i]!.first!))}
+                  />
+                ),
+              )}
+            </>
+          }
+        />
+        <div className="mono w-24 flex-none text-right">{say(x)}</div>
+      </div>
+    </div>
+  );
+}

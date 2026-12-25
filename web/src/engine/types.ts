@@ -111,6 +111,8 @@ export type Trace = {
   rings: Float32Array;
   ringed: Float32Array;
   points: Float32Array;
+  // Now and then: the moment, the milliseconds and the samples until then.
+  clocked: Float32Array;
   // Where each path begins in points, its length, moment, cost and kind (0 best, 1 candidate, 2 step).
   paths: [number, number, number, number, number][];
 };

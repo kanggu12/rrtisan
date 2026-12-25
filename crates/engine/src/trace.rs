@@ -35,6 +35,8 @@ pub struct Trace {
     pub rings: Vec<f32>,
     pub ringed: Vec<f32>,
     pub paths: Vec<PathAt>,
+    /// Now and then: the moment, the milliseconds until then and the samples until then, for races by time.
+    pub clocked: Vec<f32>,
 }
 
 pub struct PathAt {

@@ -1,6 +1,7 @@
 // The one picture of the map behind every page, and what it shows of the state.
 import { useEffect, useRef, useState } from "react";
-import { cell, clock, compared, layers, map, mode, moment, picked, gale, held, runs, seen, shown, sortiesOf, tables, theme, trial, trialOf, gust, lone, type Done } from "../store";
+import { cell, clock, compared, layers, map, mode, moment, picked, gale, held, runs, seen, shown, sortiesOf, tables, theme, contest, lap, raced, racers, trial, trialOf, gust, lone, type Done } from "../store";
+import { lapOf, latest, reached, timed } from "../race";
 import { Stage, type Way } from "./stage";
 import { t } from "../words";
 
@@ -69,8 +70,29 @@ export function Canvas() {
       const of = g?.rows.filter((r) => !lone.get() || r.planner === lone.get()).flatMap((r) => r.runs.filter((b) => b.wind.speed === gust.get() && b.flight.broken !== null)) ?? [];
       s.setWrecks(of.flatMap((b) => b.flight.contacts.filter((c) => c.t === b.flight.broken).map((c) => c.at)));
     };
+    // The race: one box for each planner, all at the same place on the bar.
+    let tiled: unknown = null;
+    const drawTiles = () => {
+      const list = mode.get() === "compare" && contest.get().what === "race" && raced.get() === map.get() ? racers.get() : [];
+      if (list !== tiled && (list.length || tiled)) {
+        s.setTiles(list.map((r) => r.trace));
+        tiled = list.length ? list : null;
+      }
+      if (!list.length) return false;
+      const by = contest.get().by;
+      const ends = list.map((r) => r.clock[r.clock.length - 1]!);
+      const span = lapOf(list.map((r, i) => ({ first: r.run.gains[0]?.[by] ?? null, end: ends[i]![by === "ms" ? 1 : 2] })));
+      const x = timed(span, lap.get());
+      list.forEach((r, i) => {
+        const at = reached(r.clock, x, by);
+        const k = latest(r.trace.paths, at).shown;
+        s.setTile(i, at === Infinity ? END : at, at === Infinity ? r.run.path : k < 0 ? [] : way(r.trace.points, r.trace.paths[k]!));
+      });
+      return true;
+    };
     const drawRun = () => {
       if (mode.get() === "flight") {
+        drawTiles();
         const [f, b] = [sortie(), blown()];
         drawWrecks();
         s.setMap(f?.flown.map ?? map.get());
@@ -85,6 +107,14 @@ export function Canvas() {
       }
       s.setMap(map.get());
       drawWrecks();
+      if (drawTiles() || (mode.get() === "compare" && contest.get().what === "race")) {
+        s.setTrace(null);
+        s.setMany([]);
+        s.setPath([]);
+        s.setFlight(null);
+        s.setLayers(layers.get());
+        return;
+      }
       const compare = mode.get() === "compare";
       const d = compare ? null : shown.get();
       const same = d ? runs.get().filter((r) => r.group === d.group) : [];
@@ -129,6 +159,8 @@ export function Canvas() {
       runs.on(() => mode.get() === "plan" && drawRun()),
       mode.on(drawRun),
       tables.on(() => mode.get() === "compare" && drawRun()),
+      ...[racers, contest].map((c) => c.on(() => mode.get() === "compare" && drawRun())),
+      lap.on(drawTiles),
       singled.on(() => mode.get() === "compare" && drawRun()),
       ...[seen, held, trial].map((c) => c.on(() => mode.get() === "flight" && drawRun())),
       ...[gale, gust, lone].map((c) => c.on(() => mode.get() === "flight" && drawWrecks())),

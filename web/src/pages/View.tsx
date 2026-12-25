@@ -8,7 +8,7 @@ import type { Layers } from "../view/stage";
 import { t } from "../words";
 import { useState } from "react";
 
-export function View({ trace }: { trace: boolean }) {
+export function View({ trace, race = false }: { trace: boolean; race?: boolean }) {
   const l = use(layers);
   const s = use(stage);
   const m = use(map);
@@ -30,13 +30,13 @@ export function View({ trace }: { trace: boolean }) {
       <Drop end label={t("Layers")} className={key} tip={t("Layers")} button={<Sheets />}>
         {() => (
           <div className="w-56 py-1">
-            {trace && row("tree", t("Tree"))}
+            {(trace || race) && row("tree", t("Tree"))}
             {trace && row("samples", t("Samples and step length"))}
             {trace && row("checks", t("Collision checks"))}
             {trace && row("radii", t("Search radii"))}
             {trace && row("tries", t("Paths on the way"))}
             {(m.duration ?? 0) > 0 && row("motion", t("Ways of moving obstacles"))}
-            {!trace && !m.duration && <p className="px-3 py-1 text-ink-3">{t("Nothing to choose here")}</p>}
+            {!trace && !race && !m.duration && <p className="px-3 py-1 text-ink-3">{t("Nothing to choose here")}</p>}
           </div>
         )}
       </Drop>

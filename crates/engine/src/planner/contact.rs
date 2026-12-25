@@ -70,6 +70,7 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
         let seeds: Vec<u64> = (0..c.set.batch.max(1)).map(|_| c.rng.bits()).collect();
         let (set, val, best, trace) = (c.set.clone(), c.val, c.best_cost, c.trace.is_some());
         let began = c.clock_ms();
+        c.mark();
         let patience = if best.is_finite() { PATIENCE } else { left };
         let hints = if best.is_finite() { Rewirer::new(&c.probe).promising(best) } else { Vec::new() };
         let one = |s: u64| restart(w, &set, val, s, best, &hints, left.min(patience), trace);

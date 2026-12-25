@@ -7,15 +7,17 @@ import { Drop, NumberField, Segments, Select, Switch, Tick } from "../parts/cont
 import { Duels, Rows, spread, type Line, type Measure } from "../parts/Rows";
 import { quantile } from "../stats";
 import { save } from "../files";
-import { choose, chosen, colour, compare, compared, comparing, endCompare, map, order, planners, say, slots, state, tables, use, type Table } from "../store";
+import { choose, chosen, colour, compare, compared, comparing, contest, early, endCompare, map, order, planners, race, say, slots, state, tables, use, type Table } from "../store";
 import { singled, stage } from "../view/Canvas";
 import { fixed, int, ms, num, t } from "../words";
+import { Race } from "./Race";
 import { no } from "./Settings";
 
 const n5 = (x: number) => num(x, 5);
 const measures: Measure<Run>[] = [
   { id: "cost", label: () => t("Cost"), of: (r) => r.cost, say: n5 },
   { id: "length", label: () => t("Length"), of: (r) => (r.cost === null ? null : r.verdict.length), say: n5 },
+  { id: "arrival", label: () => t("Arrival"), of: (r) => (r.cost === null ? null : r.verdict.duration || null), say: (x) => `${num(x, 4)} s` },
   { id: "time", label: () => t("Planning time"), of: (r) => r.counts.plan_ms + r.counts.post_ms, log: true, say: ms },
   { id: "first", label: () => t("Time to the first path"), of: (r) => r.counts.first_ms, log: true, say: ms },
   { id: "checks", label: () => t("Collision checks"), of: (r) => r.counts.checks, log: true, say: int },
@@ -28,7 +30,8 @@ export function Compare() {
   const s = use(stage);
   const rows = use(tables);
   const [left, right] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
-  const has = rows.length > 0;
+  const racing = use(contest).what === "race";
+  const has = rows.length > 0 && !racing;
   useLayoutEffect(() => {
     if (!s) return;
     const fit = () => s.insets({ l: (left.current?.offsetWidth ?? 0) + 24, r: has && right.current ? right.current.offsetWidth + 24 : 12, t: 60, b: 12 });
@@ -43,6 +46,7 @@ export function Compare() {
       <div ref={left} className="flex w-[292px] flex-none flex-col">
         <Setup />
       </div>
+      {racing && <Race />}
       {has && (
         <div ref={right} className="flex w-[clamp(480px,56vw,1080px)] flex-col">
           <Report rows={rows} />
@@ -57,6 +61,8 @@ function Setup() {
   const c = use(chosen);
   const st = use(state);
   const now = use(comparing);
+  const how = use(contest);
+  const racing = how.what === "race";
   use(slots);
   const refused = st?.ok ? st.is.refused : {};
   const set = (x: Partial<typeof c>) => chosen.set({ ...chosen.get(), ...x });
@@ -64,8 +70,18 @@ function Setup() {
   const all = order.flatMap((id) => list.filter((p) => p.id === id));
   return (
     <section className="pane" aria-label={t("Comparison")}>
-      <div className="pane-head">
-        <h2>{t("Comparison")}</h2>
+      <div className="pane-head !pr-4">
+        <div className="flex-1">
+          <Segments
+            label={t("Comparison")}
+            value={how.what}
+            onChange={(what) => (endCompare(), contest.set({ ...contest.get(), what }))}
+            options={[
+              { value: "all", label: t("Statistics"), tip: t("Many runs of every planner, and what they have in common.") },
+              { value: "race", label: t("Race"), tip: t("One run of every planner, side by side at the same time.") },
+            ]}
+          />
+        </div>
       </div>
       <div className="pane-body">
         <div className="-mx-4">
@@ -73,14 +89,14 @@ function Setup() {
             const why = no(p.id, refused);
             const on = c.list.includes(p.id) && !why;
             return (
-              <Tick key={p.id} on={on} disabled={!!why} color={colour(p.id)} tip={t(p.idea)} hint={why} onChange={(v) => choose(p.id, v)}>
+              <Tick key={p.id} on={on} disabled={!!why} color={colour(p.id)} tip={t(p.idea)} hint={why ?? (early.has(p.id) ? t("earliest arrival") : undefined)} onChange={(v) => choose(p.id, v)}>
                 {p.name}
               </Tick>
             );
           })}
         </div>
         <div className="part grid grid-cols-2 gap-3">
-          <NumberField label={t("Seeds")} value={c.seeds} onChange={(x) => set({ seeds: x! })} min={1} max={1000} whole step={10} />
+          {racing ? <NumberField label={t("Seed")} value={c.first} onChange={(x) => set({ first: x! })} min={0} whole /> : <NumberField label={t("Seeds")} value={c.seeds} onChange={(x) => set({ seeds: x! })} min={1} max={1000} whole step={10} />}
           <NumberField label={t("Samples")} value={c.samples} onChange={(x) => set({ samples: x! })} min={1} max={5_000_000} whole step={500} />
         </div>
         <div className="mt-2">
@@ -95,9 +111,9 @@ function Setup() {
             <span className="relative">{t("Stop ({0} of {1})", now.done, now.of)}</span>
           </button>
         ) : (
-          <button type="button" className="btn btn-main flex-1" disabled={!some || !st?.ok} onClick={() => void compare()}>
+          <button type="button" className="btn btn-main flex-1" disabled={!some || !st?.ok} onClick={() => void (racing ? race() : compare())}>
             <Play />
-            {t("Compare")}
+            {racing ? t("Race") : t("Compare")}
           </button>
         )}
       </div>
@@ -118,7 +134,7 @@ function Report({ rows }: { rows: Table[] }) {
   const on = one?.planner ?? null;
   const setOn = (k: string | null) => singled.set(k ? { planner: k, seed: best(rows.find((r) => r.planner === k)?.runs ?? [])?.settings.seed ?? -1 } : null);
   const name = (id: string) => list.find((p) => p.id === id)?.name ?? id;
-  const by = measures.find((q) => q.id === what)!;
+  const by = measures.find((q) => q.id === what && (what !== "arrival" || (m.duration ?? 0) > 0)) ?? measures[0]!;
   const cost = (m.duration ?? 0) > 0 ? t("action") : t("length");
   const some = rows.filter((r) => r.runs.length);
   const pick = (r: Run) => singled.set({ planner: r.settings.planner, seed: r.settings.seed });
@@ -156,7 +172,7 @@ function Report({ rows }: { rows: Table[] }) {
         </button>
       </div>
       <div className="pane-body @container">
-        <Rows rows={table} by={by} seed={(r) => r.settings.seed} ok={(r) => r.verdict.ok} on={on} onKey={setOn} pick={pick} head={<Select label={t("Measure")} value={what} onChange={setWhat} options={measures.map((q) => ({ value: q.id, label: q.label(), hint: q.more ? t("more is better") : undefined }))} />} />
+        <Rows rows={table} by={by} seed={(r) => r.settings.seed} ok={(r) => r.verdict.ok} on={on} onKey={setOn} pick={pick} head={<Select label={t("Measure")} value={by.id} onChange={setWhat} options={measures.filter((q) => q.id !== "arrival" || (m.duration ?? 0) > 0).map((q) => ({ value: q.id, label: q.label(), hint: q.more ? t("more is better") : undefined }))} />} />
         <div className="mt-6 grid gap-x-7 gap-y-6 @[640px]:grid-cols-2">
           <Figure title={t("What a better path costs")} note={t("Every run as a dot, the medians with their names. Down and to the left is better.")}>
             <Scatter name={t("What a better path costs")} clouds={clouds} ax={{ label: "ms", log: true }} ay={{ label: cost }} on={on} onKey={(k) => k !== on && setOn(k)} line={undefined} />
@@ -195,7 +211,7 @@ function Report({ rows }: { rows: Table[] }) {
 
 const best = (r: Run[]) => r.reduce<Run | null>((a, b) => (b.cost !== null && (a === null || b.cost < a.cost!) ? b : a), null);
 
-// The best cost of each run at a moment, over all runs: the median, and the middle half.
+// The cost of the path that each run holds at a moment, over all runs: the median, and the middle half.
 function progress(r: Table, name: string, x: "ms" | "samples"): Curve {
   const g = r.runs.map((q) => q.gains.map((k) => [Math.max(x === "ms" ? 1e-3 : 1, k[x]), k.cost] as const));
   const end = Math.max(...r.runs.map((q) => (x === "ms" ? q.counts.plan_ms : q.counts.samples)), 1e-3);
@@ -207,8 +223,9 @@ function progress(r: Table, name: string, x: "ms" | "samples"): Curve {
     const at = from * (Math.max(end, from) / from) ** (i / n);
     const v = g
       .map((k) => {
+        // The path it holds then, which is not always the cheapest so far: some planners look for the earliest arrival.
         let c = Infinity;
-        for (const [when, cost] of k) if (when <= at * (1 + 1e-9)) c = Math.min(c, cost);
+        for (const [when, cost] of k) if (when <= at * (1 + 1e-9)) c = cost;
         return c;
       })
       .sort((a, b) => a - b);
@@ -231,7 +248,7 @@ function solved(r: Table, name: string, x: "ms" | "samples"): Curve {
 function Exports({ rows, name, file }: { rows: Table[]; name: (id: string) => string; file: string }) {
   const line = (r: Table) => {
     const q = (m: Measure<Run>, p: number) => quantile(spread(r.runs, m), p);
-    const [c, time, checks] = [measures[0]!, measures[2]!, measures[4]!];
+    const [c, time, checks] = ["cost", "time", "checks"].map((k) => measures.find((q) => q.id === k)!) as [Measure<Run>, Measure<Run>, Measure<Run>];
     return { name: name(r.planner), solved: `${r.runs.filter((x) => x.verdict.ok).length}/${r.runs.length}`, cost: [q(c, 0.5), q(c, 0.25), q(c, 0.75)], time: q(time, 0.5), checks: q(checks, 0.5) };
   };
   const copy = async (s: string) => {
