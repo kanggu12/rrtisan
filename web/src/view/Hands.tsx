@@ -1,9 +1,10 @@
 // The tools of the map editor: what the pointer and the keys do on the map, and the handles over it.
 import { useEffect, useRef, useState } from "react";
 import type { Map, Motion, Obstacle, P2 } from "../engine/types";
-import { cell, clock, drop, edit, kept, map, picked, seal, use } from "../store";
+import { cell, clock, drop, edit, kept, map, picked, say, seal, use } from "../store";
 import { num } from "../words";
 import { stage } from "./Canvas";
+import { join, plainly, swap } from "./join";
 import { box, clean, moving, offset, plan, side, span, tidy, warp } from "./shape";
 
 export type Tool = "select" | "polygon" | "box" | "round" | "start" | "goal";
@@ -13,6 +14,8 @@ export const magnet = kept("magnet", true);
 export const corners = kept("corners", 24);
 // From and to which height the next body of a map with height stands, as shares of the map's height.
 export const tall = kept<{ lo: number; hi: number }>("tall", { lo: 0, hi: 0.5 });
+// The place on the map that the pointer is at, or none while it is elsewhere.
+export const place = cell<P2 | null>(null);
 // The obstacle whose corners are moved one by one.
 export const inside = cell<number | null>(null);
 
@@ -59,6 +62,37 @@ export function copy() {
     false,
     more.map((_, i) => m.obstacles.length + i),
   );
+}
+
+// Obstacles that were copied or cut out. They stay while another map is opened, and can be put in there.
+let board: Obstacle[] = [];
+export function take(cut: boolean) {
+  const m = map.get();
+  board = picked.get().map((i) => m.obstacles[i]!);
+  if (cut) remove();
+}
+export function paste() {
+  const m = map.get();
+  const d = side(m) * 0.02;
+  // A flat map has no heights and no bodies from points, and a map without a time has nothing that moves.
+  const fit = board.flatMap((o) => {
+    const { z, motion, ...rest } = o;
+    if (m.dim === 2 && !o.outline) return [];
+    const way = motion && moving(m) ? { motion } : {};
+    return [clean(m, shift({ ...rest, ...way, ...(m.dim === 3 && o.outline ? (z ? { z } : heights(m)) : {}) }, d, -d))];
+  });
+  // The next copy goes a little farther.
+  board = board.map((o) => shift(o, d, -d));
+  if (fit.length) swap([], fit);
+}
+
+// Moves what is chosen until it lies against an edge of the map.
+function press(x: number, y: number) {
+  const m = map.get();
+  const b = around(m, picked.get(), 0);
+  if (!b) return;
+  const by = [x, y].map((k, d) => (k ? m.area[k > 0 ? 1 : 0][d]! - b[k > 0 ? 1 : 0][d]! : 0)) as P2;
+  change((o) => clean(m, shift(o, by[0], by[1])));
 }
 
 // The box around the chosen obstacles where they are now.
@@ -162,7 +196,12 @@ function finish() {
   if (!d || d.kind === "frame") return;
   if (d.kind === "polygon") {
     if (d.p.length < 3) return;
-    add({ outline: d.p, ...heights(m) });
+    // One that was drawn across itself is put in as the plain shapes that it encloses.
+    const o: Obstacle = { outline: d.p, ...heights(m) };
+    void plainly(o).then(
+      (l) => swap([], l.length > 1 ? l : l.map((x) => clean(m, x))),
+      () => add(o),
+    );
   } else {
     // A click without a drag makes nothing.
     if (Math.min(Math.abs(d.a[0] - d.b[0]), Math.abs(d.a[1] - d.b[1])) < side(m) * 1e-3) return;
@@ -349,6 +388,29 @@ export function useHands() {
     };
   }, [s, what]);
 
+  // While corners snap, the ground shows to what.
+  const snaps = use(magnet);
+  const unit = grain(use(map));
+  useEffect(() => {
+    s?.setRaster(snaps ? unit : 0);
+    return () => s?.setRaster(0);
+  }, [s, snaps, unit]);
+
+  // Where the pointer is, for the numbers beside the tools.
+  useEffect(() => {
+    if (!s) return;
+    const c = s.renderer.domElement;
+    const tell = (e: PointerEvent) => place.set(s.onGround(e.clientX, e.clientY));
+    const gone = () => place.set(null);
+    c.addEventListener("pointermove", tell);
+    c.addEventListener("pointerleave", gone);
+    return () => {
+      c.removeEventListener("pointermove", tell);
+      c.removeEventListener("pointerleave", gone);
+      gone();
+    };
+  }, [s]);
+
   useEffect(() => {
     let last = "";
     let when = 0;
@@ -378,10 +440,17 @@ export function useHands() {
       }
       if (cmd && k === "a") return (done(), picked.set(m.obstacles.map((_, i) => i)));
       if (cmd && k === "d") return (done(), copy());
+      if (cmd && k === "v") return (done(), paste());
       const n = ["select", "polygon", "box", "round", "start", "goal"][+k - 1];
       if (n && !cmd) return tool.set(n as Tool);
       if (!on.length) return;
       if (k === "delete" || k === "backspace") return (done(), remove());
+      // Words that are marked on the page are what Ctrl C is for.
+      if (cmd && (k === "c" || k === "x") && !getSelection()?.toString()) return (done(), take(k === "x"));
+      if (cmd && k === "j") return (done(), void join().catch((e: Error) => say(e.message, true)));
+      // With Alt a letter can be another one, so here the key itself is asked for.
+      const edge = !cmd && e.altKey && { KeyW: [0, 1], KeyA: [-1, 0], KeyS: [0, -1], KeyD: [1, 0] }[e.code];
+      if (edge) return (done(), press(edge[0]!, edge[1]!));
       // The keys that shape what is chosen: one step, and with Shift twenty.
       const f = e.shiftKey ? 20 : 1;
       const by = grain(m) * f;
@@ -399,10 +468,10 @@ export function useHands() {
       [last, when] = [k, e.timeStamp];
       if (move) change((o) => clean(m, shift(o, move[0]! * by, move[1]! * by)), "move");
       else if (k === "q" || k === "e") change((o) => clean(m, turn(o, mid, ((k === "q" ? 1 : -1) * Math.PI * f) / 180)), "turn");
-      else if (k === "z" || k === "x") grow(k === "x" ? by : -by, 0);
+      else if (k === "z" || k === "x") grow(k === "z" ? by : -by, 0);
       else if (k === "r" || k === "f") grow(0, k === "r" ? by : -by);
       else if (k === "n" || k === "m") {
-        const q = ((k === "m" ? 1 : -1) * by) / Math.max(w, h);
+        const q = ((k === "n" ? 1 : -1) * by) / Math.max(w, h);
         change((o) => clean(m, scale(o, mid, Math.max(0.01, 1 + q), Math.max(0.01, 1 + q))), "grow");
       } else return;
       done();

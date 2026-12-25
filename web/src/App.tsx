@@ -2,7 +2,7 @@ import { CircleHelp, Dices, FilePlus, FolderOpen, Moon, Save, Sun, X } from "luc
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { choose, draft, example, examples, keep, leave, openFile, saveMap, speak, titles } from "./files";
 import { Compare } from "./pages/Compare";
-import { EditorLayer, MapPane, ObstaclePane, Tools } from "./pages/Editor";
+import { EditorLayer, MapPane, ObstaclePane, Place, Tools } from "./pages/Editor";
 import { FlightPage } from "./pages/Flight";
 import { Help } from "./pages/Help";
 import { Playback } from "./pages/Playback";
@@ -114,6 +114,7 @@ function Desk({ page }: { page: "plan" | "map" }) {
           {draw && (
             <>
               <Tools />
+              <Place />
               <span className="!pointer-events-none flex-1" />
             </>
           )}

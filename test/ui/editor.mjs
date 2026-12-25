@@ -164,18 +164,18 @@ is("W moves up", b[1][0] > a[1][0] && near(a[0][0], b[0][0]));
 is("S moves down", b[1][0] < a[1][0]);
 [a, b] = await one("ArrowRight");
 is("the arrow keys move too", near(b[0][0] - a[0][0], g, 1e-6));
-[a, b, s, z] = await one("x");
-is("X makes it wider", z[0] > s[0] && near(z[1], s[1]), [s, z]);
 [a, b, s, z] = await one("z");
-is("Z makes it narrower", z[0] < s[0]);
+is("Z makes it wider", z[0] > s[0] && near(z[1], s[1]), [s, z]);
+[a, b, s, z] = await one("x");
+is("X makes it narrower", z[0] < s[0]);
 [a, b, s, z] = await one("r");
 is("R makes it higher on the map", z[1] > s[1] && near(z[0], s[0]));
 [a, b, s, z] = await one("f");
 is("F makes it lower", z[1] < s[1]);
-[a, b, s, z] = await one("m");
-is("M makes it larger in both", z[0] > s[0] && z[1] > s[1]);
 [a, b, s, z] = await one("n");
-is("N makes it smaller in both", z[0] < s[0] && z[1] < s[1]);
+is("N makes it larger in both", z[0] > s[0] && z[1] > s[1]);
+[a, b, s, z] = await one("m");
+is("M makes it smaller in both", z[0] < s[0] && z[1] < s[1]);
 [a, b, s, z] = await one("Control+d");
 m = await saved();
 is("Ctrl D makes a copy", m.obstacles.length === 7);
@@ -204,7 +204,22 @@ w = await tilt();
 is("Ctrl Shift Z does them again", near(w, 10, 0.02), w);
 await p.keyboard.press("Control+z");
 
+// Alt and a letter lays it flush against an edge of the map, by the place of the key.
+for (const [key, d, side, end] of [
+  ["Alt+KeyD", 0, 1, W],
+  ["Alt+KeyA", 0, 0, 0],
+  ["Alt+KeyW", 1, 1, H],
+  ["Alt+KeyS", 1, 0, 0],
+]) {
+  const [, b, s, z] = await one(key);
+  is(`${key} lays it against the edge`, near(b[d][side], end, 1e-3) && near(...[s[d], z[d]], 1e-3), b);
+}
+for (let i = 0; i < 4; i++) await p.keyboard.press("Control+z");
+
 // ---- the pointer
+await p.mouse.move(...(await at(W * 0.5, H * 0.5)));
+const told = await p.evaluate(() => [...document.querySelectorAll('[aria-hidden="true"] .mono')].map((e) => Number(e.textContent)));
+is("the place of the pointer is told", near(told[0], W * 0.5, W * 0.002) && near(told[1], H * 0.5, H * 0.004), told);
 await press(W * 0.25, H * 0.3);
 m = await saved();
 let c = box(m.obstacles[0]);
@@ -226,10 +241,57 @@ await press(W * 0.31, H * 0.5);
 await p.keyboard.down("Shift");
 await press(W * 0.45, H * 0.5);
 await p.keyboard.up("Shift");
-await p.getByRole("button", { name: "Join into one" }).click();
+await p.getByRole("button", { name: "Join into one (Ctrl J)" }).click();
 await p.waitForTimeout(300);
 m = await saved();
 is("two that overlap become one", m.obstacles.length === 1 && near(size(m.obstacles[0])[0], W * 0.16, W * 0.012), m.obstacles);
+// One chosen alone takes in what it touches and what that touches, and leaves the others.
+await p.keyboard.press("Control+z");
+for (const x of [0.44, 0.7]) {
+  await tool("Rectangle");
+  await drag([W * x, H * 0.45], [W * (x + 0.1), H * 0.55]);
+}
+await press(W * 0.31, H * 0.5);
+await p.keyboard.press("Control+j");
+await p.waitForTimeout(400);
+m = await saved();
+is("Ctrl J joins all that touch", m.obstacles.length === 2 && near(size(m.obstacles[1])[0], W * 0.24, W * 0.012), m.obstacles);
+// Copied into another map, and cut out of this one.
+await p.keyboard.press("Control+c");
+await p.keyboard.press("Control+v");
+m = await saved();
+is("Ctrl C and Ctrl V put in a copy", m.obstacles.length === 3 && near(...[m.obstacles[1], m.obstacles[2]].map((o) => size(o)[0]), 1e-3));
+await p.keyboard.press("Control+x");
+m = await saved();
+is("Ctrl X takes it out", m.obstacles.length === 2);
+await fresh("New flat map");
+await p.keyboard.press("Control+v");
+m = await saved();
+is("Ctrl V puts it into another map", m.obstacles.length === 1 && m.obstacles[0].outline.length > 4, m.obstacles);
+// A figure of eight encloses two plain triangles, and a star is one shape with a hole.
+await fresh("New flat map");
+const drawn = async (points) => {
+  await tool("Polygon");
+  for (const [x, y] of points) await press(W * x, H * y);
+  await p.keyboard.press("Enter");
+  await p.waitForTimeout(300);
+  return (await saved()).obstacles;
+};
+let eight = await drawn([
+  [0.2, 0.2],
+  [0.4, 0.5],
+  [0.4, 0.2],
+  [0.2, 0.5],
+]);
+is("a polygon that crosses itself becomes plain ones", eight.length === 2 && eight.every((o) => o.outline.length === 3), eight);
+await p.keyboard.press("Control+z");
+const star = await drawn([0, 2, 4, 1, 3].map((i) => [0.6 + 0.12 * Math.sin(i * 1.2566), 0.5 + 0.2 * Math.cos(i * 1.2566)]));
+is("a star keeps its points and has no middle", star.length === 5 || star[0].holes?.length === 1, star);
+
+// Two again, for the hole.
+await fresh("New flat map");
+await tool("Rectangle");
+await drag([W * 0.3, H * 0.4], [W * 0.46, H * 0.6]);
 // A hole cut into the middle.
 await tool("Rectangle");
 await drag([W * 0.35, H * 0.45], [W * 0.4, H * 0.55]);

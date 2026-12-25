@@ -2,12 +2,13 @@
 import { Circle, Combine, Copy, Flag, Magnet, MapPin, MousePointer2, Pentagon, Plus, Redo2, Scissors, Square, Trash2, Undo2, X } from "lucide-react";
 import { useMemo, useRef, type ReactNode } from "react";
 import { ask } from "../engine/client";
-import type { Key, Map, Obstacle, P2 } from "../engine/types";
+import type { Key, Map, Obstacle } from "../engine/types";
 import { Drop, NumberField, Segments, Switch, TextField } from "../parts/controls";
 import { back, clock, edit, follow, live, map, picked, planners, running, say, seal, settings, shown, state, undo, use } from "../store";
-import { change, copy, corners, Handles, inside, magnet, raise, remove, shift, tall, tool, useHands, type Tool } from "../view/Hands";
+import { change, copy, corners, Handles, inside, magnet, place, raise, remove, shift, tall, tool, useHands, type Tool } from "../view/Hands";
+import { dressed, join, swap } from "../view/join";
 import { stage } from "../view/Canvas";
-import { area, box, clean, moving, offset, plan, side, span, tidy, warp, within } from "../view/shape";
+import { area, box, clean, moving, offset, plan, side, span, tidy, warp } from "../view/shape";
 import { far, meters, ms, num, per, t } from "../words";
 import { useHurdle } from "./shared";
 
@@ -117,6 +118,24 @@ export function Tools() {
       >
         <Redo2 />
       </button>
+    </div>
+  );
+}
+
+// Where the pointer is on the map, beside the tools.
+export function Place() {
+  const p = use(place);
+  const m = use(map);
+  // As many digits as a thousandth of the map needs, so that the numbers do not jump.
+  const digits = Math.max(0, 3 - Math.ceil(Math.log10(side(m))));
+  return (
+    <div className="pane !pointer-events-none h-10 !flex-row items-center gap-3 px-3 max-[1350px]:hidden" aria-hidden="true">
+      {["x", "y"].map((k, d) => (
+        <span key={k} className="flex gap-1.5">
+          <span className="text-ink-3">{k}</span>
+          <span className="mono w-12 text-right">{p ? p[d]!.toFixed(digits) : "–"}</span>
+        </span>
+      ))}
     </div>
   );
 }
@@ -282,35 +301,6 @@ export function ObstaclePane() {
   const one = on.length === 1 ? m.obstacles[on[0]!] : undefined;
   const all = on.map((i) => m.obstacles[i]!).filter(Boolean);
   const flat = all.length > 0 && all.every((o) => o.outline);
-  const put = (gone: number[], fresh: Obstacle[]) =>
-    edit(
-      (n) => ({ ...n, obstacles: [...n.obstacles.filter((_, i) => !gone.includes(i)), ...fresh] }),
-      "",
-      false,
-      fresh.map((_, i) => m.obstacles.length - gone.length + i),
-    );
-  // What two bodies have in common apart from their outlines.
-  const same = (a: Obstacle, b: Obstacle) => JSON.stringify(a.motion ?? null) === JSON.stringify(b.motion ?? null);
-  const dressed = (x: Obstacle, like: Obstacle, z: P2) => {
-    const { outline: _, holes: __, z: ___, ...rest } = like;
-    return clean(m, { ...rest, ...x, ...(m.dim === 3 ? { z } : {}) });
-  };
-  // Bodies that meet become one, from the lowest lower end to the highest upper end. Those that meet none stay.
-  const join = async () => {
-    const { obstacles } = await ask<{ obstacles: Obstacle[] }>({ op: "union", obstacles: all });
-    const [gone, fresh]: [number[], Obstacle[]] = [[], []];
-    for (const x of obstacles) {
-      const of = on.filter((i) => within(x.outline!, core(m.obstacles[i]!)) && !(x.holes ?? []).some((h) => within(h, core(m.obstacles[i]!))));
-      const parts = of.map((i) => m.obstacles[i]!);
-      if (parts.length < 2) continue;
-      if (!parts.every((p) => same(p, parts[0]!))) return say("Obstacles that move differently cannot be joined.", true);
-      const z = parts.map((p) => span(m, p));
-      gone.push(...of);
-      fresh.push(dressed(x, parts.find((p) => p.name) ?? parts[0]!, [Math.min(...z.map((q) => q[0])), Math.max(...z.map((q) => q[1]))]));
-    }
-    if (!gone.length) return say("These obstacles do not meet, so there is nothing to join.");
-    put(gone, fresh);
-  };
   // The last one is cut out of each of the others, through its whole height. What it does not meet stays as it is.
   const cut = async () => {
     const last = on[on.length - 1]!;
@@ -321,9 +311,9 @@ export function ObstaclePane() {
       const { obstacles } = await ask<{ obstacles: Obstacle[] }>({ op: "subtract", from: [o], cut: [m.obstacles[last]!] });
       if (obstacles.length === 1 && Math.abs(size(obstacles[0]!) - size(o)) <= 1e-9 * size(o)) continue;
       gone.push(i);
-      fresh.push(...obstacles.map((x) => dressed(x, o, span(m, o))));
+      fresh.push(...obstacles.map((x) => dressed(m, x, o, span(m, o))));
     }
-    put(gone, fresh);
+    swap(gone, fresh);
   };
   const merge = (f: () => Promise<void>) => void f().catch((e: Error) => say(e.message, true));
   const act = (icon: ReactNode, label: string, f: () => void, off = false, bad = false, down?: boolean) => (
@@ -353,7 +343,7 @@ export function ObstaclePane() {
           <div className="mb-4 flex gap-2">
             {act(<Copy />, t("Duplicate (Ctrl D)"), copy)}
             {act(<Pentagon />, t("Move single corners (double click)"), () => inside.set(deep === null ? on[0]! : null), !one?.outline, false, deep !== null)}
-            {act(<Combine />, t("Join into one"), () => merge(join), !(flat && on.length > 1))}
+            {act(<Combine />, on.length > 1 ? t("Join into one (Ctrl J)") : t("Join with everything that it touches (Ctrl J)"), () => merge(join), !flat)}
             {act(<Scissors />, t("Cut the last one out of the others, through their whole height"), () => merge(cut), !(flat && on.length > 1))}
             <span className="flex-1" />
             {act(<Trash2 />, t("Remove (Delete)"), remove, false, true)}
@@ -535,21 +525,6 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
       </p>
     </div>
   );
-}
-
-// A place inside an outline and outside its holes: the middle of the first stretch in which a line across is inside.
-function core(o: Obstacle): P2 {
-  const rings = [o.outline!, ...(o.holes ?? [])];
-  const ys = [...new Set(rings.flat().map((p) => p[1]))].sort((a, b) => a - b);
-  const y = (ys[0]! + ys[1]!) / 2;
-  const xs = rings.flatMap((r) =>
-    r.flatMap((a, i) => {
-      const b = r[(i + 1) % r.length]!;
-      return a[1] > y !== b[1] > y ? [a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1])] : [];
-    }),
-  );
-  xs.sort((a, b) => a - b);
-  return [(xs[0]! + xs[1]!) / 2, y];
 }
 
 // One end of a body at another height. The other end stays, unless it would then lie on the wrong side: a lower end
