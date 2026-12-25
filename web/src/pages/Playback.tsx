@@ -1,13 +1,15 @@
 // The two time bars: how the search went, sample by sample, and the way of the vehicle, second by second.
 import { ChevronDown, Flag, Pause, Play, SkipBack, SkipForward, Video, Wind as Air } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Dial, Drop, NumberField, Segments } from "../parts/controls";
 import { useWidth } from "../parts/Chart";
 import { free } from "../parts/keys";
 import { alike, clock, gale, map, mode, moment, held, seen, shown, sortiesOf, trial, trialOf, use, wind, type Done } from "../store";
 import type { Flight } from "../engine/types";
 import { bar, known, stage, stride } from "../view/Canvas";
-import { fixed, int, num, t } from "../words";
+import { step as graduation } from "../view/scales";
+import { pace } from "../view/shape";
+import { fixed, int, num, swift, t } from "../words";
 
 // A bar over a span of time. What stands behind it is drawn by the caller in a box of 100 by 36.
 export function Scrub({
@@ -42,6 +44,16 @@ export function Scrub({
     e.stopPropagation();
   };
   const p = to > 0 ? (Math.min(at, to) / to) * 100 : 0;
+  // The graduation under the line, as fine as its width allows.
+  const [scale, wide] = useWidth();
+  const ticks = useMemo(() => {
+    if (!(to > 0) || wide < 40) return ["", ""];
+    const [big, parts] = graduation((46 * to) / wide);
+    const out: [string, string] = ["", ""];
+    for (let i = 0; (i * big) / parts <= to * (1 + 1e-9); i++)
+      out[i % parts ? 1 : 0] += `M${((i * big) / parts / to) * 100} ${i % parts ? "33V34.5" : "33V36"}`;
+    return out;
+  }, [to, wide]);
   return (
     <div
       ref={box}
@@ -59,11 +71,16 @@ export function Scrub({
     >
       <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true">
         {children}
+        {ticks.map((d, i) => (
+          <path key={i} d={d} stroke="var(--ink-3)" strokeOpacity={i ? 0.5 : 0.9} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        ))}
       </svg>
-      <div className="absolute inset-x-0 bottom-[5px] h-[2px] bg-[var(--track)]" />
+      <div ref={scale} className="absolute inset-x-0 bottom-[5px] h-[2px] bg-[var(--track)]" />
       <div className="absolute bottom-[5px] left-0 h-[2px] bg-[var(--ink)]" style={{ width: `${p}%` }} />
       {over}
-      <div className="absolute bottom-0 h-3 w-[7px] -translate-x-1/2 rounded-[2px] bg-[var(--ink)]" style={{ left: `${p}%` }} />
+      {/* A needle over the curve, with a grip on the line. */}
+      <div className="absolute top-0.5 bottom-1.5 w-px -translate-x-1/2 bg-[var(--ink)] opacity-45" style={{ left: `${p}%` }} />
+      <div className="absolute bottom-[1px] h-2.5 w-[7px] -translate-x-1/2 rounded-[2px] bg-[var(--ink)]" style={{ left: `${p}%` }} />
     </div>
   );
 }
@@ -298,12 +315,7 @@ function Way({
     const k = Math.max(1, Math.floor(v.length / 300));
     return v.flatMap((x, i) => (i % k ? [] : [`${i ? "L" : "M"}${((f.track[i]![0]! / end) * 100).toFixed(2)} ${(25 - (x / top) * 20).toFixed(2)}`])).join("");
   }, [f, end]);
-  const speed = useMemo(() => {
-    if (!f) return null;
-    const i = f.track.findIndex((q) => q[0]! >= at);
-    const q = f.track[i < 0 ? f.track.length - 1 : i]!;
-    return Math.hypot(q[4]!, q[5]!, q[6]!);
-  }, [f, at]);
+  const speed = f?.track.length ? pace(f.track, at) : null;
   return (
     <>
       <div className="flex flex-none items-center">
@@ -346,7 +358,7 @@ function Way({
         </Scrub>
         <div className="mono w-28 flex-none text-right leading-4">
           <div>{`${fixed(at, 2)} / ${fixed(end, 2)} s`}</div>
-          {speed !== null && <div className="text-ink-3">{`${num(speed, 3)} ${map.get().dim === 3 ? "m/s" : "/s"}`}</div>}
+          {speed !== null && <div className="text-ink-3">{swift(speed, map.get().dim)}</div>}
         </div>
       </div>
     </>
@@ -409,11 +421,15 @@ function Weather() {
 // The camera goes with the vehicle.
 function Follow() {
   const s = use(stage);
-  const [on, setOn] = useState(false);
+  // The view itself knows: other keys end it as well.
+  const on = useSyncExternalStore(
+    (f) => (s?.drawn.add(f), () => void s?.drawn.delete(f)),
+    () => !!s?.chasing,
+  );
   useEffect(() => () => s?.setChase(false), [s]);
   const label = on ? t("Whole map") : t("Go with the vehicle");
   return (
-    <Key label={label} on={on} onClick={() => (s?.setChase(!on), setOn(!on))}>
+    <Key label={label} on={on} onClick={() => s?.setChase(!on)}>
       <Video />
     </Key>
   );

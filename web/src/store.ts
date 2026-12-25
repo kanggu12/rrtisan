@@ -219,7 +219,7 @@ export const work = cell<{ samples: number; best: number; done: number; of: numb
 export const moment = cell(Infinity);
 // Seconds on the way.
 export const clock = cell(0);
-export const layers = kept<Layers>("layers", { tree: true, samples: false, checks: false, tries: false, motion: true, sights: true });
+export const layers = kept<Layers>("layers", { tree: true, samples: false, checks: false, tries: false, motion: true, sights: true, scales: true });
 export const radii = kept<Radii>("radii", { room: true, step: true, search: false, region: false, all: false });
 
 // Charts of the shown run instead of its numbers.

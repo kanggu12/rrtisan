@@ -40,7 +40,7 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
             {trace && row("checks", t("Collision checks"))}
             {trace && row("tries", t("Paths on the way"))}
             {(m.duration ?? 0) > 0 && row("motion", t("Paths of the moving obstacles"))}
-            {!trace && !race && !m.duration && <p className="px-3 py-1 text-ink-3">{t("Nothing to show or hide here")}</p>}
+            {!race && row("scales", t("Scales and readings"))}
           </div>
         )}
       </Drop>
@@ -54,7 +54,7 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
       >
         {is ? <Square /> : <Box />}
       </button>
-      <button type="button" className={key} aria-label={t("Whole map")} data-tip={t("Whole map")} onClick={() => s?.fit()}>
+      <button type="button" className={key} aria-label={t("Whole map")} data-tip={t("Whole map")} onClick={() => (s?.chasing ? s.setChase(false) : s?.fit())}>
         <Maximize />
       </button>
       <button type="button" className={key} aria-label={t("Closer")} data-tip={t("Closer")} onClick={() => s?.zoom(0.7)}>

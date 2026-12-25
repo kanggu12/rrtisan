@@ -10,7 +10,7 @@ import { dressed, join, swap } from "../view/join";
 import { stage } from "../view/Canvas";
 import { area, box, clean, moving, offset, plan, side, span, tidy, warp } from "../view/shape";
 import { far, meters, ms, num, per, t } from "../words";
-import { useHurdle } from "./shared";
+import { Row, useHurdle } from "./shared";
 
 export function EditorLayer() {
   useHands();
@@ -242,20 +242,19 @@ export function MapPane() {
         </div>
         {/* What makes two maps comparable: how full they are, and how far one gets in them. */}
         {st?.ok && (
-          <dl className="part !mt-1 grid grid-cols-[1fr_auto] gap-y-1.5">
-            <dt className="text-ink-2" data-tip={t("Share of the map in which the vehicle cannot be, with its radius and margin.")}>
-              {t("Blocked")}
-            </dt>
-            <dd className="mono text-right">{num(st.is.open.blocked * 100, 3)} %</dd>
-            <dt
-              className="text-ink-2"
-              data-tip={t(
+          <dl className="part !mt-1 grid gap-y-1">
+            <Row
+              k={t("Blocked")}
+              v={`${num(st.is.open.blocked * 100, 3)} %`}
+              tip={t("Share of the map in which the vehicle cannot be, with its radius and margin.")}
+            />
+            <Row
+              k={t("Free line of sight")}
+              v={t("{0} ({1} %)", far(m, num(st.is.open.way, 3)), num(st.is.open.share * 100, 3))}
+              tip={t(
                 "From a free place chosen by chance, in a direction chosen by chance, to the first obstacle or the edge. The share is that of the way in an empty map.",
               )}
-            >
-              {t("Free line of sight")}
-            </dt>
-            <dd className="mono text-right">{t("{0} ({1} %)", far(m, num(st.is.open.way, 3)), num(st.is.open.share * 100, 3))}</dd>
+            />
           </dl>
         )}
       </div>
@@ -313,7 +312,8 @@ export function ObstaclePane() {
       gone.push(i);
       fresh.push(...obstacles.map((x) => dressed(m, x, o, span(m, o))));
     }
-    swap(gone, fresh);
+    // Two presses in a row ask twice, and the second answer is about a map that is no more.
+    if (map.get() === m) swap(gone, fresh);
   };
   const merge = (f: () => Promise<void>) => void f().catch((e: Error) => say(e.message, true));
   const act = (icon: ReactNode, label: string, f: () => void, off = false, bad = false, down?: boolean) => (

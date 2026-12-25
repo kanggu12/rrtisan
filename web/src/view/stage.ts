@@ -3,8 +3,8 @@
 import * as THREE from "three";
 import type { Flight, Map as Plan, Trace } from "../engine/types";
 import { drone } from "./drone";
-import { Beam, Dots, Gems, Lines, Pad, shared, since } from "./marks";
-import { along, body, edges, floor, LAMP, moving, offset, plan, side, span } from "./shape";
+import { Beam, Dots, Hoop, Knots, Lines, Ray, shared, since } from "./marks";
+import { along, body, edges, floor, LAMP, moving, offset, pace, plan, side, span } from "./shape";
 
 const themes = {
   dark: {
@@ -20,8 +20,9 @@ const themes = {
     gold: "#f6b93b",
     spark: "#fff4d2",
     shine: 0.9,
-    node: "#fff4d2",
-    shade: "#5a3a00",
+    // The middle of a light, and the rim and the inside of a bend.
+    hot: "#fff4d2",
+    knot: ["#fff4d2", "#0c0c0d"],
     glow: 0.42,
     case: "#0c0c0d",
     many: "#9a9ca2",
@@ -51,8 +52,8 @@ const themes = {
     gold: "#dc9200",
     spark: "#ffe08a",
     shine: 0,
-    node: "#a86a00",
-    shade: "#7a4a00",
+    hot: "#e9a312",
+    knot: ["#ffffff", "#9a5f00"],
     glow: 0.26,
     case: "#ffffff",
     many: "#85888f",
@@ -69,9 +70,10 @@ const themes = {
   },
 } as const;
 
-export type Layers = { tree: boolean; samples: boolean; checks: boolean; tries: boolean; motion: boolean; sights: boolean };
-// Half the height of the stones at the start and at the goal, in pixels.
-const STONES = [8, 10] as const;
+export type Layers = { tree: boolean; samples: boolean; checks: boolean; tries: boolean; motion: boolean; sights: boolean; scales: boolean };
+// The radius of the hoops at the start and the goal, and that of the light in the goal, in pixels.
+const HOOP = 11;
+const LIGHT = 4.6;
 
 // The radii that are drawn: the room of the vehicle, the length of a step, the search for neighbors, and the part of
 // the map in which a better path can still lie; the middle two around every node, or only where the path has them.
@@ -116,7 +118,7 @@ const lamp = { at: { value: new THREE.Vector2() }, far: { value: 1 }, least: { v
 const foot = { floor: { value: 0 }, high: { value: 1 }, dark: { value: 0.5 } };
 // The raster that drawn corners snap to, on the ground while the map is edited: its width, how clear its lines are, and
 // their color.
-const raster = { cell: { value: 1 }, clear: { value: 0 }, color: { value: new THREE.Color() } };
+const raster = { cell: { value: 1 }, clear: { value: 0 }, color: { value: new THREE.Color() }, deck: { value: 0 } };
 // A wall has a line at every floor, for the scale of a building seen from near. From far away, where the lines would run
 // into each other, they fade.
 const storey = { value: 4 };
@@ -125,7 +127,7 @@ function coat(kind: "ground" | "body" | "storeys") {
   const k = new THREE.MeshLambertMaterial({ dithering: true });
   k.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { lampAt: lamp.at, lampFar: lamp.far, lampLeast: lamp.least, lampMost: lamp.most });
-    Object.assign(s.uniforms, { cell: raster.cell, clear: raster.clear, line: raster.color });
+    Object.assign(s.uniforms, { cell: raster.cell, clear: raster.clear, line: raster.color, deck: raster.deck });
     Object.assign(s.uniforms, { storey, footFloor: foot.floor, footHigh: foot.high, footDark: foot.dark });
     s.vertexShader = s.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vPlace;\nvarying float vUp, vWall;")
@@ -143,8 +145,12 @@ function coat(kind: "ground" | "body" | "storeys") {
     // Every tenth line is always there, and those between them come as soon as there is room.
     const lines = `
       if (clear > 0.) {
-        vec2 wide = max(fwidth(vPlace.xy), vec2(1e-9));
-        vec2 small = abs(fract(vPlace.xy / cell - .5) - .5) * cell / wide, big = abs(fract(vPlace.xy / cell / 10. - .5) - .5) * cell * 10. / wide;
+        // The corners of a flat map are set on the tops of its bodies, a little over the ground: the lines are where the
+        // eye sees that height through the ground.
+        vec2 spot = vPlace.xy;
+        if (!isOrthographic) spot = mix(cameraPosition.xy, spot, (vPlace.z + deck - cameraPosition.z) / (vPlace.z - cameraPosition.z));
+        vec2 wide = max(fwidth(spot), vec2(1e-9));
+        vec2 small = abs(fract(spot / cell - .5) - .5) * cell / wide, big = abs(fract(spot / cell / 10. - .5) - .5) * cell * 10. / wide;
         float room = smoothstep(7., 16., cell / max(wide.x, wide.y));
         float on = max(clamp(1. - min(big.x, big.y), 0., 1.), clamp(1. - min(small.x, small.y), 0., 1.) * room * .45);
         diffuseColor.rgb = mix(diffuseColor.rgb, line, on * clear);
@@ -152,7 +158,7 @@ function coat(kind: "ground" | "body" | "storeys") {
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying vec3 vPlace;\nvarying float vUp, vWall;\nuniform vec2 lampAt;\nuniform float storey, lampFar, lampLeast, lampMost, footFloor, footHigh, footDark, cell, clear;\nuniform vec3 line;",
+        "#include <common>\nvarying vec3 vPlace;\nvarying float vUp, vWall;\nuniform vec2 lampAt;\nuniform float storey, lampFar, lampLeast, lampMost, footFloor, footHigh, footDark, cell, clear, deck;\nuniform vec3 line;",
       )
       .replace(
         "#include <color_fragment>",
@@ -201,10 +207,12 @@ export class Stage {
   // The path behind a body, faint, so that it is never lost.
   private ghost = new Beam({ width: 1.5, alpha: 0.6, behind: true });
   private path = new Beam({ width: 3, halo: 11, glow: 0.4, spark: 0.9, edge: 0.55, lift: 4e-5, least: 0.82 });
-  private bends = new Gems({ lift: 5e-5 });
-  private stems = new Lines({ color: "#888", width: 1, alpha: 0.5, cap: false });
-  private ends = new Gems({ lift: 7e-5, depth: false });
-  private pads = [new Pad(false), new Pad(true)] as const;
+  private bends = new Knots({ lift: 5e-5 });
+  // The start and the goal: their hoops, the same behind bodies, their rays, and the light of the goal.
+  private hoops = [new Hoop(false, false), new Hoop(true, false)] as const;
+  private dim = [new Hoop(false, true), new Hoop(true, true)] as const;
+  private rays = [new Ray(), new Ray()] as const;
+  private light = new Knots({ lift: 9e-5 });
   // The light of a path that has just been found runs once from the start to the goal.
   private ran = 0;
   private craft = drone();
@@ -216,8 +224,9 @@ export class Stage {
   private reach = Infinity;
   // How much of the ground the branches of the tree cover.
   private faint = 0.42;
-  // Whether there is a vehicle to show at this time.
+  // Whether there is a vehicle to show at this time, and how fast it is.
   private flies = false;
+  private pace = 0;
   // Whether the corridor of the vehicle is wanted.
   private wide = false;
   private wrecks = new Dots({ color: "#a00", radius: 3.6, alpha: 0.8, lift: 8e-5, depth: false });
@@ -287,12 +296,13 @@ export class Stage {
       this.raw,
       this.region,
       this.rings,
-      ...this.pads,
-      this.stems,
+      ...this.rays,
       this.ghost,
       this.path,
       this.bends,
-      this.ends,
+      ...this.dim,
+      ...this.hoops,
+      this.light,
       this.air,
       this.wrecks,
       this.here,
@@ -350,7 +360,6 @@ export class Stage {
       [this.raw, c.many, c.many],
       [this.rings, c.tree, c.ice],
       [this.region, c.fresh, c.fresh],
-      [this.stems, c.gold, c.gold],
       [this.air, c.moved, c.moved],
       [this.here, c.fresh, c.fresh],
       [this.wrecks, c.bad, c.bad],
@@ -363,14 +372,21 @@ export class Stage {
       m.set("color", k);
       m.set("bright", b);
     }
-    for (const g of [this.path, this.ghost, this.bends, this.ends, ...this.tiles.flatMap((t) => t.path)]) {
+    for (const g of [this.path, this.ghost, this.bends, this.light, ...this.tiles.flatMap((t) => t.path)]) {
       g.set("color", c.gold);
       g.set("bright", c.spark);
       g.set("dark", c.case);
     }
-    for (const g of [this.bends, this.ends]) (g.set("shade", c.shade), g.set("node", c.node));
     for (const b of [this.path, ...this.tiles.map((t) => t.path[1]!)]) (b.set("glowing", c.glow), b.set("spark", c.shine));
-    this.pads.forEach((p) => p.material.uniforms.color!.value.set(c.gold));
+    for (const { material } of [...this.hoops, ...this.dim, ...this.rays, this.light]) {
+      const u = material.uniforms;
+      u.color!.value.set(c.gold);
+      u.bright?.value.set(c.hot);
+      u.dark?.value.set(c.floor);
+      u.glow!.value = c.glow;
+    }
+    this.bends.set("bright", c.knot[0]);
+    this.bends.set("dark", c.knot[1]);
     this.paint();
     this.draw();
   }
@@ -442,6 +458,7 @@ export class Stage {
     this.frame.set("alpha", m.dim === 3 ? 0.55 : 1);
     // Marks of a flat map lie on the bodies' tops, where nothing hides them.
     this.marks.position.z = m.dim === 2 ? side(m) * 0.0225 : 0;
+    raster.deck.value = this.marks.position.z;
 
     // Nothing is drawn beyond the border of a flat map. In space a body that comes in from outside stays whole.
     const e = side(m) * 1e-6;
@@ -476,15 +493,14 @@ export class Stage {
 
     const from = [...m.start, 0].slice(0, 3);
     const to = [...m.goal, 0].slice(0, 3);
-    const at = new Float32Array([...from, 0, ...to, 0]);
-    this.ends.fill(at, new Float32Array([STONES[0], 1, STONES[1], 2]));
-    this.pads.forEach((p, i) => (p.position.set(...((i ? to : from).slice(0, 2) as [number, number]), z), (p.visible = true)));
-    if (m.dim === 3)
-      this.stems.chains([
-        [from, [from[0]!, from[1]!, z]],
-        [to, [to[0]!, to[1]!, z]],
-      ]);
-    else this.stems.visible = false;
+    this.light.fill(new Float32Array([...to, 0]), new Float32Array([LIGHT, 1]));
+    [from, to].forEach((q, i) => {
+      for (const h of [this.hoops[i]!, this.dim[i]!]) (h.position.set(q[0]!, q[1]!, q[2]!), (h.visible = true));
+      const u = this.rays[i]!.material.uniforms;
+      u.foot!.value.set(q[0], q[1], z);
+      u.knot!.value = q[2];
+      this.rays[i]!.visible = true;
+    });
     // Vehicles behind each other share a line: the longest one of those that lie on each other is enough.
     this.tracks.chains(
       lanes(
@@ -757,8 +773,8 @@ export class Stage {
     const { w, h } = this.room;
     const [x, y] = [hi[0]! - lo[0]!, hi[1]! - lo[1]!];
     const v = { ...this.view, x: (lo[0]! + hi[0]!) / 2, y: (lo[1]! + hi[1]!) / 2, z: floor(m) };
-    // What stays free around the map, on both sides together.
-    const edge = this.into ? 20 : 48;
+    // What stays free around the map, on both sides together: room for the scales.
+    const edge = this.into ? 20 : 80;
     if (v.free) {
       if (m.dim === 3) ((v.turn = -0.62), (v.tilt = 0.72));
       // The camera as near as all corners of the map allow: each of them, seen from the middle in the directions of the
@@ -802,9 +818,50 @@ export class Stage {
     return this.view.free;
   }
 
+  // What the scales beside the picture need to know: the free part of the window, whether the map fills it as one picture,
+  // where the camera is and how it is turned.
+  get clearing(): Box {
+    return this.room;
+  }
+  // How far the marks of a flat map lie over its ground.
+  get deck() {
+    return this.marks.position.z;
+  }
+  get whole() {
+    return !!this.map && !this.into;
+  }
+  get visible() {
+    return this.renderer.domElement.style.visibility !== "hidden";
+  }
+  get from(): number[] {
+    return this.camera.position.toArray();
+  }
+  get turned(): [number, number] {
+    return [this.view.turn, this.view.tilt];
+  }
+
+  // The path that is shown, in the window.
+  get course(): [number, number][] {
+    return this.path.visible ? this.way.map((p) => this.project(p)) : [];
+  }
+
+  // Where the vehicle is, how fast, and how large it is drawn; nothing while there is none.
+  get vehicle(): { at: number[]; speed: number; px: number } | null {
+    if (!this.craft.visible || !this.flight) return null;
+    const at = this.craft.position.toArray();
+    return { at, speed: this.pace, px: this.craft.scale.x * this.scale(at) };
+  }
+
+  // The place of a point in the window, or nothing if it lies behind the camera.
+  seen(p: ArrayLike<number>): [number, number] | null {
+    if (this.view.free && new THREE.Vector3(p[0], p[1], p[2] ?? 0).applyMatrix4(this.eye.matrixWorldInverse).z > -this.eye.near) return null;
+    return this.project(p);
+  }
+
   // Off while something else takes the whole window: slivers of a map between panes only disturb.
   show(on: boolean) {
     this.renderer.domElement.style.visibility = on ? "" : "hidden";
+    this.draw();
   }
 
   insets(i: Partial<{ l: number; r: number; t: number; b: number }>) {
@@ -854,8 +911,9 @@ export class Stage {
   // Pixels per unit of the map at a point.
   scale(p: ArrayLike<number>): number {
     if (!this.view.free) return this.h / this.view.far;
-    const [a, b] = [this.project(p), this.project([p[0]! + this.view.far * 0.01, p[1]!, p[2] ?? 0])];
-    return Math.hypot(a[0] - b[0], a[1] - b[1]) / (this.view.far * 0.01);
+    // Across the direction of the eye: along it a length looks as short as one likes.
+    const deep = -new THREE.Vector3(p[0], p[1], p[2] ?? 0).applyMatrix4(this.eye.matrixWorldInverse).z;
+    return (this.h / 2) * (this.eye.projectionMatrix.elements[5]! / Math.max(deep, this.eye.near));
   }
 
   private get camera() {
@@ -869,7 +927,16 @@ export class Stage {
   }
 
   bodyAt(x: number, y: number): number | null {
-    const h = this.ray(x, y).intersectObjects(this.bodies.children, false)[0];
+    const all = this.ray(x, y).intersectObjects(this.bodies.children, false);
+    // Where one lies within another at the same height, the smaller one is meant: the larger can be taken beside it.
+    const size = (o: THREE.Object3D) => {
+      const g = (o as THREE.Mesh).geometry;
+      if (!g.boundingBox) g.computeBoundingBox();
+      const { min, max } = g.boundingBox!;
+      return (max.x - min.x) * (max.y - min.y);
+    };
+    const level = all.filter((h) => h.distance - all[0]!.distance < 1e-5 * all[0]!.distance);
+    const h = level.reduce<THREE.Intersection | null>((a, b) => (a && size(a.object) <= size(b.object) ? a : b), null);
     return h ? (h.object.userData.at as number) : null;
   }
 
@@ -989,7 +1056,10 @@ export class Stage {
       const k = Math.min(1, (t - this.ran) / 750);
       // Fast at first, and slower as it comes to the goal.
       this.path.set("head", k < 1 ? 1 - (1 - k) ** 2.2 : 1);
-      if (k < 1) this.draw();
+      // Where it arrives a ring goes out from the goal.
+      const wave = Math.min(1, Math.max(0, (t - this.ran - 700) / 520));
+      this.hoops[1].material.uniforms.wave!.value = wave;
+      if (wave < 1) this.draw();
       else this.ran = 0;
     }
     this.shoot();
@@ -1083,6 +1153,7 @@ export class Stage {
     const [a, b, s] = along(p, t, when);
     const q = [0, 1, 2].map((d) => (a[at + d] ?? 0) + s * ((b[at + d] ?? 0) - (a[at + d] ?? 0)));
     this.craft.position.set(q[0]!, q[1]!, q[2]!);
+    if (f) this.pace = pace(p, t);
     if (f && m.dim === 3) {
       // The attitude that the physics gave it.
       this.craft.quaternion.set(a[7]!, a[8]!, a[9]!, a[10]!).slerp(new THREE.Quaternion(b[7], b[8], b[9], b[10]), s);
@@ -1134,12 +1205,20 @@ export class Stage {
 
   // The rings on the floor keep their size on the screen, but are never larger than a part of the map.
   private sizePads() {
-    if (!this.map) return;
-    for (const p of this.pads) p.scale.setScalar(Math.min(side(this.map) * 0.06, (19 * this.small) / this.scale(p.position.toArray())));
+    const m = this.map;
+    if (!m) return;
+    [m.start, m.goal].forEach((q, i) => {
+      const px = this.scale([q[0]!, q[1]!, q[2] ?? 0]);
+      // The square is twice as wide as its hoop.
+      const wide = Math.min(side(m) * 0.03, (HOOP * this.small) / px);
+      for (const h of [this.hoops[i]!, this.dim[i]!]) h.scale.setScalar(wide * 2);
+      // Only the goal sends its ray up into the air.
+      this.rays[i]!.material.uniforms.top!.value = (q[2] ?? 0) + (i ? Math.min(side(m) * 0.2, 90 / px) : 0);
+    });
   }
 
   // Where the vehicle stands on the start or the goal only one of the two is drawn: seen from near the vehicle, and from
-  // far away, where it is no larger than the stone, the stone.
+  // far away, where it is no larger than the hoop, the hoop.
   private clear() {
     const m = this.map;
     if (!m) return;
@@ -1149,7 +1228,8 @@ export class Stage {
       const off = this.craft.position.distanceTo(new THREE.Vector3(p[0], p[1], p[2] ?? 0));
       const on = this.flies && off < this.craft.scale.x * 1.3;
       home ||= on;
-      this.ends.size(i, on && near ? 0 : STONES[i]! * this.small);
+      for (const h of [this.hoops[i]!, this.dim[i]!, this.rays[i]!]) h.visible = !(on && near);
+      if (i) this.light.size(0, on && near ? 0 : LIGHT * this.small);
     });
     this.craft.visible = this.flies && (near || !home);
     if (home && !near) this.here.visible = false;

@@ -1,10 +1,11 @@
 // The tools of the map editor: what the pointer and the keys do on the map, and the handles over it.
 import { useEffect, useRef, useState } from "react";
 import type { Map, Motion, Obstacle, P2 } from "../engine/types";
-import { cell, clock, drop, edit, kept, map, picked, say, seal, use } from "../store";
+import { cell, clock, drop, edit, kept, map, opened, picked, say, seal, use } from "../store";
 import { num } from "../words";
 import { stage } from "./Canvas";
-import { join, plainly, swap } from "./join";
+import { join, plainly, swap, tangled } from "./join";
+import { hovers } from "./scales";
 import { box, clean, moving, offset, plan, side, span, tidy, warp } from "./shape";
 
 export type Tool = "select" | "polygon" | "box" | "round" | "start" | "goal";
@@ -64,11 +65,16 @@ export function copy() {
   );
 }
 
-// Obstacles that were copied or cut out. They stay while another map is opened, and can be put in there.
+// Obstacles that were copied or cut out, and whether their map had heights. They stay while another map is opened, and can
+// be put in there.
 let board: Obstacle[] = [];
+let lofty = false;
+// The same way without going up or down.
+const flatly = (w: Motion): Motion => ("velocity" in w ? { velocity: w.velocity.slice(0, 2) } : { path: w.path.map((k) => ({ ...k, by: k.by.slice(0, 2) })) });
 export function take(cut: boolean) {
   const m = map.get();
   board = picked.get().map((i) => m.obstacles[i]!);
+  lofty = m.dim === 3;
   if (cut) remove();
 }
 export function paste() {
@@ -78,8 +84,10 @@ export function paste() {
   const fit = board.flatMap((o) => {
     const { z, motion, ...rest } = o;
     if (m.dim === 2 && !o.outline) return [];
-    const way = motion && moving(m) ? { motion } : {};
-    return [clean(m, shift({ ...rest, ...way, ...(m.dim === 3 && o.outline ? (z ? { z } : heights(m)) : {}) }, d, -d))];
+    const way = motion && moving(m) ? { motion: m.dim === 2 ? flatly(motion) : motion } : {};
+    // One without ends goes through the whole height, and one from a flat map gets those of a new body.
+    const ends = m.dim === 2 || !o.outline ? {} : z ? { z } : lofty ? {} : heights(m);
+    return [clean(m, shift({ ...rest, ...way, ...ends }, d, -d))];
   });
   // The next copy goes a little farther.
   board = board.map((o) => shift(o, d, -d));
@@ -188,6 +196,28 @@ const rect = (a: P2, b: P2): P2[] => [
   [Math.min(a[0], b[0]), Math.max(a[1], b[1])],
 ];
 
+// The engine tells which plain shapes an outline encloses. What is drawn stays until it has answered; if meanwhile a corner
+// was added or another map was opened, the answer is about nothing that is there.
+let asked: P2[] | null = null;
+function untangle(d: Draft & { kind: "polygon" }, o: Obstacle) {
+  draft.set(d);
+  if (asked === d.p) return;
+  asked = d.p;
+  const at = opened.get();
+  const put = (f: () => void) => {
+    const now = draft.get();
+    if (asked === d.p) asked = null;
+    if (now?.kind !== "polygon" || now.p !== d.p || opened.get() !== at) return;
+    draft.set(null);
+    tool.set("select");
+    f();
+  };
+  void plainly(o).then(
+    (l) => put(() => swap([], l)),
+    () => put(() => add(o)),
+  );
+}
+
 function finish() {
   const d = draft.get();
   const m = map.get();
@@ -196,12 +226,10 @@ function finish() {
   if (!d || d.kind === "frame") return;
   if (d.kind === "polygon") {
     if (d.p.length < 3) return;
-    // One that was drawn across itself is put in as the plain shapes that it encloses.
     const o: Obstacle = { outline: d.p, ...heights(m) };
-    void plainly(o).then(
-      (l) => swap([], l.length > 1 ? l : l.map((x) => clean(m, x))),
-      () => add(o),
-    );
+    // One that was drawn across itself is put in as the plain shapes that it encloses.
+    if (tangled(d.p)) return untangle(d, o);
+    add(o);
   } else {
     // A click without a drag makes nothing.
     if (Math.min(Math.abs(d.a[0] - d.b[0]), Math.abs(d.a[1] - d.b[1])) < side(m) * 1e-3) return;
@@ -399,16 +427,15 @@ export function useHands() {
   // Where the pointer is, for the numbers beside the tools.
   useEffect(() => {
     if (!s) return;
-    const c = s.renderer.domElement;
-    const tell = (e: PointerEvent) => place.set(s.onGround(e.clientX, e.clientY));
-    const gone = () => place.set(null);
-    c.addEventListener("pointermove", tell);
-    c.addEventListener("pointerleave", gone);
-    return () => {
-      c.removeEventListener("pointermove", tell);
-      c.removeEventListener("pointerleave", gone);
-      gone();
+    let at: [number, number] | null = null;
+    // The map can also move under a pointer that rests.
+    const tell = () => {
+      const [p, old] = [at && s.onGround(...at), place.get()];
+      if (p?.[0] !== old?.[0] || p?.[1] !== old?.[1]) place.set(p);
     };
+    const off = hovers((x) => ((at = x), tell()));
+    s.drawn.add(tell);
+    return () => (off(), s.drawn.delete(tell), place.set(null));
   }, [s]);
 
   useEffect(() => {
@@ -441,13 +468,14 @@ export function useHands() {
       if (cmd && k === "a") return (done(), picked.set(m.obstacles.map((_, i) => i)));
       if (cmd && k === "d") return (done(), copy());
       if (cmd && k === "v") return (done(), paste());
+      // Without anything chosen it does nothing, and never what the browser has for it.
+      if (cmd && k === "j") return (done(), void (on.length && join().catch((e: Error) => say(e.message, true))));
       const n = ["select", "polygon", "box", "round", "start", "goal"][+k - 1];
       if (n && !cmd) return tool.set(n as Tool);
       if (!on.length) return;
       if (k === "delete" || k === "backspace") return (done(), remove());
       // Words that are marked on the page are what Ctrl C is for.
       if (cmd && (k === "c" || k === "x") && !getSelection()?.toString()) return (done(), take(k === "x"));
-      if (cmd && k === "j") return (done(), void join().catch((e: Error) => say(e.message, true)));
       // With Alt a letter can be another one, so here the key itself is asked for.
       const edge = !cmd && e.altKey && { KeyW: [0, 1], KeyA: [-1, 0], KeyS: [0, -1], KeyD: [1, 0] }[e.code];
       if (edge) return (done(), press(edge[0]!, edge[1]!));
@@ -649,7 +677,7 @@ export function Handles() {
   const line = "fill-none stroke-[var(--accent)]";
   const knob = "pointer-events-auto fill-[var(--panel)] stroke-[var(--accent)] stroke-[1.5]";
   return (
-    <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+    <svg className="pointer-events-none absolute inset-0 h-full w-full" data-over-map aria-hidden="true">
       {g.x !== undefined && <polyline className={line} strokeDasharray="4 4" points={at([see([g.x, m.area[0][1]!], 0), see([g.x, m.area[1][1]!], 0)])} />}
       {g.y !== undefined && <polyline className={line} strokeDasharray="4 4" points={at([see([m.area[0][0]!, g.y], 0), see([m.area[1][0]!, g.y], 0)])} />}
 

@@ -33,7 +33,9 @@ void main() {
   mat4 m = projectionMatrix * modelViewMatrix;
   vec4 p = m * vec4(a.xyz, 1.), q = m * vec4(b.xyz, 1.);
   // A line that runs behind the eye is cut in front of it.
-  float near = 1e-4;
+  // The near plane of an eye. Closer to the eye a point would lie millions of pixels away, and the numbers would be too
+  // coarse for a line of a few.
+  float near = projectionMatrix[2][3] < 0. ? projectionMatrix[3][2] / (projectionMatrix[2][2] - 1.) : 1e-4;
   if (p.w < near && q.w < near) { gl_Position = vec4(2., 2., 2., 1.); return; }
   if (p.w < near) p = mix(p, q, (near - p.w) / (q.w - p.w));
   if (q.w < near) q = mix(q, p, (near - q.w) / (p.w - q.w));
@@ -315,7 +317,9 @@ vec2 screen(vec4 c) { return (c.xy / c.w * .5 + .5) * size; }
 void main() {
   mat4 m = projectionMatrix * modelViewMatrix;
   vec4 c0 = m * vec4(o.xyz, 1.), c1 = m * vec4(a.xyz, 1.), c2 = m * vec4(b.xyz, 1.), c3 = m * vec4(p.xyz, 1.);
-  float near = 1e-4;
+  // The near plane of an eye. Closer to the eye a point would lie millions of pixels away, and the numbers would be too
+  // coarse for a line of a few.
+  float near = projectionMatrix[2][3] < 0. ? projectionMatrix[3][2] / (projectionMatrix[2][2] - 1.) : 1e-4;
   if (c1.w < near && c2.w < near) { gl_Position = vec4(2., 2., 2., 1.); return; }
   // Neighbors count only where they are seen as well.
   has = vec3(step(near, c0.w) * step(near, c1.w) * step(1e-12, dot(o.xyz - a.xyz, o.xyz - a.xyz)), step(near, c3.w) * step(near, c2.w) * step(1e-12, dot(p.xyz - b.xyz, p.xyz - b.xyz)), 1.);
@@ -487,9 +491,9 @@ export class Beam extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shader
 
 // ---- start, goal and bends
 
-const GEM_V = /* glsl */ `
+const KNOT_V = /* glsl */ `
 attribute vec4 a;
-// Half the height in pixels, and what it is: 0 a bend, 1 the start, 2 the goal.
+// The radius in pixels, and what it is: 0 a bend, 1 the light of the goal.
 attribute vec2 kind;
 uniform vec2 size;
 uniform float dpr, lift;
@@ -498,43 +502,40 @@ flat varying vec2 is;
 void main() {
   vec4 c = projectionMatrix * modelViewMatrix * vec4(a.xyz, 1.);
   if (c.w < 1e-4 || kind.x <= 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
-  float w = kind.x * dpr + 4. * dpr;
+  // A light reaches farther than its ball.
+  float w = kind.x * dpr * (kind.y > .5 ? 3.4 : 1.) + 2. * dpr;
   at = position.xy * w;
   is = vec2(kind.x * dpr, kind.y);
   gl_Position = vec4(c.xy + at / (size * .5) * c.w, c.z - lift * c.w, c.w);
 }`;
 
-// A cut stone: a rhombus with four faces in four tones of its color.
-const GEM_F = /* glsl */ `
+const KNOT_F = /* glsl */ `
 precision highp float;
-uniform vec3 color, bright, dark, shade, node;
-uniform float dpr;
+uniform vec3 color, bright, dark;
+uniform float dpr, glow;
 varying vec2 at;
 flat varying vec2 is;
 void main() {
-  float h = is.x, w = is.y > .5 ? h * .72 : h;
-  vec2 q = abs(at);
-  // Distance to the outline, negative inside.
-  float d = (q.x * h + q.y * w - h * w) / length(vec2(h, w));
-  float inside = clamp(.5 - d, 0., 1.);
-  float rim = clamp(1.6 * dpr + .5 - d, 0., 1.);
-  vec3 light = mix(color, bright, .82), mid = color, low = mix(color, shade, .45), deep = mix(color, shade, .8);
-  vec3 face = at.y > 0. ? (at.x < 0. ? light : mid) : (at.x < 0. ? mid : low);
-  if (is.y > .5) face = at.y > 0. ? (at.x < 0. ? light : mid) : (at.x < 0. ? low : deep);
-  else face = node;
-  if (is.y > .5 && is.y < 1.5) {
-    // The start is the setting without the stone.
-    face = at.y > 0. ? node : mid;
-    float hollow = clamp(-d - 1.7 * dpr + .5, 0., 1.);
-    face = mix(face, dark, hollow);
+  float r = is.x, d = length(at);
+  float ball = clamp(r + .5 - d, 0., 1.);
+  vec4 c;
+  if (is.y > .5) {
+    // A ball of light: nearly white inside, the color of the path at its rim, and a soft shine around it.
+    float far = max(0., d - r) / r;
+    float shine = glow * exp(-far * 1.9) * clamp(1. - far / 2.4, 0., 1.);
+    c = vec4(mix(bright, color, smoothstep(.25, 1., d / r)), max(ball, shine));
+    c.rgb = mix(color, c.rgb, ball);
+  } else {
+    // A bend is a small ring in the light, open in the middle.
+    float hole = clamp(r - 1.5 * dpr + .5 - d, 0., 1.);
+    c = vec4(mix(bright, dark, hole), ball);
   }
-  float a = max(inside, rim * .9);
-  if (a < .004) discard;
-  gl_FragColor = vec4(mix(dark, face, inside), a);
+  if (c.a < .004) discard;
+  gl_FragColor = c;
   #include <colorspace_fragment>
 }`;
 
-export class Gems extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
+export class Knots extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
   constructor(look: { lift?: number; depth?: boolean }) {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(square, 3));
@@ -542,8 +543,8 @@ export class Gems extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shader
     super(
       g,
       new THREE.ShaderMaterial({
-        vertexShader: GEM_V,
-        fragmentShader: GEM_F,
+        vertexShader: KNOT_V,
+        fragmentShader: KNOT_F,
         transparent: true,
         depthWrite: false,
         depthTest: look.depth ?? true,
@@ -553,8 +554,8 @@ export class Gems extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shader
           color: { value: new THREE.Color("#888") },
           bright: { value: new THREE.Color("#fff") },
           dark: { value: new THREE.Color("#000") },
-          shade: { value: new THREE.Color("#000") },
-          node: { value: new THREE.Color("#fff") },
+          // How strong the shine around a light is.
+          glow: { value: 0.5 },
           lift: { value: look.lift ?? 0 },
         },
       }),
@@ -562,7 +563,7 @@ export class Gems extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shader
     this.frustumCulled = false;
   }
 
-  // at: x, y, z, t per stone; kind: half its height in pixels and what it is.
+  // at: x, y, z, t per knot; kind: its radius in pixels and what it is.
   fill(at: Float32Array, kind: Float32Array) {
     const g = this.geometry;
     g.dispose();
@@ -572,7 +573,7 @@ export class Gems extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shader
     this.visible = at.length > 0;
   }
 
-  // Another height for one stone; 0 hides it.
+  // Another radius for one of them; 0 hides it.
   size(i: number, h: number) {
     const k = this.geometry.getAttribute("kind") as THREE.InstancedBufferAttribute | undefined;
     if (!k || k.getX(i) === h) return;
@@ -580,14 +581,15 @@ export class Gems extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shader
     k.needsUpdate = true;
   }
 
-  set(k: "color" | "bright" | "dark" | "shade" | "node", v: string) {
+  set(k: "color" | "bright" | "dark", v: string) {
     this.material.uniforms[k]!.value.set(v);
   }
 }
 
-// The rings that lie on the floor under the start and the goal, of one size on the screen.
-export class Pad extends THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
-  constructor(goal: boolean) {
+// The start and the goal: a hoop of light that lies level at the height of its point. The one of the start is empty, and
+// the goal has the light in it. Behind a body only the hoop is seen, faint, as the path is there.
+export class Hoop extends THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
+  constructor(goal: boolean, hidden: boolean) {
     super(
       new THREE.PlaneGeometry(2, 2),
       new THREE.ShaderMaterial({
@@ -596,40 +598,106 @@ varying vec2 at;
 void main() {
   at = position.xy;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
-  gl_Position.z -= 4e-5 * gl_Position.w;
+  gl_Position.z -= 6e-5 * gl_Position.w;
 }`,
         fragmentShader: /* glsl */ `
 precision highp float;
-uniform vec3 color;
-uniform float goal, alpha;
+uniform vec3 color, bright, dark;
+uniform float goal, hidden, dpr, glow, wave;
 varying vec2 at;
-// A ring one and a bit pixels wide, however the floor is seen.
-float ring(float d, float r, float w) {
-  float p = fwidth(d);
-  return clamp(w * .5 + .5 - abs(d - r) / p, 0., 1.);
-}
 void main() {
-  float d = length(at);
-  if (d > 1.) discard;
-  float a = ring(d, .94, 1.3) * mix(.6, .45, goal);
-  if (goal > .5) {
-    a = max(a, ring(d, .66, 1.6) * .95);
-    a = max(a, .26 * (1. - smoothstep(0., .94, d)));
-  } else {
-    // Twelve strokes, as on a dial.
-    float turn = atan(at.y, at.x) / 6.2831853 * 12.;
-    float off = abs(fract(turn + .5) - .5) / 12. * 6.2831853 * d;
-    float stroke = clamp(1.1 - off / fwidth(d), 0., 1.) * step(.7, d) * step(d, .94);
-    a = max(a, stroke * .75);
-    a = max(a, .1 * step(d, .94));
+  // The hoop lies at half of the square; around it is room for its shine.
+  float d = length(at) * 2.;
+  if (d > 2.) discard;
+  float p = fwidth(d);
+  float line = clamp(.75 * dpr + .5 - abs(d - 1.) / p, 0., 1.);
+  // Inside the ground is calm: neither the tree nor the path runs through it.
+  float calm = clamp((1. - d) / p + .5, 0., 1.) * mix(.86, .62, goal);
+  float shine = glow * exp(-abs(d - 1.) * 4.2) * (1. - smoothstep(1.5, 2., d)) * mix(.55, .85, goal);
+  vec4 c = vec4(mix(dark, color, clamp(shine * 1.2, 0., 1.)), max(calm, shine));
+  if (d > 1.) c = vec4(color, shine);
+  c = mix(c, vec4(mix(color, bright, .3), 1.), line);
+  // A ring that goes out when the light of a new path arrives.
+  float ring = wave < 1. ? clamp(.6 * dpr + .5 - abs(d - 1. - wave * .92) / p, 0., 1.) * (1. - wave) * step(1e-4, wave) : 0.;
+  c = mix(c, vec4(mix(color, bright, .3), 1.), ring);
+  if (hidden > .5) c = vec4(color, line * .5);
+  if (c.a < .004) discard;
+  gl_FragColor = c;
+  #include <colorspace_fragment>
+}`,
+        transparent: true,
+        depthWrite: false,
+        depthFunc: hidden ? THREE.GreaterDepth : THREE.LessEqualDepth,
+        side: THREE.DoubleSide,
+        uniforms: {
+          color: { value: new THREE.Color("#888") },
+          bright: { value: new THREE.Color("#fff") },
+          dark: { value: new THREE.Color("#000") },
+          goal: { value: goal ? 1 : 0 },
+          hidden: { value: hidden ? 1 : 0 },
+          glow: { value: 0.5 },
+          wave: { value: 1 },
+          dpr: shared.dpr,
+        },
+      }),
+    );
+    this.frustumCulled = false;
   }
-  gl_FragColor = vec4(color, a * alpha);
+}
+
+// An upright ray of light: from the ground to its point, and from the goal also up into the air, where it fades. Seen from
+// above it is nothing.
+export class Ray extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+  constructor() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(quad, 3));
+    super(
+      g,
+      new THREE.ShaderMaterial({
+        vertexShader: /* glsl */ `
+uniform vec3 foot;
+uniform float knot, top, dpr;
+uniform vec2 size;
+varying float across, up;
+void main() {
+  vec4 a = projectionMatrix * modelViewMatrix * vec4(foot, 1.);
+  vec4 b = projectionMatrix * modelViewMatrix * vec4(foot.xy, top, 1.);
+  if (a.w < 1e-4 || b.w < 1e-4) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  vec2 d = b.xy / b.w * size - a.xy / a.w * size;
+  float l = length(d);
+  if (l < 2.) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  vec4 c = position.x < .5 ? a : b;
+  across = position.y * 7. * dpr;
+  gl_Position = vec4(c.xy + vec2(-d.y, d.x) / l * across * 2. / size * c.w, c.z, c.w);
+  up = mix(foot.z, top, position.x);
+}`,
+        fragmentShader: /* glsl */ `
+precision highp float;
+uniform vec3 color, foot;
+uniform float knot, top, dpr, glow;
+varying float across, up;
+void main() {
+  float x = abs(across) / dpr;
+  // Brightest at the point, a little left at the ground, and nothing at the upper end.
+  float s = up > knot ? (up - knot) / max(top - knot, 1e-9) : 0.;
+  float a = up > knot ? (1. - s) * sqrt(1. - s) : mix(.35, .9, (up - foot.z) / max(knot - foot.z, 1e-9));
+  float o = a * (.9 * clamp(1.25 - x, 0., 1.) + glow * .75 * exp(-x * .5) * (1. - smoothstep(5., 7., x)));
+  if (o < .004) discard;
+  gl_FragColor = vec4(color, o);
   #include <colorspace_fragment>
 }`,
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
-        uniforms: { color: { value: new THREE.Color("#888") }, goal: { value: goal ? 1 : 0 }, alpha: { value: 1 } },
+        uniforms: {
+          color: { value: new THREE.Color("#888") },
+          foot: { value: new THREE.Vector3() },
+          knot: { value: 0 },
+          top: { value: 0 },
+          glow: { value: 0.5 },
+          size: shared.size,
+          dpr: shared.dpr,
+        },
       }),
     );
     this.frustumCulled = false;

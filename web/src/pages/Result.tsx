@@ -9,14 +9,18 @@ import { Strip } from "../parts/Strip";
 import { far, fixed, int, meters, ms, num, per, t, told } from "../words";
 import { copyText, save } from "../files";
 import { side } from "../view/shape";
-import { csv, extremes, madeWith, report } from "./shared";
+import { Row, allOf, csv, extremes, madeWith, report } from "./shared";
 
-const Row = ({ k, v, tip }: { k: string; v: string; tip?: string }) => (
-  <div className="flex justify-between gap-3" data-tip={tip}>
-    <dt className="text-ink-3">{k}</dt>
-    <dd className="mono text-right">{v}</dd>
-  </div>
-);
+// A large number as an instrument shows it: what comes after the point is smaller.
+function Figure({ x }: { x: string }) {
+  const [whole, part] = x.split(".");
+  return (
+    <>
+      {whole}
+      {part && <span className="text-[19px] opacity-75">.{part}</span>}
+    </>
+  );
+}
 
 export function Result() {
   const d = use(shown);
@@ -151,7 +155,7 @@ function RunHead({ d }: { d: Done }) {
     <>
       <div className="flex items-baseline gap-2">
         <span className={`text-[28px] leading-[34px] font-semibold tracking-tight ${r.cost === null ? "" : "text-gold-ink"}`}>
-          {r.cost === null ? (d.file ? t("Not a valid path") : t("No path")) : num(r.cost, 6)}
+          {r.cost === null ? d.file ? t("Not a valid path") : t("No path") : <Figure x={num(r.cost, 6)} />}
         </span>
         {r.cost !== null && <span className="text-ink-3">{r.verdict.action !== null ? t("action") : [meters(m), t("length")].filter(Boolean).join(" ")}</span>}
       </div>
@@ -211,7 +215,7 @@ function Numbers({ d, group }: { d: Done; group: Done["run"][] }) {
 function Extremes({ runs }: { runs: Done["run"][] }) {
   return (
     <div className="part">
-      <h3 className="mb-1.5">{t("All {0} runs", runs.length)}</h3>
+      <h3 className="mb-1.5">{allOf(runs)}</h3>
       <table className="w-full">
         <thead>
           <tr className="text-xs text-ink-3">

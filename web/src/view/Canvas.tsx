@@ -36,6 +36,7 @@ import {
 } from "../store";
 import { lapOf, latest, reached, timed } from "../race";
 import { balls, ellipse } from "./region";
+import { Scales } from "./scales";
 import { Stage, type Ring, type Way } from "./stage";
 import { t } from "../words";
 
@@ -48,6 +49,14 @@ export const stride = cell(1);
 export const singled = cell<{ planner: string; seed: number } | null>(null);
 
 const END = 1e8;
+
+// Whether steps and radii have no limit: a setting that stays when another planner is chosen, which may not know it.
+const boundless = (s: { planner: string; unlimited: boolean }) =>
+  s.unlimited &&
+  !!planners
+    .get()
+    .find((p) => p.id === s.planner)
+    ?.uses.includes("unlimited");
 
 // What the search knew at a moment: the best path so far, what it was working on, and what it had tried.
 export function known(d: Done, at: number): { path: Way; raw: Way; tries: Way[]; cost: number | null } {
@@ -94,9 +103,10 @@ export function Canvas() {
       return;
     }
     stage.set(s);
-    (window as { stage?: Stage }).stage = s;
     // The flight that is looked at, on the map as it is.
     const sortie = () => (mode.get() === "flight" && trialOf(map.get()) === "again" && alike(sortiesOf.get(), map.get()) ? seen.get() : null);
+    const scales = new Scales(host.current!, s, () => sortie()?.flown.map ?? map.get());
+    Object.assign(window, { stage: s, scales });
     const blown = () => (mode.get() === "flight" && trialOf(map.get()) === "wind" && alike(gale.get()?.of ?? null, map.get()) ? held.get() : null);
     let cycle = -1;
     // The way flown so far and the plan of the cycle; behind it what the cycle before had planned.
@@ -133,7 +143,7 @@ export function Canvas() {
       const step = page === "plan" && d ? d.run.values.step : st?.ok ? st.is.values.step : 0;
       const search = page === "plan" || page === "map";
       // Without a limit the circles would lie outside of the map.
-      const free = page === "plan" && d ? d.run.settings.unlimited : settings.get().unlimited;
+      const free = boundless(page === "plan" && d ? d.run.settings : settings.get());
       if (
         r.step &&
         search &&
@@ -222,7 +232,7 @@ export function Canvas() {
         s.setMany(list.map((r) => r.path));
         s.setPath(best?.path ?? []);
       } else {
-        const tree = d?.run.settings.unlimited ? 0 : (d?.run.values.step ?? 0);
+        const tree = !d || boundless(d.run.settings) ? 0 : d.run.values.step;
         s.setTrace(d?.trace ?? null, tree);
         s.setMany(same.length > 1 ? same.map((r) => r.run.path) : []);
       }
@@ -245,14 +255,15 @@ export function Canvas() {
       s.setFlight(bar.get() === "flight" && mode.get() === "plan" ? (d?.flight ?? null) : null);
     };
     s.theme(theme.get());
+    scales.show(layers.get().scales);
     drawRun();
     drawRadii();
     // The light runs when a plan was asked for, not at every change of a map that is being drawn.
     let last = shown.get()?.id;
     const off = [
       map.on(drawRun),
-      theme.on(() => s.theme(theme.get())),
-      layers.on(() => s.setLayers(layers.get())),
+      theme.on(() => (s.theme(theme.get()), scales.theme())),
+      layers.on(() => (s.setLayers(layers.get()), scales.show(layers.get().scales))),
       shown.on(drawRun),
       runs.on(() => mode.get() === "plan" && drawRun()),
       mode.on(drawRun),
@@ -280,6 +291,7 @@ export function Canvas() {
     return () => {
       off.forEach((f) => f());
       stage.set(null);
+      scales.end();
       s.end();
     };
   }, []);

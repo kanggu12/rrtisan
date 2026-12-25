@@ -137,7 +137,7 @@ export const tidy = (m: Map): ((x: number) => number) => rounded(10 ** decimals(
 export const clean = (m: Map, o: Obstacle): Obstacle => {
   const [a, b] = box(plan(o));
   const least = Math.min(b[0] - a[0], b[1] - a[1]);
-  const r = rounded(10 ** Math.max(decimals(side(m)), least > 0 ? decimals(least) - 2 : 0));
+  const r = rounded(10 ** Math.max(decimals(side(m)), least > 0 ? decimals(least) - 1 : 0));
   return warp(o, (p) => [r(p[0]), r(p[1])]);
 };
 
@@ -152,4 +152,10 @@ export function along(p: number[][], time: number, t: (q: number[]) => number): 
   const [a, b] = [p[i]!, p[j]!];
   const d = t(b) - t(a);
   return [a, b, d > 0 ? Math.min(1, Math.max(0, (time - t(a)) / d)) : 0];
+}
+
+// How fast the vehicle of a flight record (t, place, velocity, ...) is at a time.
+export function pace(track: number[][], time: number): number {
+  const [a, b, s] = along(track, time, (q) => q[0]!);
+  return Math.hypot(...[4, 5, 6].map((d) => a[d]! + s * (b[d]! - a[d]!)));
 }

@@ -80,6 +80,20 @@ const knobs: [keyof Settings, string, (x: unknown) => string][] = [
   ["informed", "Sample only where a shorter path fits", () => ""],
 ];
 
+// A name, a dotted line and a number, whose unit steps back.
+export const Row = ({ k, v, tip }: { k: string; v: string; tip?: string }) => {
+  const [, value = v, unit = ""] = /^(.*\d)( ?[^\d\s]+)$/.exec(v) ?? [];
+  return (
+    <div className="reading" data-tip={tip}>
+      <dt className="text-ink-3">{k}</dt>
+      <dd className="mono text-right">
+        {value}
+        {unit && <span className="text-ink-3">{unit}</span>}
+      </dd>
+    </div>
+  );
+};
+
 // Under the settings of a trial: what else is not as it was at first, and the way back.
 export function Shared({ ids, improve = true }: { ids: string[]; improve?: boolean }) {
   const s = use(settings);
@@ -115,17 +129,9 @@ export function Shared({ ids, improve = true }: { ids: string[]; improve?: boole
       </div>
       <dl className="grid gap-1">
         {rows.map(([k, name, say]) => (
-          <div key={k} className="flex justify-between gap-3">
-            <dt className="text-ink-2">{t(name)}</dt>
-            <dd className="mono text-right">{say(s[k])}</dd>
-          </div>
+          <Row key={k} k={t(name)} v={say(s[k])} />
         ))}
-        {post && (
-          <div className="flex justify-between gap-3">
-            <dt className="text-ink-2">{t("Improve the path")}</dt>
-            <dd className="text-right">{`${word(posts)(s.post)}${s.post === "contact" ? "" : `, ${word(modes)(s.post_mode)}`}`}</dd>
-          </div>
-        )}
+        {post && <Row k={t("Improve the path")} v={`${word(posts)(s.post)}${s.post === "contact" ? "" : `, ${word(modes)(s.post_mode)}`}`} />}
       </dl>
     </div>
   );
@@ -148,11 +154,19 @@ export function madeWith(r: Run, uses: string[], moving: boolean): [string, stri
     } else if (free && ["step", "reach", "gamma"].includes(k)) all.push([t(name), "∞"]);
     else all.push([t(name), say(s[k] ?? r.values[k as keyof Run["values"]])]);
   }
+  if (uses.includes("prove") && s.prove) all.push([t("Prove that no path is better"), t("yes")]);
   if (s.post !== "none" && s.planner !== "contact") {
     all.push([t("Improve the path"), `${word(posts)(s.post)}${s.post === "contact" ? "" : `, ${word(modes)(s.post_mode)}`}`]);
     if (["midpoint", "bisect"].includes(s.post)) all.push(["ε", plain(s.epsilon ?? r.values.epsilon)]);
   }
   return all;
+}
+
+// Several runs, and how many of them have found a path if not all did: the costs are those of these alone.
+export function allOf(runs: Run[]): string {
+  const n = runs.filter((r) => r.cost !== null).length;
+  const all = t("All {0} runs", runs.length);
+  return n < runs.length ? `${all}, ${t("{0} of {1} solved", n, runs.length)}` : all;
 }
 
 // The least, the average and the greatest of what several runs of the same settings came to.
@@ -182,22 +196,29 @@ export function extremes(runs: Run[]): Three[] {
 // A result as text, to be put into a mail or a notebook: the numbers of one run, those of its group, and the settings.
 export function report(r: Run, name: string, m: Map, uses: string[], group: Run[]): string {
   const c = r.counts;
+  // A path from a file has no search behind it, and no settings.
+  const found = uses.length > 0;
   const lines: [string, string][] = [
     [t("Map"), m.name || t("Map without a name")],
     [t("Planner"), name],
     [r.verdict.action !== null ? t("Cost") : t("Length"), r.cost === null ? t("No path") : num(r.cost, 9)],
     ...(r.verdict.action !== null ? [[t("Length"), num(r.verdict.length, 9)] as [string, string]] : []),
     ...(r.verdict.clearance !== null ? [[t("Clearance"), num(Math.max(0, r.verdict.clearance), 5)] as [string, string]] : []),
-    [t("Planning time"), ms(c.plan_ms + c.post_ms)],
+    ...(r.verdict.fault || r.cost !== null ? [[t("Collision check"), r.verdict.ok ? t("passed") : fault(r.verdict.fault)] as [string, string]] : []),
+    ...(found || c.plan_ms > 0 ? [[t("Planning time"), ms(c.plan_ms + c.post_ms)] as [string, string]] : []),
     ...(c.first_ms !== null ? [[t("First path after"), ms(c.first_ms)] as [string, string]] : []),
-    [t("Samples"), int(c.samples)],
-    [t("Nodes"), int(c.nodes)],
-    [t("Collision checks"), int(c.checks)],
+    ...(found
+      ? ([
+          [t("Samples"), int(c.samples)],
+          [t("Nodes"), int(c.nodes)],
+          [t("Collision checks"), int(c.checks)],
+        ] as [string, string][])
+      : []),
   ];
   const put = (l: [string, string][]) => l.map(([k, v]) => `${k}: ${v}`);
   const many =
-    group.length > 1 ? ["", t("All {0} runs: least, average, greatest", group.length), ...extremes(group).map(([k, ...v]) => `${k}: ${v.join(", ")}`)] : [];
-  return [...put(lines), ...many, "", t("Settings of this run"), ...put(madeWith(r, uses, (m.duration ?? 0) > 0)), ""].join("\n");
+    group.length > 1 ? ["", `${allOf(group)}: ${t("least, average, greatest")}`, ...extremes(group).map(([k, ...v]) => `${k}: ${v.join(", ")}`)] : [];
+  return [...put(lines), ...many, ...(found ? ["", t("Settings of this run"), ...put(madeWith(r, uses, (m.duration ?? 0) > 0))] : []), ""].join("\n");
 }
 
 // ---- runs as a table for other programs

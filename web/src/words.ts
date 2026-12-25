@@ -65,6 +65,8 @@ export const meters = (m: Sized) => (m.dim === 3 ? "m" : undefined);
 export const per = (m: Sized) => (m.dim === 3 ? "m/s" : "/s");
 export const far = (m: Sized, s: string) => (m.dim === 3 ? `${s} m` : s);
 export const fixed = (x: number, d: number) => x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d, signDisplay: "negative" });
+// The speed of a vehicle: the same digits wherever it is shown.
+export const swift = (v: number, dim: number) => (dim === 3 ? `${fixed(v, 1)} m/s` : `${num(v, 3)} /s`);
 export const ms = (x: number | null | undefined) =>
   x === null || x === undefined || !Number.isFinite(x)
     ? "–"

@@ -243,6 +243,38 @@
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, var(--ink) 26%, transparent) transparent;
   }
+  /* A name and what an instrument reads for it, with dots to lead the eye across. */
+  .reading {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .reading::before {
+    content: "";
+    order: 1;
+    flex: 1;
+    min-width: 8px;
+    height: 1px;
+    background: repeating-linear-gradient(90deg, var(--line-2) 0 1px, transparent 1px 4px);
+  }
+  .reading > dd {
+    order: 2;
+  }
+  /* The beginning of a dividing line is marked, like that of a scale. */
+  .part,
+  .pane-foot {
+    position: relative;
+  }
+  .part::before,
+  .pane-foot::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 16px;
+    width: 14px;
+    height: 1px;
+    background: var(--ink-3);
+  }
   .pane-foot {
     display: flex;
     flex: none;

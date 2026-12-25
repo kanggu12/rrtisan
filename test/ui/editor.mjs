@@ -288,6 +288,92 @@ await p.keyboard.press("Control+z");
 const star = await drawn([0, 2, 4, 1, 3].map((i) => [0.6 + 0.12 * Math.sin(i * 1.2566), 0.5 + 0.2 * Math.cos(i * 1.2566)]));
 is("a star keeps its points and has no middle", star.length === 5 || star[0].holes?.length === 1, star);
 
+// A loop inside its own outline touches it in one point. The engine takes what comes out of it.
+await fresh("New flat map");
+const looped = await drawn([
+  [0.45, 0.2],
+  [0.1, 0.2],
+  [0.1, 0.9],
+  [0.9, 0.9],
+  [0.9, 0.2],
+  [0.55, 0.2],
+  [0.45, 0.6],
+  [0.55, 0.6],
+]);
+const sound = async (map) => {
+  const r = await fetch(`${url}/api`, { method: "POST", body: JSON.stringify({ op: "inspect", map, settings: {} }) });
+  return r.ok ? "" : await r.text();
+};
+is("a polygon with a loop is one that can be planned on", looped.length === 1 && !(await sound(await saved())), await sound(await saved()));
+
+// Between maps with and without heights, from files.
+const load = async (map) => {
+  const wait = p.waitForEvent("filechooser");
+  await p.getByRole("button", { name: "Maps" }).click();
+  await p.getByRole("button", { name: /^Open/ }).click();
+  await (await wait).setFiles({ name: "map.rrtmap", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(map)) });
+  // The page asks first if the map before was changed.
+  const leave = p.getByRole("button", { name: "Leave it" });
+  await leave.click({ timeout: 1500 }).catch(() => {});
+  await p.getByRole("button", { name: "Maps" }).getByText(map.name, { exact: true }).waitFor();
+  // Until the map has come to rest in the window.
+  await p.waitForTimeout(700);
+};
+const block = (x, y, w, more = {}) => ({ outline: [[x, y], [x + w, y], [x + w, y + w], [x, y + w]], ...more }); // prettier-ignore
+const lofty = (name, obstacles, more = {}) => ({
+  format: "rrtmap",
+  version: 1,
+  name,
+  dim: 3,
+  area: [
+    [0, 0, 0],
+    [100, 100, 50],
+  ],
+  start: [2, 2, 5],
+  goal: [98, 98, 5],
+  vehicle: { radius: 0.5, margin: 0.5, speed: 10, accel: 10 },
+  obstacles,
+  ...more,
+});
+await load(lofty("moves", [block(20, 20, 10, { motion: { velocity: [2, 0, 1] } })], { duration: 10 }));
+await p.keyboard.press("Control+a");
+await p.keyboard.press("Control+c");
+await p.keyboard.press("Control+v");
+m = await saved();
+is("a copy without an upper end has none either", m.obstacles.length === 2 && !m.obstacles[1].z, m.obstacles[1]);
+await load({ ...lofty("flat", [], { duration: 10 }), dim: 2, area: [[0, 0], [100, 100]], start: [2, 2], goal: [98, 98] }); // prettier-ignore
+await p.keyboard.press("Control+v");
+m = await saved();
+is("on a flat map it goes neither up nor down", m.obstacles[0]?.motion?.velocity?.length === 2 && !(await sound(m)), m.obstacles[0]);
+
+// One that is in the way of the box of another, over what is joined, and touches neither.
+const bay = { outline: [[20, 20], [60, 20], [60, 30], [30, 30], [30, 60], [20, 60]], z: [0, 50] }; // prettier-ignore
+await load(lofty("heights", [block(10, 40, 12, { z: [0, 10] }), bay, block(40, 40, 10, { z: [20, 30] })]));
+await p.getByRole("button", { name: "Obstacle 1", exact: true }).click();
+await p.keyboard.press("Control+j");
+await p.waitForTimeout(500);
+m = await saved();
+is("Ctrl J leaves what only the box reaches", m.obstacles.length === 2, m.obstacles.length);
+
+// Two presses in a row cut once.
+await load({ ...lofty("cuts", [block(10, 10, 30), block(70, 70, 10), block(15, 15, 10), block(70, 10, 10)].map(({ outline }) => ({ outline }))), dim: 2, area: [[0, 0], [100, 100]], start: [2, 2], goal: [98, 98] }); // prettier-ignore
+await press(35, 35);
+await p.keyboard.down("Shift");
+await press(20, 20);
+await p.keyboard.up("Shift");
+is("a small one within a large one can be chosen", await p.getByRole("button", { name: "Cut the last one out of the others" }).isEnabled());
+await p.getByRole("button", { name: "Cut the last one out of the others" }).evaluate((b) => (b.click(), b.click()));
+await p.waitForTimeout(500);
+m = await saved();
+is("a double click cuts once", m.obstacles.length === 3 && m.obstacles.filter((o) => o.holes?.length).length === 1, m.obstacles);
+
+// The rulers read the same as the numbers beside the tools, over a handle too.
+await press(75, 75);
+const [hx, hy] = await at(70, 70);
+await p.mouse.move(hx + 1, hy);
+const reads = await p.evaluate(() => window.scales.words);
+is("the rulers mark where the pointer is", reads.filter((w) => /^70\.?\d*$/.test(w)).length >= 2, reads);
+
 // Two again, for the hole.
 await fresh("New flat map");
 await tool("Rectangle");

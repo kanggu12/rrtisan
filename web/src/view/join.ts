@@ -53,32 +53,35 @@ export function tangled(p: P2[]): boolean {
 // The same shape from outlines that do not cross themselves. What cannot be asked stays as it was drawn.
 export async function plainly(o: Obstacle): Promise<Obstacle[]> {
   if (!o.outline || !tangled(o.outline)) return [o];
-  const { obstacles } = await ask<{ obstacles: Obstacle[] }>({ op: "untangle", obstacles: [{ outline: o.outline }] });
+  const { obstacles } = await ask<{ obstacles: Obstacle[] }>({ op: "untangle", obstacles: [{ outline: o.outline, holes: o.holes }] });
   return obstacles.map((x) => dressed(map.get(), x, o, o.z ?? [0, 0]));
 }
 
 const same = (a: Obstacle, b: Obstacle) => JSON.stringify(a.motion ?? null) === JSON.stringify(b.motion ?? null);
 
 // Everything that one obstacle touches, and what that touches in turn: only bodies that move the same way and, on a map
-// with height, reach the same heights. Those far away are not asked about.
+// with height, reach the same heights. The engine is asked about every two whose boxes meet: they touch if they are one
+// shape together.
 async function reached(m: Map, first: number): Promise<number[]> {
-  let on = [first];
+  const on = [first];
   const boxes = m.obstacles.map((o) => box(plan(o)));
   const heights = m.obstacles.map((o) => (m.dim === 3 ? span(m, o) : ([0, 0] as P2)));
   const meet = (i: number, j: number) =>
     [0, 1].every((d) => boxes[i]![0][d]! <= boxes[j]![1][d]! && boxes[j]![0][d]! <= boxes[i]![1][d]!) &&
     heights[i]![0] <= heights[j]![1] &&
     heights[j]![0] <= heights[i]![1];
-  for (;;) {
-    const near = m.obstacles.flatMap((o, j) => (o.outline && !on.includes(j) && same(o, m.obstacles[first]!) && on.some((i) => meet(i, j)) ? [j] : []));
-    if (!near.length) return on;
-    const all = [...on, ...near];
-    const { obstacles } = await ask<{ obstacles: Obstacle[] }>({ op: "union", obstacles: all.map((i) => m.obstacles[i]!) });
-    const whole = obstacles.find((x) => holds(x, m.obstacles[first]!))!;
-    const more = all.filter((i) => holds(whole, m.obstacles[i]!));
-    if (more.length === on.length) return on;
-    on = more;
+  const one = async (i: number, j: number) => {
+    const { obstacles } = await ask<{ obstacles: Obstacle[] }>({ op: "union", obstacles: [m.obstacles[i]!, m.obstacles[j]!] });
+    return obstacles.length === 1;
+  };
+  // The list grows while it is gone through.
+  for (let k = 0; k < on.length; k++) {
+    const i = on[k]!;
+    const near = m.obstacles.flatMap((o, j) => (o.outline && !on.includes(j) && same(o, m.obstacles[first]!) && meet(i, j) ? [j] : []));
+    const yes = await Promise.all(near.map((j) => one(i, j)));
+    on.push(...near.filter((_, n) => yes[n]));
   }
+  return on;
 }
 
 // Whether a joined shape has come from this obstacle too.
