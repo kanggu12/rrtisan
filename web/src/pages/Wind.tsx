@@ -13,12 +13,16 @@ import { quantile } from "../stats";
 import {
   blow,
   blowing,
+  type Blown,
+  changing,
   choose,
   chosen,
   clock,
-  face,
+  dropGale,
   endGale,
+  face,
   gale,
+  type Gale,
   gust,
   held,
   hold,
@@ -33,8 +37,6 @@ import {
   trial,
   trialOf,
   use,
-  type Blown,
-  type Gale,
 } from "../store";
 import { full, int, meters, num, t } from "../words";
 import { Saves } from "./Compare";
@@ -46,7 +48,7 @@ export function Trials() {
   use(trial);
   return (
     <div className="pane-head pane-tabs">
-      {(m.duration ?? 0) > 0 ? (
+      {changing(m) ? (
         <div className="flex-1">
           <Segments
             label={t("Trial")}
@@ -241,7 +243,7 @@ export function WindReport() {
   const energy = useMemo(() => (flat ? [] : middle(measures[3]!)), [g, list]);
   const axis = { label: t("wind"), unit: flat ? "/s" : "m/s", from: 0, to: g.speeds.at(-1)! };
   const file = `${g.of.name || "flights"}, ${t("Wind").toLowerCase()}`;
-  const shut = () => (endGale(), gale.set(null), held.set(null), clock.set(0));
+  const shut = () => (dropGale(), clock.set(0));
   return (
     <About value={g.of.name || ""}>
       <section className="pane" aria-label={t("Result")}>

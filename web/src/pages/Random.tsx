@@ -5,7 +5,7 @@ import { ask } from "../engine/client";
 import type { Map } from "../engine/types";
 import { leave, named } from "../files";
 import { Dialog, NumberField, Select } from "../parts/controls";
-import { dirty, kept, map, mode, open, plan, say, use } from "../store";
+import { kept, map, mark, open, say, use } from "../store";
 import { t } from "../words";
 
 // What was made last comes back the next time.
@@ -32,8 +32,7 @@ export function Random({ onClose }: { onClose: () => void }) {
       const { map: m } = await ask<{ map: Map }>({ op: "random", kind, seed, count, moving: moving / 100 });
       open({ ...m, name: named(m.name) });
       last = map.get();
-      dirty.set(true);
-      if (mode.get() === "plan") void plan();
+      mark(false);
       return true;
     } catch (e) {
       say((e as Error).message, true);

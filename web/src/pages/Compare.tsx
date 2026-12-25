@@ -12,15 +12,17 @@ import { quantile } from "../stats";
 import { copyText, save } from "../files";
 import {
   alike,
+  changing,
   choose,
   chosen,
-  face,
   compare,
   compared,
   comparing,
   contest,
+  dropCompare,
   early,
   endCompare,
+  face,
   map,
   order,
   pinned,
@@ -29,10 +31,10 @@ import {
   say,
   slots,
   state,
+  type Table,
   tables,
   use,
   usesSeed,
-  type Table,
 } from "../store";
 import { singled } from "../view/Canvas";
 import { fixed, full, int, meters, ms, num, t } from "../words";
@@ -45,7 +47,7 @@ const n5 = (x: number) => full(x, 5);
 // What can be read off a run on this map.
 const measuresOf = (m: Map): Measure<Run>[] => [
   // On still maps the cost is the length.
-  { id: "cost", label: () => t("Cost"), unit: m.duration ? undefined : meters(m), of: (r) => r.cost, say: n5 },
+  { id: "cost", label: () => t("Cost"), unit: changing(m) ? undefined : meters(m), of: (r) => r.cost, say: n5 },
   { id: "length", label: () => t("Length"), unit: meters(m), of: (r) => (r.cost === null ? null : r.verdict.length), say: n5 },
   { id: "arrival", label: () => t("Arrival"), unit: "s", of: (r) => (r.cost === null ? null : r.verdict.duration || null), say: (x) => `${full(x, 4)} s` },
   { id: "time", label: () => t("Planning time"), unit: "ms", of: (r) => r.counts.plan_ms + r.counts.post_ms, log: true, say: ms },
@@ -74,7 +76,7 @@ export function Compare() {
       left={setup}
       right={rows.length > 0 && <Report rows={rows} />}
       // In a narrower window the result takes all the room, or the map does: beside each other both would be too small.
-      cover
+      cover={1360}
       tools={<View trace={false} />}
       width="w-[clamp(480px,56vw,1080px)] flex-none"
     />
@@ -183,8 +185,8 @@ function Report({ rows }: { rows: Table[] }) {
   const setOn = (k: string | null) => singled.set(k ? { planner: k, seed: best(rows.find((r) => r.planner === k)?.runs ?? [])?.settings.seed ?? -1 } : null);
   const name = (id: string) => list.find((p) => p.id === id)?.name ?? id;
   const measures = measuresOf(m);
-  const by = measures.find((q) => q.id === what && (what !== "arrival" || (m.duration ?? 0) > 0)) ?? measures[0]!;
-  const cost = (m.duration ?? 0) > 0 ? t("action") : t("length");
+  const by = measures.find((q) => q.id === what && (what !== "arrival" || changing(m))) ?? measures[0]!;
+  const cost = changing(m) ? t("action") : t("length");
   const some = rows.filter((r) => r.runs.length);
   const place = (r: Run) => ({ planner: r.settings.planner, seed: r.settings.seed });
   const peek = (r: Run) => singled.set(place(r));
@@ -225,13 +227,7 @@ function Report({ rows }: { rows: Table[] }) {
         <div className="pane-head">
           <h2 className="flex-1 truncate">{headOf(was, now)}</h2>
           <Exports rows={some} name={name} file={m.name || "comparison"} />
-          <button
-            type="button"
-            className="btn btn-quiet btn-icon"
-            aria-label={t("Remove the result")}
-            data-tip={t("Remove the result")}
-            onClick={() => (endCompare(), tables.set([]))}
-          >
+          <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Remove the result")} data-tip={t("Remove the result")} onClick={dropCompare}>
             <X />
           </button>
         </div>
@@ -252,7 +248,7 @@ function Report({ rows }: { rows: Table[] }) {
                 value={by.id}
                 onChange={setWhat}
                 options={measures
-                  .filter((q) => q.id !== "arrival" || (m.duration ?? 0) > 0)
+                  .filter((q) => q.id !== "arrival" || changing(m))
                   .map((q) => ({ value: q.id, label: q.label(), hint: q.more ? t("more is better") : undefined }))}
               />
             }
@@ -280,16 +276,16 @@ function Report({ rows }: { rows: Table[] }) {
             </div>
           )}
           <div className="mt-6 grid gap-x-7 gap-y-6 @[640px]:grid-cols-2">
+            {/* The dots are named where they are, so this one has no key. Its height is that of the next with its key. */}
             <Figure
-              title={t("What a better path costs")}
+              title={t("Cost against planning time")}
               note={t("Every run as a dot, the medians as larger ones. Down and to the left is better.")}
-              keys={keys.map((k) => ({ ...k, box: true }))}
               on={on}
               onKey={setOn}
             >
               <Scatter
-                name={t("What a better path costs")}
-                height={Math.max(190, 230 - 20 * Math.ceil(keys.length / 3))}
+                name={t("Cost against planning time")}
+                height={Math.max(190, 230 - 20 * Math.ceil((keys.length + 1) / 3)) + 18 * Math.ceil((keys.length + 1) / 3)}
                 clouds={clouds}
                 ax={{ label: t("planning time"), unit: "ms", log: true }}
                 ay={{ label: cost }}

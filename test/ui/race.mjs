@@ -29,8 +29,15 @@ for (let i = 0; i < (await ticks.count()); i++) {
   if ((await k.getAttribute("aria-checked")) !== "true") await k.click();
 }
 await p.getByRole("button", { name: "Race", exact: true }).click();
+// Where the first box is, from the moment on that there is one.
+const first = () => p.locator("[data-box]").first().boundingBox();
+await p.locator("[data-box]").first().waitFor();
+const place = await first();
 const bar = p.getByRole("slider", { name: "Race" });
 await bar.waitFor({ timeout: 90000 });
+const then = await first();
+// The bar below comes at the end and takes a little of the height.
+is("the boxes stay where they are as planners are done", place.x === then.x && place.y === then.y && place.width === then.width, [place, then]);
 is(`one box for each of ${n} planners`, (await lanes()).length === n, await lanes());
 await p.getByRole("button", { name: "Pause" }).click();
 await p.getByRole("button", { name: "To the beginning" }).click();

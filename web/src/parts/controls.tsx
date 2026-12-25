@@ -46,7 +46,8 @@ export function NumberField({
   const [text, setText] = useState<string | null>(null);
   const read = (s: string) => {
     if (s.trim() === "") return auto === undefined ? NaN : undefined;
-    const x = Number(s.replace(/,/g, ""));
+    // Commas stand between thousands. "0,5" is not five.
+    const x = /^\s*-?\d{1,3}(,\d{3})+(\.|\s*$)/.test(s) ? Number(s.replace(/,/g, "")) : Number(s);
     return Number.isFinite(x) && x >= min && x <= max && (!whole || Number.isInteger(x)) ? x : NaN;
   };
   const bad = text !== null && Number.isNaN(read(text));
@@ -63,6 +64,8 @@ export function NumberField({
     if (x === undefined || !Number.isNaN(x)) onChange(x);
   };
   const keys = (e: KeyboardEvent<HTMLInputElement>) => {
+    // What is no number is not taken, so nothing begins with it either.
+    if (e.key === "Enter" && bad) e.stopPropagation();
     if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
     const by = { ArrowUp: 1, ArrowDown: -1 }[e.key];
     if (!by) return;
@@ -268,12 +271,22 @@ function usePlace(open: boolean, by: RefObject<HTMLElement | null>, panel: RefOb
 }
 
 const walk = (e: KeyboardEvent<HTMLElement>) => {
-  const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-  if (!by) return;
   const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), input")];
   const i = all.indexOf(document.activeElement as HTMLElement);
+  const typing = (e.target as HTMLElement).matches("input:not([type=checkbox])");
+  const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  let to: HTMLElement | undefined;
+  if (by) to = all[(i + by + all.length) % all.length];
+  else if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  else if (e.key === "Home") to = all[0];
+  else if (e.key === "End") to = all.at(-1);
+  // A letter goes to the next name that begins with it.
+  else if (e.key.length === 1 && e.key !== " ") {
+    const k = e.key.toLowerCase();
+    to = [...all.slice(i + 1), ...all.slice(0, i + 1)].find((b) => b.textContent.trim().toLowerCase().startsWith(k));
+  } else return;
   e.preventDefault();
-  all[(i + by + all.length) % all.length]?.focus();
+  to?.focus();
 };
 
 export function Drop({

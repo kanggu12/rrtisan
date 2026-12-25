@@ -31,7 +31,7 @@ async function send(data: ArrayBuffer, signal?: AbortSignal, progress?: (p: Prog
   const stop = () => void fetch(`./api/stop?${id}`, { method: "POST" });
   signal?.addEventListener("abort", stop);
   const post = () => fetch("./api", { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Run": id }, body: data, signal });
-  // Without an answer it is asked once more: equal requests have equal answers, so nothing happens twice.
+  // Without an answer it is asked once more. The program keeps nothing between requests, so it does no harm if it had heard the first.
   const again = async (e: Error) => {
     if (signal?.aborted) throw e;
     await wait(300);

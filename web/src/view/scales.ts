@@ -88,7 +88,7 @@ export class Scales {
       hovers((at) => {
         if (!at && !this.hand) return;
         this.hand = at;
-        if (!stage.free) draw();
+        draw();
       }),
       lang.on(draw),
     ];
@@ -307,6 +307,8 @@ export class Scales {
   private ends(m: Map) {
     const [s, a] = [this.stage, this.stage.clearing];
     const [lo, hi] = m.area;
+    // Beside a wide result the picture is small, and has room for the names alone.
+    const brief = a.w < 420;
     const at = [m.start, m.goal].map((p) => s.seen([p[0]!, p[1]!, p[2] ?? 0]));
     const way = s.course;
     // Seen from above the words stay inside the map, and otherwise in the free part of the window.
@@ -321,7 +323,7 @@ export class Scales {
       const name = i ? t("Goal") : t("Start");
       const text = place.join("  ");
       this.pen.font = MONO;
-      const wide = Math.max(32, this.pen.measureText(text).width);
+      const wide = Math.max(32, brief ? 0 : this.pen.measureText(text).width);
       // Away from the other end first, and over the point rather than under it.
       const out = o && o[0] < p[0] ? 1 : -1;
       const spots = [
@@ -333,7 +335,7 @@ export class Scales {
         const [x, y] = [p[0] + side! * 10, p[1] + up! * 10];
         const [u, v] = [x + side! * 12, y + up! * 12];
         const from = u + side! * 12;
-        const box: Room = [Math.min(from, from + side! * wide) - 2, v - 13, Math.max(from, from + side! * wide) + 2, v + 14];
+        const box: Room = [Math.min(from, from + side! * wide) - 2, v - 13, Math.max(from, from + side! * wide) + 2, v + (brief ? 2 : 14)];
         // What is worse to lie on: the border, then the words of the other end, then the path.
         const bad =
           (box[0] < all[0] || box[1] < all[1] || box[2] > all[2] || box[3] > all[3] ? 4 : 0) +
@@ -348,7 +350,7 @@ export class Scales {
       this.line(0.8, [c.x, c.y], [c.u, c.v], [c.u + c.side * 8, c.v]);
       const align = c.side > 0 ? "left" : "right";
       this.write(name, c.from, c.v - 6, this.ink.ink, align, SANS);
-      this.write(text, c.from, c.v + 8, this.ink.dim, align);
+      if (!brief) this.write(text, c.from, c.v + 8, this.ink.dim, align);
     });
   }
 
@@ -393,12 +395,12 @@ export class Scales {
     if (map.some((p) => !p)) return;
     // The rulers and their numbers belong to the map as well.
     const box: At[] = [
-      [x, y - 46],
-      [x + wide + 30, y - 46],
+      [x, y - 60],
+      [x + wide + 30, y - 60],
       [x + wide + 30, y],
       [x, y],
     ];
-    if (wide + 30 > a.w || box.some((p) => within(p, map as At[])) || (map as At[]).some((p) => p[0] < x + wide + 30 && p[1] > y - 74)) return;
+    if (wide + 30 > a.w || box.some((p) => within(p, map as At[])) || (map as At[]).some((p) => p[0] < x + wide + 30 && p[1] > y - 88)) return;
     let from = x;
     if (s.free) {
       const [turn, tilt] = s.turned;
@@ -417,6 +419,12 @@ export class Scales {
         this.write(n, o[0] + u * 17 + (u / l) * 7, o[1] + v * 17 + (v / l) * 7, this.ink.dim, "center");
       }
       from = x + 56;
+      // Over it the place of the pointer on the ground, which from above is read off the rulers.
+      const p = this.hand && s.onGround(...this.hand);
+      if (p && [0, 1].every((d) => p[d]! >= lo[d]! && p[d]! <= hi[d]!)) {
+        const digits = Math.max(0, 3 - Math.floor(Math.log10(Math.max(...[0, 1].map((d) => hi[d]! - lo[d]!)))));
+        this.write(["x", "y"].map((n, d) => `${n} ${p[d]!.toFixed(digits)}`).join("  "), from, y - 36, this.ink.ink);
+      }
     }
     rows.forEach((w, i) =>
       this.write(w, from, y - 22 + i * 14, this.ink.dim, "left", i && lang.get() === "ko" ? SANS.replace("600 11.5px", "400 11px") : MONO),

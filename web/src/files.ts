@@ -2,7 +2,7 @@
 import { ask } from "./engine/client";
 import type { Map, Obstacle } from "./engine/types";
 import { askUser } from "./parts/controls";
-import { adopt, dirty, map, open, say, stored } from "./store";
+import { adopt, dirty, map, mark, open, rename, say, stored } from "./store";
 import { bar } from "./view/Canvas";
 import { setLang, t, type Lang } from "./words";
 
@@ -29,7 +29,8 @@ export async function saveMap(): Promise<boolean> {
     const m = map.get();
     const { text } = await ask<{ text: string }>({ op: "write", map: m });
     save(`${m.name || "map"}.rrtmap`, text, "application/json");
-    dirty.set(false);
+    // It may have been changed while its text was made.
+    if (map.get() === m) mark(true);
     return true;
   } catch (e) {
     say((e as Error).message, true);
@@ -58,7 +59,7 @@ export async function draft(): Promise<boolean> {
     const text = sessionStorage.getItem(DRAFT);
     if (!text) return false;
     await openText(text);
-    dirty.set(true);
+    mark(false);
     return true;
   } catch {
     return false;
@@ -163,7 +164,7 @@ async function trace(f: File) {
     obstacles,
   });
   // It is nowhere on disk yet.
-  dirty.set(true);
+  mark(false);
   say(t("{0} obstacles from the picture", obstacles.length));
 }
 
@@ -187,7 +188,7 @@ export function speak(l: Lang) {
   const [, head, tail = ""] = /^(.*?)( \d+)?$/.exec(m.name ?? "") ?? [];
   const mine = given.find((x) => t(x) === head);
   setLang(l);
-  if (mine) map.set({ ...m, name: t(mine) + tail });
+  if (mine) rename(t(mine) + tail);
 }
 // Under its name in the language of the page, which is from then on the name of the map.
 export async function example(id: string) {

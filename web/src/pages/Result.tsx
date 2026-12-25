@@ -3,7 +3,7 @@ import { Check, ClipboardCopy, Download, Trash2, TriangleAlert } from "lucide-re
 import { useMemo } from "react";
 import { Segments } from "../parts/controls";
 import { Analysis } from "./Analysis";
-import { charts, clear, edit, map, plan, planners, runs, seal, show, shown, use, usesSeed, type Done } from "../store";
+import { changing, charts, clear, type Done, edit, map, plan, planners, runs, seal, show, shown, use, usesSeed } from "../store";
 import type { Flight } from "../engine/types";
 import { Strip } from "../parts/Strip";
 import { far, fixed, int, meters, ms, num, per, t, told } from "../words";
@@ -93,7 +93,7 @@ export function Result() {
           <div className="part">
             <h3 className="mb-1.5">{t("Settings of this run")}</h3>
             <dl className="grid gap-1">
-              {madeWith(d.run, uses, (m.duration ?? 0) > 0).map(([k, v]) => (
+              {madeWith(d.run, uses, m).map(([k, v]) => (
                 <Row key={k} k={k} v={v} />
               ))}
             </dl>
@@ -108,12 +108,16 @@ function Group({ g, on, name, range }: { g: Done[]; on: Done; name: string; rang
   const here = g.some((r) => r.id === on.id);
   const costs = g.flatMap((r) => (r.run.cost === null ? [] : [r.run.cost])).sort((a, b) => a - b);
   const best = g.reduce((a, b) => ((b.run.cost ?? Infinity) < (a.run.cost ?? Infinity) ? b : a));
+  // The seeds of a group follow each other, and tell it from another one of the same planner.
+  const seeds = g.map((r) => r.run.settings.seed);
   return (
     <div className={here ? "bg-[var(--accent-soft)]" : ""}>
       <button type="button" className="row !min-h-7 !gap-2 !px-4" onClick={() => void show(best)}>
         <span className="min-w-0 flex-1 truncate">{name}</span>
         {g.length > 1 ? (
-          <span className="text-xs text-ink-3">{costs.length < g.length ? t("{0} of {1} solved", costs.length, g.length) : `× ${g.length}`}</span>
+          <span className="mono text-xs text-ink-3">
+            {costs.length < g.length ? t("{0} of {1} solved", costs.length, g.length) : `#${Math.min(...seeds)}–${Math.max(...seeds)}`}
+          </span>
         ) : (
           <span className="mono text-xs text-ink-3">{g[0]!.file ? t("file") : usesSeed(g[0]!.run.settings.planner) ? `#${g[0]!.run.settings.seed}` : ""}</span>
         )}
@@ -157,7 +161,17 @@ function RunHead({ d }: { d: Done }) {
         <span className={`text-[28px] leading-[34px] font-semibold tracking-tight ${r.cost === null ? "" : "text-gold-ink"}`}>
           {r.cost === null ? d.file ? t("Not a valid path") : t("No path") : <Figure x={num(r.cost, 6)} />}
         </span>
-        {r.cost !== null && <span className="text-ink-3">{r.verdict.action !== null ? t("action") : [meters(m), t("length")].filter(Boolean).join(" ")}</span>}
+        {r.cost !== null && r.verdict.action === null && <span className="text-ink-3">{[meters(m), t("length")].filter(Boolean).join(" ")}</span>}
+        {r.cost !== null && r.verdict.action !== null && (
+          <span
+            className="text-ink-3"
+            data-tip={t(
+              "Half the squared speed, summed over the time of the way. It is least for a straight way at constant speed, and every detour and every rush adds to it.",
+            )}
+          >
+            {t("action")}
+          </span>
+        )}
       </div>
       {r.cost === null && r.counts.samples > 0 && <p className="text-xs text-ink-3">{t("{0} samples did not lead to one.", int(r.counts.samples))}</p>}
       {(r.cost !== null || d.file) && (
@@ -264,14 +278,14 @@ function Flown({ d, f }: { d: Done; f: Flight }) {
         {said}
       </p>
       <dl className="mt-2 grid gap-1">
-        {f.broken === null && <Row k={t("Flight time")} v={`${fixed(f.seconds, 2)} s`} />}
+        {f.arrived && f.broken === null && <Row k={t("Flight time")} v={`${fixed(f.seconds, 2)} s`} />}
         {f.clearance !== null && (
           <Row k={t("Closest to an obstacle")} v={far(m, num(f.clearance, 3))} tip={t("From the surface of the vehicle; negative inside.")} />
         )}
         <Row
           k={t("Farthest off the path")}
           v={far(m, num(f.off, 3))}
-          tip={(m.duration ?? 0) > 0 ? t("From the place on the path at the same time.") : t("The vehicle cannot turn on the spot, and the air pushes it.")}
+          tip={changing(m) ? t("From the place on the path at the same time.") : t("The vehicle cannot turn on the spot, and the air pushes it.")}
         />
         {f.top_tilt !== null && <Row k={t("Greatest tilt")} v={`${fixed(f.top_tilt, 0)}°`} />}
         {f.energy !== null && <Row k={t("Energy of the rotors")} v={`${num(f.energy / 1000, 3)} kJ`} />}

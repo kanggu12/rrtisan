@@ -1,9 +1,10 @@
 // The picture of the map: bodies, the record of a run, the path and the vehicle. It is drawn only when something
 // has changed.
 import * as THREE from "three";
-import type { Flight, Map as Plan, Trace } from "../engine/types";
+import type { Flight, Map as Plan, Obstacle, Trace } from "../engine/types";
 import { drone } from "./drone";
 import { Beam, Dots, Hoop, Knots, Lines, Ray, shared, since } from "./marks";
+import { Mass, type Edges } from "./mass";
 import { along, body, edges, floor, LAMP, moving, offset, pace, plan, side, span } from "./shape";
 
 const themes = {
@@ -177,6 +178,8 @@ export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly drawn = new Set<() => void>();
   hands: Hands = {};
+  /** Gives an event on to the map. */
+  pass: (e: WheelEvent | PointerEvent) => void = () => {};
   private scene = new THREE.Scene();
   private eye = new THREE.PerspectiveCamera(LENS, 1, 0.1, 1000);
   private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1000);
@@ -245,6 +248,13 @@ export class Stage {
     n: new THREE.Plane(new THREE.Vector3(0, -1, 0)),
   };
   private solids: (THREE.Mesh | null)[] = [];
+  // Those of a large map that stand still, in one.
+  // The obstacles whose ways are drawn.
+  private goes: Obstacle[] = [];
+  private mass = new Mass({
+    body: new THREE.Mesh(new THREE.BufferGeometry(), coat("body")),
+    storeys: new THREE.Mesh(new THREE.BufferGeometry(), coat("storeys")),
+  });
   private look: (typeof themes)["dark"] | (typeof themes)["light"] = themes.dark;
   private inset = { l: 0, r: 0, t: 0, b: 0 };
   private view: View = { x: 0, y: 0, z: 0, far: 100, turn: -0.6, tilt: 0.9, free: false };
@@ -311,7 +321,7 @@ export class Stage {
     order.forEach((o, i) => ((o.renderOrder = 10 + i), (o.visible = false)));
     this.marks.add(...order, this.craft);
     this.craft.visible = false;
-    this.scene.add(this.sky, this.sun, this.sun.target, ...this.lanterns, this.ground, this.frame, this.bodies, this.marks);
+    this.scene.add(this.sky, this.sun, this.sun.target, ...this.lanterns, this.ground, this.frame, this.bodies, this.mass.group, this.marks);
     this.watch = new ResizeObserver(() => this.resize());
     this.watch.observe(host);
     this.resize();
@@ -416,14 +426,11 @@ export class Stage {
       let b = kept.get(o);
       if (b === undefined || used.has(b)) {
         const g = body(m, o);
-        b = g && new THREE.Mesh(g, coat(m.dim === 3 && o.kind === "building" ? "storeys" : "body"));
+        const kind = m.dim === 3 && o.kind === "building" ? "storeys" : "body";
+        b = g && new THREE.Mesh(g, coat(kind));
         if (b) {
           b.castShadow = b.receiveShadow = true;
-          const line = new Lines({ color: "#888", width: 1, cap: true, lift: 1e-5, relief: true });
-          line.renderOrder = 5;
-          const e = edges(m, o, g!);
-          line.fill(e.ends, e.life);
-          b.add(line);
+          Object.assign(b.userData, { kind, edges: edges(m, o, g!) });
         }
       }
       if (b) used.add(b);
@@ -432,7 +439,7 @@ export class Stage {
     for (const b of this.bodies.children.slice() as THREE.Mesh[])
       if (!used.has(b)) {
         b.geometry.dispose();
-        (b.children[0] as Lines).geometry.dispose();
+        (b.children[0] as Lines | undefined)?.geometry.dispose();
         this.bodies.remove(b);
       }
     this.solids.forEach((b, i) => {
@@ -440,6 +447,7 @@ export class Stage {
       b.userData.at = i;
       if (b.parent !== this.bodies) this.bodies.add(b);
     });
+    this.mass.set(this.solids.filter((b, i): b is THREE.Mesh => !!b && !(m.obstacles[i]!.motion && moving(m))));
 
     const [lo, hi] = m.area;
     const z = floor(m);
@@ -471,8 +479,8 @@ export class Stage {
       if (!b) continue;
       const k = b.material as THREE.MeshLambertMaterial;
       if (!!k.clippingPlanes?.length !== (m.dim === 2)) ((k.clippingPlanes = m.dim === 2 ? Object.values(this.edgeOf) : null), (k.needsUpdate = true));
-      (b.children[0] as Lines).set("boxed", m.dim === 2 ? 1 : 0);
     }
+    this.mass.clip(m.dim === 2 ? Object.values(this.edgeOf) : null);
 
     const mid = this.ground.position;
     const r = Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, m.dim === 3 ? hi[2]! - z : 0) / 2;
@@ -501,20 +509,25 @@ export class Stage {
       u.knot!.value = q[2];
       this.rays[i]!.visible = true;
     });
-    // Vehicles behind each other share a line: the longest one of those that lie on each other is enough.
-    this.tracks.chains(
-      lanes(
-        m.obstacles.flatMap((o) => {
-          if (!o.motion || !moving(m)) return [];
-          const q = plan(o);
-          const c = [0, 1].map((d) => (Math.min(...q.map((x) => x[d]!)) + Math.max(...q.map((x) => x[d]!))) / 2);
-          const h = m.dim === 3 ? (span(m, o)[0] + span(m, o)[1]) / 2 : 0;
-          const ts = "velocity" in o.motion ? [0, m.duration!] : [0, ...o.motion.path.map((k) => k.t).filter((t) => t > 0 && t < m.duration!), m.duration!];
-          return [ts.map((t) => offset(o.motion, t)).map((d) => [c[0]! + d[0], c[1]! + d[1], h + d[2]])];
-        }),
-        side(m) * 0.002,
-      ),
-    );
+    // Vehicles behind each other share a line: the longest one of those that lie on each other is enough. Their ways
+    // stay as they are while something else is drawn.
+    const goes = moving(m) ? m.obstacles.filter((o) => o.motion) : [];
+    const same = old && old.dim === m.dim && old.area === m.area && old.duration === m.duration;
+    if (!same || goes.length !== this.goes.length || goes.some((o, i) => o !== this.goes[i]))
+      this.tracks.chains(
+        lanes(
+          goes.map((o) => {
+            const way = o.motion!;
+            const q = plan(o);
+            const c = [0, 1].map((d) => (Math.min(...q.map((x) => x[d]!)) + Math.max(...q.map((x) => x[d]!))) / 2);
+            const h = m.dim === 3 ? (span(m, o)[0] + span(m, o)[1]) / 2 : 0;
+            const ts = "velocity" in way ? [0, m.duration!] : [0, ...way.path.map((k) => k.t).filter((t) => t > 0 && t < m.duration!), m.duration!];
+            return ts.map((t) => offset(way, t)).map((d) => [c[0]! + d[0], c[1]! + d[1], h + d[2]]);
+          }),
+          side(m) * 0.002,
+        ),
+      );
+    this.goes = goes;
     // Things near the time that is shown stand out within a tenth of the whole time.
     shared.fade.value = moving(m) ? m.duration! / 10 : 0;
     this.path.set("passed", moving(m) ? 0.55 : 0);
@@ -769,6 +782,7 @@ export class Stage {
   fit(smooth = true) {
     const m = this.map;
     if (!m) return;
+    this.all = true;
     const [lo, hi] = m.area;
     const { w, h } = this.room;
     const [x, y] = [hi[0]! - lo[0]!, hi[1]! - lo[1]!];
@@ -868,19 +882,24 @@ export class Stage {
     const old = JSON.stringify(this.inset);
     Object.assign(this.inset, i);
     if (JSON.stringify(this.inset) === old) return;
-    if (this.chase) this.draw();
+    // Who looks at a corner of the map goes on looking at it, in the middle of the room that is left.
+    if (this.chase || !this.all) this.draw();
     else this.fit(this.last > 0);
   }
 
   zoom(by: number, x = this.room.x + this.room.w / 2, y = this.room.y + this.room.h / 2) {
     const v = this.goal ?? this.view;
     if (this.chase) return this.go({ ...v, far: Math.max(this.map!.vehicle.radius * 6, side(this.map!) * 0.01, v.far * by) }, false);
+    this.all = false;
     const a = this.onGround(x, y);
     const far = Math.min(1e7, Math.max(side(this.map!) * 1e-3, v.far * by));
     const k = 1 - far / v.far;
     // What is under the pointer stays there.
     this.go({ ...v, far, x: v.x + (a[0] - v.x) * k, y: v.y + (a[1] - v.y) * k }, false);
   }
+
+  // Whether the view is the one that `fit` has made, and no hand has changed it since.
+  private all = true;
 
   private go(v: View, smooth: boolean) {
     if (smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches) this.goal = v;
@@ -992,7 +1011,7 @@ export class Stage {
     this.renderer.setSize(this.w, this.h, false);
     shared.dpr.value = dpr;
     shared.size.value.set(this.w * dpr, this.h * dpr);
-    if (this.map && !this.chase) this.fit(false);
+    if (this.map && !this.chase && this.all) this.fit(false);
     // Without this a resized window shows an empty canvas for one picture.
     this.render(performance.now());
   }
@@ -1121,16 +1140,33 @@ export class Stage {
 
   private paint() {
     const c = this.look;
+    this.mass.paint(c.still, c.edge);
     this.solids.forEach((b, i) => {
       if (!b) return;
-      const moves = !!this.map?.obstacles[i]?.motion && moving(this.map);
       const on = this.lit.has(i);
+      // One of many is drawn on its own only if it looks different from them.
+      b.visible = on || this.over === i || !this.mass.has(b);
+      if (!b.visible) return;
+      const moves = !!this.map?.obstacles[i]?.motion && moving(this.map);
       (b.material as THREE.MeshLambertMaterial).color.set(moves ? c.moving : c.still);
-      const l = b.children[0] as Lines;
+      const l = this.rim(b);
       l.set("color", on ? c.ice : moves ? c.moved : c.edge);
       l.set("width", on ? 2.4 : 1);
       l.set("alpha", on || this.over === i ? 1 : 0.6);
     });
+  }
+
+  // The edges of a body, which are made when it is drawn on its own for the first time.
+  private rim(b: THREE.Mesh): Lines {
+    let l = b.children[0] as Lines | undefined;
+    if (!l) {
+      l = new Lines({ color: "#888", width: 1, cap: true, lift: 1e-5, relief: true, boxed: this.map!.dim === 2 });
+      l.renderOrder = 5;
+      const e = b.userData.edges as Edges;
+      l.fill(e.ends, e.life);
+      b.add(l);
+    }
+    return l;
   }
 
   // Bodies and the vehicle at the time that is shown.
@@ -1144,8 +1180,9 @@ export class Stage {
     this.blowing(t);
     const f = this.flight;
     const p = f?.track ?? (this.way as number[][]);
-    // Without times a vehicle has no place on a path.
-    this.craft.visible = this.flies = p.length > 1 && (!!f || moving(m));
+    // Without times a vehicle has no place on a path. It has none either in a map in which something may move and nothing
+    // does yet.
+    this.craft.visible = this.flies = p.length > 1 && (!!f || (moving(m) && (p[p.length - 1]![3] ?? 0) > 0));
     this.here.visible = false;
     if (!this.flies) return;
     const at = f ? 1 : 0;
@@ -1255,6 +1292,7 @@ export class Stage {
     const pan = (dx: number, dy: number) => {
       // What is followed stays in the middle.
       if (this.chase) return turn(dx, dy);
+      this.all = false;
       const v = this.goal ?? this.view;
       const [x, y] = [this.room.x + this.room.w / 2, this.room.y + this.room.h / 2];
       const [a, b] = [this.onGround(x, y), this.onGround(x + dx, y + dy)];
@@ -1262,6 +1300,7 @@ export class Stage {
     };
     const turn = (dx: number, dy: number) => {
       const v = this.goal ?? this.view;
+      this.all = false;
       if (this.chase) this.chase.turn -= dx * 0.006;
       this.go({ ...v, turn: v.turn - dx * 0.006, tilt: Math.min(1.5, Math.max(0.02, v.tilt - dy * 0.006)) }, false);
     };
@@ -1309,6 +1348,11 @@ export class Stage {
       else (this.busy === "pan" ? pan : turn)(e.clientX - px, e.clientY - py);
       [px, py] = [e.clientX, e.clientY];
     });
+    // What happens over a handle and is meant for the map.
+    this.pass = (e) => {
+      if (e instanceof WheelEvent) e.preventDefault();
+      c.dispatchEvent(e instanceof WheelEvent ? new WheelEvent("wheel", e) : new PointerEvent(e.type, e));
+    };
     const up = (e: PointerEvent) => {
       this.touches.delete(e.pointerId);
       if (this.busy === "tool") this.hands.up?.(this.hit(e));
@@ -1341,6 +1385,8 @@ export class Stage {
 
 // Straight ways on one line become one way, so that their dashes do not run together.
 function lanes(ways: number[][][], tol: number): number[][][] {
+  // Among hundreds nobody sees a dash, and each would be compared with all the others.
+  if (ways.length > 300) return ways;
   const out: number[][][] = [];
   for (const w of ways) {
     const [a, b] = [w[0]!, w[w.length - 1]!];

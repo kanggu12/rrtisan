@@ -217,9 +217,9 @@ for (const [key, d, side, end] of [
 for (let i = 0; i < 4; i++) await p.keyboard.press("Control+z");
 
 // ---- the pointer
-await p.mouse.move(...(await at(W * 0.5, H * 0.5)));
-const told = await p.evaluate(() => [...document.querySelectorAll('[aria-hidden="true"] .mono')].map((e) => Number(e.textContent)));
-is("the place of the pointer is told", near(told[0], W * 0.5, W * 0.002) && near(told[1], H * 0.5, H * 0.004), told);
+await p.mouse.move(...(await at(W * 0.53, H * 0.55)));
+const told = (await p.evaluate(() => window.scales.words)).map(Number);
+is("the place of the pointer is told on the rulers", told.some((v) => near(v, W * 0.53, W * 0.002)) && told.some((v) => near(v, H * 0.55, H * 0.004)), told);
 await press(W * 0.25, H * 0.3);
 m = await saved();
 let c = box(m.obstacles[0]);
@@ -241,7 +241,7 @@ await press(W * 0.31, H * 0.5);
 await p.keyboard.down("Shift");
 await press(W * 0.45, H * 0.5);
 await p.keyboard.up("Shift");
-await p.getByRole("button", { name: "Join into one (Ctrl J)" }).click();
+await p.getByRole("button", { name: "Join", exact: true }).click();
 await p.waitForTimeout(300);
 m = await saved();
 is("two that overlap become one", m.obstacles.length === 1 && near(size(m.obstacles[0])[0], W * 0.16, W * 0.012), m.obstacles);
@@ -361,8 +361,8 @@ await press(35, 35);
 await p.keyboard.down("Shift");
 await press(20, 20);
 await p.keyboard.up("Shift");
-is("a small one within a large one can be chosen", await p.getByRole("button", { name: "Cut the last one out of the others" }).isEnabled());
-await p.getByRole("button", { name: "Cut the last one out of the others" }).evaluate((b) => (b.click(), b.click()));
+is("a small one within a large one can be chosen", await p.getByRole("button", { name: "Cut out", exact: true }).isEnabled());
+await p.getByRole("button", { name: "Cut out", exact: true }).evaluate((b) => (b.click(), b.click()));
 await p.waitForTimeout(500);
 m = await saved();
 is("a double click cuts once", m.obstacles.length === 3 && m.obstacles.filter((o) => o.holes?.length).length === 1, m.obstacles);
@@ -382,7 +382,7 @@ await drag([W * 0.3, H * 0.4], [W * 0.46, H * 0.6]);
 await tool("Rectangle");
 await drag([W * 0.35, H * 0.45], [W * 0.4, H * 0.55]);
 await p.keyboard.press("Control+a");
-await p.getByRole("button", { name: "Cut the last one out of the others" }).click();
+await p.getByRole("button", { name: "Cut out", exact: true }).click();
 await p.waitForTimeout(300);
 m = await saved();
 is("one is cut out of the other as a hole", m.obstacles.length === 1 && m.obstacles[0].holes?.length === 1, m.obstacles);
@@ -402,7 +402,7 @@ await p.keyboard.press("Escape");
 
 // A frame around everything.
 await drag([W * 0.2, H * 0.2], [W * 0.6, H * 0.8]);
-is("a frame chooses what it touches", await p.getByRole("button", { name: "Remove (Delete)" }).isVisible());
+is("a frame chooses what it touches", await p.getByRole("button", { name: "Remove", exact: true }).isVisible());
 
 // ---- motion
 await p.getByRole("switch", { name: "Obstacles move" }).click();

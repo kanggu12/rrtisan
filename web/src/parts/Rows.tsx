@@ -1,6 +1,6 @@
 // Tables of runs as pictures: every row a planner, every mark a run.
 import { useContext, type KeyboardEvent, type ReactNode } from "react";
-import { duel, labels, quantile, ticks, type Seen } from "../stats";
+import { duel, labels, least, most, quantile, ticks, type Seen } from "../stats";
 import { fixed, t } from "../words";
 import { Figure, useWidth } from "./Chart";
 import { Paper, useInk } from "./paper";
@@ -61,12 +61,12 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
   const on = paper ? null : lit;
   const all = rows.map((r) => ({ r, v: spread(r.runs, by) }));
   const flat = all.flatMap((a) => a.v).filter((x) => !by.log || x > 0);
-  const [lo, hi] = flat.length ? [Math.min(...flat), Math.max(...flat)] : [0, 1];
+  const [lo, hi] = flat.length ? [least(flat), most(flat)] : [0, 1];
   const f = by.log ? (x: number) => Math.log10(Math.max(x, 1e-9)) : (x: number) => x;
   const at = (x: number) => 6 + (hi > lo ? (f(x) - f(lo)) / (f(hi) - f(lo)) : 0.5) * Math.max(1, w - 12);
   // The best median stands out. A planner that hardly ever arrives has only its lucky runs to show, and does not count.
   const some = all.filter((a) => a.v.length && a.r.runs.filter(good).length * 2 >= a.r.runs.length).map((a) => quantile(a.v, 0.5));
-  const top = some.length ? by.say(by.more ? Math.max(...some) : Math.min(...some)) : null;
+  const top = some.length ? by.say(by.more ? most(some) : least(some)) : null;
   // Runs in the order of their values, for the keys.
   const step = (r: Line<T>, e: KeyboardEvent) => {
     const list = r.runs.filter((q) => by.of(q) !== null).sort((a, b) => by.of(a)! - by.of(b)!);
@@ -196,7 +196,8 @@ function Field({ rows, on: lit }: { rows: Side[]; on: string | null }) {
     <>
       <div
         className={`grid gap-[2px] ${many ? "text-[11px]" : "text-xs"}`}
-        style={{ gridTemplateColumns: `minmax(0,${many ? 150 : 170}px) repeat(${rows.length}, minmax(0,1fr))` }}
+        // The names have the room that they need, and the cells share what is left.
+        style={{ gridTemplateColumns: `minmax(${many ? 150 : 176}px,1fr) repeat(${rows.length}, minmax(0,40px))` }}
       >
         <span />
         {/* Names have no room over the columns. The numbers are those of the rows. */}

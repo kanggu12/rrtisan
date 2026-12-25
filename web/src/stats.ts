@@ -2,6 +2,10 @@
 
 export type Seen = { seed: number; cost: number | null };
 
+// The least and the greatest of any number of values: `Math.min(...v)` fails with a hundred thousand of them.
+export const least = (v: number[]) => v.reduce((a, b) => (b < a ? b : a), Infinity);
+export const most = (v: number[]) => v.reduce((a, b) => (b > a ? b : a), -Infinity);
+
 export function quantile(v: number[], p: number): number {
   const s = v.filter(Number.isFinite).sort((a, b) => a - b);
   if (!s.length) return NaN;

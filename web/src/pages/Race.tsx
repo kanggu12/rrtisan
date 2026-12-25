@@ -6,7 +6,7 @@ import { Drop, NumberField, Segments } from "../parts/controls";
 import { Curves, Figure, Print, SaveFigure, type Curve } from "../parts/Chart";
 import { Swatch } from "../parts/Swatch";
 import { columns, lapOf, latest, placed, reached, timed } from "../race";
-import { alike, comparing, contest, lap, map, planners, raced, racers, slots, face, use, type Racer } from "../store";
+import { alike, changing, comparing, contest, face, lap, lineup, map, planners, raced, type Racer, racers, slots, use } from "../store";
 import { stage } from "../view/Canvas";
 import { fixed, int, meters, ms, num, t } from "../words";
 import { Key, Scrub, useSpace, useTicks } from "./Playback";
@@ -45,9 +45,13 @@ export function Race({ setup }: { setup: ReactNode }) {
   // A race on another state of the map would show paths through its obstacles.
   const here = alike(of, m) ? list : [];
   const n = here.length;
+  // While it runs, those that come later have their boxes already: nothing jumps when one more is done.
+  const next = use(lineup).slice(n);
+  const wait = busy && alike(of, m) ? next : [];
+  const all = n + wait.length;
   const shape = (m.area[1][0]! - m.area[0][0]!) / (m.area[1][1]! - m.area[0][1]!);
   // The last cell holds the costs of all.
-  const c = n ? columns(n + 1, size.w, size.h, m.dim === 3 ? Math.max(1.3, shape) : shape, GAP, HEAD + FOOT) : 1;
+  const c = all ? columns(all + 1, size.w, size.h, m.dim === 3 ? Math.max(1.3, shape) : shape, GAP, HEAD + FOOT) : 1;
   useLayoutEffect(() => {
     const o = new ResizeObserver(([e]) => setSize({ w: e!.contentRect.width, h: e!.contentRect.height }));
     o.observe(field.current!);
@@ -86,9 +90,26 @@ export function Race({ setup }: { setup: ReactNode }) {
         {here.map((r, i) => (
           <Lane key={r.planner} of={r} cost={now[i]!.cost} over={now[i]!.over} least={least} />
         ))}
-        {n > 0 && <Costs of={here} x={x} span={span} height={(size.h - GAP * (Math.ceil((n + 1) / c) - 1)) / Math.ceil((n + 1) / c) - HEAD - 2} />}
+        {wait.map((id) => (
+          <Later key={id} id={id} />
+        ))}
+        {n > 0 && <Costs of={here} x={x} span={span} height={(size.h - GAP * (Math.ceil((all + 1) / c) - 1)) / Math.ceil((all + 1) / c) - HEAD - 2} />}
       </div>
     </Columns>
+  );
+}
+
+// One that has not run yet.
+function Later({ id }: { id: string }) {
+  const name = use(planners).find((p) => p.id === id)?.name ?? id;
+  use(slots);
+  return (
+    <section className="lane" aria-label={name}>
+      <div className="bar flex flex-none items-center gap-2 border-b border-line px-3" style={{ height: HEAD }}>
+        <Swatch {...face(id)} className="size-2.5" />
+        <h3 className="min-w-0 flex-1 truncate font-semibold text-ink-3">{name}</h3>
+      </div>
+    </section>
   );
 }
 
@@ -167,7 +188,7 @@ function Costs({ of, x, span, height }: { of: Racer[]; x: number; span: [number,
       height={h}
       curves={curves}
       ax={{ ...(by === "ms" ? { label: t("planning time"), unit: "ms" } : { label: t("samples") }), log: true, from: span[0], to: span[1] }}
-      ay={(m.duration ?? 0) > 0 ? { label: t("action") } : { label: t("length"), unit: meters(m) }}
+      ay={changing(m) ? { label: t("action") } : { label: t("length"), unit: meters(m) }}
       at={Math.max(span[0], x)}
       onPick={(v) => lap.set(placed(span, v))}
     />

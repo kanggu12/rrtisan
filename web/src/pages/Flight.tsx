@@ -15,6 +15,7 @@ import {
   clock,
   defaultChange,
   drills,
+  dropFlights,
   endFlights,
   flyAll,
   flying,
@@ -95,6 +96,7 @@ export function FlightPage() {
       left={again ? <Setup /> : <WindSetup />}
       right={has && (again ? <Report /> : <WindReport />)}
       width="w-[clamp(400px,40vw,720px)] flex-none"
+      cover={1200}
       tools={<View trace={false} />}
       below={<Playback />}
     />
@@ -272,13 +274,7 @@ function Report() {
               ],
             ]}
           />
-          <button
-            type="button"
-            className="btn btn-quiet btn-icon"
-            aria-label={t("Remove the result")}
-            data-tip={t("Remove the result")}
-            onClick={() => (endFlights(), sorties.set([]), seen.set(null))}
-          >
+          <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Remove the result")} data-tip={t("Remove the result")} onClick={dropFlights}>
             <X />
           </button>
         </div>

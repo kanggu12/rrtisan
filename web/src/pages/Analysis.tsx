@@ -2,12 +2,10 @@
 // obstacles, how sharply it turns, and where the work went. The charts of the flight move the vehicle on the map.
 import { useEffect, useMemo, useState } from "react";
 import { Curves, Figure, Histogram, Scatter, Split } from "../parts/Chart";
-import type { Flight } from "../engine/types";
-import { quantile } from "../stats";
+import { least, quantile } from "../stats";
 import { About } from "../parts/paper";
-import { clock, tint, map, moment, say, show, speedsOf, test, use, wind, type Done } from "../store";
+import { changing, clock, type Done, endStand, map, moment, show, stand, standing, stoodOf, tint, use } from "../store";
 import { bar, stage, stride } from "../view/Canvas";
-import { moving } from "../view/shape";
 import { fixed, int, meters, ms, num, per, t } from "../words";
 
 export function Analysis({ d, group }: { d: Done; group: Done[] }) {
@@ -129,7 +127,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
               height={130}
               curves={[{ key: "near", name: t("distance"), color: "var(--ink-2)", p: fly.near, fill: true }]}
               ax={time}
-              ay={{ label: t("distance"), unit: metre, from: Math.min(0, ...fly.near.map((p) => p[1])) }}
+              ay={{ label: t("distance"), unit: metre, from: Math.min(0, least(fly.near.map((p) => p[1]))) }}
               lines={flight!.hit ? [{ y: 0, label: t("contact") }] : []}
               at={live}
               onPick={seek}
@@ -140,7 +138,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
           <Figure
             title={t("Distance from the path")}
             note={
-              moving(m)
+              changing(m)
                 ? t("From the place on the path at the same time. Corners and gusts push the vehicle off it.")
                 : t("Corners and gusts push the vehicle off it.")
             }
@@ -278,7 +276,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
             </div>
           </Figure>
         )}
-        {!moving(m) && !fly && !search && <p className="text-ink-3">{t("There is nothing to draw for this run.")}</p>}
+        {!changing(m) && !fly && !search && <p className="text-ink-3">{t("There is nothing to draw for this run.")}</p>}
       </div>
     </About>
   );
@@ -357,21 +355,10 @@ function Repeats({ group, solved, cost, on }: { group: Done[]; solved: Done[]; c
 // How much wind the path stands: flights from all directions at each speed.
 function Stands({ d }: { d: Done }) {
   const m = d.of;
-  const [got, setGot] = useState<{ speeds: number[]; all: Flight[][] } | null>(null);
-  const [now, setNow] = useState<{ done: number; of: number } | null>(null);
+  const busy = use(standing);
+  const now = busy?.d === d ? busy : null;
+  const got = stoodOf(d) ?? null;
   const n = 24;
-  const most = m.dim === 3 ? 14 : m.vehicle.speed * 0.6;
-  const go = async () => {
-    const speeds = speedsOf(most, 8);
-    setNow({ done: 0, of: speeds.length * n });
-    try {
-      const all = await test(m, d.run.path, speeds, n, wind.get().gusts || 1, (done, of) => done % 8 === 0 && setNow({ done, of }));
-      setGot({ speeds, all });
-    } catch (e) {
-      say((e as Error).message, true);
-    }
-    setNow(null);
-  };
   const axis = { label: t("wind"), unit: m.dim === 3 ? "m/s" : "/s", from: 0 };
   const curves = useMemo(() => {
     if (!got) return null;
@@ -410,9 +397,9 @@ function Stands({ d }: { d: Done }) {
           />
         </div>
       ) : (
-        <button type="button" className="btn relative mt-1 w-full overflow-hidden" disabled={!!now} onClick={() => void go()}>
+        <button type="button" className="btn relative mt-1 w-full overflow-hidden" onClick={() => (now ? endStand() : void stand(d, n))}>
           {now && <span className="absolute inset-y-0 left-0 bg-[var(--accent-soft)]" style={{ width: `${(now.done / now.of) * 100}%` }} />}
-          <span className="relative">{now ? t("{0} of {1} flights", now.done, now.of) : t("Fly it in wind")}</span>
+          <span className="relative">{now ? `${t("Stop")}: ${t("{0} of {1} flights", now.done, now.of)}` : t("Fly it in wind")}</span>
         </button>
       )}
     </Figure>

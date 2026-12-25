@@ -2,18 +2,19 @@
 import { RotateCcw } from "lucide-react";
 import type { Map, Run, Settings } from "../engine/types";
 import { reveal } from "../parts/Columns";
-import { alike, fresh, map, mode, moment, plan, planners, repeat, settings, state, use } from "../store";
-import { int, ms, num, t, told as fault } from "../words";
+import { alike, changing, fresh, map, mode, moment, plan, planners, repeat, settings, state, use } from "../store";
+import { far, int, ms, num, per, t, told as fault } from "../words";
 
 // Why no planner can find a path on the map as it is now; empty if nothing is known against one. Asked by every page.
 export function useHurdle(): string {
   const [m, st] = [use(map), use(state)];
   if (!st) return "";
   if (!st.ok) return fault(st.fault);
-  if (st.is.blocked.includes("start")) return t("The start lies inside an obstacle.");
-  if (st.is.blocked.length) return t("The goal lies inside an obstacle.");
+  if (st.is.blocked.includes("start")) return t("The start lies inside an obstacle, or too close to one.");
+  if (st.is.blocked.length) return t("The goal lies inside an obstacle, or too close to one.");
   const [far, time] = [Math.hypot(...m.start.map((x, i) => x - m.goal[i]!)), m.duration ?? 0];
-  return time > 0 && far > m.vehicle.speed * time * (1 + 1e-9)
+  // Where nothing moves there is no time either.
+  return changing(m) && far > m.vehicle.speed * time * (1 + 1e-9)
     ? t("The goal is {0} s away at top speed, and the map gives {1} s.", num(far / m.vehicle.speed, 3), num(time, 4))
     : "";
 }
@@ -60,16 +61,18 @@ export const rankings: { value: Settings["ranking"]; label: string }[] = [
 
 const percent = (x: unknown) => `${num(+(x as number) * 100, 4)} %`;
 const plain = (x: unknown) => num(x as number, 5);
+// With the unit that the field on the Plan page has.
+const long = (x: unknown, m: Map) => far(m, plain(x));
 const word = (list: { value: string; label: string }[]) => (x: unknown) => t(list.find((o) => o.value === x)?.label ?? String(x));
-const knobs: [keyof Settings, string, (x: unknown) => string][] = [
-  ["step", "Step length", plain],
-  ["reach", "Greatest radius", plain],
+const knobs: [keyof Settings, string, (x: unknown, m: Map) => string][] = [
+  ["step", "Step length", long],
+  ["reach", "Greatest radius", long],
   ["gamma", "γ", plain],
   ["depth", "Ancestors", plain],
   ["goal_bias", "Goal bias", percent],
-  ["pace", "1 s counts as", plain],
-  ["cell", "Cell size", plain],
-  ["speed", "Speed", plain],
+  ["pace", "1 s counts as", long],
+  ["cell", "Cell size", long],
+  ["speed", "Speed", (x, m) => `${plain(x)} ${per(m)}`],
   ["per_batch", "Samples per batch", plain],
   ["batch", "Candidates", plain],
   ["edges", "Samples at edges", percent],
@@ -85,7 +88,8 @@ export const Row = ({ k, v, tip }: { k: string; v: string; tip?: string }) => {
   const [, value = v, unit = ""] = /^(.*\d)( ?[^\d\s]+)$/.exec(v) ?? [];
   return (
     <div className="reading" data-tip={tip}>
-      <dt className="text-ink-3">{k}</dt>
+      {/* A long word at the right breaks before the name does. */}
+      <dt className={`text-ink-3 ${v.length > 16 ? "whitespace-nowrap" : ""}`}>{k}</dt>
       <dd className="mono text-right">
         {value}
         {unit && <span className="text-ink-3">{unit}</span>}
@@ -98,7 +102,8 @@ export const Row = ({ k, v, tip }: { k: string; v: string; tip?: string }) => {
 export function Shared({ ids, improve = true }: { ids: string[]; improve?: boolean }) {
   const s = use(settings);
   const list = use(planners).filter((p) => ids.includes(p.id));
-  const moving = (use(map).duration ?? 0) > 0;
+  const m = use(map);
+  const moving = changing(m);
   const uses = (k: string) => list.some((p) => p.uses.includes(k)) && (k !== "pace" || moving);
   const post = improve && s.post !== "none" && ids.some((id) => id !== "contact");
   const rows = knobs.filter(([k]) => uses(k) && s[k] !== undefined && s[k] !== fresh[k]);
@@ -129,7 +134,7 @@ export function Shared({ ids, improve = true }: { ids: string[]; improve?: boole
       </div>
       <dl className="grid gap-1">
         {rows.map(([k, name, say]) => (
-          <Row key={k} k={t(name)} v={say(s[k])} />
+          <Row key={k} k={t(name)} v={say(s[k], m)} />
         ))}
         {post && <Row k={t("Improve the path")} v={`${word(posts)(s.post)}${s.post === "contact" ? "" : `, ${word(modes)(s.post_mode)}`}`} />}
       </dl>
@@ -139,8 +144,9 @@ export function Shared({ ids, improve = true }: { ids: string[]; improve?: boole
 
 // What a run was made with: every setting that its planner takes, with the value that the program chose where none was
 // given.
-export function madeWith(r: Run, uses: string[], moving: boolean): [string, string][] {
+export function madeWith(r: Run, uses: string[], m: Map): [string, string][] {
   const s = r.settings;
+  const moving = changing(m);
   const free = uses.includes("unlimited") && s.unlimited;
   const all: [string, string][] = [];
   if (uses.includes("samples")) all.push([t("Samples"), int(s.samples)]);
@@ -152,12 +158,12 @@ export function madeWith(r: Run, uses: string[], moving: boolean): [string, stri
     if (typeof fresh[k] === "boolean") {
       if (s[k]) all.push([t(name), t("yes")]);
     } else if (free && ["step", "reach", "gamma"].includes(k)) all.push([t(name), "∞"]);
-    else all.push([t(name), say(s[k] ?? r.values[k as keyof Run["values"]])]);
+    else all.push([t(name), say(s[k] ?? r.values[k as keyof Run["values"]], m)]);
   }
   if (uses.includes("prove") && s.prove) all.push([t("Prove that no path is better"), t("yes")]);
   if (s.post !== "none" && s.planner !== "contact") {
     all.push([t("Improve the path"), `${word(posts)(s.post)}${s.post === "contact" ? "" : `, ${word(modes)(s.post_mode)}`}`]);
-    if (["midpoint", "bisect"].includes(s.post)) all.push(["ε", plain(s.epsilon ?? r.values.epsilon)]);
+    if (["midpoint", "bisect"].includes(s.post)) all.push(["ε", long(s.epsilon ?? r.values.epsilon, m)]);
   }
   return all;
 }
@@ -217,8 +223,8 @@ export function report(r: Run, name: string, m: Map, uses: string[], group: Run[
   ];
   const put = (l: [string, string][]) => l.map(([k, v]) => `${k}: ${v}`);
   const many =
-    group.length > 1 ? ["", `${allOf(group)}: ${t("least, average, greatest")}`, ...extremes(group).map(([k, ...v]) => `${k}: ${v.join(", ")}`)] : [];
-  return [...put(lines), ...many, ...(found ? ["", t("Settings of this run"), ...put(madeWith(r, uses, (m.duration ?? 0) > 0))] : []), ""].join("\n");
+    group.length > 1 ? ["", `${allOf(group)}: ${t("least, average, greatest")}`, ...extremes(group).map(([k, ...v]) => `${k}: ${v.join(" / ")}`)] : [];
+  return [...put(lines), ...many, ...(found ? ["", t("Settings of this run"), ...put(madeWith(r, uses, m))] : []), ""].join("\n");
 }
 
 // ---- runs as a table for other programs

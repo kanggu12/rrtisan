@@ -31,6 +31,7 @@ import {
   trial,
   trialOf,
   gust,
+  changing,
   lone,
   type Done,
 } from "../store";
@@ -168,7 +169,7 @@ export function Canvas() {
           if (nodes.some((q) => near(q, i))) rings.push({ at: t.rings.slice(i * 4, i * 4 + 3), r: t.ringed[i * 2 + 1]!, search: true });
       }
       const cost = d ? (playing ? known(d, moment.get()).cost : d.run.cost) : null;
-      const still = !(m.duration ?? 0);
+      const still = !changing(m);
       s.setRadii(r, playing, rings, r.region && cost !== null ? (still ? ellipse(m, cost) : balls(m, cost, clock.get())) : []);
     };
     // The race: one box for each planner, all at the same place on the bar.

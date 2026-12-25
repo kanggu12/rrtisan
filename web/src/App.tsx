@@ -2,7 +2,7 @@ import { CircleHelp, Dices, FilePlus, FolderOpen, Moon, Save, Sun, X } from "luc
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { choose, draft, example, examples, keep, leave, openFile, saveMap, speak, titles } from "./files";
 import { Compare } from "./pages/Compare";
-import { EditorLayer, MapPane, ObstaclePane, Place, Tools } from "./pages/Editor";
+import { EditorLayer, MapPane, ObstaclePane, Tools } from "./pages/Editor";
 import { FlightPage } from "./pages/Flight";
 import { Help } from "./pages/Help";
 import { Playback } from "./pages/Playback";
@@ -14,10 +14,14 @@ import { Columns } from "./parts/Columns";
 import { Drop, Questions, Segments, Tips } from "./parts/controls";
 import { free } from "./parts/keys";
 import { Mark, Name } from "./parts/Logo";
-import { back, charts, dirty, empty, forget, fresh, map, mode, notes, open, plan, settings, shown, state, theme, use, type Mode } from "./store";
+import { Safe } from "./parts/Safe";
+import { back, charts, dirty, empty, forget, map, mode, notes, open, shown, theme, use, type Mode } from "./store";
 import { Canvas } from "./view/Canvas";
 import { lang, t } from "./words";
 import { version } from "./version";
+
+// The button that starts what the page is for.
+const main = () => document.querySelector<HTMLButtonElement>(".pane .btn-main:not(:disabled)");
 
 export function App() {
   const page = use(mode);
@@ -39,7 +43,8 @@ export function App() {
       else if (cmd && k === "z" && !typing) back(e.shiftKey ? 1 : -1);
       else if (cmd && k === "y" && !typing) back(1);
       else if (e.key === "?" && !typing) setHelp(true);
-      else if (e.key === "Enter" && mode.get() === "plan" && free(e)) void plan();
+      // Also from a field, whose number is taken by then: one types it and wants to see what it does.
+      else if (e.key === "Enter" && mode.get() !== "map" && !cmd && (typing ? typing.closest(".pane")?.contains(main()) : free(e))) main()?.click();
       else return;
       e.preventDefault();
     };
@@ -65,25 +70,14 @@ export function App() {
   }, []);
   // The first picture is a finished plan on a map that has something to show.
   useEffect(() => {
-    void draft().then(async (mine) => {
-      if (!mine) await example("city");
-      const off = state.on(() => {
-        const s = state.get();
-        if (!s?.ok) return;
-        off();
-        // The planner of the last visit may not be made for this map.
-        const set = settings.get();
-        if (s.is.refused[set.planner]) settings.set({ ...set, planner: fresh.planner });
-        void plan();
-      });
-    });
+    void draft().then((mine) => (mine ? undefined : example("city")));
   }, []);
   return (
     <>
       <Canvas />
       {page === "map" && <EditorLayer />}
       <Header onHelp={() => setHelp(true)} onRandom={() => setDice(true)} />
-      {page === "compare" ? <Compare /> : page === "flight" ? <FlightPage /> : <Desk page={page} />}
+      <Safe key={page}>{page === "compare" ? <Compare /> : page === "flight" ? <FlightPage /> : <Desk page={page} />}</Safe>
       {dice && <Random onClose={closeDice} />}
       {help && <Help onClose={closeHelp} />}
       {over && (
@@ -107,14 +101,24 @@ function Desk({ page }: { page: "plan" | "map" }) {
     <Columns
       names={draw ? [t("Map"), t("Obstacles")] : [t("Planner"), t("Result")]}
       left={draw ? <MapPane /> : <Settings />}
-      right={draw ? <ObstaclePane /> : d && <Result />}
-      width={`flex-none ${draw ? "w-[300px]" : wide ? "w-[clamp(340px,30vw,460px)]" : "w-[272px]"}`}
+      right={
+        draw ? (
+          <ObstaclePane />
+        ) : (
+          d && (
+            <Safe key={d.id}>
+              <Result />
+            </Safe>
+          )
+        )
+      }
+      width={`flex-none ${draw ? "w-[clamp(284px,30vw,300px)]" : wide ? "w-[clamp(340px,30vw,460px)]" : "w-[272px]"}`}
+      cover={!draw && wide ? 1200 : undefined}
       tools={
         <>
           {draw && (
             <>
               <Tools />
-              <Place />
               <span className="!pointer-events-none flex-1" />
             </>
           )}
@@ -134,8 +138,9 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
   const unsaved = use(dirty);
   const start = async (dim: 2 | 3) => {
     if (!(await leave())) return;
-    open(empty(dim));
+    // The page first: on the Plan page a map that is opened is planned.
     mode.set("map");
+    open(empty(dim));
   };
   return (
     // In a narrow window the pages stand in a row of their own.

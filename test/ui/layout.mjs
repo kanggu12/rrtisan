@@ -5,6 +5,8 @@ import { launch } from "./browser.mjs";
 
 const url = process.env.URL ?? "http://localhost:8797";
 const out = process.argv[2];
+// ONLY=900 looks at the windows of that width, ONLY=ko at one language.
+const only = process.env.ONLY ?? "";
 const browser = await launch();
 let bad = 0;
 const words = {
@@ -36,6 +38,7 @@ const sizes = [
   [1440, 900],
   [1280, 720],
   [1024, 700],
+  [900, 700],
   // Here one pane is seen at a time.
   [820, 1100],
   [390, 844],
@@ -120,81 +123,90 @@ const look = () => {
   return { said: [...new Set(said)], panes: panes.length };
 };
 
-for (const [lang, w] of Object.entries(words))
-  for (const [width, height] of sizes) {
-    const c = await browser.newContext({ viewport: { width, height }, locale: lang, colorScheme: width === 1440 ? "light" : "dark" });
-    const p = await c.newPage();
-    p.setDefaultTimeout(12000);
-    p.setDefaultNavigationTimeout(60000);
-    p.on("pageerror", (e) => (bad++, console.log(`FAIL error on the page: ${e.message}`)));
-    await p.goto(url);
-    await p.waitForFunction(() => window.stage?.map && window.stage.path.visible);
-    await p.waitForTimeout(700);
-    const go = (n) => p.getByRole("radio", { name: n, exact: true }).click();
-    const parts = p.getByRole("radiogroup", { name: w.part }).getByRole("radio");
-    // Three parts take turns in a narrow window; in one of middle width the result and the map do, and the left stays.
-    const names = async () => ({ 2: ["right", "view"], 3: ["left", "view", "right"] })[await parts.count()] ?? [];
-    const open = async (n) => {
-      const i = (await names()).indexOf(n);
-      if (i >= 0) await parts.nth(i).click();
-    };
-    // In a narrow window everything that can be opened is looked at.
-    const see = async (what) => {
-      if (!(await parts.count())) return look1(what);
-      for (const [i, n] of (await names()).entries())
-        if (await parts.nth(i).isEnabled()) {
-          await parts.nth(i).click();
-          await look1(`${what} ${n}`);
-        }
-    };
-    const look1 = async (what) => {
-      await p.waitForTimeout(350);
-      const { said, panes } = await p.evaluate(look);
-      if (out) await p.screenshot({ path: `${out}/${lang.slice(0, 2)}-${width}-${what.replaceAll(" ", "-")}.png`, timeout: 40000 });
-      console.log(`${said.length ? "FAIL" : "ok  "} ${lang} ${width} x ${height}, ${what}, ${panes} panes`);
-      for (const s of said) console.log(`       ${s}`);
-      // A message on the page may be what lies on something, and it says what went wrong.
-      if (said.length) console.log(`       messages: ${await p.getByRole("status").allTextContents()}`);
-      bad += said.length;
-    };
-    await see("plan");
-    await open("right");
-    await go(w.charts);
-    await see("plan charts");
-    await go(w.map);
-    await see("map");
-    await open("right");
-    await p.getByText(w.obstacle).first().click();
-    await see("map obstacle");
-    await go(w.compare);
-    // Each trial before it is made, and with its results.
-    const run = async (what) => {
-      await see(what);
-      await open("left");
-      await p.locator(".pane .btn-main").first().click();
-      await p.waitForTimeout(400);
-      // The button counts while it runs.
-      await p.waitForFunction(
-        () => /^\D+$/.test(document.querySelector(".pane .btn-main")?.textContent ?? "1") && document.querySelectorAll("[data-chart], .lane").length > 0,
-        null,
-        {
-          timeout: 90000,
-        },
-      );
-      await p.waitForTimeout(900);
-      await see(`${what} done`);
-    };
-    await run("compare");
+async function walk([lang, w], [width, height]) {
+  const c = await browser.newContext({ viewport: { width, height }, locale: lang, colorScheme: width === 1440 ? "light" : "dark" });
+  const p = await c.newPage();
+  p.setDefaultTimeout(12000);
+  p.setDefaultNavigationTimeout(60000);
+  p.on("pageerror", (e) => (bad++, console.log(`FAIL error on the page: ${e.message}`)));
+  await p.goto(url);
+  await p.waitForFunction(() => window.stage?.map && window.stage.path.visible);
+  await p.waitForTimeout(700);
+  // The pages come first in the window. One of them has the same name as a part of a page.
+  const go = (n) => p.getByRole("radio", { name: n, exact: true }).first().click();
+  const parts = p.getByRole("radiogroup", { name: w.part }).getByRole("radio");
+  // Three parts take turns in a narrow window; in one of middle width the result and the map do, and the left stays.
+  const names = async () => ({ 2: ["right", "view"], 3: ["left", "view", "right"] })[await parts.count()] ?? [];
+  const open = async (n) => {
+    const i = (await names()).indexOf(n);
+    if (i >= 0) await parts.nth(i).click();
+  };
+  // In a narrow window everything that can be opened is looked at.
+  const see = async (what) => {
+    if (!(await parts.count())) return look1(what);
+    for (const [i, n] of (await names()).entries())
+      if (await parts.nth(i).isEnabled()) {
+        await parts.nth(i).click();
+        await look1(`${what} ${n}`);
+      }
+  };
+  const look1 = async (what) => {
+    await p.waitForTimeout(350);
+    const { said, panes } = await p.evaluate(look);
+    if (out) await p.screenshot({ path: `${out}/${lang.slice(0, 2)}-${width}-${what.replaceAll(" ", "-")}.png`, timeout: 40000 });
+    console.log(`${said.length ? "FAIL" : "ok  "} ${lang} ${width} x ${height}, ${what}, ${panes} panes`);
+    for (const s of said) console.log(`       ${s}`);
+    // A message on the page may be what lies on something, and it says what went wrong.
+    if (said.length) console.log(`       messages: ${await p.getByRole("status").allTextContents()}`);
+    bad += said.length;
+  };
+  await see("plan");
+  await open("right");
+  await go(w.charts);
+  await see("plan charts");
+  await go(w.map);
+  await see("map");
+  await open("right");
+  await p.getByText(w.obstacle).first().click();
+  await see("map obstacle");
+  await go(w.compare);
+  // Each trial before it is made, and with its results.
+  const run = async (what) => {
+    await see(what);
     await open("left");
-    await go(w.race);
-    await run("race");
-    await go(w.flight);
-    await run("flight");
-    await open("left");
-    await go(w.wind);
-    await run("wind");
-    await c.close();
-  }
+    await p.locator(".pane .btn-main").first().click();
+    await p.waitForTimeout(400);
+    // The button counts while it runs.
+    await p.waitForFunction(
+      () => /^\D+$/.test(document.querySelector(".pane .btn-main")?.textContent ?? "1") && document.querySelectorAll("[data-chart], .lane").length > 0,
+      null,
+      {
+        timeout: 90000,
+      },
+    );
+    await p.waitForTimeout(900);
+    await see(`${what} done`);
+  };
+  await run("compare");
+  await open("left");
+  await go(w.race);
+  await run("race");
+  await go(w.flight);
+  await run("flight");
+  await open("left");
+  await go(w.wind);
+  await run("wind");
+  await c.close();
+}
+// Three windows at a time: most of the work is waiting.
+const all = Object.entries(words)
+  .flatMap((l) => sizes.map((s) => [l, s]))
+  .filter(([l, s]) => `${l[0]} ${s[0]}`.includes(only));
+await Promise.all(
+  [0, 1, 2].map(async () => {
+    for (let j = all.shift(); j; j = all.shift()) await walk(...j);
+  }),
+);
 await browser.close();
 console.log(bad ? `${bad} wrong` : "all good");
 process.exit(bad ? 1 : 0);

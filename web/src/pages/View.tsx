@@ -1,5 +1,5 @@
 // What is drawn, and from where it is seen.
-import { Box, Camera, Layers as Sheets, Maximize, Minus, Plus, Radius, Square } from "lucide-react";
+import { Camera, Layers as Sheets, Maximize, Minus, Plus, Radius } from "lucide-react";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { CheckRow, Drop, Segments } from "../parts/controls";
 import { layers, map, mode, planners, radii, say, settings, shown, state, theme, use } from "../store";
@@ -29,11 +29,23 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
     }
   };
   const key = "btn btn-quiet btn-icon";
+  // Beside the tools for drawing the words need more room than alone.
+  const roomy = use(mode) === "map" ? "@max-[740px]:hidden" : "@max-[330px]:hidden";
   return (
     <div className="pane !flex-row p-1" role="toolbar" aria-label={t("View")}>
-      <Drop end label={t("Layers")} className={key} tip={t("Layers")} button={<Sheets />}>
+      <Drop
+        end
+        label={t("Layers")}
+        className="btn btn-quiet !px-2"
+        button={
+          <>
+            <Sheets />
+            <span className={roomy}>{t("Layers")}</span>
+          </>
+        }
+      >
         {() => (
-          <div className="w-56 py-1">
+          <div className="w-64 py-1">
             {(trace || race) && row("tree", t("Tree"))}
             {trace && !!d?.trace?.sights.length && row("sights", t("Lines of sight"))}
             {trace && row("samples", t("All samples"))}
@@ -44,15 +56,16 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
           </div>
         )}
       </Drop>
-      <Radii className={key} />
+      <Radii word={roomy} />
       <button
         type="button"
-        className={key}
-        aria-label={is ? t("From above") : t("In perspective")}
+        className="btn btn-quiet !px-2"
+        aria-label={t("In perspective")}
+        aria-pressed={is}
         data-tip={is ? t("From above") : t("In perspective")}
         onClick={() => s?.setFree(!is)}
       >
-        {is ? <Square /> : <Box />}
+        3D
       </button>
       <button type="button" className={key} aria-label={t("Whole map")} data-tip={t("Whole map")} onClick={() => (s?.chasing ? s.setChase(false) : s?.fit())}>
         <Maximize />
@@ -71,7 +84,7 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
 }
 
 // The radii that matter for a plan, each with its size on this map and in the color of its circles.
-function Radii({ className }: { className: string }) {
+function Radii({ word }: { word: string }) {
   const r = use(radii);
   const m = use(map);
   const page = use(mode);
@@ -105,7 +118,17 @@ function Radii({ className }: { className: string }) {
   const free = uses.includes("unlimited") && set.unlimited;
   const last = d?.trace?.ringed.length ? d.trace.ringed[d.trace.ringed.length - 1]! : null;
   return (
-    <Drop end label={t("Radii")} className={className} tip={t("Radii")} button={<Radius />}>
+    <Drop
+      end
+      label={t("Radii")}
+      className="btn btn-quiet !px-2"
+      button={
+        <>
+          <Radius />
+          <span className={word}>{t("Radii")}</span>
+        </>
+      }
+    >
       {() => (
         <div className="w-72 py-1">
           {row(

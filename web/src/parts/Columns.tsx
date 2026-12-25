@@ -1,20 +1,22 @@
 // What lies over the map on every page: a pane at each side, and between them the tools, the map and the time bar. The
 // map is centered in what they leave free. A narrow window has room for one of the three at a time.
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { cell, use } from "../store";
+import { cell, use, type Cell } from "../store";
 import { stage } from "../view/Canvas";
 import { t } from "../words";
 import { Segments } from "./controls";
 
+const known = new Map<number, Cell<boolean>>();
 const under = (px: number) => {
+  const had = known.get(px);
+  if (had) return had;
   const q = matchMedia(`(max-width: ${px - 1}px)`);
   const is = cell(q.matches);
   q.addEventListener("change", () => is.set(q.matches));
+  known.set(px, is);
   return is;
 };
 const narrow = under(900);
-// Below this a wide result and the map take turns.
-const close = under(1360);
 
 type Part = "left" | "map" | "right";
 const part = cell<Part>("map");
@@ -38,8 +40,8 @@ export function Columns({
   width: string;
   tools?: ReactNode;
   below?: ReactNode;
-  // The right pane is so wide that the map has no room beside it in a window of middle width.
-  cover?: boolean;
+  // Below this width of the window the right pane leaves no room for the map, and the two take turns.
+  cover?: number;
   // Stands between the tools and the time bar, where otherwise the map is seen.
   children?: ReactNode;
 }) {
@@ -47,7 +49,7 @@ export function Columns({
   const one = use(narrow);
   const want = use(part);
   // The left pane stays, and the result and the map take turns beside it.
-  const two = use(close) && !one && !!cover && !!right;
+  const two = use(under(cover ?? 900)) && !one && !!right;
   const now = want === "right" && !right ? "map" : two && want === "left" ? "right" : want;
   const [a, b, c] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
   const has = !!right;
@@ -86,14 +88,17 @@ export function Columns({
     <div className="pointer-events-none fixed inset-x-3 top-[var(--top)] bottom-3 flex flex-col gap-3">
       {one && turns}
       <div className="flex min-h-0 flex-1 justify-between gap-3 *:pointer-events-auto">
-        <div ref={a} className={`flex flex-col ${one ? "min-w-0 flex-1" : "w-[292px] flex-none"} ${gone("left")}`}>
+        <div ref={a} className={`flex flex-col ${one ? "min-w-0 flex-1" : "w-[clamp(272px,28vw,292px)] flex-none"} ${gone("left")}`}>
           {left}
         </div>
         <div className={`!pointer-events-none flex min-w-0 flex-1 flex-col justify-between *:pointer-events-auto ${gone("map")}`}>
-          <div className="!pointer-events-none flex flex-wrap items-start justify-end gap-3 *:pointer-events-auto">
-            {two && turns}
-            {two && <span className="!pointer-events-none flex-1" />}
-            {tools}
+          {/* The tools drop their words where the map has little room. */}
+          <div className="!pointer-events-none @container">
+            <div className="flex flex-wrap items-start justify-end gap-3 *:pointer-events-auto">
+              {two && turns}
+              {two && <span className="!pointer-events-none flex-1" />}
+              {tools}
+            </div>
           </div>
           {children}
           <div ref={c}>{below}</div>

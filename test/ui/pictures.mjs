@@ -180,7 +180,7 @@ if (!only.length || only.includes("works"))
   for (const theme of ["dark", "light"]) {
     const c = await browser.newContext({ viewport: { width: 1240, height: 652 }, deviceScaleFactor: 2 });
     const p = await c.newPage();
-    await p.goto(new URL("../../scripts/how-it-works.html", import.meta.url).href);
+    await p.goto(new URL("../../scripts/figures/how-it-works.html", import.meta.url).href);
     await p.evaluate((dark) => (document.documentElement.classList.toggle("dark", dark), document.fonts.ready), theme === "dark");
     await p.waitForTimeout(400);
     await p.screenshot({ path: `${out}/how-it-works-${theme}.png` });

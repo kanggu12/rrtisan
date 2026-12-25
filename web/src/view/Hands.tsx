@@ -5,7 +5,6 @@ import { cell, clock, drop, edit, kept, map, opened, picked, say, seal, use } fr
 import { num } from "../words";
 import { stage } from "./Canvas";
 import { join, plainly, swap, tangled } from "./join";
-import { hovers } from "./scales";
 import { box, clean, moving, offset, plan, side, span, tidy, warp } from "./shape";
 
 export type Tool = "select" | "polygon" | "box" | "round" | "start" | "goal";
@@ -15,8 +14,6 @@ export const magnet = kept("magnet", true);
 export const corners = kept("corners", 24);
 // From and to which height the next body of a map with height stands, as shares of the map's height.
 export const tall = kept<{ lo: number; hi: number }>("tall", { lo: 0, hi: 0.5 });
-// The place on the map that the pointer is at, or none while it is elsewhere.
-export const place = cell<P2 | null>(null);
 // The obstacle whose corners are moved one by one.
 export const inside = cell<number | null>(null);
 
@@ -424,20 +421,6 @@ export function useHands() {
     return () => s?.setRaster(0);
   }, [s, snaps, unit]);
 
-  // Where the pointer is, for the numbers beside the tools.
-  useEffect(() => {
-    if (!s) return;
-    let at: [number, number] | null = null;
-    // The map can also move under a pointer that rests.
-    const tell = () => {
-      const [p, old] = [at && s.onGround(...at), place.get()];
-      if (p?.[0] !== old?.[0] || p?.[1] !== old?.[1]) place.set(p);
-    };
-    const off = hovers((x) => ((at = x), tell()));
-    s.drawn.add(tell);
-    return () => (off(), s.drawn.delete(tell), place.set(null));
-  }, [s]);
-
   useEffect(() => {
     let last = "";
     let when = 0;
@@ -534,7 +517,8 @@ export function Handles() {
 
   // A handle gets the pointer until it is released; what it does is told where the pointer is.
   const hold = (f: (e: PointerEvent, x: number, y: number) => void) => (e: React.PointerEvent) => {
-    if (e.button) return;
+    // The other buttons turn and move the view.
+    if (e.button) return s.pass(e.nativeEvent);
     e.stopPropagation();
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
@@ -675,9 +659,15 @@ export function Handles() {
   const low = under && Math.max(...under.map((p) => p[1]));
   const lows = under && under.filter((p) => p[1] > low! - 1);
   const line = "fill-none stroke-[var(--accent)]";
+  // React listens for wheels without the right to stop the page from scrolling.
+  const wheel = (el: SVGSVGElement | null) => {
+    const f = (e: WheelEvent) => s.pass(e);
+    el?.addEventListener("wheel", f, { passive: false });
+    return () => el?.removeEventListener("wheel", f);
+  };
   const knob = "pointer-events-auto fill-[var(--panel)] stroke-[var(--accent)] stroke-[1.5]";
   return (
-    <svg className="pointer-events-none absolute inset-0 h-full w-full" data-over-map aria-hidden="true">
+    <svg ref={wheel} className="pointer-events-none absolute inset-0 h-full w-full" data-over-map aria-hidden="true" onContextMenu={(e) => e.preventDefault()}>
       {g.x !== undefined && <polyline className={line} strokeDasharray="4 4" points={at([see([g.x, m.area[0][1]!], 0), see([g.x, m.area[1][1]!], 0)])} />}
       {g.y !== undefined && <polyline className={line} strokeDasharray="4 4" points={at([see([m.area[0][0]!, g.y], 0), see([m.area[1][0]!, g.y], 0)])} />}
 
@@ -767,6 +757,8 @@ export function Handles() {
 
       {what === "select" &&
         keys.map((k, i) => {
+          // Where the body itself is, a press is for the body.
+          if (!k.t && !k.by.some((v) => v)) return null;
           const p = s.project([mid[0] + k.by[0]!, mid[1] + k.by[1]!, m.dim === 3 ? zmid + (k.by[2] ?? 0) : 0]);
           return (
             <g key={i} style={{ cursor: "move" }} className="pointer-events-auto" onPointerDown={way(i)}>

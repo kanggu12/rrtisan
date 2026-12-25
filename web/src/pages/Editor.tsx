@@ -5,7 +5,7 @@ import { ask } from "../engine/client";
 import type { Key, Map, Obstacle } from "../engine/types";
 import { Drop, NumberField, Segments, Switch, TextField } from "../parts/controls";
 import { back, clock, edit, follow, live, map, picked, planners, running, say, seal, settings, shown, state, undo, use } from "../store";
-import { change, copy, corners, Handles, inside, magnet, place, raise, remove, shift, tall, tool, useHands, type Tool } from "../view/Hands";
+import { change, copy, corners, Handles, inside, magnet, raise, remove, shift, tall, tool, useHands, type Tool } from "../view/Hands";
 import { dressed, join, swap } from "../view/join";
 import { stage } from "../view/Canvas";
 import { area, box, clean, moving, offset, plan, side, span, tidy, warp } from "../view/shape";
@@ -118,24 +118,6 @@ export function Tools() {
       >
         <Redo2 />
       </button>
-    </div>
-  );
-}
-
-// Where the pointer is on the map, beside the tools.
-export function Place() {
-  const p = use(place);
-  const m = use(map);
-  // As many digits as a thousandth of the map needs, so that the numbers do not jump.
-  const digits = Math.max(0, 3 - Math.ceil(Math.log10(side(m))));
-  return (
-    <div className="pane !pointer-events-none h-10 !flex-row items-center gap-3 px-3 max-[1350px]:hidden" aria-hidden="true">
-      {["x", "y"].map((k, d) => (
-        <span key={k} className="flex gap-1.5">
-          <span className="text-ink-3">{k}</span>
-          <span className="mono w-12 text-right">{p ? p[d]!.toFixed(digits) : "–"}</span>
-        </span>
-      ))}
     </div>
   );
 }
@@ -316,9 +298,10 @@ export function ObstaclePane() {
     if (map.get() === m) swap(gone, fresh);
   };
   const merge = (f: () => Promise<void>) => void f().catch((e: Error) => say(e.message, true));
-  const act = (icon: ReactNode, label: string, f: () => void, off = false, bad = false, down?: boolean) => (
-    <button type="button" className={`btn btn-icon ${bad ? "btn-bad" : ""}`} aria-label={label} aria-pressed={down} data-tip={label} disabled={off} onClick={f}>
+  const act = (icon: ReactNode, label: string, tip: string, f: () => void, bad = false, down?: boolean) => (
+    <button type="button" className={`btn !justify-start !px-2.5 ${bad ? "btn-bad" : ""}`} aria-pressed={down} data-tip={tip} onClick={f}>
       {icon}
+      <span className="truncate">{label}</span>
     </button>
   );
   return (
@@ -340,13 +323,14 @@ export function ObstaclePane() {
       </div>
       <div className="pane-body">
         {on.length > 0 && (
-          <div className="mb-4 flex gap-2">
-            {act(<Copy />, t("Duplicate (Ctrl D)"), copy)}
-            {act(<Pentagon />, t("Move single corners (double click)"), () => inside.set(deep === null ? on[0]! : null), !one?.outline, false, deep !== null)}
-            {act(<Combine />, on.length > 1 ? t("Join into one (Ctrl J)") : t("Join with everything that it touches (Ctrl J)"), () => merge(join), !flat)}
-            {act(<Scissors />, t("Cut the last one out of the others, through their whole height"), () => merge(cut), !(flat && on.length > 1))}
-            <span className="flex-1" />
-            {act(<Trash2 />, t("Remove (Delete)"), remove, false, true)}
+          // Only what can be done with what is chosen.
+          <div className="mb-4 grid grid-cols-2 gap-2">
+            {act(<Copy />, t("Duplicate"), "Ctrl D", copy)}
+            {one?.outline && act(<Pentagon />, t("Edit corners"), t("Double click"), () => inside.set(deep === null ? on[0]! : null), false, deep !== null)}
+            {flat &&
+              act(<Combine />, t("Join"), on.length > 1 ? t("Join into one (Ctrl J)") : t("Join with everything that it touches (Ctrl J)"), () => merge(join))}
+            {flat && on.length > 1 && act(<Scissors />, t("Cut out"), t("Cut the last one out of the others, through their whole height"), () => merge(cut))}
+            {act(<Trash2 />, t("Remove"), "Delete", remove, true)}
           </div>
         )}
         {deep !== null && (

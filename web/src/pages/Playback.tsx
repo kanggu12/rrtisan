@@ -4,10 +4,11 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Keyboa
 import { Dial, Drop, NumberField, Segments } from "../parts/controls";
 import { useWidth } from "../parts/Chart";
 import { free } from "../parts/keys";
-import { alike, clock, gale, map, mode, moment, held, seen, shown, sortiesOf, trial, trialOf, use, wind, type Done } from "../store";
+import { alike, changing, clock, type Done, gale, held, map, mode, moment, seen, shown, sortiesOf, trial, trialOf, use, wind } from "../store";
 import type { Flight } from "../engine/types";
 import { bar, known, stage, stride } from "../view/Canvas";
 import { step as graduation } from "../view/scales";
+import { least, most } from "../stats";
 import { pace } from "../view/shape";
 import { fixed, int, num, swift, t } from "../words";
 
@@ -130,7 +131,7 @@ export function Playback() {
   const which = use(bar);
   const m = use(map);
   const page = use(mode);
-  const moving = (m.duration ?? 0) > 0;
+  const moving = changing(m);
   const plan = page === "plan" && !!d;
   const [seen_, blown] = [use(seen), use(held)];
   const [of, storm] = [use(sortiesOf), use(gale)];
@@ -224,7 +225,7 @@ function Search({ d, tight }: { d: Done; tight: boolean }) {
   const best = useMemo(() => (d.trace?.paths ?? []).filter((p) => p[4] === 0), [d.trace]);
   const curve = useMemo(() => {
     if (!best.length || !end) return "";
-    const [lo, hi] = [Math.min(...best.map((p) => p[3])), Math.max(...best.map((p) => p[3]))];
+    const [lo, hi] = [least(best.map((p) => p[3])), most(best.map((p) => p[3]))];
     const y = (c: number) => (hi > lo ? 24 - ((c - lo) / (hi - lo)) * 20 : 14);
     let s = "";
     best.forEach((p, i) => (s += `${i ? `H${(p[2] / end) * 100}V` : `M${(p[2] / end) * 100} `}${y(p[3])}`));
@@ -311,7 +312,7 @@ function Way({
   const curve = useMemo(() => {
     if (!f || !end) return "";
     const v = f.track.map((q) => Math.hypot(q[4]!, q[5]!, q[6]!));
-    const top = Math.max(...v, 1e-9);
+    const top = Math.max(most(v), 1e-9);
     const k = Math.max(1, Math.floor(v.length / 300));
     return v.flatMap((x, i) => (i % k ? [] : [`${i ? "L" : "M"}${((f.track[i]![0]! / end) * 100).toFixed(2)} ${(25 - (x / top) * 20).toFixed(2)}`])).join("");
   }, [f, end]);

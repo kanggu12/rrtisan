@@ -1,6 +1,6 @@
 // Charts: one frame with axes, a line under the pointer and a box that says every value there. What is drawn in it
 // is chosen by the question: curves for what develops, dots for two measures of the same runs, steps for shares.
-import { apart, labels, reading, thin, ticks } from "../stats";
+import { apart, labels, least, most, reading, thin, ticks } from "../stats";
 import { Download } from "lucide-react";
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -31,7 +31,7 @@ function scale(lo: number, hi: number, a: number, b: number, log = false): Scale
 
 function domain(v: number[], a: Axis, pad = 0.06): [number, number] {
   const f = v.filter((x) => Number.isFinite(x) && (!a.log || x > 0));
-  let [lo, hi] = f.length ? [Math.min(...f), Math.max(...f)] : [a.log ? 0.1 : 0, 1];
+  let [lo, hi] = f.length ? [least(f), most(f)] : [a.log ? 0.1 : 0, 1];
   if (a.log) [lo, hi] = [lo / 1.15, hi * 1.15];
   else if (apart(lo, hi)) [lo, hi] = [lo - (hi - lo) * pad, hi + (hi - lo) * pad];
   else [lo, hi] = [lo - Math.abs(lo) * 0.05 - 1e-9, hi + Math.abs(hi) * 0.05 + 1e-9];
@@ -165,10 +165,10 @@ export function Figure(p: Framed) {
 const text = "fill-[var(--ink-3)] text-[11px] tabular-nums";
 
 // The ticks of the axis at the left, and the room that their numbers take.
-function upright(lo: number, hi: number, a: Axis, height: number, least = 46): { v: number[]; said: string[]; l: number } {
+function upright(lo: number, hi: number, a: Axis, height: number, room = 46): { v: number[]; said: string[]; l: number } {
   const v = ticks(lo, hi, Math.max(2, Math.floor(height / 34)), a.log);
   const said = said_(a, v);
-  return { v, said, l: Math.max(least, Math.ceil(Math.max(...said.map((s) => s.length)) * 6.2) + 9) };
+  return { v, said, l: Math.max(room, Math.ceil(Math.max(...said.map((s) => s.length)) * 6.2) + 9) };
 }
 
 function Axes({
@@ -293,7 +293,7 @@ export function Curves({
     return [
       domain(
         all.map((p) => p[0]),
-        { from: ax.log ? undefined : Math.min(...all.map((p) => p[0])), to: Math.max(...all.map((p) => p[0])), ...ax },
+        { from: ax.log ? undefined : least(all.map((p) => p[0])), to: most(all.map((p) => p[0])), ...ax },
       ),
       domain([...all.map((p) => p[1]), ...band, ...lines.map((q) => q.y)], ay),
     ];
@@ -333,7 +333,7 @@ export function Curves({
           .filter((v) => v !== null)
           .map((v) => y(v));
         // Curves that cross the place count as well as those that lie in it.
-        return !ys.length || Math.max(...ys) < hi || Math.min(...ys) > lo;
+        return !ys.length || most(ys) < hi || least(ys) > lo;
       });
     };
     const line = y(q.y);
@@ -521,8 +521,20 @@ export function Scatter({
     });
   }, [clouds, w, height, xs[0], xs[1], ys[0], ys[1]]);
   const p = over && over.c.p[over.i];
+  // Those that no name stands beside are told by their color, in the corner where the slow and bad ones would be.
+  const rest = w > 60 ? clouds.filter((c) => c.p.length && !names.some((n) => n.c === c && n.at)) : [];
   return (
     <div ref={box} className="relative" style={{ height }}>
+      {rest.length > 0 && (
+        <div className="absolute top-0 right-0 flex max-w-[60%] flex-wrap justify-end gap-x-3 text-[11px] text-ink-2">
+          {rest.map((c) => (
+            <span key={c.key} className="flex items-center gap-1.5">
+              <Swatch color={c.color} style={c.style} />
+              {c.name}
+            </span>
+          ))}
+        </div>
+      )}
       {w > 60 && (
         <svg
           data-chart
@@ -613,8 +625,8 @@ export function Histogram({
   const [box, w] = useWidth();
   const [over, setOver] = useState<number | null>(null);
   const [b, top] = [32, 16];
-  const lo = Math.min(...values);
-  const hi = apart(lo, Math.max(...values)) ? Math.max(...values) : lo;
+  const lo = least(values);
+  const hi = apart(lo, most(values)) ? most(values) : lo;
   // Bins of a round width, about as many as Freedman and Diaconis propose.
   const v = [...values].sort((p, q) => p - q);
   const iqr = v[Math.floor(v.length * 0.75)]! - v[Math.floor(v.length * 0.25)]!;
