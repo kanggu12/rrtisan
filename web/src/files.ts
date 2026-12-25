@@ -131,12 +131,10 @@ async function trace(f: File) {
   say(t("{0} obstacles from the picture", obstacles.length));
 }
 
-const files = import.meta.glob<string>("../../examples/*.rrtmap", { query: "?raw", import: "default" });
-export const examples = Object.keys(files).map((path) => {
-  const id = path.replace(/^.*\/|\.rrtmap$/g, "");
-  return { id, load: files[path]! };
-});
+// In the page itself: they are small, and choosing one works without asking for a file.
+const files = import.meta.glob<string>("../../examples/*.rrtmap", { query: "?raw", import: "default", eager: true });
+export const examples = Object.keys(files).map((path) => ({ id: path.replace(/^.*\/|\.rrtmap$/g, ""), text: files[path]! }));
 export async function example(id: string) {
   const e = examples.find((x) => x.id === id);
-  if (e) await openText(await e.load());
+  if (e) await openText(e.text).catch((why: Error) => say(why.message, true));
 }

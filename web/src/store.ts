@@ -1,7 +1,7 @@
 // The state of the page in small cells. A picture of the map changes sixty times a second while something is
 // dragged or played; only what reads a cell is drawn again.
 import { useSyncExternalStore } from "react";
-import { ask, lanes } from "./engine/client";
+import { Gone, ask, lanes } from "./engine/client";
 import type { Drill, Flight, Flown, Info, Inspect, Map, P4, Run, Settings, Trace, Wind } from "./engine/types";
 import type { Layers, Radii } from "./view/stage";
 import { clocked, middling, type By, type Tick } from "./race";
@@ -172,6 +172,8 @@ async function look() {
       state.set({ ok: true, is: await ask<Inspect>({ op: "inspect", map: map.get(), settings: { planner, step, gamma, reach, epsilon, cell, speed } }) });
     } catch (e) {
       state.set({ ok: false, fault: (e as Error).message });
+      // It may have been started again meanwhile.
+      if (e instanceof Gone) setTimeout(() => void look(), 2000);
     }
   }
   looking = false;

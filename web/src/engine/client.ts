@@ -102,6 +102,9 @@ function next(m: WebAssembly.Module) {
 }
 
 let runs = 0;
+// The program behind the page has ended, or cannot be reached.
+export class Gone extends Error {}
+
 async function send(data: ArrayBuffer, signal?: AbortSignal, progress?: (p: Progress) => void): Promise<ArrayBuffer> {
   if (!(await native)) {
     const m = await compiled().catch((e) => {
@@ -115,8 +118,17 @@ async function send(data: ArrayBuffer, signal?: AbortSignal, progress?: (p: Prog
   // The program goes on when a request is dropped, unless it is told.
   const stop = () => void fetch(`./api/stop?${id}`, { method: "POST" });
   signal?.addEventListener("abort", stop);
+  const post = () => fetch("./api", { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Run": id }, body: data, signal });
+  // Without an answer it is asked once more: equal requests have equal answers, so nothing happens twice.
+  const again = async (e: Error) => {
+    if (signal?.aborted) throw e;
+    await new Promise((f) => setTimeout(f, 300));
+    return post().catch((e) => {
+      throw signal?.aborted ? e : new Gone("The program does not answer. Is it still running?");
+    });
+  };
   try {
-    const r = await fetch("./api", { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Run": id }, body: data, signal });
+    const r = await post().catch(again);
     if (!r.ok) throw new Error(await r.text());
     return await r.arrayBuffer();
   } finally {

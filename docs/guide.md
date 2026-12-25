@@ -68,32 +68,32 @@ behind both.
 
 The question mark at the top right shows them on the page.
 
-| Everywhere   |                           |
-| :----------- | :------------------------ |
-| Enter        | Plan                      |
-| Space        | Play or pause             |
-| Ctrl O       | Open a map or a picture   |
-| Ctrl S       | Save the map              |
-| Wheel        | Closer or farther         |
+| Everywhere | |
+| :--- | :--- |
+| Enter | Plan |
+| Space | Play or pause |
+| Ctrl O | Open a map or a picture |
+| Ctrl S | Save the map |
+| Wheel | Closer or farther |
 | Right button | Move the view, or turn it |
 
-| Map: tools |                                                |
-| :--------- | :--------------------------------------------- |
-| 1          | Select and move                                |
-| 2, 3, 4    | Polygon, rectangle, regular polygon or ellipse |
-| 5, 6       | Place the start, the goal                      |
-| Alt        | Do not snap                                    |
-| Shift      | Straight, square, or one more                  |
+| Map: tools | |
+| :--- | :--- |
+| 1 | Select and move |
+| 2, 3, 4 | Polygon, rectangle, regular polygon or ellipse |
+| 5, 6 | Place the start, the goal |
+| Alt | Do not snap |
+| Shift | Straight, square, or one more |
 
-| Map: what is chosen |                      |
-| :------------------ | :------------------- |
-| W A S D             | Move                 |
-| Q E                 | Turn                 |
-| Z X                 | Narrower or wider    |
-| F R                 | Lower or higher      |
-| N M                 | Smaller or larger    |
-| Shift with these    | Twenty steps at once |
-| Ctrl D              | Duplicate            |
-| Delete              | Remove               |
-| Double click        | Move single corners  |
-| Ctrl Z              | Undo                 |
+| Map: what is chosen | |
+| :--- | :--- |
+| W A S D | Move |
+| Q E | Turn |
+| Z X | Narrower or wider |
+| F R | Lower or higher |
+| N M | Smaller or larger |
+| Shift with these | Twenty steps at once |
+| Ctrl D | Duplicate |
+| Delete | Remove |
+| Double click | Move single corners |
+| Ctrl Z | Undo |

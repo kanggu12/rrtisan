@@ -23,6 +23,11 @@ use std::time::Instant;
 #[global_allocator]
 static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+/// The example maps, which are thus there without the files as well.
+#[derive(rust_embed::RustEmbed)]
+#[folder = "../../examples"]
+struct Examples;
+
 #[derive(Parser)]
 #[command(name = "rrtisan", version, about = "Path planning simulator: RRT and its relatives in the plane, in space, and among moving obstacles")]
 struct Cli {
@@ -67,6 +72,8 @@ enum MapWhat {
         #[arg(long)]
         json: bool,
     },
+    /// List the example maps, which every command takes by name
+    Examples,
     /// Write a map in the current format; reads .rrtmap and .jgk
     Convert { map: PathBuf, out: PathBuf },
     /// Make a map by chance: clutter, maze, traffic, city or forest
@@ -123,7 +130,7 @@ pub struct Tune {
 
 #[derive(Args)]
 struct RunArgs {
-    /// Map file, or - for standard input
+    /// Map file, the name of an example such as city, or - for standard input
     map: PathBuf,
     /// Name from `rrtisan planners`
     #[arg(short, long, default_value = "rrt-connect")]
@@ -187,13 +194,31 @@ pub fn with_margin(mut s: Scene, margin: Option<f64>) -> Scene {
     s
 }
 
+/// What the examples are called, without the ending.
+fn examples() -> Vec<String> {
+    Examples::iter().filter_map(|f| f.strip_suffix(".rrtmap").map(str::to_string)).collect()
+}
+
+/// The example that `city` or `city.rrtmap` names.
+fn example(p: &Path) -> Option<Vec<u8>> {
+    let name = p.to_str()?;
+    Examples::get(&format!("{}.rrtmap", name.strip_suffix(".rrtmap").unwrap_or(name))).map(|f| f.data.into_owned())
+}
+
 pub fn read_map(p: &Path) -> Result<Scene, String> {
     let mut text = String::new();
     if p == Path::new("-") {
         std::io::stdin().read_to_string(&mut text).map_err(|e| format!("standard input: {e}"))?;
     } else {
+        let bytes = match std::fs::read(p) {
+            // A file goes before an example of the same name.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                example(p).ok_or_else(|| format!("there is no file {}, nor an example of that name ({})", p.display(), examples().join(", ")))?
+            }
+            b => b.map_err(|e| format!("{}: {e}", p.display()))?,
+        };
         // Old maps can carry bytes that are not UTF-8 in no place that matters.
-        text = String::from_utf8_lossy(&std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?).into_owned();
+        text = String::from_utf8_lossy(&bytes).into_owned();
     }
     Scene::read(&text).map_err(|e| format!("{}: {e}", p.display()))
 }
@@ -317,6 +342,14 @@ fn map(w: &MapWhat) -> Result<bool, String> {
                 blocked.iter().for_each(|b| say(&format!("the {b} lies inside an obstacle\n")));
             }
             Ok(blocked.is_empty())
+        }
+        MapWhat::Examples => {
+            for name in examples() {
+                let s = read_map(Path::new(&name))?;
+                let moving = if s.moving() { ", moving" } else { "" };
+                say(&format!("{:24}{} ({}D, {} obstacles{moving})\n", name, s.name, s.dim, s.obstacles.len()));
+            }
+            Ok(true)
         }
         MapWhat::Convert { map, out } => {
             let s = read_map(map)?;

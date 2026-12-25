@@ -29,7 +29,8 @@ const talk = (parts, wait = 5000) =>
     });
   });
 const host = `Host: localhost:${port}\r\n`;
-const post = (body, more = "") => `POST /api HTTP/1.1\r\n${host}Content-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n${more}\r\n${body}`;
+const post = (body, more = "") =>
+  `POST /api HTTP/1.1\r\n${host}Content-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n${more}\r\n${body}`;
 const planners = '{"op":"planners"}';
 
 // A browser opens several connections at the same moment and keeps them. Each has to be served, whatever the others do.

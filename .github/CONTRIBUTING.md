@@ -25,23 +25,23 @@ planner that gives a wrong path is the worst thing that can happen.
 
 [Architecture](../docs/architecture.md) says what the parts do and why they are so. This is where they are.
 
-| Folder                                            | What it is                                                                                                                                                       |
-| :------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `crates/engine`                                   | The library: maps, collisions, planners, the check, the flight. No files, no network, no clock.                                                                  |
-| `crates/engine/src/scene.rs`                      | The map file.                                                                                                                                                    |
-| `crates/engine/src/world.rs`                      | The map prepared for planning, and the exact collision check.                                                                                                    |
-| `crates/engine/src/check.rs`                      | The check of a finished path. It shares nothing with `world.rs`.                                                                                                 |
-| `crates/engine/src/planner`                       | The planners. `mod.rs` has the list, the settings, and what all of them share.                                                                                   |
-| `crates/engine/src/taut.rs`, `exact.rs`, `net.rs` | Contact Rewiring: pulling a path tight, the proof, and the network that ranks.                                                                                   |
-| `crates/engine/src/physics.rs`, `fly.rs`          | The vehicle with mass, and the flight along a path.                                                                                                              |
-| `crates/engine/src/api.rs`                        | The one entry for requests, used by everything around the engine.                                                                                                |
-| `crates/cli`                                      | The program: the commands and the server.                                                                                                                        |
-| `crates/wasm`                                     | The engine for browsers.                                                                                                                                         |
-| `web`                                             | The pages: React and TypeScript, three.js for the map, built with Vite. `web/src/view` draws, `web/src/pages` has the panes, `web/src/store.ts` what they share. |
-| `examples`                                        | The example maps, and a planner from outside.                                                                                                                    |
-| `train`                                           | The training of the ranking network. The program does not need it.                                                                                               |
-| `test`                                            | Tests of the whole: `engine` compares the program with WebAssembly, `ui` uses the pages in a browser.                                                            |
-| `scripts`                                         | What the Makefile and CI call.                                                                                                                                   |
+| Folder | What it is |
+| :--- | :--- |
+| `crates/engine` | The library: maps, collisions, planners, the check, the flight. No files, no network, no clock. |
+| `crates/engine/src/scene.rs` | The map file. |
+| `crates/engine/src/world.rs` | The map prepared for planning, and the exact collision check. |
+| `crates/engine/src/check.rs` | The check of a finished path. It shares nothing with `world.rs`. |
+| `crates/engine/src/planner` | The planners. `mod.rs` has the list, the settings, and what all of them share. |
+| `crates/engine/src/taut.rs`, `exact.rs`, `net.rs` | Contact Rewiring: pulling a path tight, the proof, and the network that ranks. |
+| `crates/engine/src/physics.rs`, `fly.rs` | The vehicle with mass, and the flight along a path. |
+| `crates/engine/src/api.rs` | The one entry for requests, used by everything around the engine. |
+| `crates/cli` | The program: the commands and the server. |
+| `crates/wasm` | The engine for browsers. |
+| `web` | The pages: React and TypeScript, three.js for the map, built with Vite. `web/src/view` draws, `web/src/pages` has the panes, `web/src/store.ts` what they share. |
+| `examples` | The example maps, and a planner from outside. |
+| `train` | The training of the ranking network. The program does not need it. |
+| `test` | Tests of the whole: `engine` compares the program with WebAssembly, `ui` uses the pages in a browser. |
+| `scripts` | What the Makefile and CI call. |
 
 ## Build and try it
 

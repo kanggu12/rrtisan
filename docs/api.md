@@ -29,7 +29,8 @@ def ask(**request):
         raise ValueError(answer["error"])
     return answer
 
-city = ask(op="read", text=open("examples/city.rrtmap").read())["map"]
+# A file is read with ask(op="read", text=open("my.rrtmap").read())["map"].
+city = ask(op="random", kind="city", seed=2, count=40, moving=0.25)["map"]
 run = ask(op="run", map=city, settings={"planner": "contact", "samples": 5000, "stop_at_goal": False})["run"]
 print(run["cost"], run["verdict"]["ok"], len(run["path"]))
 flight = ask(op="fly", map=city, path=run["path"], wind={"speed": 6}, brief=True)["flight"]
@@ -42,24 +43,24 @@ The program listens on this machine only, and answers pages from no other addres
 
 `map` is a map in the form of [its file](maps.md), and `path` a list of points `[x, y]`, `[x, y, z]` or `[x, y, z, t]`.
 
-| `op`       | Takes                                                                                                                 | Gives                                                                                                                                    |
-| :--------- | :-------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------- |
-| `planners` |                                                                                                                       | `planners`: the list with the settings of each.                                                                                          |
-| `read`     | `text` of a map file                                                                                                  | `map`                                                                                                                                    |
-| `write`    | `map`                                                                                                                 | `text` of its file                                                                                                                       |
-| `random`   | `kind`, `seed`, `count`, `moving`                                                                                     | `map`                                                                                                                                    |
-| `picture`  | `width`, `height`, `level`, `tolerance`, and the gray values after the request in [the packed form](#the-packed-form) | `obstacles`                                                                                                                              |
-| `inspect`  | `map`, `settings`                                                                                                     | Which end lies in an obstacle, the settings that suit the map, which planners cannot take it and why, and how open it is.                |
-| `run`      | `map`, `settings`, `trace`                                                                                            | `run`: the path, its cost, the bound, the cost over time, the counts, the verdict of the check, and a hash that is equal for equal runs. |
-| `judge`    | `map`, `path`                                                                                                         | `verdict` on a path from anywhere.                                                                                                       |
-| `adopt`    | `map`, `path`, `name`, `ms`                                                                                           | `run` made of a path from anywhere.                                                                                                      |
-| `tighten`  | `map`, `path`                                                                                                         | `path` pulled tight, its `cost`, and whether it is `taut`.                                                                               |
-| `fly`      | `map`, `path`, `wind` (`speed`, `to`, `gusts`, `seed`), `brief`                                                       | `flight`; with `brief` without its course.                                                                                               |
-| `drill`    | `map`, `settings`, `drill` (`how`, `every`, `change`, `share`, `seed`)                                                | `flown`: a flight with planning again.                                                                                                   |
-| `union`    | `obstacles`                                                                                                           | `obstacles` joined into one where they overlap.                                                                                          |
-| `subtract` | `from`, `cut`                                                                                                         | `obstacles`: the first ones without the area of the others.                                                                              |
-| `hull`     | `points`                                                                                                              | `corners` and `faces` of their convex hull.                                                                                              |
-| `ompl_log` | `name`, `date`, `seed`, `samples`, `setup`, `planners`                                                                | `text` of a benchmark log of OMPL.                                                                                                       |
+| `op` | Takes | Gives |
+| :--- | :--- | :--- |
+| `planners` | | `planners`: the list with the settings of each. |
+| `read` | `text` of a map file | `map` |
+| `write` | `map` | `text` of its file |
+| `random` | `kind`, `seed`, `count`, `moving` | `map` |
+| `picture` | `width`, `height`, `level`, `tolerance`, and the gray values after the request in [the packed form](#the-packed-form) | `obstacles` |
+| `inspect` | `map`, `settings` | Which end lies in an obstacle, the settings that suit the map, which planners cannot take it and why, and how open it is. |
+| `run` | `map`, `settings`, `trace` | `run`: the path, its cost, the bound, the cost over time, the counts, the verdict of the check, and a hash that is equal for equal runs. |
+| `judge` | `map`, `path` | `verdict` on a path from anywhere. |
+| `adopt` | `map`, `path`, `name`, `ms` | `run` made of a path from anywhere. |
+| `tighten` | `map`, `path` | `path` pulled tight, its `cost`, and whether it is `taut`. |
+| `fly` | `map`, `path`, `wind` (`speed`, `to`, `gusts`, `seed`), `brief` | `flight`; with `brief` without its course. |
+| `drill` | `map`, `settings`, `drill` (`how`, `every`, `change`, `share`, `seed`) | `flown`: a flight with planning again. |
+| `union` | `obstacles` | `obstacles` joined into one where they overlap. |
+| `subtract` | `from`, `cut` | `obstacles`: the first ones without the area of the others. |
+| `hull` | `points` | `corners` and `faces` of their convex hull. |
+| `ompl_log` | `name`, `date`, `seed`, `samples`, `setup`, `planners` | `text` of a benchmark log of OMPL. |
 
 [Settings](planners.md#settings) lists what `settings` can have. A name that is not known is an error.
 
@@ -80,7 +81,7 @@ so far.
 Any program can take part in a comparison:
 
 ```bash
-rrtisan bench examples/clutter.rrtmap -p bit-star,contact --plug "Mine=python3 my_planner.py" --time-ms 1000 -r 10
+rrtisan bench clutter -p bit-star,contact --plug "Mine=python3 my_planner.py" --time-ms 1000 --all-samples -r 10
 ```
 
 It is started once per run. One line of JSON comes on its standard input:
@@ -92,14 +93,7 @@ It is started once per run. One line of JSON comes on its standard input:
 It prints its answer as JSON:
 
 ```json
-{
-  "path": [
-    [60, 300],
-    [410.5, 212],
-    [940, 300]
-  ],
-  "ms": 12.5
-}
+{ "path": [[60, 300], [410.5, 212], [940, 300]], "ms": 12.5 }
 ```
 
 The points have a height on maps in space, and the time as the last of four numbers where obstacles move. An empty path

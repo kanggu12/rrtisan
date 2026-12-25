@@ -31,6 +31,7 @@ export const ko: Record<string, string> = {
   "It has changes that are not saved.": "저장하지 않은 변경이 있습니다.",
   "Leave it": "저장하지 않고 닫기",
   Loading: "불러오는 중",
+  "The program does not answer. Is it still running?": "프로그램이 답하지 않습니다. 아직 실행 중인지 확인해 주세요.",
   "This browser cannot draw in 3D. WebGL 2 is switched off or missing.":
     "이 브라우저에서는 3D 화면을 그릴 수 없습니다. WebGL 2가 꺼져 있거나 지원되지 않습니다.",
   "{0} obstacles from the picture": "그림에서 장애물 {0}개를 만들었습니다",

@@ -20,24 +20,24 @@ What a comparison in rrtisan says, how it is made, and results on the example ma
 
 ## The numbers
 
-| Column            | Meaning                                                                                                |
-| :---------------- | :----------------------------------------------------------------------------------------------------- |
-| solved            | Runs with a path that passed the check, of all runs.                                                   |
-| cost              | Median over the solved runs: [length, or action where obstacles move](planners.md#what-they-look-for). |
-| quarter, three q. | A quarter of the solved runs cost no more than the first, three quarters no more than the second.      |
-| first ms          | Median time to the first path.                                                                         |
-| time ms           | Median time of the whole run, with the improvement of the path.                                        |
-| checks            | Median number of lines and points that were tested against the obstacles.                              |
+| Column | Meaning |
+| :--- | :--- |
+| solved | Runs with a path that passed the check, of all runs. |
+| cost | Median over the solved runs: [length, or action where obstacles move](planners.md#what-they-look-for). |
+| quarter, three q. | A quarter of the solved runs cost no more than the first, three quarters no more than the second. |
+| first ms | Median time to the first path. |
+| time ms | Median time of the whole run, with the improvement of the path. |
+| checks | Median number of lines and points that were tested against the obstacles. |
 
 ## The charts
 
-| Chart                           | Question                                                                                                                     |
-| :------------------------------ | :--------------------------------------------------------------------------------------------------------------------------- |
-| Every run as a mark, by planner | How good are the runs, and how much do they differ?                                                                          |
-| Time and cost                   | What does a better path cost?                                                                                                |
-| Cost over time or samples       | How does a path get better? The median, with the middle half as a band. The curve begins where half of the runs have a path. |
-| Share of runs with a path       | How likely does a planner have a path by then?                                                                               |
-| Who beats whom                  | On how many of the same seeds does one planner find the better path? A draw counts half.                                     |
+| Chart | Question |
+| :--- | :--- |
+| Every run as a mark, by planner | How good are the runs, and how much do they differ? |
+| Time and cost | What does a better path cost? |
+| Cost over time or samples | How does a path get better? The median, with the middle half as a band. The curve begins where half of the runs have a path. |
+| Share of runs with a path | How likely does a planner have a path by then? |
+| Who beats whom | On how many of the same seeds does one planner find the better path? A draw counts half. |
 
 Each chart can be saved as SVG, the table goes to the clipboard for LaTeX or Markdown, and all runs are saved as CSV,
 JSON or a log for OMPL's statistics.
@@ -48,47 +48,48 @@ JSON or a log for OMPL's statistics.
 settings. Each cell has the median cost, and the median time to the first path in milliseconds.
 
 ```bash
-rrtisan bench examples/*.rrtmap -r 50 -j 8 --time-ms 200 --all-samples --samples 20000000
+rrtisan bench clutter maze forest city low-altitude-traffic lanes drifting-clutter \
+  -r 50 -j 8 --time-ms 200 --all-samples --samples 20000000
 ```
 
 **Nothing moves.** The cost is the length.
 
-|                        |      Clutter (2D) |           Maze (2D) |       Forest (3D) |
-| :--------------------- | ----------------: | ------------------: | ----------------: |
-| RRT                    |   1,135.7 / 0.065 |     1,542.8 / 0.113 |     207.0 / 0.091 |
-| RRT-Connect            |   1,025.6 / 0.025 |     1,509.0 / 0.133 |     178.1 / 0.038 |
-| Triangular RRT         |   1,016.7 / 0.081 |     1,342.6 / 0.127 |     163.5 / 0.169 |
-| Triangular RRT-Connect |     927.6 / 0.034 |     1,264.2 / 0.148 |     155.6 / 0.058 |
-| RRT\*                  |     897.9 / 0.121 |     1,201.3 / 0.171 |     153.2 / 0.145 |
-| RRT\*-Connect          |     898.4 / 0.038 |     1,203.5 / 0.190 |     153.2 / 0.050 |
-| Quick-RRT\*            |     896.8 / 0.160 |     1,199.8 / 0.218 |     149.1 / 0.226 |
-| Quick-RRT\*-Connect    |     897.2 / 0.053 |     1,202.2 / 0.232 |     149.2 / 0.063 |
-| Informed RRT\*         |     896.3 / 0.111 |     1,201.0 / 0.184 |     149.0 / 0.151 |
-| BIT\*                  |     896.5 / 0.120 |     1,199.9 / 0.163 |     149.4 / 0.163 |
-| A\*                    |     962.8 / 0.258 |     1,258.9 / 0.240 |     153.9 / 0.726 |
-| Theta\*                |     905.9 / 0.222 |     1,206.3 / 0.234 |     149.6 / 0.760 |
-| Visibility Graph       | **895.7** / 0.264 | **1,194.3** / 0.040 |                   |
-| Contact Rewiring       | **895.7** / 0.486 | **1,194.3** / 1.596 | **148.5** / 1.506 |
+| | Clutter (2D) | Maze (2D) | Forest (3D) |
+|:---|---:|---:|---:|
+| RRT | 1,135.7 / 0.073 | 1,542.8 / 0.129 | 207.0 / 0.107 |
+| RRT-Connect | 1,025.6 / 0.026 | 1,509.0 / 0.141 | 178.1 / 0.037 |
+| Triangular RRT | 1,016.7 / 0.084 | 1,342.6 / 0.139 | 163.5 / 0.168 |
+| Triangular RRT-Connect | 927.6 / 0.034 | 1,264.2 / 0.175 | 155.6 / 0.057 |
+| RRT\* | 897.8 / 0.110 | 1,201.3 / 0.204 | 153.3 / 0.162 |
+| RRT\*-Connect | 898.4 / 0.039 | 1,203.6 / 0.199 | 153.3 / 0.053 |
+| Quick-RRT\* | 896.8 / 0.134 | 1,199.9 / 0.220 | 149.1 / 0.231 |
+| Quick-RRT\*-Connect | 897.2 / 0.048 | 1,202.3 / 0.254 | 149.2 / 0.070 |
+| Informed RRT\* | 896.2 / 0.114 | 1,201.7 / 0.180 | 149.0 / 0.166 |
+| BIT\* | 896.5 / 0.120 | 1,200.3 / 0.156 | 149.4 / 0.165 |
+| A\* | 962.8 / 0.264 | 1,258.9 / 0.189 | 153.9 / 0.741 |
+| Theta\* | 905.9 / 0.222 | 1,206.3 / 0.200 | 149.6 / 0.804 |
+| Visibility Graph | **895.7** / 0.264 | **1,194.3** / 0.048 | |
+| Contact Rewiring | **895.7** / 0.445 | **1,194.3** / 1.540 | **148.5** / 1.576 |
 
 **Obstacles move.** The cost is the action.
 
-|                        |  City crossing (3D) | Low-altitude traffic (3D) |    Eight lanes (2D) | Drifting clutter (2D) |
-| :--------------------- | ------------------: | ------------------------: | ------------------: | --------------------: |
-| RRT                    |     3,952.7 / 2.371 |             956.5 / 0.207 |     4,278.3 / 0.670 |      71,878.9 / 0.411 |
-| RRT-Connect            |     3,534.0 / 0.105 |             828.4 / 0.022 |     3,796.8 / 0.096 |      63,407.0 / 0.071 |
-| Triangular RRT         |     3,163.1 / 2.609 |             633.5 / 0.257 |     3,246.3 / 0.893 |      55,166.1 / 0.580 |
-| Triangular RRT-Connect |     2,852.5 / 0.148 |             541.7 / 0.024 |     2,825.3 / 0.129 |      46,115.1 / 0.080 |
-| RRT\*                  |     3,413.8 / 5.350 |             650.3 / 0.393 |     3,024.8 / 1.644 |      50,815.1 / 0.888 |
-| RRT\*-Connect          |     3,138.4 / 0.177 |             604.4 / 0.026 |     2,885.9 / 0.146 |      48,807.5 / 0.101 |
-| Quick-RRT\*            |     2,918.9 / 7.480 |             533.0 / 0.524 |     2,549.8 / 2.171 |      44,764.0 / 1.207 |
-| Quick-RRT\*-Connect    |     2,839.3 / 0.214 |             520.1 / 0.034 |     2,554.7 / 0.177 |      44,429.0 / 0.123 |
-| Informed RRT\*         |     3,201.4 / 5.676 |             483.0 / 0.395 |     2,700.3 / 1.671 |      44,864.4 / 0.893 |
-| BIT\*                  |    3,436.3 / 85.293 |             510.9 / 0.242 |     2,711.7 / 2.538 |      46,424.3 / 2.072 |
-| ST-RRT\*               |     4,130.4 / 0.061 |           1,034.6 / 0.026 |     4,929.0 / 0.107 |      89,336.1 / 0.061 |
-| SIPP                   |     3,554.3 / 1.522 |             626.4 / 0.883 |     3,353.4 / 3.907 |      55,440.7 / 0.513 |
-| Contact Rewiring       | **2,676.8** / 1.679 |         **456.4** / 0.682 | **2,432.0** / 1.507 |  **40,812.0** / 0.903 |
+| | City crossing (3D) | Low-altitude traffic (3D) | Eight lanes (2D) | Drifting clutter (2D) |
+|:---|---:|---:|---:|---:|
+| RRT | 3,952.7 / 2.538 | 956.5 / 0.283 | 4,278.3 / 0.799 | 71,878.9 / 0.576 |
+| RRT-Connect | 3,534.0 / 0.122 | 828.4 / 0.020 | 3,796.8 / 0.105 | 63,407.0 / 0.075 |
+| Triangular RRT | 3,163.1 / 2.811 | 633.5 / 0.261 | 3,248.5 / 0.995 | 55,166.1 / 0.517 |
+| Triangular RRT-Connect | 2,852.9 / 0.161 | 543.2 / 0.027 | 2,828.0 / 0.151 | 46,124.6 / 0.089 |
+| RRT\* | 3,413.8 / 6.151 | 650.3 / 0.481 | 3,035.4 / 2.001 | 51,019.2 / 1.057 |
+| RRT\*-Connect | 3,138.4 / 0.171 | 606.9 / 0.031 | 2,885.9 / 0.172 | 48,856.9 / 0.106 |
+| Quick-RRT\* | 2,918.9 / 6.972 | 534.2 / 0.596 | 2,569.4 / 2.610 | 44,768.3 / 1.365 |
+| Quick-RRT\*-Connect | 2,841.5 / 0.252 | 520.2 / 0.037 | 2,557.7 / 0.244 | 44,644.3 / 0.146 |
+| Informed RRT\* | 3,201.4 / 5.038 | 483.5 / 0.476 | 2,712.8 / 2.142 | 44,903.7 / 0.889 |
+| BIT\* | 3,448.8 / 85.738 | 512.9 / 0.268 | 2,730.0 / 3.704 | 46,331.7 / 2.188 |
+| ST-RRT\* | 4,127.9 / 0.068 | 1,035.1 / 0.032 | 4,927.8 / 0.115 | 89,413.1 / 0.083 |
+| SIPP | 3,554.3 / 1.337 | 626.4 / 0.969 | 3,353.4 / 4.701 | 55,440.7 / 0.470 |
+| Contact Rewiring | **2,676.8** / 1.583 | **456.4** / 0.703 | **2,432.0** / 1.909 | **40,812.0** / 0.942 |
 
-Every planner solved all its runs, except BIT\* with 42 of 50 in the city.
+Every planner solved all its runs, except BIT\* with 43 of 50 in the city.
 
 Contact Rewiring ends at the same cost with every one of the 50 seeds on all seven maps. On the two flat maps without
 motion that is the cost of the visibility graph, which is the best there is. The planners with two trees have a path

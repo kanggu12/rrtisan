@@ -12,7 +12,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Args)]
 pub struct Bench {
-    /// Map files
+    /// Map files, or names of examples such as city
     #[arg(required = true)]
     maps: Vec<PathBuf>,
     /// Planners, separated by commas; `all` for every one that suits the map

@@ -1,5 +1,5 @@
 // The pictures of the README, taken from the running program: `node pictures.mjs <folder> [name ...]`.
-// scripts/pictures.sh starts the program, runs this and puts the pictures into their frames.
+// scripts/pictures.py starts the program, runs this and puts the pictures into their frames.
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 

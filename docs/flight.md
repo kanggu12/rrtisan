@@ -69,20 +69,20 @@ A vehicle with neither radius nor margin is a point whose path lies on the walls
 
 ## What is measured
 
-| Value                  | Meaning                                                                                                                                                                |
-| :--------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Value | Meaning |
+| :--- | :--- |
 | Closest to an obstacle | Least distance between the ball of the vehicle and the drawn shapes. Below zero the ball has cut into one; whether the vehicle itself touched is told by the contacts. |
-| Farthest off the path  | On maps with moving obstacles from its place at the same time, on others from the line.                                                                                |
-| Greatest tilt          | Of the axis of the vehicle against the vertical.                                                                                                                       |
-| Energy of the rotors   | Joules, from the start to the end.                                                                                                                                     |
-| Jerk                   | Integral of the squared change of the acceleration, a common measure for smoothness.                                                                                   |
-| Arrived                | Not broken, and at the end within the radius and the margin of the goal.                                                                                               |
+| Farthest off the path | On maps with moving obstacles from its place at the same time, on others from the line. |
+| Greatest tilt | Of the axis of the vehicle against the vertical. |
+| Energy of the rotors | Joules, from the start to the end. |
+| Jerk | Integral of the squared change of the acceleration, a common measure for smoothness. |
+| Arrived | Not broken, and at the end within the radius and the margin of the goal. |
 
 The page **Flight**, tab **Wind**, and `rrtisan wind` fly many paths in stronger and stronger wind, each with another
 path, direction and gusts, and count those that arrive:
 
 ```console
-$ rrtisan wind examples/city.rrtmap -r 20 --time-ms 100
+$ rrtisan wind city -r 20 --time-ms 100
 flights that arrive, of 20
 wind                        margin      0      2      4      6      8     10     12
 contact                        0.8     20     20     20     20     17     11      9
@@ -102,11 +102,11 @@ On the tab **Planning again** and with `rrtisan fly`, some of the moving obstacl
 The vehicle learns the new velocities and plans the rest of its way from where it is, for the same time of arrival. All
 planners get the same changes.
 
-| Way             | What it does                                                                |
-| :-------------- | :-------------------------------------------------------------------------- |
-| `contact`       | Keeps its paths from cycle to cycle, and rewires what a change has reached. |
-| `contact:again` | Plans from nothing at every cycle, as all other planners do.                |
-| `contact:once`  | Flies the first path to the end.                                            |
+| Way | What it does |
+| :--- | :--- |
+| `contact` | Keeps its paths from cycle to cycle, and rewires what a change has reached. |
+| `contact:again` | Plans from nothing at every cycle, as all other planners do. |
+| `contact:once` | Flies the first path to the end. |
 
 **In hindsight** is the cost of the best path that was found with all changes known from the beginning. The cost of a
 flight is compared with that. The vehicle is a point with a velocity here; its mass comes in when the finished way is

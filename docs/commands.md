@@ -1,6 +1,7 @@
 # Commands
 
-`rrtisan COMMAND --help` lists every option. `-` in place of a map file reads the map from the standard input.
+`rrtisan COMMAND --help` lists every option. A map is a file, `-` for the standard input, or the name of an example:
+`rrtisan map examples` lists these.
 
 - [serve](#serve)
 - [run](#run)
@@ -25,7 +26,7 @@ The usual port is 8797. If it is taken, another free one is used, and the addres
 Plans one path and says what came of it.
 
 ```console
-$ rrtisan run examples/city.rrtmap -p contact --all-samples --fly --wind 6
+$ rrtisan run city -p contact --all-samples --fly --wind 6
 planner     Contact Rewiring
 length      253.4607
 action      2676.7626
@@ -51,9 +52,9 @@ long as no time limit ends the search.
 Runs every planner with many seeds and prints medians and quarters.
 
 ```bash
-rrtisan bench examples/*.rrtmap -r 50 --time-ms 200 --all-samples --samples 20000000
-rrtisan bench examples/city.rrtmap -p rrt-star,contact --csv > city.csv
-rrtisan bench examples/clutter.rrtmap --ompl-log logs
+rrtisan bench clutter city -r 50 --time-ms 200 --all-samples --samples 20000000
+rrtisan bench city -p rrt-star,contact --csv > city.csv
+rrtisan bench clutter --ompl-log logs
 ```
 
 Each run has one thread. `-j` says how many run at the same time; without it these are half of the logical processors,
@@ -71,7 +72,7 @@ A path that fails the check is counted as `wrong` in its row, and the command th
 Flies a map whose obstacles change their course, and plans again at every cycle.
 
 ```console
-$ rrtisan fly examples/city.rrtmap -r 5 --time-ms 100
+$ rrtisan fly city -r 5 --time-ms 100
 planner                        cost over best   ms/cycle   longest ms    rewired   arrived
 contact                     2677.69     0.03%       4.22        15.89        0 %       5/5
 contact:again               2677.69     0.03%       0.82        14.26          -       5/5
@@ -86,7 +87,7 @@ again](flight.md#planning-again) explains the three ways.
 Flies the paths of planners in stronger and stronger wind.
 
 ```bash
-rrtisan wind examples/city.rrtmap -p contact,informed-rrt-star --speeds 0,4,8,12 --margins 0.8,1.6
+rrtisan wind city -p contact,informed-rrt-star --speeds 0,4,8,12 --margins 0.8,1.6
 ```
 
 ## map

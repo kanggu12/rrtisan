@@ -38,7 +38,7 @@
 <p align="center">
   <a href="https://kanggu12.github.io/rrtisan/"><picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/badges/demo-dark.svg">
-    <img alt="Open it in the browser" src="docs/assets/badges/demo-light.svg">
+    <img alt="Try it in the browser" src="docs/assets/badges/demo-light.svg">
   </picture></a>
 </p>
 
@@ -111,7 +111,7 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
   visibility graph and more, [each with its source](docs/planners.md).
 - **One of them is new.** [Contact Rewiring](docs/contact-rewiring.md) pulls a path tight until it bends only where it
   touches an obstacle. In the city above, with 200 ms on one thread, the median of 50 seeds is 3,413.8 for RRT\*,
-  2,839.3 for Quick-RRT\*-Connect and 2,676.8 for Contact Rewiring. [All seven maps](docs/measuring.md#results).
+  2,841.5 for Quick-RRT\*-Connect and 2,676.8 for Contact Rewiring. [All seven maps](docs/measuring.md#results).
 - **Yours too.** Any program that reads and writes JSON [takes part in a comparison](docs/api.md#a-planner-of-your-own)
   and is checked like the others.
 - **Results for a paper.** Charts as SVG, tables for LaTeX, all runs as CSV or JSON, and logs for OMPL's statistics and

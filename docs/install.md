@@ -14,10 +14,10 @@ rrtisan is one file with the pages in it. It needs nothing else and writes nothi
 The commands in the [README](../README.md#quick-start) download the release for your system, compare its checksum, and
 put the program into `~/.local/bin`, on Windows into `%LOCALAPPDATA%\Programs\rrtisan`.
 
-| Setting            | Meaning                                         |
-| :----------------- | :---------------------------------------------- |
-| `RRTISAN_VERSION`  | Another release, such as `0.1.0`.               |
-| `RRTISAN_BIN_DIR`  | Another folder.                                 |
+| Setting | Meaning |
+| :--- | :--- |
+| `RRTISAN_VERSION` | Another release, such as `0.1.0`. |
+| `RRTISAN_BIN_DIR` | Another folder. |
 | `RRTISAN_BASE_URL` | Another place with the files, such as a mirror. |
 
 ```bash
@@ -29,13 +29,13 @@ curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.1.0/rrtisan-
 Take the archive for your system from the [releases](https://github.com/kanggu12/rrtisan/releases) and put the program
 anywhere:
 
-| System               | File                               |
-| :------------------- | :--------------------------------- |
-| Linux, x64           | `rrtisan-X.Y.Z-linux-x64.tar.gz`   |
-| Linux, arm64         | `rrtisan-X.Y.Z-linux-arm64.tar.gz` |
+| System | File |
+| :--- | :--- |
+| Linux, x64 | `rrtisan-X.Y.Z-linux-x64.tar.gz` |
+| Linux, arm64 | `rrtisan-X.Y.Z-linux-arm64.tar.gz` |
 | macOS, Apple silicon | `rrtisan-X.Y.Z-macos-arm64.tar.gz` |
-| macOS, Intel         | `rrtisan-X.Y.Z-macos-x64.tar.gz`   |
-| Windows, x64         | `rrtisan-X.Y.Z-windows-x64.zip`    |
+| macOS, Intel | `rrtisan-X.Y.Z-macos-x64.tar.gz` |
+| Windows, x64 | `rrtisan-X.Y.Z-windows-x64.zip` |
 
 The Linux files are linked statically and run on every distribution. The example maps are in each archive.
 
