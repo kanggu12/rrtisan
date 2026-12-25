@@ -57,9 +57,31 @@ fn steer(c: &Ctx, a: Event, b: Event) -> (Event, bool) {
     if far <= c.val.step { (b, true) } else { (a.lerp(b, c.val.step / far), false) }
 }
 
-/// Adds the way from a node toward `to`, if it is free. Returns the new node and whether it is `to`.
+/// Adds the way from the nearest node toward `to`, if it is free. Returns the new node and whether it is `to`.
 fn extend(c: &mut Ctx, t: &mut Tree, k: Kind, to: Event) -> Option<(u32, bool)> {
     let near = t.nearest(c, to)?;
+    branch(c, t, k, near, to)
+}
+
+/// Runs a tree toward an event, one `branch` after the other, until it is there or something is in the way.
+fn run_to(c: &mut Ctx, t: &mut Tree, e: Event, branch: impl Fn(&mut Ctx, &mut Tree, u32) -> Option<(u32, bool)>) -> Option<u32> {
+    let mut near = t.nearest(c, e)?;
+    loop {
+        let (m, there) = branch(c, t, near)?;
+        if there {
+            return Some(m);
+        }
+        // Rounding can leave no way on from the end of a branch at the very limit of the speed. Looking for the nearest
+        // node once more would find the old one, and put the same branch there again and again.
+        if c.stopped() || !t.causal(c.w, t.e[m as usize], e) {
+            return None;
+        }
+        near = m;
+    }
+}
+
+/// Adds the way from the node `near` toward `to`, if it is free.
+fn branch(c: &mut Ctx, t: &mut Tree, k: Kind, near: u32, to: Event) -> Option<(u32, bool)> {
     let from = t.e[near as usize];
     let (new, there) = steer(c, from, to);
     if new.gap2(from) < 1e-24 {
@@ -214,17 +236,9 @@ pub fn grow(c: &mut Ctx, k: Kind, a: &mut Tree, b: &mut Tree) {
         let (t, o) = if forward { (&mut *a, &mut *b) } else { (&mut *b, &mut *a) };
         if let Some((new, _)) = extend(c, t, k, to) {
             let e = t.e[new as usize];
-            // The other tree runs toward the new node until it arrives or something is in the way.
-            let mut last = NONE;
-            while let Some((m, there)) = extend(c, o, k, e) {
-                if there {
-                    joins.push(if forward { (new, m) } else { (m, new) });
-                    break;
-                }
-                if m == last || c.stopped() {
-                    break;
-                }
-                last = m;
+            // The other tree runs toward the new node.
+            if let Some(m) = run_to(c, o, e, |c, o, near| branch(c, o, k, near, e)) {
+                joins.push(if forward { (new, m) } else { (m, new) });
             }
         }
         // The best pair now, not only the newest.
@@ -276,19 +290,12 @@ pub fn restart(c: &mut Ctx) -> Option<Vec<Event>> {
         let (t, o) = if forward { (&mut a, &mut b) } else { (&mut b, &mut a) };
         if let Some((new, _)) = extend(c, t, CONNECT, to) {
             let e = t.e[new as usize];
-            let mut last = NONE;
-            while let Some((m, there)) = extend(c, o, CONNECT, e) {
-                if there {
-                    let (i, j) = if forward { (new, m) } else { (m, new) };
-                    let mut p = a.trail(i);
-                    p.reverse();
-                    p.extend(b.trail(j).into_iter().skip(1));
-                    return Some(p);
-                }
-                if m == last {
-                    break;
-                }
-                last = m;
+            if let Some(m) = run_to(c, o, e, |c, o, near| branch(c, o, CONNECT, near, e)) {
+                let (i, j) = if forward { (new, m) } else { (m, new) };
+                let mut p = a.trail(i);
+                p.reverse();
+                p.extend(b.trail(j).into_iter().skip(1));
+                return Some(p);
             }
         }
         forward = !forward;
@@ -325,9 +332,15 @@ pub fn earliest(c: &mut Ctx) {
         }
         to.t = t0 + (t1 - t0) * (to.t / end);
         let hit = if forward {
-            extend(c, &mut a, CONNECT, to).and_then(|(i, _)| reach(c, &mut b, a.e[i as usize], true, last).map(|j| (i, j)))
+            extend(c, &mut a, CONNECT, to).and_then(|(i, _)| {
+                let e = a.e[i as usize];
+                run_to(c, &mut b, e, |c, b, near| branch_early(c, b, near, e, last)).map(|j| (i, j))
+            })
         } else {
-            extend_early(c, &mut b, to, last).and_then(|(j, _)| reach(c, &mut a, b.e[j as usize], false, last).map(|i| (i, j)))
+            b.nearest(c, to).and_then(|near| branch_early(c, &mut b, near, to, last)).and_then(|(j, _)| {
+                let e = b.e[j as usize];
+                run_to(c, &mut a, e, |c, a, near| branch(c, a, CONNECT, near, e)).map(|i| (i, j))
+            })
         };
         if let Some((i, j)) = hit
             && b.cost[j as usize] < last
@@ -351,24 +364,8 @@ pub fn earliest(c: &mut Ctx) {
     }
 }
 
-/// Runs a tree toward an event until it is there.
-fn reach(c: &mut Ctx, t: &mut Tree, e: Event, early: bool, last: f64) -> Option<u32> {
-    let mut old = NONE;
-    loop {
-        let (m, there) = if early { extend_early(c, t, e, last)? } else { extend(c, t, CONNECT, e)? };
-        if there {
-            return Some(m);
-        }
-        if m == old {
-            return None;
-        }
-        old = m;
-    }
-}
-
 /// Adds a node to the tree of the goal under the neighbour with the earliest arrival, and rewires by it.
-fn extend_early(c: &mut Ctx, t: &mut Tree, to: Event, last: f64) -> Option<(u32, bool)> {
-    let near = t.nearest(c, to)?;
+fn branch_early(c: &mut Ctx, t: &mut Tree, near: u32, to: Event, last: f64) -> Option<(u32, bool)> {
     let from = t.e[near as usize];
     let (new, there) = steer(c, from, to);
     if new.gap2(from) < 1e-24 {

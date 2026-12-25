@@ -117,3 +117,18 @@ fn the_proof_confirms_the_best_path() {
     println!("{} {:?} {} {} ms", r.note, r.cost, r.bound, r.counts.plan_ms);
     assert!(r.note.contains("exact") && (r.bound - r.cost.unwrap()).abs() < 5e-3, "{} {:?} {}", r.note, r.cost, r.bound);
 }
+
+/// A branch at the very limit of the speed may end where rounding leaves no way on. Two trees that run toward each
+/// other once put the same node there for ever; these seeds did.
+#[test]
+fn trees_that_meet_at_the_limit_of_the_speed_come_to_an_end() {
+    let s = Scene::read(include_str!("../../../examples/lanes.rrtmap")).unwrap();
+    for planner in ["rrt-connect", "tri-rrt-connect", "rrt-star-connect", "quick-rrt-star-connect", "st-rrt-star", "contact"] {
+        for seed in [5, 19, 27] {
+            let set = Settings { planner: planner.into(), seed, samples: 5000, stop_at_goal: false, time_ms: Some(2000.0), ..Default::default() };
+            let r = go(&s, &set);
+            // More nodes than samples come only from branches that lead somewhere.
+            assert!(r.counts.nodes < 400_000 && r.verdict.ok, "{planner} seed {seed}: {:?} {:?}", r.counts, r.verdict);
+        }
+    }
+}
