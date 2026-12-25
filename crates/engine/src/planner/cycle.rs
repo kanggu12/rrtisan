@@ -5,7 +5,7 @@
 //! that they touch, rewires only the interval that a change has reached, and lets a few new restarts compete.
 //! `again` starts a planner from nothing. `once` flies the first path to the end.
 
-use super::{Ctx, Settings, Values, contact, info, refuses, start};
+use super::{Clock, Ctx, Go, Settings, Values, contact, info, refuses, start};
 use crate::check::{Verdict, distance_to, judge};
 use crate::math::{Event, Rng, V3, action, ev};
 use crate::scene::{Key, Motion, Pt, Scene};
@@ -84,7 +84,7 @@ type Kept = Vec<(Event, Option<usize>)>;
 /// Paths that are kept from cycle to cycle.
 const POOL: usize = 8;
 
-pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx) -> bool) -> Result<Flown, String> {
+pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Result<Flown, String> {
     let p = info(&set.planner).ok_or_else(|| format!("there is no planner \"{}\"", set.planner))?;
     if !["cycle", "again", "once"].contains(&d.how.as_str()) {
         return Err(format!("there is no way to plan again called \"{}\"", d.how));
@@ -99,6 +99,7 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &dyn Fn() -> f64, go: 
     if let Some(why) = refuses(p, &first) {
         return Err(why);
     }
+    set.check(&first)?;
     let end = first.goal;
     if !(d.every > 0.0 && end.t / d.every <= 1000.0) {
         return Err("every must be positive and give a thousand cycles at most".into());
@@ -312,6 +313,10 @@ fn turn(s: &mut Scene, (share, change): (f64, f64), t: f64, end: Event, g: &mut 
 
 /// Where a path is at a time.
 fn at(p: &[Event], t: f64) -> Event {
+    // Whoever has arrived early stays.
+    if p.len() < 2 || t >= p[p.len() - 1].t {
+        return ev(p[p.len() - 1].q, t);
+    }
     let k = p.iter().position(|e| e.t >= t).unwrap_or(p.len() - 1).max(1);
     let (a, b) = (p[k - 1], p[k]);
     ev(a.q + (b.q - a.q) * ((t - a.t) / (b.t - a.t)).clamp(0.0, 1.0), t)

@@ -1,6 +1,6 @@
 //! How much wind the paths of a planner stand: the same flights in stronger and stronger wind.
 
-use crate::{Tune, read_map, say, with_margin};
+use crate::{Tune, alone, read_map, say, seeds, with_margin};
 use clap::Args;
 use rrtisan_engine::exact::each;
 use rrtisan_engine::fly::{Flight, fly};
@@ -13,18 +13,19 @@ use std::time::Instant;
 
 #[derive(Args)]
 pub struct Wind {
+    /// Map file, the name of an example such as city, or - for standard input
     map: PathBuf,
     /// Planners, separated by commas
     #[arg(short, long, default_value = "contact,quick-rrt-star-connect,rrt-connect", value_delimiter = ',')]
     planners: Vec<String>,
-    /// Mean winds in metres per second
+    /// Mean winds in meters per second
     #[arg(long, default_value = "0,2,4,6,8,10,12", value_delimiter = ',')]
     speeds: Vec<f64>,
     /// Distances to the obstacles beyond the radius that planners keep, in place of the one in the map
     #[arg(long, value_delimiter = ',')]
     margins: Vec<f64>,
     /// Flights for each planner, margin and wind, each with another path, direction and gusts
-    #[arg(short, long, default_value_t = 20)]
+    #[arg(short, long, default_value_t = 20, value_parser = clap::value_parser!(u64).range(1..=100_000))]
     runs: u64,
     /// Where the wind blows to, in degrees; without it every flight has another direction
     #[arg(long, value_name = "DEGREES", allow_negative_numbers = true)]
@@ -50,64 +51,73 @@ pub fn direction(seed: u64) -> f64 {
 pub fn wind(a: &Wind) -> Result<bool, String> {
     let map = read_map(&a.map)?;
     let margins: Vec<Option<f64>> = if a.margins.is_empty() { vec![a.tune.margin] } else { a.margins.iter().copied().map(Some).collect() };
-    let mut plans = Vec::new();
+    // A row for every planner and margin, with a path for every seed in it.
+    let mut rows = Vec::new();
     for p in &a.planners {
         for &m in &margins {
-            for k in 0..a.runs {
-                let mut set = a.tune.settings(p, a.seed + k)?;
-                set.threads = 1;
-                plans.push((p.clone(), with_margin(map.clone(), m), set));
-            }
+            rows.push((p.trim().to_string(), with_margin(map.clone(), m)));
+        }
+    }
+    let mut plans = Vec::new();
+    for (k, (p, _)) in rows.iter().enumerate() {
+        for seed in seeds(a.seed, a.runs)? {
+            let mut set = a.tune.settings(p, seed)?;
+            alone(&mut set);
+            // What the planners can do, and not the first path that comes along.
+            set.stop_at_goal = false;
+            plans.push((k, set));
         }
     }
     let n = threads().div_ceil(2);
-    let paths: Vec<Vec<Event>> = each(&plans, n, |(_, s, set)| {
+    let paths: Vec<Vec<Event>> = each(&plans, n, |(k, set)| {
         let t = Instant::now();
-        let w = World::new(s)?;
-        Ok(run(s, &w, set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_| true)?.0.path)
+        let s = &rows[*k].1;
+        Ok(run(s, &World::new(s)?, set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_, _| true)?.0.path)
     })
     .into_iter()
     .collect::<Result<_, String>>()?;
     let mut jobs = Vec::new();
-    for (i, p) in plans.iter().enumerate() {
-        for &speed in &a.speeds {
-            let seed = p.2.seed;
-            jobs.push((i, Air { speed, to: a.wind_to.unwrap_or_else(|| direction(seed)), gusts: a.gusts, seed }));
+    for (i, (_, set)) in plans.iter().enumerate() {
+        for (j, &speed) in a.speeds.iter().enumerate() {
+            let seed = set.seed;
+            jobs.push((i, j, Air { speed, to: a.wind_to.unwrap_or_else(|| direction(seed)), gusts: a.gusts, seed }));
         }
     }
-    let all: Vec<Option<Flight>> = each(&jobs, n, |&(i, w)| {
-        let mut f = fly(&plans[i].1, &paths[i], w);
+    let all: Vec<Option<Flight>> = each(&jobs, n, |&(i, _, w)| {
+        let mut f = fly(&rows[plans[i].0].1, &paths[i], w);
         if let Some(f) = &mut f {
             f.forget();
         }
         f
     });
     if a.json {
-        let list: Vec<_> = jobs
-            .iter()
-            .zip(&all)
-            .map(|((i, w), f)| serde_json::json!({ "planner": plans[*i].0, "margin": plans[*i].1.vehicle.margin, "seed": plans[*i].2.seed, "wind": w, "flight": f }))
-            .collect();
+        let one = |((i, _, w), f): (&(usize, usize, Air), &Option<Flight>)| {
+            let (k, set) = &plans[*i];
+            serde_json::json!({ "planner": rows[*k].0, "margin": rows[*k].1.vehicle.margin, "seed": set.seed, "wind": w, "flight": f })
+        };
+        let list: Vec<_> = jobs.iter().zip(&all).map(one).collect();
         say(&serde_json::to_string(&list).map_err(|e| e.to_string())?);
         return Ok(true);
     }
-    say(&format!("flights that arrive, of {}\n{:26}{:>8}", a.runs, "wind", "margin"));
+    // A planner that always finds the best path flies the same one each time.
+    say(&format!("flights that arrive, of {}\n{:26}{:>8}{:>8}", a.runs, "wind", "margin", "paths"));
     a.speeds.iter().for_each(|w| say(&format!("{w:>7}")));
     say("\n");
-    for p in &a.planners {
-        for m in &margins {
-            let m = with_margin(map.clone(), *m).vehicle.margin;
-            say(&format!("{p:26}{m:>8}"));
-            for &w in &a.speeds {
-                let n = jobs
-                    .iter()
-                    .zip(&all)
-                    .filter(|((i, x), f)| plans[*i].0 == *p && plans[*i].1.vehicle.margin == m && x.speed == w && f.as_ref().is_some_and(|f| f.arrived))
-                    .count();
-                say(&format!("{n:>7}"));
-            }
-            say("\n");
+    for (k, (p, s)) in rows.iter().enumerate() {
+        let mut own: Vec<Vec<[u64; 4]>> = Vec::new();
+        for (_, path) in plans.iter().zip(&paths).filter(|(x, path)| x.0 == k && !path.is_empty()) {
+            // Equal to a millionth, as the order of the last operations may differ.
+            let r = |x: f64| (x * 1e6).round().to_bits();
+            own.push(path.iter().map(|e| [r(e.q.x), r(e.q.y), r(e.q.z), r(e.t)]).collect());
         }
+        own.sort_unstable();
+        own.dedup();
+        say(&format!("{p:26}{:>8}{:>8}", s.vehicle.margin, own.len()));
+        for j in 0..a.speeds.len() {
+            let n = jobs.iter().zip(&all).filter(|((i, at, _), f)| plans[*i].0 == k && *at == j && f.as_ref().is_some_and(|f| f.arrived)).count();
+            say(&format!("{n:>7}"));
+        }
+        say("\n");
     }
     Ok(true)
 }

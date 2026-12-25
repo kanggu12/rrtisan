@@ -30,7 +30,7 @@ pub extern "C" fn room(n: usize) -> *mut u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn call() -> usize {
     let input = INPUT.take();
-    let out = call_bytes(&input, &|| now(), &|c| progress(c.samples as f64, c.best_cost) != 0);
+    let out = call_bytes(&input, &|| now(), &|samples, best| progress(samples as f64, best) != 0);
     let n = out.len();
     OUTPUT.set(out);
     n

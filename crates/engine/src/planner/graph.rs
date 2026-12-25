@@ -103,7 +103,7 @@ pub fn visibility(c: &mut Ctx) {
         let cost = w.path_cost(&p);
         c.offer(p, cost);
         c.bound = cost;
-        c.note = "exact: no shorter path exists".into();
+        c.note = format!("{} no shorter path exists", w.exact());
     }
 }
 

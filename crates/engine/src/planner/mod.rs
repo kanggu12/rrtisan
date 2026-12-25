@@ -61,6 +61,9 @@ pub struct Settings {
     /// Speed of the vehicle on the grid of SIPP.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub speed: Option<f64>,
+    /// Length that counts as much as one second when planners look for the events nearby.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pace: Option<f64>,
     /// Search for a proof that no better path exists, after the contact planner is done.
     pub prove: bool,
     /// Candidates per round of the contact planner.
@@ -97,6 +100,7 @@ impl Default for Settings {
             epsilon: None,
             cell: None,
             speed: None,
+            pace: None,
             prove: false,
             batch: 8,
             per_batch: 100,
@@ -105,6 +109,45 @@ impl Default for Settings {
             mix: 0.1,
             edges: 0.5,
         }
+    }
+}
+
+impl Settings {
+    /// The first setting that no planner could work with, and whether start and goal are free.
+    pub fn check(&self, w: &World) -> Result<(), String> {
+        let whole = |name: &str, x: usize, most: usize| if (1..=most).contains(&x) { Ok(()) } else { Err(format!("{name} must lie between 1 and {most}")) };
+        whole("samples", self.samples, 20_000_000)?;
+        whole("batch", self.batch, 4096)?;
+        whole("per_batch", self.per_batch, 1_000_000)?;
+        for (name, x) in [("mix", self.mix), ("edges", self.edges), ("goal_bias", self.goal_bias)] {
+            if !(0.0..=1.0).contains(&x) {
+                return Err(format!("{name} must lie between 0 and 1"));
+            }
+        }
+        if self.time_ms.is_some_and(|m| m.is_nan() || m < 0.0) {
+            return Err("time_ms must not be negative".into());
+        }
+        for (name, x, all) in [
+            ("post", &self.post, &["none", "shortcut", "midpoint", "bisect", "contact"][..]),
+            ("post_mode", &self.post_mode, &["once", "repeat", "fine"]),
+            ("ranking", &self.ranking, &["network", "cost", "random"]),
+        ] {
+            if !all.contains(&x.as_str()) {
+                return Err(format!("{name} is \"{x}\", but must be one of {}", all.join(", ")));
+            }
+        }
+        // Branches of no length would never arrive.
+        let least = 1e-6 * (w.hi - w.lo).len();
+        if self.step.is_some_and(|x| x < least) {
+            return Err(format!("step must be at least {least:.3e}, a millionth of the map"));
+        }
+        for (what, e) in [("start", w.start), ("goal", w.goal)] {
+            // Planners take the obstacles that much larger, so none of them could leave a place at a wall.
+            if !w.free_at(e, crate::world::MARGIN) {
+                return Err(format!("the {what} lies inside an obstacle, or not farther from one than the radius of the vehicle and its margin"));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -132,7 +175,8 @@ impl Values {
         let step = positive(s.step, "step")?.unwrap_or(round(side * 0.05));
         // A second counts as a small part of the way that the vehicle makes in it: events that are near in space
         // are good parents even if they are some time apart.
-        let pace = if w.moving { w.vmax * 0.1 } else { 0.0 };
+        let pace = positive(s.pace, "pace")?.unwrap_or(round(w.vmax * 0.2));
+        let pace = if w.moving { pace } else { 0.0 };
         let dim = (w.dim + w.moving as usize) as f64;
         // The bound for asymptotic optimality of RRT* with the volume of the whole map, and a tenth more.
         let ball = [0.0, 2.0, std::f64::consts::PI, 4.18879020478639, 4.93480220054468][dim as usize];
@@ -175,12 +219,12 @@ pub struct Info {
     pub uses: &'static [&'static str],
 }
 
-const TREE: &[&str] = &["seed", "samples", "stop_at_goal", "step", "goal_bias", "skip_blocked", "informed"];
-const PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "skip_blocked", "informed"];
-const STAR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "goal_bias", "skip_blocked", "informed"];
-const STAR_PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "skip_blocked", "informed"];
-const QUICK: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "depth", "goal_bias", "skip_blocked", "informed"];
-const QUICK_PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "depth", "skip_blocked", "informed"];
+const TREE: &[&str] = &["seed", "samples", "stop_at_goal", "step", "goal_bias", "skip_blocked", "informed", "pace"];
+const PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "skip_blocked", "informed", "pace"];
+const STAR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "goal_bias", "skip_blocked", "informed", "pace"];
+const STAR_PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "skip_blocked", "informed", "pace"];
+const QUICK: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "depth", "goal_bias", "skip_blocked", "informed", "pace"];
+const QUICK_PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "depth", "skip_blocked", "informed", "pace"];
 
 macro_rules! info {
     ($id:literal, $name:literal, $source:literal, $idea:literal, $flat:literal $space:literal $still:literal $moving:literal, $uses:expr) => {
@@ -198,13 +242,13 @@ pub const PLANNERS: &[Info] = &[
     info!("quick-rrt-star", "Quick-RRT*", "Jeong, Lee and Kim 2019", "RRT* that also tries the ancestors of its neighbours as parents.", 1 1 1 1, QUICK),
     info!("quick-rrt-star-connect", "Quick-RRT*-Connect", "Jeong, Lee and Kim 2019; Klemm et al. 2015", "Two Quick-RRT* trees that run toward each other.", 1 1 1 1, QUICK_PAIR),
     info!("informed-rrt-star", "Informed RRT*", "Gammell et al. 2014", "RRT* that samples only where a better path can pass.", 1 1 1 1, STAR),
-    info!("bit-star", "BIT*", "Gammell et al. 2015", "Draws samples in batches and checks their lines in the order of the cost they promise.", 1 1 1 1, &["seed", "samples", "per_batch", "stop_at_goal"]),
+    info!("bit-star", "BIT*", "Gammell et al. 2015", "Draws samples in batches and checks their lines in the order of the cost they promise.", 1 1 1 1, &["seed", "samples", "per_batch", "stop_at_goal", "pace"]),
     info!("visibility-graph", "Visibility Graph", "Lozano-Pérez and Wesley 1979", "Searches the lines between corners that see each other. Exact on flat maps.", 1 0 1 0, &[]),
     info!("a-star", "A*", "Hart et al. 1968", "Searches a grid with straight and diagonal steps.", 1 1 1 0, &["cell"]),
     info!("theta-star", "Theta*", "Nash et al. 2007", "A* whose nodes hang from any ancestor in sight.", 1 1 1 0, &["cell"]),
-    info!("st-rrt-star", "ST-RRT*", "Grothe et al. 2022", "Two trees in space-time that look for the earliest arrival.", 1 1 0 1, &["seed", "samples", "stop_at_goal", "step", "gamma", "reach"]),
+    info!("st-rrt-star", "ST-RRT*", "Grothe et al. 2022", "Two trees in space-time that look for the earliest arrival.", 1 1 0 1, &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "pace"]),
     info!("sipp", "SIPP", "Phillips and Likhachev 2011", "A* over the periods in which the cells of a grid stay free.", 1 1 0 1, &["cell", "speed"]),
-    info!("contact", "Contact Rewiring", "Kang 2026", "Pulls paths from RRT-Connect tight until they bend exactly where they touch.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "ranking", "mix", "edges", "prove"]),
+    info!("contact", "Contact Rewiring", "Kang 2026", "Pulls paths from RRT-Connect tight until they bend exactly where they touch.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "ranking", "mix", "edges", "pace", "prove"]),
 ];
 
 pub fn info(id: &str) -> Option<&'static Info> {
@@ -306,6 +350,12 @@ pub struct Hint {
     pub t: f64,
 }
 
+/// Tells the milliseconds.
+pub type Clock<'a> = dyn Fn() -> f64 + Sync + 'a;
+
+/// Asked now and then with the samples so far and the best cost; a planner stops when it answers false.
+pub type Go<'a> = dyn Fn(usize, f64) -> bool + Sync + 'a;
+
 /// Everything around a planner while it runs.
 pub struct Ctx<'a> {
     pub w: &'a World,
@@ -326,10 +376,9 @@ pub struct Ctx<'a> {
     pub threads: usize,
     /// Edges beside which most samples are drawn, if there are any.
     pub hints: Vec<Hint>,
-    clock: &'a dyn Fn() -> f64,
+    clock: &'a Clock<'a>,
     born: f64,
-    /// Asked now and then; a planner stops when it answers false.
-    go: &'a dyn Fn(&Ctx) -> bool,
+    go: &'a Go<'a>,
     stopped: bool,
     frame: Frame,
 }
@@ -346,7 +395,7 @@ struct Frame {
 }
 
 impl<'a> Ctx<'a> {
-    pub fn new(w: &'a World, set: Settings, val: Values, seed: u64, trace: bool, clock: &'a dyn Fn() -> f64, go: &'a dyn Fn(&Ctx) -> bool) -> Ctx<'a> {
+    pub fn new(w: &'a World, set: Settings, val: Values, seed: u64, trace: bool, clock: &'a Clock<'a>, go: &'a Go<'a>) -> Ctx<'a> {
         let d = (w.goal.q - w.start.q).unit();
         // Any two directions that are square to the line from start to goal.
         let side = if w.dim == 2 { v3(-d.y, d.x, 0.0) } else { d.cross(if d.x.abs() < 0.6 { v3(1., 0., 0.) } else { v3(0., 1., 0.) }).unit() };
@@ -408,7 +457,7 @@ impl<'a> Ctx<'a> {
 
     /// Lets the outside look in and checks the time limit.
     pub fn pause(&mut self) -> bool {
-        if self.set.time_ms.is_some_and(|m| self.clock_ms() >= m) || !(self.go)(self) {
+        if !self.keep_going() {
             self.stopped = true;
         }
         !self.stopped
@@ -416,7 +465,7 @@ impl<'a> Ctx<'a> {
 
     /// Like `pause`, for work that cannot change the run while it goes on.
     pub fn keep_going(&self) -> bool {
-        self.set.time_ms.is_none_or(|m| self.clock_ms() < m) && (self.go)(self)
+        self.set.time_ms.is_none_or(|m| self.clock_ms() < m) && (self.go)(self.samples, self.best_cost)
     }
 
     pub fn stopped(&self) -> bool {
@@ -721,42 +770,20 @@ pub fn adopt(s: &Scene, w: &World, mut path: Vec<Event>, name: &str, seed: u64, 
 }
 
 /// Plans on a map. `clock` gives milliseconds; `go` is asked now and then and can end the run.
-pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx) -> bool) -> Result<(Run, Option<Trace>), String> {
+pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &Clock, go: &Go) -> Result<(Run, Option<Trace>), String> {
     let p = info(&set.planner).ok_or_else(|| format!("there is no planner \"{}\"", set.planner))?;
     if let Some(why) = refuses(p, w) {
         return Err(why);
     }
-    if set.samples == 0 || set.samples > 20_000_000 {
-        return Err("samples must lie between 1 and 20000000".into());
-    }
-    if set.per_batch == 0 {
-        return Err("per_batch must be positive".into());
-    }
-    if !(0.0..=1.0).contains(&set.goal_bias) {
-        return Err("goal_bias must lie between 0 and 1".into());
-    }
-    if !["none", "shortcut", "midpoint", "bisect", "contact"].contains(&set.post.as_str()) {
-        return Err(format!("there is no improvement \"{}\"", set.post));
-    }
-    if !["once", "repeat", "fine"].contains(&set.post_mode.as_str()) {
-        return Err(format!("there is no post_mode \"{}\"", set.post_mode));
-    }
-    for (name, x) in [("mix", set.mix), ("edges", set.edges)] {
-        if !(0.0..=1.0).contains(&x) {
-            return Err(format!("{name} must lie between 0 and 1"));
-        }
-    }
-    if !["network", "cost", "random"].contains(&set.ranking.as_str()) {
-        return Err(format!("there is no ranking \"{}\"", set.ranking));
-    }
-    for (what, e) in [("start", w.start), ("goal", w.goal)] {
-        if !w.free_at(e, -1e-6) {
-            return Err(format!("the {what} lies inside an obstacle or closer to one than the radius of the vehicle and its margin"));
-        }
-    }
+    set.check(w)?;
     let val = Values::of(w, set)?;
     let mut c = Ctx::new(w, set.clone(), val, set.seed, trace, clock, go);
-    start(&mut c, p.id);
+    if !w.moving && w.start.q == w.goal.q {
+        c.offer(vec![w.start, w.goal], 0.0);
+        c.note = "exact: the start is the goal".into();
+    } else {
+        start(&mut c, p.id);
+    }
     c.mark();
     let plan_ms = c.clock_ms();
     let mut raw = Vec::new();

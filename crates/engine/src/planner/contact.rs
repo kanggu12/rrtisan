@@ -3,7 +3,7 @@
 //! A path from RRT-Connect is contracted once, which costs little and tells which edges it touches. The candidate
 //! that promises the best result is then pulled tight. Later rounds sample only where a better path can pass.
 
-use super::{Ctx, Hint, Settings, Values, post, rrt};
+use super::{Clock, Ctx, Go, Hint, Settings, Values, graph, post, rrt};
 use crate::exact::{certify, each};
 use crate::math::{Event, Rng};
 use crate::net::{self, Sight};
@@ -32,8 +32,8 @@ const PATIENCE: usize = 1000;
 /// Grows a pair of trees with random numbers of its own and contracts the path once. Nothing here depends on
 /// other restarts of the round, so any number of threads gives the same result.
 #[allow(clippy::too_many_arguments)]
-fn restart(w: &World, set: &Settings, val: Values, seed: u64, best: f64, hints: &[Hint], limit: usize, trace: bool) -> Restart {
-    let mut c = Ctx::new(w, Settings { samples: limit, time_ms: None, ..set.clone() }, val, seed, trace, &|| 0.0, &|_| true);
+fn restart(w: &World, set: &Settings, val: Values, seed: u64, best: f64, hints: &[Hint], limit: usize, trace: bool, clock: &Clock, go: &Go) -> Restart {
+    let mut c = Ctx::new(w, Settings { samples: limit, ..set.clone() }, val, seed, trace, clock, go);
     c.best_cost = best;
     // Some restarts look everywhere, others beside the edges at which a better path can bend. Which is better depends
     // on the map.
@@ -73,9 +73,14 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
         c.mark();
         let patience = if best.is_finite() { PATIENCE } else { left };
         let hints = if best.is_finite() { Rewirer::new(&c.probe).promising(best) } else { Vec::new() };
-        let one = |s: u64| restart(w, &set, val, s, best, &hints, left.min(patience), trace);
+        // What is left of the time, and what the outside says, count for the restarts too: on a map without a way
+        // one of them would use up all samples.
+        let set = Settings { time_ms: set.time_ms.map(|m| m - c.clock_ms()), ..set };
+        let (clock, go, before) = (c.clock, c.go, c.samples);
+        let go = |n: usize, _: f64| go(before + n, best);
+        let one = |s: u64, most: usize| restart(w, &set, val, s, best, &hints, most.min(patience), trace, clock, &go);
         let all = if threads > 1 {
-            each(&seeds, threads, |&s| one(s))
+            each(&seeds, threads, |&s| one(s, left))
         } else {
             // One after the other, the restarts beyond the limit need not even begin.
             let mut used = 0;
@@ -84,7 +89,7 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
                 if used >= left {
                     break;
                 }
-                let r = one(s);
+                let r = one(s, left - used);
                 used += r.samples;
                 all.push(r);
             }
@@ -92,10 +97,15 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
         };
         threads = if threads > 1 || c.clock_ms() - began > 2.0 { c.threads } else { 1 };
         let mut set: Vec<Candidate> = Vec::new();
-        for r in all {
-            // Restarts beyond the limit of samples count as not done, whoever computed them.
-            if c.samples >= c.set.samples {
+        for (mut r, &s) in all.into_iter().zip(&seeds) {
+            // Restarts beyond the limit of samples count as not done, whoever computed them, and one that went past it
+            // is done again up to there.
+            let rest = c.set.samples - c.samples;
+            if rest == 0 {
                 break;
+            }
+            if r.samples > rest {
+                r = one(s, rest);
             }
             c.samples += r.samples;
             c.nodes += r.nodes;
@@ -143,15 +153,25 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
     }
     c.note = format!("{rounds} rounds, {tight} paths pulled tight");
     if c.set.prove && !c.best.is_empty() {
-        let best = c.best.clone();
-        let me = &*c;
-        let proof = certify(w, &best, me.threads, &|_| me.keep_going());
-        c.bound = proof.bound.max(c.bound);
-        if let Some(p) = proof.path {
-            let cost = w.path_cost(&p);
-            c.offer(p, cost);
+        let note = std::mem::take(&mut c.note);
+        if w.dim == 2 && !w.moving {
+            // In the plane the corners that see each other hold the shortest path, and searching them is quicker.
+            graph::visibility(c);
+            if c.note.is_empty() {
+                c.note = "the proof was not finished".into();
+            }
+        } else {
+            let best = c.best.clone();
+            let me = &*c;
+            let proof = certify(w, &best, me.threads, &|_| me.keep_going());
+            c.bound = proof.bound.max(c.bound);
+            if let Some(p) = proof.path {
+                let cost = w.path_cost(&p);
+                c.offer(p, cost);
+            }
+            c.note = proof.note;
         }
-        c.note = format!("{}; {}", c.note, proof.note);
+        c.note = format!("{note}; {}", c.note);
     }
 }
 
@@ -199,8 +219,10 @@ pub fn lessons(w: &World, set: &Settings, rounds: usize) -> Result<Vec<Lesson>, 
         let mut costs: Vec<f64> = Vec::new();
         let hints = if best.is_finite() { Rewirer::new(&Probe::new(w)).promising(best) } else { Vec::new() };
         for _ in 0..set.batch {
-            let c = Ctx::new(w, set.clone(), val, 1, false, &|| 0.0, &|_| true);
-            let Some((_, mut x)) = restart(w, &Settings { informed: true, ..set.clone() }, val, rng.bits(), best, &hints, set.samples, false).path else {
+            let c = Ctx::new(w, set.clone(), val, 1, false, &|| 0.0, &|_, _| true);
+            let Some((_, mut x)) =
+                restart(w, &Settings { informed: true, ..set.clone() }, val, rng.bits(), best, &hints, set.samples, false, &|| 0.0, &|_, _| true).path
+            else {
                 continue;
             };
             let cost = length(&c, &x);

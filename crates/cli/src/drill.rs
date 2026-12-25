@@ -1,6 +1,6 @@
 //! Flights in which the obstacles change their course, for one planner or several over many seeds.
 
-use crate::{Tune, read_map, say, with_margin};
+use crate::{Tune, alone, read_map, say, seeds, told, with_margin};
 use clap::Args;
 use rrtisan_engine::exact::each;
 use rrtisan_engine::planner::cycle::{Drill, Flown, drill};
@@ -10,13 +10,14 @@ use std::time::Instant;
 
 #[derive(Args)]
 pub struct Fly {
+    /// Map file, the name of an example such as city, or - for standard input
     map: PathBuf,
     /// Planners, separated by commas. `contact` keeps its paths from cycle to cycle, the others start again;
     /// `contact:again` and `contact:once` fly it without that
     #[arg(short, long, default_value = "contact,contact:again,rrt-connect", value_delimiter = ',')]
     planners: Vec<String>,
     /// Flights per planner, each with other changes
-    #[arg(short, long, default_value_t = 1)]
+    #[arg(short, long, default_value_t = 1, value_parser = clap::value_parser!(u64).range(1..=100_000))]
     runs: u64,
     /// Seconds between two cycles
     #[arg(long, default_value_t = 1.0)]
@@ -48,41 +49,48 @@ fn middle(mut v: Vec<f64>) -> f64 {
 pub fn fly(a: &Fly) -> Result<bool, String> {
     let s = with_margin(read_map(&a.map)?, a.tune.margin);
     let mut jobs = Vec::new();
-    for name in &a.planners {
+    seeds(a.changes, a.runs)?;
+    let first = seeds(a.seed, a.runs)?;
+    let planners: Vec<String> = a.planners.iter().map(|p| p.trim().to_string()).collect();
+    for name in &planners {
         let (id, how) = name.split_once(':').unwrap_or((name, if name == "contact" { "cycle" } else { "again" }));
-        for k in 0..a.runs {
-            let mut set = a.tune.settings(id, a.seed + k)?;
+        for (k, seed) in first.clone().enumerate() {
+            let k = k as u64;
+            let mut set = a.tune.settings(id, seed)?;
             // Flights run side by side, so that each planner has one thread.
-            set.threads = if a.runs > 1 { 1 } else { set.threads };
+            if a.runs > 1 {
+                alone(&mut set);
+            }
             jobs.push((name.clone(), set, Drill { how: how.into(), every: a.every, change: a.change, share: a.share, seed: a.changes + k }));
         }
     }
     let n = if a.runs > 1 { threads().div_ceil(2) } else { 1 };
     let all = each(&jobs, n, |(_, set, d)| {
         let t = Instant::now();
-        drill(&s, set, d, &|| t.elapsed().as_secs_f64() * 1000.0, &|_| true)
+        drill(&s, set, d, &|| t.elapsed().as_secs_f64() * 1000.0, &|_, _| true)
     });
     let all: Vec<Flown> = all.into_iter().collect::<Result<_, _>>()?;
+    let good = all.iter().any(|r| r.verdict.ok);
     if a.json {
         say(&serde_json::to_string(&all).map_err(|e| e.to_string())?);
-        return Ok(true);
+        return Ok(good);
     }
-    say(&format!("{:24} {:>10} {:>9} {:>10} {:>12} {:>10} {:>9}\n", "planner", "cost", "over best", "ms/cycle", "longest ms", "rewired", "arrived"));
-    for name in &a.planners {
+    say(&format!("{:24} {:>10} {:>11} {:>10} {:>12} {:>10} {:>9}\n", "planner", "cost", "% over best", "ms/cycle", "longest ms", "rewired", "arrived"));
+    for name in &planners {
         let r: Vec<&Flown> = jobs.iter().zip(&all).filter(|(j, _)| j.0 == *name).map(|(_, r)| r).collect();
         let ok: Vec<&&Flown> = r.iter().filter(|r| r.verdict.ok).collect();
         let steps: Vec<_> = r.iter().flat_map(|r| &r.steps[1..]).collect();
         let (some, of): (usize, usize) = steps.iter().filter(|s| s.kept > 0).fold((0, 0), |x, s| (x.0 + s.rewired, x.1 + s.corners));
         say(&format!(
-            "{:24} {:>10.2} {:>8.2}% {:>10.2} {:>12.2} {:>10} {:>9}\n",
+            "{:24} {:>10} {:>11} {:>10} {:>12.2} {:>10} {:>9}\n",
             name,
-            middle(ok.iter().map(|r| r.cost).collect()),
-            middle(ok.iter().filter_map(|r| r.hindsight.map(|h| (r.cost / h - 1.0) * 100.0)).collect()),
-            middle(steps.iter().map(|s| s.ms).collect()),
+            told(middle(ok.iter().map(|r| r.cost).collect()), 2),
+            told(middle(ok.iter().filter_map(|r| r.hindsight.map(|h| (r.cost / h - 1.0) * 100.0)).collect()), 2),
+            told(middle(steps.iter().map(|s| s.ms).collect()), 2),
             steps.iter().map(|s| s.ms).fold(0.0, f64::max),
             if of > 0 { format!("{:.0} %", 100.0 * some as f64 / of as f64) } else { "-".into() },
             format!("{}/{}", ok.len(), r.len())
         ));
     }
-    Ok(all.iter().any(|r| r.verdict.ok))
+    Ok(good)
 }

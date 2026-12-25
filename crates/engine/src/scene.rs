@@ -181,6 +181,8 @@ impl Serialize for Scene {
 /// Limits against files that would only exhaust the memory.
 const MAX_OBSTACLES: usize = 20_000;
 const MAX_CORNERS: usize = 400_000;
+/// Limit for a single outline: the time to take it apart grows with the square of its corners.
+const MAX_OUTLINE: usize = 5_000;
 
 impl Scene {
     pub fn empty(dim: usize, size: V3) -> Scene {
@@ -273,11 +275,14 @@ impl Scene {
             return bad("the map has moving obstacles but no duration".into());
         }
         let v = self.vehicle;
-        if !(v.radius >= 0.0 && v.radius < limit) {
-            return bad("vehicle.radius must not be negative".into());
-        }
-        if !(v.margin >= 0.0 && v.margin < limit) {
-            return bad("vehicle.margin must not be negative".into());
+        for (what, x) in [("radius", v.radius), ("margin", v.margin)] {
+            if x.is_nan() || x < 0.0 {
+                return bad(format!("vehicle.{what} must not be negative"));
+            }
+            // A vehicle as large as the map fits nowhere.
+            if x > (hi - lo).len() {
+                return bad(format!("vehicle.{what} is greater than the map"));
+            }
         }
         if !(v.speed > 0.0 && v.speed.is_finite() && v.accel > 0.0 && v.accel.is_finite()) {
             return bad("vehicle.speed and vehicle.accel must be positive".into());
@@ -315,9 +320,21 @@ impl Obstacle {
             if !self.outline.iter().chain(self.holes.iter().flatten()).all(|p| ok(p[0]) && ok(p[1])) {
                 return Err("a corner is not a usable number".into());
             }
+            let corners = self.outline.len() + self.holes.iter().map(Vec::len).sum::<usize>();
+            if corners > MAX_OUTLINE {
+                return Err(format!("{corners} corners are more than the {MAX_OUTLINE} that one outline may have"));
+            }
             let r = self.region().ok_or("the outline encloses no area")?;
             if r.crosses_itself() {
                 return Err("the outline crosses itself".into());
+            }
+            // No two rings cross, so one corner tells where a whole hole is.
+            let inside = |ring: &[P2], p: P2| Region { outer: ring.to_vec(), holes: Vec::new() }.contains(p);
+            if r.holes.iter().any(|h| !inside(&r.outer, h[0])) {
+                return Err("a hole lies outside the outline".into());
+            }
+            if r.holes.iter().enumerate().any(|(i, h)| r.holes.iter().enumerate().any(|(j, g)| i != j && inside(g, h[0]))) {
+                return Err("a hole lies in another hole".into());
             }
             if let Some([a, b]) = self.z
                 && !(ok(a) && ok(b) && a < b)

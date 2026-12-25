@@ -11,7 +11,6 @@
 //! the map need not be metres; drag is then a share of what the vehicle can do.
 
 use crate::math::{Rng, V3, v3};
-use crate::polygon::Line;
 use crate::scene::{Obstacle, Scene};
 use rapier3d_f64::prelude as rp;
 use serde::{Deserialize, Serialize};
@@ -539,13 +538,14 @@ impl Sim {
         let hover = c.mass * G / 4.0;
         let k = 1.0 - libm::exp(-self.dt / (LAG * c.root));
         let mut push = [0.0; 4];
+        // How fast the rotors move through the air along their axis and across it.
+        let through = air.dot(bz);
+        let across = (air.len2() - through * through).max(0.0).sqrt();
         for i in 0..4 {
             let to = (want[i].max(0.0) / hover).sqrt();
             self.spin[i] += (to - self.spin[i]) * k;
             push[i] = self.spin[i] * self.spin[i] * hover;
-            // Power that a disc needs for its thrust while hovering.
-            let area = std::f64::consts::PI * c.disc * c.disc;
-            self.energy += push[i] * (push[i] / (2.0 * AIR * area)).sqrt() / MERIT * self.dt;
+            self.energy += power(push[i], through, across, c.disc) * self.dt;
         }
         let torque = v3(
             c.arm * (push[0] - push[1] - push[2] + push[3]),
@@ -619,6 +619,22 @@ impl Sim {
     }
 }
 
+/// Power of a rotor that pushes while it moves through the air. The momentum theory of an ideal disc gives the speed
+/// that it adds to the air. The part of the power that this takes is raised by the losses of a real rotor. What a
+/// descent could give back is not counted.
+fn power(push: f64, through: f64, across: f64, disc: f64) -> f64 {
+    let up = through.max(0.0);
+    let half = push / (2.0 * AIR * std::f64::consts::PI * disc * disc);
+    let mut v = half.sqrt();
+    // The root of v sqrt(across^2 + (up + v)^2) = half. The left side is convex and the hovering speed lies above the
+    // root, so that the steps of Newton come down to it without passing it.
+    for _ in 0..8 {
+        let s = (across * across + (up + v) * (up + v)).sqrt().max(1e-9);
+        v -= (v * s - half) / (s + v * (up + v) / s);
+    }
+    push * (up + v / MERIT)
+}
+
 /// Thrust of each rotor for a lift and a torque. Where the rotors cannot do all of it, yaw gives way first and then
 /// the lift: a vehicle that keeps its attitude can still be steered.
 fn mix(c: &Craft, lift: f64, t: V3) -> [f64; 4] {
@@ -646,23 +662,26 @@ fn pieces(s: &Scene, o: &Obstacle) -> Vec<Vec<V3>> {
         (3, None) => [s.area[0].0.z - 1.0, s.area[1].0.z * 2.0 + 10.0],
         _ => [-0.5, 0.5].map(|x| x * (s.area[1].0 - s.area[0].0).len()),
     };
-    g.parts().iter().map(|f| corners(f).into_iter().flat_map(|p| [v3(p[0], p[1], z0), v3(p[0], p[1], z1)]).collect()).collect()
+    g.parts().iter().map(|(_, c)| c.iter().flat_map(|p| [v3(p[0], p[1], z0), v3(p[0], p[1], z1)]).collect()).collect()
 }
 
-/// Corners of a convex piece: where two of its lines meet inside all others.
-pub fn corners(f: &[Line]) -> Vec<[f64; 2]> {
-    let mut out = Vec::new();
-    for (i, a) in f.iter().enumerate() {
-        for b in &f[i + 1..] {
-            let det = a.n[0] * b.n[1] - a.n[1] * b.n[0];
-            if det.abs() < 1e-12 {
-                continue;
-            }
-            let p = [(a.d * b.n[1] - b.d * a.n[1]) / det, (a.n[0] * b.d - b.n[0] * a.d) / det];
-            if f.iter().all(|l| l.n[0] * p[0] + l.n[1] * p[1] <= l.d + 1e-6 * (1.0 + l.d.abs())) {
-                out.push(p);
-            }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rotor_takes_the_power_of_the_momentum_theory() {
+        let (push, disc) = (1.2, 0.1);
+        let half = push / (2.0 * AIR * std::f64::consts::PI * disc * disc);
+        let near = |x: f64, y: f64| assert!((x / y - 1.0).abs() < 1e-6, "{x} {y}");
+        near(power(push, 0.0, 0.0, disc), push * half.sqrt() / MERIT);
+        // Climbing, the added speed has a closed form.
+        for up in [1.0f64, 4.0, 15.0] {
+            let v = -up / 2.0 + (up * up / 4.0 + half).sqrt();
+            near(power(push, up, 0.0, disc), push * (up + v / MERIT));
         }
+        // Fast forward flight needs little more than what overcomes the drag, and a descent gives nothing back.
+        near(power(push, 0.0, 200.0, disc), push * half / 200.0 / MERIT);
+        near(power(push, -3.0, 0.0, disc), power(push, 0.0, 0.0, disc));
     }
-    out
 }

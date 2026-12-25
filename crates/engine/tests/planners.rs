@@ -9,7 +9,7 @@ fn go(s: &Scene, set: &Settings) -> Run {
     let w = World::new(s).unwrap();
     let t = std::time::Instant::now();
     let clock = move || t.elapsed().as_secs_f64() * 1e3;
-    run(s, &w, set, false, &clock, &|_| true).unwrap().0
+    run(s, &w, set, false, &clock, &|_, _| true).unwrap().0
 }
 
 /// Three walls with gaps and a block between them.

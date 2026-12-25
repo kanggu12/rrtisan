@@ -103,6 +103,8 @@ impl<'a, 'b> Rewirer<'a, 'b> {
     }
 
     fn at(&self, body: usize, edge: usize, s: f64, t: f64) -> Contact {
+        // The edges of a flat map stand upright, and the plane cuts them in the middle.
+        let s = if self.w().dim == 2 { self.w().bodies[body].edges[edge].len / 2.0 } else { s };
         Contact { y: self.w().on(body, edge, s, t), body, edge, wall: None }
     }
 
@@ -117,6 +119,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
     fn sections(&self, a: Event, b: Event, c: Event, shrink: f64, out: &mut Vec<Section>) {
         out.clear();
         let w = self.w();
+        self.probe.checks.set(self.probe.checks.get() + 1);
         let mut done: Vec<usize> = Vec::new();
         w.near_three([a, b, c], |i| {
             let o = &w.parts[i];

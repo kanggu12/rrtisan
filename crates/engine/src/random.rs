@@ -29,7 +29,7 @@ pub fn random(kind: &str, seed: u64, count: usize, moving: f64) -> Result<Scene,
         let w = World::new(&s)?;
         let bad = [w.start, w.goal].iter().find_map(|&e| (0..w.bodies.len()).find(|&b| w.inside_body(b, e)));
         let Some(b) = bad else { return Ok(s) };
-        s.obstacles.remove(b);
+        s.obstacles.remove(w.bodies[b].obstacle);
     }
     Err("no free place for start and goal".into())
 }
@@ -53,6 +53,8 @@ fn block(x: f64, y: f64, w: f64, d: f64) -> Vec<P2> {
 
 /// Places for circles that keep a distance; the circles shrink when the map gets full.
 fn places(r: &mut Rng, n: usize, w: f64, h: f64, share: f64) -> Vec<(P2, f64)> {
+    // Between many circles the gaps have to be smaller than between a few.
+    let gap = f64::min(0.012 * w, 0.25 * libm::sqrt(w * h / n as f64));
     let mut size = libm::sqrt(share * w * h / (n as f64 * std::f64::consts::PI));
     let mut out: Vec<(P2, f64)> = Vec::new();
     let mut misses = 0;
@@ -61,7 +63,7 @@ fn places(r: &mut Rng, n: usize, w: f64, h: f64, share: f64) -> Vec<(P2, f64)> {
         let c = [r.range(q, w - q), r.range(q, h - q)];
         let ends = [[0.06 * w, 0.5 * h], [0.94 * w, 0.5 * h]];
         let far = |p: &P2, d: f64| libm::hypot(p[0] - c[0], p[1] - c[1]) > d;
-        if ends.iter().all(|e| far(e, q + 0.03 * w)) && out.iter().all(|(p, k)| far(p, q + k + 0.012 * w)) {
+        if ends.iter().all(|e| far(e, q + 0.03 * w)) && out.iter().all(|(p, k)| far(p, q + k + gap)) {
             out.push((c, q));
         } else {
             misses += 1;

@@ -13,7 +13,7 @@ fn rewire(kind: &str, count: usize, moving: f64) -> (usize, usize) {
         let w = World::new(&s).unwrap();
         for r in 0..4 {
             let set = Settings { planner: "rrt-connect".into(), samples: 20_000, seed: r, ..Default::default() };
-            let (run, _) = planner::run(&s, &w, &set, false, &|| 0.0, &|_| true).unwrap();
+            let (run, _) = planner::run(&s, &w, &set, false, &|| 0.0, &|_, _| true).unwrap();
             if run.path.len() < 3 {
                 continue;
             }
@@ -78,11 +78,11 @@ fn an_interval_is_enough() {
     use rrtisan_engine::math::{Rng, V3, ev};
     use rrtisan_engine::scene::{Motion, Pt};
     let (mut same, mut all, mut short) = (0, 0, 0);
-    for seed in 1..=20u64 {
+    for seed in 1..=60u64 {
         let s = random("clutter", seed, 60, 0.6).unwrap();
         let w = World::new(&s).unwrap();
         let set = Settings { planner: "rrt-connect".into(), samples: 20_000, seed, ..Default::default() };
-        let (run, _) = planner::run(&s, &w, &set, false, &|| 0.0, &|_| true).unwrap();
+        let (run, _) = planner::run(&s, &w, &set, false, &|| 0.0, &|_, _| true).unwrap();
         let probe = Probe::new(&w);
         let mut x = chain_of(&run.path);
         if run.path.len() < 3 || !Rewirer::new(&probe).rewire(&mut x, false).taut {
@@ -117,6 +117,7 @@ fn an_interval_is_enough() {
         short += usize::from(k < x.len() - 2);
     }
     assert!(all >= 5 && same == all, "{same} of {all} the same");
+    println!("{short} of {all} changed less than the whole path");
     assert!(short > 0, "never less than the whole path");
 }
 
@@ -128,8 +129,8 @@ fn a_flight_with_changes() {
     for how in ["cycle", "again", "once"] {
         let set = Settings { planner: "contact".into(), samples: 600, ..Default::default() };
         let d = Drill { how: how.into(), ..Default::default() };
-        let a = drill(&s, &set, &d, &|| 0.0, &|_| true).unwrap();
-        assert_eq!(a.hash, drill(&s, &Settings { threads: 3, ..set.clone() }, &d, &|| 0.0, &|_| true).unwrap().hash);
+        let a = drill(&s, &set, &d, &|| 0.0, &|_, _| true).unwrap();
+        assert_eq!(a.hash, drill(&s, &Settings { threads: 3, ..set.clone() }, &d, &|| 0.0, &|_, _| true).unwrap().hash);
         let end = a.path[a.path.len() - 1];
         assert!((end.q - s.goal.0).len() < 1e-9 && (end.t - s.duration.unwrap()).abs() < 1e-9);
         assert_eq!(a.steps.len(), 10);

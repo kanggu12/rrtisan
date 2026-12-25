@@ -1,11 +1,11 @@
 //! Many runs of several planners, and what they have in common.
 
 use crate::plug::Plug;
-use crate::{Tune, read_map, say, with_margin};
+use crate::{Tune, alone, read_map, say, seeds, told, with_margin};
 use clap::Args;
 use rrtisan_engine::exact::each;
 use rrtisan_engine::log::{Line, Log, log};
-use rrtisan_engine::planner::{Run, info, refuses, run};
+use rrtisan_engine::planner::{Run, adopt, info, refuses, run};
 use rrtisan_engine::world::World;
 use std::path::PathBuf;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -22,7 +22,7 @@ pub struct Bench {
     #[arg(long, value_name = "NAME=COMMAND")]
     plug: Vec<Plug>,
     /// Seeds per planner and map
-    #[arg(short, long, default_value_t = 50)]
+    #[arg(short, long, default_value_t = 50, value_parser = clap::value_parser!(u64).range(1..=1_000_000))]
     runs: u64,
     /// First seed
     #[arg(long, default_value_t = 1)]
@@ -78,47 +78,62 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
     let jobs = b.jobs.unwrap_or(cores.div_ceil(2)).clamp(1, cores);
     let mut tables = Vec::new();
     let mut all_ok = true;
+    // Everything that can be wrong with the command is looked at before the first run.
+    let every = b.planners.iter().any(|p| p.trim() == "all");
+    let named: Vec<String> = b.planners.iter().map(|p| p.trim().to_string()).collect();
+    if let Some(p) = named.iter().find(|p| !every && info(p).is_none()) {
+        return Err(format!("there is no planner \"{p}\""));
+    }
+    let range = seeds(b.seed, b.runs)?;
+    if let Some(to) = &b.ompl_log {
+        std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    }
     if b.csv {
         say("map,planner,seed,solved,cost,length,clearance,first_ms,plan_ms,post_ms,samples,nodes,checks,hash\n");
     }
     for path in &b.maps {
         let s = with_margin(read_map(path)?, b.tune.margin);
         let w = World::new(&s)?;
-        let every = b.planners.iter().any(|p| p == "all");
-        let list: Vec<String> = if every {
-            rrtisan_engine::planner::PLANNERS.iter().filter(|p| refuses(p, &w).is_none()).map(|p| p.id.into()).collect()
-        } else {
-            b.planners.clone()
-        };
+        let list: Vec<String> =
+            if every { rrtisan_engine::planner::PLANNERS.iter().filter(|p| refuses(p, &w).is_none()).map(|p| p.id.into()).collect() } else { named.clone() };
         let mut rows = Vec::new();
         for p in &list {
             // A planner without a seed gives the same path every time.
             let seeded = info(p).ok_or_else(|| format!("there is no planner \"{p}\""))?.uses.contains(&"seed");
-            let seeds: Vec<u64> = (b.seed..b.seed + if seeded { b.runs.max(1) } else { 1 }).collect();
+            let seeds: Vec<u64> = range.clone().take(if seeded { usize::MAX } else { 1 }).collect();
             let mut set = b.tune.settings(p, 1)?;
-            set.threads = 1;
+            alone(&mut set);
             let runs: Vec<Result<Run, String>> = each(&seeds, jobs, |&seed| {
                 let t = Instant::now();
                 let set = rrtisan_engine::planner::Settings { seed, ..set.clone() };
-                run(&s, &w, &set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_| true).map(|r| r.0)
+                run(&s, &w, &set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_, _| true).map(|r| r.0)
             });
             rows.push((p.clone(), runs.into_iter().collect::<Result<Vec<_>, _>>()?));
         }
         for p in &b.plug {
             let set = b.tune.settings(&p.name, 1)?;
-            let seeds: Vec<u64> = (b.seed..b.seed + b.runs.max(1)).collect();
+            let seeds: Vec<u64> = range.clone().collect();
             let runs = each(&seeds, jobs, |&seed| p.run(&s, &w, &rrtisan_engine::planner::Settings { seed, ..set.clone() }));
-            rows.push((p.name.clone(), runs.into_iter().collect::<Result<Vec<_>, _>>()?));
+            // A seed that fails has not found a path. The other planners keep their results.
+            let runs = seeds.iter().zip(runs).map(|(&seed, r)| {
+                r.or_else(|e| {
+                    eprintln!("rrtisan: {e} (seed {seed})");
+                    let none = adopt(&s, &w, Vec::new(), &p.name, seed, 0.0)?;
+                    Ok::<Run, String>(Run { note: e, ..none })
+                })
+            });
+            rows.push((p.name.clone(), runs.collect::<Result<Vec<_>, _>>()?));
         }
         let name = path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
         if b.csv {
             for r in rows.iter().flat_map(|r| &r.1) {
                 let n = |x: Option<f64>| x.map_or(String::new(), |x| format!("{x}"));
                 let c = &r.counts;
+                let word = |w: &str| format!("\"{}\"", w.replace('"', "\"\""));
                 say(&format!(
-                    "\"{}\",{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
-                    name.replace('"', "\"\""),
-                    r.settings.planner,
+                    "{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
+                    word(&name),
+                    if info(&r.settings.planner).is_some() { r.settings.planner.clone() } else { word(&r.settings.planner) },
                     r.settings.seed,
                     r.verdict.ok,
                     n(r.cost),
@@ -147,7 +162,6 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
                 setup: format!("{}D, {} obstacles, {} moving", s.dim, s.obstacles.len(), s.obstacles.iter().filter(|o| o.motion.is_some()).count()),
                 planners: rows.iter().map(|(p, runs)| (info(p).map_or(p.clone(), |i| i.name.into()), runs.iter().map(Line::from).collect())).collect(),
             });
-            std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
             let to = to.join(format!("{stem}.log"));
             std::fs::write(&to, text).map_err(|e| format!("{}: {e}", to.display()))?;
         }
@@ -164,19 +178,16 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
                 let q = |v: &[f64]| serde_json::json!({ "min": quantile(v, 0.0), "q1": quantile(v, 0.25), "median": quantile(v, 0.5), "q3": quantile(v, 0.75), "max": quantile(v, 1.0) });
                 tables.push(serde_json::json!({ "map": name, "planner": p, "runs": runs.len(), "solved": ok, "wrong": wrong, "cost": q(&cost), "first_ms": q(&first), "time_ms": q(&time), "checks": q(&checks), "all": runs }));
             } else if !b.csv {
-                let n = |x: f64, d: usize| {
-                    if x.is_nan() { "-".into() } else { format!("{x:.d$}") }
-                };
                 say(&format!(
                     "{:26}{:>8}{:>12}{:>12}{:>12}{:>11}{:>11}{:>10}{}\n",
                     info(p).map_or(p.as_str(), |i| i.name),
                     format!("{ok}/{}", runs.len()),
-                    n(quantile(&cost, 0.5), 3),
-                    n(quantile(&cost, 0.25), 3),
-                    n(quantile(&cost, 0.75), 3),
-                    n(quantile(&first, 0.5), 3),
-                    n(quantile(&time, 0.5), 3),
-                    n(quantile(&checks, 0.5), 0),
+                    told(quantile(&cost, 0.5), 3),
+                    told(quantile(&cost, 0.25), 3),
+                    told(quantile(&cost, 0.75), 3),
+                    told(quantile(&first, 0.5), 3),
+                    told(quantile(&time, 0.5), 3),
+                    told(quantile(&checks, 0.5), 0),
                     if wrong > 0 { format!("  {wrong} wrong") } else { String::new() }
                 ));
             }

@@ -13,6 +13,8 @@ use std::cell::Cell;
 pub const MARGIN: f64 = 1e-6;
 /// Depth to which a path that touches an obstacle may enter it by rounding.
 pub const TOUCH: f64 = 6e-7;
+/// Bodies that touch when each grows by this have no gap between them, only a seam.
+pub const NEAR: f64 = 2e-6;
 
 /// A straight edge of a body at which a path can bend.
 #[derive(Clone, Copy, Debug)]
@@ -43,7 +45,10 @@ pub struct Body {
     pub verts: Vec<V3>,
     /// Edges at every corner, in order around it.
     pub rings: Vec<Vec<usize>>,
-    pub faces: usize,
+    /// Corners of every face, in order around it.
+    pub faces: Vec<Vec<V3>>,
+    /// For a thin sheet that closes the seam between two bodies: these two, or the same one twice at the border.
+    pub seam: Option<[usize; 2]>,
 }
 
 /// Convex piece of a body.
@@ -59,6 +64,8 @@ pub struct Part {
     pub planes: Vec<Plane>,
     /// 1 for a face of the solid, 0 for the cut to the next piece, which must not open when bodies shrink.
     pub hard: Vec<f64>,
+    /// Corners.
+    pub pts: Vec<V3>,
 }
 
 struct Node {
@@ -84,6 +91,8 @@ pub struct World {
     order: Vec<u32>,
     /// Volume of the space in which samples fall.
     pub volume: f64,
+    /// Whether the bodies were grown. Their corners then stand out a little more than the vehicle needs.
+    pub grown: bool,
 }
 
 impl Edge {
@@ -127,6 +136,8 @@ impl Shapes {
 
 impl World {
     pub fn new(s: &Scene) -> Result<World, String> {
+        // First, because the shapes of a map with mistakes may have no end.
+        s.check()?;
         let r = s.vehicle.radius + s.vehicle.margin;
         World::from(s, &Shapes::new(s, &vec![r; s.obstacles.len()])?, ev(s.start.0, 0.0))
     }
@@ -153,6 +164,7 @@ impl World {
             parts: Vec::new(),
             nodes: Vec::new(),
             order: Vec::new(),
+            grown: s.vehicle.radius + s.vehicle.margin > 0.0,
             volume: d.x * d.y * if s.dim == 3 { d.z } else { 1.0 } * if moving { t } else { 1.0 },
         };
         for (i, (o, solids)) in s.obstacles.iter().zip(&shapes.0).enumerate() {
@@ -168,8 +180,72 @@ impl World {
                 }
             }
         }
+        w.close_seams();
         w.index(t);
         Ok(w)
+    }
+
+    /// Two bodies that touch leave a gap of no width between them. A line in it enters neither of them, and yet
+    /// nothing fits through. A thin sheet closes every such gap, also the one between a body and the border. It ends
+    /// a little before the gap does, so that a path around both never meets it.
+    fn close_seams(&mut self) {
+        let n = self.parts.len();
+        let mut order: Vec<usize> = (0..n).collect();
+        order.sort_by(|&a, &b| (self.parts[a].c.x - self.parts[a].r).total_cmp(&(self.parts[b].c.x - self.parts[b].r)));
+        let mut found: Vec<Seam> = Vec::new();
+        for (k, &i) in order.iter().enumerate() {
+            let p = &self.parts[i];
+            for &j in &order[k + 1..] {
+                let q = &self.parts[j];
+                if q.c.x - q.r > p.c.x + p.r + 2.0 * NEAR {
+                    break;
+                }
+                // Bodies that move apart or along each other have no gap that stays.
+                let far = p.r + q.r + 2.0 * NEAR;
+                if p.body == q.body || (p.u - q.u).len2() > 1e-18 || p.t0.max(q.t0) >= p.t1.min(q.t1) || (p.c - q.c).len2() > far * far {
+                    continue;
+                }
+                if !can_touch(p, q) {
+                    continue;
+                }
+                let other: Vec<(Plane, f64)> = q.planes.iter().copied().zip(q.hard.iter().copied()).collect();
+                if let Some((h, v)) = sheet(p, &other, self.dim) {
+                    found.push((h, v, i, [p.body, q.body]));
+                }
+            }
+            // The border is the face of everything outside.
+            for axis in 0..self.dim {
+                for (at, m) in [(self.lo[axis], -1.0), (self.hi[axis], 1.0)] {
+                    let n = [v3(-m, 0.0, 0.0), v3(0.0, -m, 0.0), v3(0.0, 0.0, -m)][axis];
+                    if p.u[axis] != 0.0 || (p.c[axis] - at).abs() > p.r + 2.0 * NEAR {
+                        continue;
+                    }
+                    if let Some((h, v)) = sheet(p, &[(Plane { n, d: -m * at }, 1.0)], self.dim) {
+                        found.push((h, v, i, [p.body; 2]));
+                    }
+                }
+            }
+        }
+        for (planes, pts, i, seam) in found {
+            let (u, body, first) = (self.parts[i].u, self.bodies.len(), self.parts.len());
+            let (t0, t1) = seam.iter().fold((f64::NEG_INFINITY, f64::INFINITY), |t, &b| (t.0.max(self.bodies[b].t0), t.1.min(self.bodies[b].t1)));
+            // Its faces are no faces of an obstacle: they stay where they are when bodies shrink.
+            let hard = vec![0.0; planes.len()];
+            self.parts.push(Part { body, u, t0, t1, ..part(planes, hard, &pts, self.dim) });
+            let obstacle = self.bodies[seam[0]].obstacle;
+            self.bodies.push(Body {
+                obstacle,
+                u,
+                t0,
+                t1,
+                parts: first..first + 1,
+                edges: Vec::new(),
+                verts: Vec::new(),
+                rings: Vec::new(),
+                faces: Vec::new(),
+                seam: Some(seam),
+            });
+        }
     }
 
     fn add(&mut self, g: &Solid, obstacle: usize, t0: f64, t1: f64, by: V3, u: V3) {
@@ -184,6 +260,7 @@ impl World {
                 r: p.r,
                 planes: p.planes.iter().map(|q| Plane { n: q.n, d: q.d + q.n.dot(by) }).collect(),
                 hard: p.hard.clone(),
+                pts: p.pts.iter().map(|&q| q + by).collect(),
             });
         }
         // Where an edge leaves the area, a path cannot use it. For moving bodies that depends on the time and is
@@ -223,7 +300,8 @@ impl World {
         }
         let verts: Vec<V3> = g.verts.iter().map(|&v| v + by).collect();
         let rings = (0..verts.len()).map(|v| around(&edges, v)).collect();
-        self.bodies.push(Body { obstacle, u, t0, t1, parts: first..self.parts.len(), edges, verts, rings, faces: g.faces });
+        let faces = g.faces.iter().map(|f| f.iter().map(|&v| verts[v]).collect()).collect();
+        self.bodies.push(Body { obstacle, u, t0, t1, parts: first..self.parts.len(), edges, verts, rings, faces, seam: None });
     }
 
     /// Builds the tree of boxes over space and time.
@@ -408,6 +486,19 @@ impl World {
         self.cost(self.start, self.goal)
     }
 
+    /// How many obstacles some bodies are.
+    pub fn obstacles(&self, bodies: &[usize]) -> usize {
+        let mut all: Vec<usize> = bodies.iter().map(|&b| self.bodies[b].obstacle).collect();
+        all.sort_unstable();
+        all.dedup();
+        all.len()
+    }
+
+    /// How a proof that no path is better begins. It holds for the bodies as they were grown.
+    pub fn exact(&self) -> &'static str {
+        if self.grown { "exact for the grown outlines:" } else { "exact:" }
+    }
+
     pub fn floor_length(&self) -> f64 {
         (self.goal.q - self.start.q).len()
     }
@@ -561,15 +652,108 @@ struct Solid {
     parts: Vec<Part>,
     edges: Vec<Edge>,
     verts: Vec<V3>,
-    faces: usize,
+    /// Numbers of the corners of every face, in order around it.
+    faces: Vec<Vec<usize>>,
 }
 
-fn part(planes: Vec<Plane>, hard: Vec<f64>, pts: &[V3]) -> Part {
+fn part(planes: Vec<Plane>, hard: Vec<f64>, pts: &[V3], dim: usize) -> Part {
     let lo = pts.iter().fold(pts[0], |a, &b| a.min(b));
     let hi = pts.iter().fold(pts[0], |a, &b| a.max(b));
     let c = (lo + hi) * 0.5;
     let r = pts.iter().map(|&p| (p - c).len2()).fold(0.0, f64::max).sqrt() + 1e-6;
-    Part { body: 0, u: V3::ZERO, t0: 0.0, t1: 0.0, c, r, planes, hard }
+    // In a flat map nothing leaves the plane, but the ball must not depend on that.
+    let r = if dim == 2 { (r * r + 1.0).sqrt() } else { r };
+    Part { body: 0, u: V3::ZERO, t0: 0.0, t1: 0.0, c, r, planes, hard, pts: pts.to_vec() }
+}
+
+/// Corners of the space inside all planes, if it has a size, as far as it lies in the ball. In a flat map only x and y
+/// count.
+fn common(planes: &[Plane], (c, r): (V3, f64), dim: usize) -> Vec<V3> {
+    let mut out = Vec::new();
+    // The part of every plane that lies inside all others.
+    for (i, p) in planes.iter().enumerate() {
+        let o = c - p.n * (p.n.dot(c) - p.d);
+        let far = 2.0 * r + 1.0;
+        let mut f = if dim == 2 {
+            let a = v3(-p.n.y, p.n.x, 0.0) * far;
+            vec![o - a, o + a]
+        } else {
+            let a = p.n.cross(if p.n.x.abs() < 0.6 { v3(1., 0., 0.) } else { v3(0., 1., 0.) }).unit() * far;
+            let b = p.n.cross(a);
+            vec![o - a - b, o + a - b, o + a + b, o - a + b]
+        };
+        for (_, q) in planes.iter().enumerate().filter(|x| x.0 != i) {
+            let n = f.len();
+            let mut g: Vec<V3> = Vec::with_capacity(n + 1);
+            for j in 0..n {
+                let (x, y) = (f[(j + n - 1) % n], f[j]);
+                let (hx, hy) = (q.n.dot(x) - q.d, q.n.dot(y) - q.d);
+                // A line of two points is walked once, a face all around.
+                if (hx < 0.0) != (hy < 0.0) && (n > 2 || j == 1) {
+                    g.push(x + (y - x) * (hx / (hx - hy)));
+                }
+                if hy < 0.0 {
+                    g.push(y);
+                }
+            }
+            f = g;
+            if f.is_empty() {
+                break;
+            }
+        }
+        out.extend(f);
+    }
+    out
+}
+
+/// Whether two convex pieces could touch without sharing a space. Says no quickly for most of those that do not: some
+/// face of one has all of the other well in front of it, or some point between their middles is well inside both.
+fn can_touch(p: &Part, q: &Part) -> bool {
+    let clear = |a: &Part, b: &Part| a.planes.iter().any(|h| b.pts.iter().all(|&x| h.n.dot(x) - h.d > 3.0 * NEAR));
+    if clear(p, q) || clear(q, p) {
+        return false;
+    }
+    // The part of the line between the middles that lies in both.
+    let (mut a, mut b, d) = (0.0f64, 1.0f64, q.c - p.c);
+    for h in p.planes.iter().chain(&q.planes) {
+        let (f, g) = (h.n.dot(p.c) - h.d + 3.0 * NEAR, h.n.dot(d));
+        if g.abs() < 1e-15 {
+            if f > 0.0 {
+                return true;
+            }
+        } else if g > 0.0 {
+            b = b.min(-f / g);
+        } else {
+            a = a.max(-f / g);
+        }
+    }
+    a > b
+}
+
+/// Planes and corners of a sheet, the piece whose motion it shares, and the two bodies that it joins.
+type Seam = (Vec<Plane>, Vec<V3>, usize, [usize; 2]);
+
+/// The sheet between a convex piece and other planes that touch it: nothing if they are apart or if they overlap.
+/// With every plane comes what `Part::hard` says of it.
+fn sheet(p: &Part, q: &[(Plane, f64)], dim: usize) -> Option<(Vec<Plane>, Vec<V3>)> {
+    let all: Vec<(Plane, f64)> = p.planes.iter().copied().zip(p.hard.iter().copied()).chain(q.iter().copied()).collect();
+    let by = |r: f64| -> Vec<Plane> { all.iter().map(|(h, _)| Plane { n: h.n, d: h.d + r }).collect() };
+    let ball = (p.c, p.r);
+    let v = common(&by(NEAR), ball, dim);
+    if v.is_empty() || !common(&by(-NEAR), ball, dim).is_empty() {
+        return None;
+    }
+    let planes: Vec<Plane> = all
+        .iter()
+        .map(|&(h, hard)| {
+            // The faces that the gap lies between have all of it close to them. There the sheet goes a little into the
+            // bodies. At the other faces it ends before the gap does, but not at a cut to the next piece.
+            let deep = v.iter().map(|&x| h.d + NEAR - h.n.dot(x)).fold(0.0, f64::max);
+            Plane { n: h.n, d: h.d + if deep < 25.0 * NEAR || hard == 0.0 { NEAR } else { -2.0 * NEAR } }
+        })
+        .collect();
+    let v = common(&planes, ball, dim);
+    (!v.is_empty()).then_some((planes, v))
 }
 
 fn polytope(p: &Poly) -> Solid {
@@ -581,7 +765,7 @@ fn polytope(p: &Poly) -> Solid {
             Edge { w: p.verts[v[0]], e: d.unit(), len: d.len(), n: [p.planes[f[0]].n, p.planes[f[1]].n], ends: v, f }
         })
         .collect();
-    Solid { parts: vec![part(p.planes.clone(), vec![1.0; p.planes.len()], &p.verts)], edges, verts: p.verts.clone(), faces: p.planes.len() }
+    Solid { parts: vec![part(p.planes.clone(), vec![1.0; p.planes.len()], &p.verts, 3)], edges, verts: p.verts.clone(), faces: p.faces.clone() }
 }
 
 /// An upright body over a region. A flat map is the same without lower and upper end.
@@ -589,7 +773,7 @@ fn prism(g: &Region, z: Option<[f64; 2]>, dim: usize, lo: V3, hi: V3) -> Solid {
     // A body without ends reaches a little beyond the area.
     let [z0, z1] = z.unwrap_or(if dim == 2 { [-1.0, 1.0] } else { [lo.z - 1.0, hi.z + 1.0] });
     let mut parts = Vec::new();
-    for f in g.parts() {
+    for (f, c) in g.parts() {
         let mut planes: Vec<Plane> = f.iter().map(|l| Plane { n: v3(l.n[0], l.n[1], 0.0), d: l.d + if l.seam { SEAM } else { 0.0 } }).collect();
         let mut hard: Vec<f64> = f.iter().map(|l| if l.seam { 0.0 } else { 1.0 }).collect();
         if dim == 3 {
@@ -597,16 +781,18 @@ fn prism(g: &Region, z: Option<[f64; 2]>, dim: usize, lo: V3, hi: V3) -> Solid {
             hard.extend([1.0, 1.0]);
         }
         let ends = if dim == 2 { [0.0, 0.0] } else { [z0, z1] };
-        let pts: Vec<V3> = crate::physics::corners(&f).into_iter().flat_map(|p| ends.map(|z| v3(p[0], p[1], z))).collect();
+        let pts: Vec<V3> = c.iter().flat_map(|p| ends.map(|z| v3(p[0], p[1], z))).collect();
         if !pts.is_empty() {
-            parts.push(part(planes, hard, &pts));
+            parts.push(part(planes, hard, &pts, dim));
         }
     }
     let (mut edges, mut verts) = (Vec::new(), Vec::new());
-    let mut faces = 2;
+    // The lower and the upper end first; there only the outer ring counts.
+    let mut faces: Vec<Vec<usize>> = [0, 1].map(|k| (0..g.outer.len()).map(|i| 2 * i + k).collect()).to_vec();
     for r in g.rings() {
         let n = r.len();
-        let base = verts.len();
+        let (base, first) = (verts.len(), faces.len());
+        faces.extend((0..n).map(|i| [2 * i, 2 * i + 1, 2 * ((i + 1) % n) + 1, 2 * ((i + 1) % n)].map(|v| base + v).to_vec()));
         // Two corners per corner of the ring, lower then upper.
         verts.extend(r.iter().flat_map(|p| [v3(p[0], p[1], z0), v3(p[0], p[1], z1)]));
         let side = |i: usize| {
@@ -622,7 +808,7 @@ fn prism(g: &Region, z: Option<[f64; 2]>, dim: usize, lo: V3, hi: V3) -> Solid {
                     len: z1 - z0,
                     n: [side(i + n - 1), side(i)],
                     ends: [base + 2 * i, base + 2 * i + 1],
-                    f: [faces + (i + n - 1) % n, faces + i],
+                    f: [first + (i + n - 1) % n, first + i],
                 });
             }
             // Rims exist only where the body ends inside the area.
@@ -636,13 +822,12 @@ fn prism(g: &Region, z: Option<[f64; 2]>, dim: usize, lo: V3, hi: V3) -> Solid {
                             len: d.len(),
                             n: [side(i), v3(0.0, 0.0, up)],
                             ends: [base + 2 * i + k, base + 2 * ((i + 1) % n) + k],
-                            f: [faces + i, k],
+                            f: [first + i, k],
                         });
                     }
                 }
             }
         }
-        faces += n;
     }
     Solid { parts, edges, verts, faces }
 }

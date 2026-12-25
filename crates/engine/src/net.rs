@@ -249,7 +249,7 @@ mod tests {
         let s = random("clutter", 5, 40, 0.4).unwrap();
         let (w, w2) = (World::new(&s).unwrap(), World::new(&other(&s)).unwrap());
         let set = Settings { samples: 20_000, ..Default::default() };
-        let (run, _) = planner::run(&s, &w, &set, false, &|| 0.0, &|_| true).unwrap();
+        let (run, _) = planner::run(&s, &w, &set, false, &|| 0.0, &|_, _| true).unwrap();
         let (p, p2) = (Probe::new(&w), Probe::new(&w2));
         let (mut r, r2) = (Rewirer::new(&p), Rewirer::new(&p2));
         let mut x = chain_of(&run.path);

@@ -154,8 +154,9 @@ impl Region {
         out
     }
 
-    /// Convex parts that together cover the solid exactly, apart from the small overlap at the seams.
-    pub fn parts(&self) -> Vec<Vec<Line>> {
+    /// Convex parts that together cover the solid exactly, apart from the small overlap at the seams, each as its
+    /// lines and its corners.
+    pub fn parts(&self) -> Vec<(Vec<Line>, Vec<P2>)> {
         let (pts, next, prev) = self.linked();
         let mut polys = clip_ears(&pts, self.bridged(&pts));
         join_convex(&pts, &mut polys);
@@ -185,7 +186,7 @@ impl Region {
                         }
                     }
                 }
-                lines
+                (lines, f.iter().map(|&v| pts[v]).collect())
             })
             .collect()
     }
@@ -266,8 +267,12 @@ impl Region {
     }
 }
 
+/// How far a corner of a grown outline may stand out, as a multiple of the radius that it goes around. A right angle
+/// gets two corners. Finer ones cost planners time and shorten paths by less than a thousandth.
+const BLUNT: f64 = 1.1;
+
 /// Corners of straight edges around the arc from normal `n0` to `n1`: one if the turn is mild, more if a single
-/// corner would stick out by more than half the radius.
+/// corner would stand out by more than `BLUNT` allows.
 fn round(b: P2, n0: P2, n1: P2, r: f64, out: &mut Vec<P2>) {
     let mut m = unit([n0[0] + n1[0], n0[1] + n1[1]]);
     if m == [0.0, 0.0] {
@@ -275,7 +280,7 @@ fn round(b: P2, n0: P2, n1: P2, r: f64, out: &mut Vec<P2>) {
         m = [-n0[1], n0[0]];
     }
     let c = dot(m, n0);
-    if c * 1.5 > 1.0 {
+    if c * BLUNT > 1.0 {
         out.push([b[0] + m[0] * r / c, b[1] + m[1] * r / c]);
     } else {
         round(b, n0, m, r, out);
@@ -309,46 +314,61 @@ pub fn minus(a: &[Region], b: &[Region]) -> Vec<Region> {
 /// Cuts a simple ring into triangles by taking off one corner after the other.
 fn clip_ears(pts: &[P2], mut ring: Vec<usize>) -> Vec<Vec<usize>> {
     let mut out = Vec::new();
+    let ear = |ring: &[usize], i: usize| -> Option<f64> {
+        let n = ring.len();
+        let (a, b, c) = (pts[ring[(i + n - 1) % n]], pts[ring[i]], pts[ring[(i + 1) % n]]);
+        let size = turn(a, b, c);
+        if size <= 0.0 {
+            return None;
+        }
+        // No other corner in the triangle; copies of its own corners do not count.
+        let held = |p: P2| p != a && p != b && p != c && turn(a, b, p) >= 0.0 && turn(b, c, p) >= 0.0 && turn(c, a, p) >= 0.0;
+        if ring.iter().any(|&k| held(pts[k])) {
+            return None;
+        }
+        // Prefer well-shaped triangles: the area against the longest side.
+        let side = [sub(b, a), sub(c, b), sub(a, c)].iter().map(|&v| dot(v, v)).fold(0.0, f64::max);
+        Some(size / side)
+    };
+    let all = |ring: &[usize]| -> Vec<Option<f64>> { (0..ring.len()).map(|i| ear(ring, i)).collect() };
+    // What each corner is worth. Taking one off changes its two neighbours; that it can free others is noticed only
+    // when no ear is left.
+    let mut worth = all(&ring);
+    let mut fresh = true;
     while ring.len() > 3 {
         let n = ring.len();
-        let ear = |i: usize| -> Option<f64> {
-            let (a, b, c) = (pts[ring[(i + n - 1) % n]], pts[ring[i]], pts[ring[(i + 1) % n]]);
-            let size = turn(a, b, c);
-            if size <= 0.0 {
-                return None;
-            }
-            // No other corner in the triangle; copies of its own corners do not count.
-            let held = |p: P2| p != a && p != b && p != c && turn(a, b, p) >= 0.0 && turn(b, c, p) >= 0.0 && turn(c, a, p) >= 0.0;
-            if ring.iter().any(|&k| held(pts[k])) {
-                return None;
-            }
-            // Prefer well-shaped triangles: the area against the longest side.
-            let side = [sub(b, a), sub(c, b), sub(a, c)].iter().map(|&v| dot(v, v)).fold(0.0, f64::max);
-            Some(size / side)
-        };
         let mut best: Option<(usize, f64)> = None;
-        for i in 0..n {
-            if let Some(q) = ear(i)
+        for (i, w) in worth.iter().enumerate() {
+            if let Some(q) = *w
                 && best.is_none_or(|b| q > b.1)
             {
                 best = Some((i, q));
             }
         }
-        match best {
+        let i = match best {
             Some((i, _)) => {
                 out.push(vec![ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]]);
-                ring.remove(i);
+                i
             }
-            None => {
-                // Only corners without area are left: take off the flattest.
-                let i = (0..n)
-                    .min_by(|&i, &j| {
-                        let t = |i: usize| turn(pts[ring[(i + n - 1) % n]], pts[ring[i]], pts[ring[(i + 1) % n]]).abs();
-                        t(i).total_cmp(&t(j))
-                    })
-                    .unwrap();
-                ring.remove(i);
+            None if !fresh => {
+                worth = all(&ring);
+                fresh = true;
+                continue;
             }
+            // Only corners without area are left: take off the flattest.
+            None => (0..n)
+                .min_by(|&i, &j| {
+                    let t = |i: usize| turn(pts[ring[(i + n - 1) % n]], pts[ring[i]], pts[ring[(i + 1) % n]]).abs();
+                    t(i).total_cmp(&t(j))
+                })
+                .unwrap_or(0),
+        };
+        ring.remove(i);
+        worth.remove(i);
+        fresh = false;
+        let n = ring.len();
+        for k in [(i + n - 1) % n, i % n] {
+            worth[k] = ear(&ring, k);
         }
     }
     if ring.len() == 3 && turn(pts[ring[0]], pts[ring[1]], pts[ring[2]]) > 0.0 {
@@ -398,7 +418,7 @@ mod tests {
         for _ in 0..4000 {
             let p = [g.range(lo[0] - 1.0, hi[0] + 1.0), g.range(lo[1] - 1.0, hi[1] + 1.0)];
             let slack = |l: &Line| if l.seam { SEAM } else { 0.0 };
-            let inside = parts.iter().any(|f| f.iter().all(|l| dot(l.n, p) - l.d <= slack(l)));
+            let inside = parts.iter().any(|(f, _)| f.iter().all(|l| dot(l.n, p) - l.d <= slack(l)));
             assert_eq!(inside, r.contains(p), "{p:?}");
         }
     }
@@ -430,7 +450,7 @@ mod tests {
     fn a_convex_outline_stays_in_one_piece() {
         let r = Region::new(&[[0.0, 0.0], [4.0, 0.0], [5.0, 3.0], [2.0, 5.0], [-1.0, 2.0]], &[]).unwrap();
         assert_eq!(r.parts().len(), 1);
-        assert!(r.is_convex() && r.parts()[0].iter().all(|l| !l.seam));
+        assert!(r.is_convex() && r.parts()[0].0.iter().all(|l| !l.seam));
     }
 
     #[test]

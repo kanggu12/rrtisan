@@ -1,8 +1,8 @@
 //! The referee: checks a finished path against the map as it was drawn.
 //!
-//! It shares nothing with the planners. They ask whether a line enters convex parts that were cut and grown by
-//! `world`; this file measures the distance between every segment and the drawn outlines, rims and faces. A path
-//! counts as solved only if both agree.
+//! It shares only the reading of the shapes with the planners. They ask whether a line enters convex parts that were
+//! cut and grown by `world`; this file measures the distance between every segment and the drawn outlines, rims and
+//! faces. A path counts as solved only if both agree.
 
 use crate::hull::{self, Poly};
 use crate::math::{Event, V3, action, v3};
@@ -78,7 +78,18 @@ pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
             return fail(v, format!("point {} lies outside the area", i + 1));
         }
     }
+    if moving && z.t < s.duration.unwrap_or(0.0) - TOL {
+        // Whoever is early stays at the goal.
+        let end = Event { t: s.duration.unwrap_or(0.0), ..z };
+        if let Some(k) = (0..s.obstacles.len()).find(|&k| crossed(s, k, z, end)) {
+            let name = if s.obstacles[k].name.is_empty() { format!("obstacle {}", k + 1) } else { s.obstacles[k].name.clone() };
+            return fail(v, format!("{name} runs over the goal after the arrival"));
+        }
+    }
     let r = s.vehicle.radius;
+    // Closer than this a path touches.
+    let limit = r + s.vehicle.margin + 2.0 * TOL;
+    let mut touches: Vec<Touch> = Vec::new();
     let mut worst = f64::INFINITY;
     for (k, o) in s.obstacles.iter().enumerate() {
         let Some(shape) = Shape::of(s, o) else {
@@ -101,6 +112,10 @@ pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
                     e.q - by - if moving { u * e.t } else { V3::ZERO }
                 };
                 let (d, at) = shape.distance(see(x), see(y));
+                if d < limit {
+                    let at = shape.shares(see(x), see(y), limit).into_iter().map(|c| x + (y - x) * c).collect();
+                    touches.push(Touch { obstacle: k, segment: i, u: if moving { u } else { V3::ZERO }, at });
+                }
                 if d < worst {
                     worst = d;
                     v.nearest = Some(k);
@@ -117,8 +132,70 @@ pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
             return fail(v, format!("the path {how} {}", name.unwrap_or_default()));
         }
     }
+    if let Some((k, at)) = squeezed(s, path, &touches, limit) {
+        (v.nearest, v.at) = (Some(k), at);
+        return fail(v, format!("the path runs through a gap without width at obstacle {}", k + 1));
+    }
     v.ok = true;
     v
+}
+
+/// Whether an obstacle comes too close to a vehicle that waits from one event to another at the same place.
+fn crossed(s: &Scene, k: usize, a: Event, b: Event) -> bool {
+    let o = &s.obstacles[k];
+    let Some(shape) = Shape::of(s, o) else { return false };
+    o.legs().into_iter().any(|(t0, t1, by, u)| {
+        let (x, y) = (t0.max(a.t), t1.min(b.t));
+        x <= y && shape.distance(a.q - by - u * x, a.q - by - u * y).0 < s.vehicle.radius + s.vehicle.margin - TOL
+    })
+}
+
+/// Places on a segment of the path at which it touches an obstacle.
+struct Touch {
+    obstacle: usize,
+    segment: usize,
+    /// Velocity of the obstacle.
+    u: V3,
+    at: Vec<f64>,
+}
+
+/// Where two obstacles touch, or one touches the border, a line between them meets neither, and yet nothing fits
+/// through. Beside a place where a path may pass there is room on one side at least.
+fn squeezed(s: &Scene, path: &[Event], touches: &[Touch], limit: f64) -> Option<(usize, f64)> {
+    let (lo, hi) = (s.area[0].0, s.area[1].0);
+    let border = |q: V3| (0..s.dim).any(|k| q[k] < lo[k] + 2.0 * TOL || q[k] > hi[k] - 2.0 * TOL);
+    let inside = |q: V3| (0..s.dim).all(|k| q[k] >= lo[k] && q[k] <= hi[k]);
+    let mut all: Option<Drawn> = None;
+    for t in touches {
+        let w = &path[t.segment..t.segment + 2];
+        for &at in &t.at {
+            let e = w[0].lerp(w[1], at);
+            let near = |o: usize| distance_to(s, &s.obstacles[o], e).is_some_and(|d| d < limit);
+            let other = touches.iter().any(|o| o.segment == t.segment && o.obstacle != t.obstacle && near(o.obstacle));
+            if !near(t.obstacle) || !(other || border(e.q)) {
+                continue;
+            }
+            // Beside the way as the obstacle sees it.
+            let d = (w[1].q - w[0].q - t.u * (w[1].t - w[0].t)).unit();
+            let a = if s.dim == 2 { v3(-d.y, d.x, 0.0) } else { d.cross(if d.x.abs() < 0.6 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0) }).unit() };
+            let b = d.cross(a);
+            let n = if s.dim == 2 { 2 } else { 32 };
+            let all = all.get_or_insert_with(|| Drawn::new(s));
+            let room = |k: usize| {
+                let turn = std::f64::consts::TAU * k as f64 / n as f64;
+                let side = a * libm::cos(turn) + if s.dim == 2 { V3::ZERO } else { b * libm::sin(turn) };
+                [2e-5, 2e-4].iter().all(|&h| {
+                    let p = Event { q: e.q + side * h, t: e.t };
+                    inside(p.q) && all.distance(p).is_none_or(|d| d > limit + 0.1 * h)
+                })
+            };
+            // Who does not move against the obstacle passes nothing.
+            if d != V3::ZERO && !(0..n).any(room) {
+                return Some((t.obstacle, t.segment as f64 + at));
+            }
+        }
+    }
+    None
 }
 
 /// All obstacles as drawn, for many questions about distances.
@@ -228,6 +305,46 @@ impl Shape {
             }
         }
         best
+    }
+
+    /// Shares of the segment at which it is closer than `limit`: where it passes the corners and edges, the ends, and
+    /// between them.
+    fn shares(&self, a: V3, b: V3, limit: f64) -> Vec<f64> {
+        let mut out = vec![0.0, 1.0];
+        let dd = (b - a).len2();
+        let mut take = |c: V3, d: V3, flat: bool| {
+            let f = |p: V3| if flat { v3(p.x, p.y, 0.0) } else { p };
+            let ab = f(b - a).len2();
+            for p in [c, d] {
+                if ab > 0.0 {
+                    out.push((f(p - a).dot(f(b - a)) / ab).clamp(0.0, 1.0));
+                }
+            }
+            out.push(lines(f(a), f(b), c, d).1);
+        };
+        match self {
+            Shape::Upright(g, z) => {
+                for r in g.rings() {
+                    for i in 0..r.len() {
+                        let (c, d) = (r[i], r[(i + 1) % r.len()]);
+                        take(v3(c[0], c[1], 0.0), v3(d[0], d[1], 0.0), true);
+                        for h in z.iter().filter(|h| h.abs() < 1e8) {
+                            take(v3(c[0], c[1], *h), v3(d[0], d[1], *h), false);
+                        }
+                    }
+                }
+            }
+            Shape::Hull(p) => p.edges.iter().for_each(|(e, _)| take(p.verts[e[0]], p.verts[e[1]], false)),
+        }
+        if dd == 0.0 {
+            return vec![0.0];
+        }
+        out.sort_by(f64::total_cmp);
+        out.dedup_by(|x, y| (*x - *y).abs() < 1e-12);
+        let mid: Vec<f64> = out.windows(2).map(|w| 0.5 * (w[0] + w[1])).collect();
+        out.extend(mid);
+        out.retain(|&c| self.point(a.lerp(b, c)) < limit);
+        out
     }
 
     /// Signed distance of a point to the solid.

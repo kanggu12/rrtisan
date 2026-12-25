@@ -1,0 +1,236 @@
+//! The finished program: its commands, and its server as browsers, scripts and strangers meet it.
+
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::process::{Child, Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+fn rrtisan(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_rrtisan")).args(args).stdin(Stdio::null()).output().unwrap()
+}
+
+/// What a command prints when all is well.
+fn out(args: &[&str]) -> String {
+    let o = rrtisan(args);
+    assert!(o.status.success(), "{args:?}: {} {}", o.status, String::from_utf8_lossy(&o.stderr));
+    String::from_utf8(o.stdout).unwrap()
+}
+
+/// What it says when it refuses.
+fn refusal(args: &[&str]) -> String {
+    let o = rrtisan(args);
+    assert_eq!(o.status.code(), Some(2), "{args:?}: {}", String::from_utf8_lossy(&o.stdout));
+    String::from_utf8(o.stderr).unwrap()
+}
+
+#[test]
+fn a_run_says_the_same_as_text_and_as_json() {
+    let text = out(&["run", "clutter", "-p", "contact", "--seed", "3"]);
+    let v: Value = serde_json::from_str(&out(&["run", "clutter", "-p", "contact", "--seed", "3", "--json"])).unwrap();
+    assert!(v["run"]["verdict"]["ok"].as_bool().unwrap() && text.contains("check       passed"), "{text}");
+    assert!(text.contains(v["run"]["hash"].as_str().unwrap()), "{text}");
+}
+
+#[test]
+fn wrong_settings_are_refused_before_anything_runs() {
+    for (args, word) in [
+        (&["run", "clutter", "--set", "planner=contact"][..], "--planner"),
+        (&["bench", "clutter", "-r", "2", "-p", "rrt", "--set", "seed=4"], "--seed"),
+        (&["bench", "clutter", "-r", "2", "-p", "contact,nobody"], "nobody"),
+        (&["bench", "clutter", "-r", "0"], "0"),
+        (&["bench", "clutter", "--seed", "18446744073709551615"], "seeds"),
+        (&["bench", "clutter", "--plug", "rrt=true"], "built in"),
+        (&["run", "city", "--margin", "nan"], "margin"),
+        (&["run", "city", "--margin", "1e9"], "greater than the map"),
+        (&["run", "clutter", "-p", "contact", "--set", "batch=1000000000000"], "batch"),
+        (&["fly", "city", "-p", "bit-star", "--set", "per_batch=0"], "per_batch"),
+        (&["run", "nowhere"], "nowhere"),
+    ] {
+        let e = refusal(args);
+        assert!(e.contains(word), "{args:?}: {e}");
+    }
+}
+
+#[test]
+fn a_table_has_a_row_for_every_planner() {
+    let t = out(&["bench", "clutter", "-r", "3", "-p", "contact, a-star"]);
+    assert!(t.contains("Contact Rewiring") && t.contains("3/3") && t.contains("1/1"), "{t}");
+    let c = out(&["bench", "clutter", "-r", "2", "-p", "rrt", "--csv"]);
+    assert!(c.lines().count() == 3 && c.lines().all(|l| l.split(',').count() == 14), "{c}");
+}
+
+#[test]
+fn equal_planners_and_winds_are_counted_apart() {
+    let t = out(&["wind", "city", "-p", "contact,contact", "--speeds", "0,0", "-r", "2", "--time-ms", "50"]);
+    let rows: Vec<Vec<&str>> = t.lines().skip(2).map(|l| l.split_whitespace().collect()).collect();
+    assert!(rows.len() == 2 && rows.iter().all(|r| r[3..].iter().all(|n| n.parse::<u32>().unwrap() <= 2)), "{t}");
+}
+
+#[test]
+fn maps_go_to_the_standard_output() {
+    let m: Value = serde_json::from_str(&out(&["map", "random", "city", "-", "--count", "20"])).unwrap();
+    assert_eq!(m["format"], "rrtmap");
+}
+
+/// A full disk must not look like a finished file.
+#[test]
+#[cfg(target_os = "linux")]
+fn lost_output_is_a_failure() {
+    let full = std::fs::OpenOptions::new().write(true).open("/dev/full").unwrap();
+    let r = Command::new(env!("CARGO_BIN_EXE_rrtisan")).args(["run", "clutter", "--json"]).stdout(full).stderr(Stdio::piped()).output().unwrap();
+    assert_eq!(r.status.code(), Some(2), "{}", String::from_utf8_lossy(&r.stderr));
+}
+
+/// A planner from outside that fails or breaks its word costs its own seeds and nothing else.
+#[test]
+#[cfg(unix)]
+fn planners_from_outside_can_fail() {
+    let bench = |plug: &str, more: &[&str]| out(&[&["bench", "clutter", "-r", "2", "-p", "rrt-connect", "--plug", plug], more].concat());
+    let good = bench(r#"My, "best"=cat > /dev/null; echo '{"path": [], "ms": 1.5}'"#, &["--csv"]);
+    assert!(good.contains(r#""My, ""best""""#), "{good}");
+    for plug in ["Mine=exit 3", "Mine=echo no", r#"Mine=echo '{"path": [], "ms": -7}'"#, r#"Mine=echo '{"path": [], "ms": "x"}'"#] {
+        let t = bench(plug, &[]);
+        assert!(t.contains("RRT-Connect") && t.contains("2/2") && t.contains("0/2"), "{plug}: {t}");
+    }
+    // One that never stops talking, and one that never answers.
+    let t = Instant::now();
+    assert!(bench("Mine=yes", &[]).contains("0/2"));
+    assert!(bench("Mine=sleep 1000", &["--time-ms", "10"]).contains("0/2"));
+    assert!(t.elapsed().as_secs() < 60, "{:?}", t.elapsed());
+}
+
+/// The program as a server, for as long as a test needs it.
+struct Server(Child, u16);
+
+impl Server {
+    fn start() -> Server {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_rrtisan")).args(["serve", "--no-open", "--port", "0"]).stdout(Stdio::piped()).spawn().unwrap();
+        let mut line = String::new();
+        BufReader::new(c.stdout.take().unwrap()).read_line(&mut line).unwrap();
+        let port = line.trim().rsplit(':').next().unwrap().parse().unwrap();
+        Server(c, port)
+    }
+
+    fn open(&self) -> TcpStream {
+        let s = TcpStream::connect(("127.0.0.1", self.1)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+        s
+    }
+
+    /// Sends some bytes and takes the whole answer.
+    fn talk(&self, text: &str) -> String {
+        let mut s = self.open();
+        s.write_all(text.as_bytes()).unwrap();
+        let mut b = Vec::new();
+        s.read_to_end(&mut b).unwrap();
+        String::from_utf8_lossy(&b).into_owned()
+    }
+
+    fn head(&self, first: &str, more: &str) -> String {
+        format!("{first} HTTP/1.1\r\nHost: localhost:{}\r\nConnection: close\r\n{more}\r\n", self.1)
+    }
+
+    fn post(&self, ask: &Value, more: &str) -> String {
+        let b = ask.to_string();
+        self.talk(&(self.head("POST /api", &format!("Content-Length: {}\r\n{more}", b.len())) + &b))
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn long_run() -> Value {
+    let map: Value = serde_json::from_str(include_str!("../../../examples/clutter.rrtmap")).unwrap();
+    json!({ "op": "run", "map": map, "settings": { "planner": "rrt-star", "samples": 20_000_000, "stop_at_goal": false } })
+}
+
+#[test]
+fn pages_and_answers_are_for_this_machine_only() {
+    let s = Server::start();
+    let page = s.talk(&s.head("GET /", ""));
+    assert!(page.starts_with("HTTP/1.1 200") && page.contains("X-Frame-Options: DENY") && page.contains("frame-ancestors 'none'"), "{}", &page[..400]);
+    assert!(s.post(&json!({ "op": "planners" }), "").contains("rrt-connect"));
+    for (text, status) in [
+        (format!("GET / HTTP/1.1\r\nHost: elsewhere.example:{}\r\nConnection: close\r\n\r\n", s.1), 403),
+        (s.head("GET /", "Origin: http://elsewhere.example\r\n"), 403),
+        (s.head("GET /../Cargo.toml", ""), 404),
+        (s.head("PUT /index.html", ""), 405),
+        (s.head("POST /api", "Content-Length: +2\r\n") + "{}", 400),
+        (s.head("POST /api", "Content-Length: 2\r\nContent-Length: 3\r\n") + "{}", 400),
+        ("nonsense\r\n\r\n".into(), 400),
+    ] {
+        let a = s.talk(&text);
+        assert!(a.starts_with(&format!("HTTP/1.1 {status}")), "{text}: {a}");
+    }
+}
+
+/// The answer arrives although the client is still sending.
+#[test]
+fn a_body_that_is_too_large_gets_an_answer() {
+    let s = Server::start();
+    let n = 90 << 20;
+    let mut c = s.open();
+    c.write_all(s.head("POST /api", &format!("Content-Length: {n}\r\n")).as_bytes()).unwrap();
+    let part = vec![b'x'; 1 << 20];
+    (0..90).for_each(|_| c.write_all(&part).unwrap());
+    let mut a = String::new();
+    c.read_to_string(&mut a).unwrap();
+    assert!(a.starts_with("HTTP/1.1 413"), "{a}");
+}
+
+#[test]
+fn a_run_can_be_stopped_even_before_its_body_has_come() {
+    let s = Server::start();
+    let b = long_run().to_string();
+    let mut c = s.open();
+    c.write_all((s.head("POST /api", &format!("Content-Length: {}\r\nX-Run: early\r\n", b.len())) + &b[..b.len() / 2]).as_bytes()).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(s.talk(&s.head("POST /api/stop?early", "")).starts_with("HTTP/1.1 204"));
+    let t = Instant::now();
+    c.write_all(&b.as_bytes()[b.len() / 2..]).unwrap();
+    let mut a = String::new();
+    c.read_to_string(&mut a).unwrap();
+    assert!(a.starts_with("HTTP/1.1 200") && t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
+}
+
+/// Seconds of processor time that a process has used.
+#[cfg(target_os = "linux")]
+fn worked(pid: u32) -> f64 {
+    let t = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+    let f: Vec<&str> = t.rsplit(')').next().unwrap().split_whitespace().collect();
+    (f[11].parse::<f64>().unwrap() + f[12].parse::<f64>().unwrap()) / 100.0
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn nobody_plans_for_a_client_that_has_gone() {
+    let s = Server::start();
+    let b = long_run().to_string();
+    let mut c = s.open();
+    c.write_all((s.head("POST /api", &format!("Content-Length: {}\r\n", b.len())) + &b).as_bytes()).unwrap();
+    std::thread::sleep(Duration::from_millis(700));
+    assert!(worked(s.0.id()) > 0.3, "the run did not begin");
+    drop(c);
+    std::thread::sleep(Duration::from_millis(1000));
+    let then = worked(s.0.id());
+    std::thread::sleep(Duration::from_millis(1000));
+    assert!(worked(s.0.id()) - then < 0.1, "it goes on for nobody");
+}
+
+#[test]
+fn idle_connections_leave_word_and_room() {
+    let s = Server::start();
+    let idle: Vec<TcpStream> = (0..256).map(|_| s.open()).collect();
+    std::thread::sleep(Duration::from_millis(200));
+    let mut a = String::new();
+    let _ = s.open().read_to_string(&mut a);
+    assert!(a.starts_with("HTTP/1.1 503"), "{a}");
+    drop(idle);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(s.talk(&s.head("GET /", "")).starts_with("HTTP/1.1 200"));
+}

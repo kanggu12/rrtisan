@@ -7,7 +7,7 @@ use crate::check::judge;
 use crate::math::{Event, ev, v3};
 use crate::physics::Wind;
 use crate::planner::cycle::{Drill, drill};
-use crate::planner::{Ctx, PLANNERS, Settings, Values, adopt, refuses, run};
+use crate::planner::{Clock, Go, PLANNERS, Settings, Values, adopt, refuses, run};
 use crate::polygon::{Region, minus, union};
 use crate::scene::{Obstacle, Scene};
 use crate::world::World;
@@ -161,7 +161,7 @@ fn shapes(r: Vec<Region>) -> Value {
 }
 
 /// Answers a request. `bytes` follow the request where an operation takes them.
-pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx) -> bool) -> Result<Reply, String> {
+pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, String> {
     let ask: Ask = serde_json::from_str(text).map_err(|e| format!("not a request: {e}"))?;
     let plain = |json: Value| Ok(Reply { json, arrays: Vec::new() });
     match ask {
@@ -210,7 +210,10 @@ pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx)
             }
             Ok(Reply { json, arrays })
         }
-        Ask::Judge { map, path: p } => plain(json!({ "verdict": judge(&map, &points(&p)?) })),
+        Ask::Judge { map, path: p } => {
+            map.check()?;
+            plain(json!({ "verdict": judge(&map, &points(&p)?) }))
+        }
         Ask::Adopt { map, path: p, name, ms } => plain(json!({ "run": adopt(&map, &World::new(&map)?, points(&p)?, &name, 0, ms)? })),
         Ask::Tighten { map, path: p } => {
             let w = World::new(&map)?;
@@ -227,7 +230,14 @@ pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx)
         Ask::Drill { map, settings, drill: d } => plain(json!({ "flown": drill(&map, &settings, &d, clock, go)? })),
         Ask::Fly { map, path: p, wind, brief } => {
             map.check()?;
-            let mut f = fly::fly(&map, &points(&p)?, wind);
+            let p = points(&p)?;
+            // Far outside there is nothing to fly past, only time to spend.
+            let (lo, hi) = (map.area[0].0, map.area[1].0);
+            let mid = (lo + hi) * 0.5;
+            if p.iter().any(|e| (e.q - mid).len() > 2.0 * (hi - lo).len()) {
+                return Err("the path leaves the map".into());
+            }
+            let mut f = fly::fly(&map, &p, wind);
             if let Some(f) = f.as_mut().filter(|_| brief) {
                 f.forget();
             }
@@ -250,7 +260,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx)
 
 /// Request and answer as bytes: the length of the JSON, the JSON, and what follows it. The answer pads the JSON to
 /// a multiple of four, then gives every array with its length in front. Errors are `{"error": ...}`.
-pub fn call_bytes(input: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx) -> bool) -> Vec<u8> {
+pub fn call_bytes(input: &[u8], clock: &Clock, go: &Go) -> Vec<u8> {
     let parse = || -> Result<Reply, String> {
         let n = input.get(..4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize).ok_or("an empty request")?;
         let text = input.get(4..4 + n).and_then(|b| std::str::from_utf8(b).ok()).ok_or("a broken request")?;
@@ -276,7 +286,7 @@ mod tests {
     use super::*;
 
     fn ask(v: Value) -> Result<Reply, String> {
-        call(&v.to_string(), &[], &|| 0.0, &|_| true)
+        call(&v.to_string(), &[], &|| 0.0, &|_, _| true)
     }
 
     #[test]

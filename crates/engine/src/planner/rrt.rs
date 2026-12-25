@@ -66,7 +66,11 @@ fn extend(c: &mut Ctx, t: &mut Tree, k: Kind, to: Event) -> Option<(u32, bool)> 
 /// Runs a tree toward an event, one `branch` after the other, until it is there or something is in the way.
 fn run_to(c: &mut Ctx, t: &mut Tree, e: Event, branch: impl Fn(&mut Ctx, &mut Tree, u32) -> Option<(u32, bool)>) -> Option<u32> {
     let mut near = t.nearest(c, e)?;
-    loop {
+    for n in 1.. {
+        // With small steps one such run can take longer than all that the time limit allows.
+        if n % 256 == 0 && !c.pause() {
+            return None;
+        }
         let (m, there) = branch(c, t, near)?;
         if there {
             return Some(m);
@@ -78,6 +82,7 @@ fn run_to(c: &mut Ctx, t: &mut Tree, e: Event, branch: impl Fn(&mut Ctx, &mut Tr
         }
         near = m;
     }
+    None
 }
 
 /// Adds the way from the node `near` toward `to`, if it is free.
@@ -85,8 +90,8 @@ fn branch(c: &mut Ctx, t: &mut Tree, k: Kind, near: u32, to: Event) -> Option<(u
     let from = t.e[near as usize];
     let (new, there) = steer(c, from, to);
     if new.gap2(from) < 1e-24 {
-        // The target is a node already.
-        return Some((near, there));
+        // The target is a node already, or the step is lost in the rounding.
+        return there.then_some((near, true));
     }
     if !t.free(c, from, new) {
         return None;
@@ -308,7 +313,16 @@ pub fn restart(c: &mut Ctx) -> Option<Vec<Event>> {
 pub fn earliest(c: &mut Ctx) {
     let w = c.w;
     let (s, g, end, vmax) = (w.start, w.goal, w.goal.t, w.vmax);
-    let least = (g.q - s.q).len() / vmax;
+    // Whoever arrives stays, so an arrival counts only once nothing runs over the goal any more.
+    let mut busy = 0.0f64;
+    let (g0, g1) = (Event { t: 0.0, ..g }, Event { t: end, ..g });
+    w.near(g0, g1, |i| {
+        if let Some((_, y)) = w.parts[i].cut(g0, g1, crate::world::MARGIN) {
+            busy = busy.max(y * end);
+        }
+        false
+    });
+    let least = ((g.q - s.q).len() / vmax).max(busy);
     let mut a = Tree::new(c, s, false);
     let mut b = Tree::new(c, g, true);
     b.cost[0] = end;
@@ -369,7 +383,7 @@ fn branch_early(c: &mut Ctx, t: &mut Tree, near: u32, to: Event, last: f64) -> O
     let from = t.e[near as usize];
     let (new, there) = steer(c, from, to);
     if new.gap2(from) < 1e-24 {
-        return Some((near, there));
+        return there.then_some((near, true));
     }
     if !t.free(c, from, new) {
         return None;

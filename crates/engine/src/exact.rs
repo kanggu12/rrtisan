@@ -7,13 +7,21 @@
 //!
 //! The search starts without obstacles and adds those that the best path so far runs through. Every intermediate
 //! optimum bounds the final one from below.
+//!
+//! Obstacles may touch and overlap. Then a path can come back to a face that it has left, and it can be pressed
+//! against a wall where it crosses an edge. The first is allowed wherever another body reaches the face. For the
+//! second, a contact that would lie inside another body is moved out through each of its faces in turn.
 
-use crate::math::{Event, V3, ev};
-use crate::world::{TOUCH, World};
+use crate::math::{Event, V3, ev, v3};
+use crate::world::{Edge, NEAR, Part, TOUCH, World};
 use std::collections::HashSet;
 
-/// Longest order that the solver takes.
-const KM: usize = 40;
+/// Orders that may be open at once: more than these would fill the memory without an end in sight.
+const MOST: usize = 3_000_000;
+/// Factor on the price of violating a wall.
+const PRESS: f64 = 20.0;
+/// How often a contact may be moved out of a body before the search gives up on its order.
+const WALLS: usize = 8;
 /// Price of violating a condition between neighbours; it keeps every problem solvable.
 const M: f64 = 60.0;
 
@@ -44,6 +52,9 @@ struct Problem {
     lines: Vec<Line>,
     o: Vec<Oriented>,
     convex: Vec<bool>,
+    /// Lines and faces that a path touches in one piece: two events on one of them see each other.
+    lone_lines: Vec<bool>,
+    lone_faces: Vec<bool>,
     a: V3,
     z: V3,
     t: f64,
@@ -75,7 +86,20 @@ struct Eval {
     h: Vec<[f64; 3]>,
 }
 
+/// A contact and a plane, moving with its body, that it has to stay above: normal, distance and velocity.
+type Wall = (usize, V3, f64, V3);
+
 impl<'a> Order<'a> {
+    /// The same with contacts that have to stay above some planes.
+    fn within(mut self, walls: &[Wall]) -> Order<'a> {
+        for &(m, n, d, u) in walls {
+            let l = &self.l[m];
+            // The walls press harder than neighbours do, so a violation costs more here.
+            self.c[m].push([n.dot(l.w) - d, n.dot(l.e), n.dot(l.u - u)].map(|x| x * PRESS));
+        }
+        self
+    }
+
     fn new(p: &'a Problem, s: &[u32]) -> Order<'a> {
         let o: Vec<&Oriented> = s.iter().map(|&i| &p.o[i as usize]).collect();
         let l: Vec<Line> = o.iter().map(|o| p.lines[o.edge as usize]).collect();
@@ -307,8 +331,8 @@ impl<'a> Order<'a> {
         false
     }
 
-    /// Minimizer, its action, and the violation of the contact law there.
-    fn solve(&self) -> (Vec<f64>, f64, f64) {
+    /// Minimizer and its action.
+    fn solve(&self) -> (Vec<f64>, f64) {
         let mut x = self.middle();
         let mut e = Eval::default();
         let mut mu = 30.0;
@@ -316,8 +340,7 @@ impl<'a> Order<'a> {
             self.settle(&mut x, mu, 30, 1e-9, &mut e);
             mu *= 0.2;
         }
-        let g = e.gs.iter().chain(&e.gt).fold(0.0f64, |m, g| m.max(g.abs()));
-        (x, e.action, g)
+        (x, e.action)
     }
 }
 
@@ -414,10 +437,16 @@ pub fn certify(w: &World, best: &[Event], threads: usize, go: &dyn Fn(u64) -> bo
             if w.path_cost(&p) < w.path_cost(best) * (1.0 - 1e-12) {
                 out.path = Some(p);
             }
-            out.note = format!("exact: {} problems over {} obstacles", out.problems, chosen.len());
+            out.note = format!("{} {} problems over {} obstacles", w.exact(), out.problems, w.obstacles(&chosen));
             return out;
         }
-        // One at a time where possible: the problems grow quickly with the number of edges.
+        // The sheet in a seam stands for the two bodies that touch there.
+        let pairs: Vec<usize> = new.iter().filter_map(|&b| w.bodies[b].seam).flatten().collect();
+        for b in pairs {
+            if !chosen.contains(&b) && !new.contains(&b) {
+                new.push(b);
+            }
+        }
         new.sort_unstable();
         chosen.extend(new);
         let p = Problem::new(w, &chosen, ks, kt);
@@ -438,7 +467,15 @@ pub fn certify(w: &World, best: &[Event], threads: usize, go: &dyn Fn(u64) -> bo
             q.windows(2)
                 .all(|s| s[1].t > s[0].t && !chosen.iter().any(|&b| w.parts[w.bodies[b].parts.clone()].iter().any(|k| k.cut(s[0], s[1], -TOUCH).is_some())))
         };
-        match p.search(&mut u, eta, threads, &mut out.problems, &free, go) {
+        // The planes of a piece in which a contact lies, with their velocity.
+        let inside = |e: Event| -> Option<Vec<(V3, f64, V3)>> {
+            chosen.iter().flat_map(|&b| &w.parts[w.bodies[b].parts.clone()]).find(|k| k.holds(e, -TOUCH)).map(|k| {
+                let u = k.u * (ks / kt);
+                k.planes.iter().map(|h| (h.n, h.d * ks, u)).collect()
+            })
+        };
+        let inside = |order: &[u32], x: &[f64], m: usize| inside(path(order, x)[m + 1]);
+        match p.search(&mut u, eta, threads, &mut out.problems, &free, &inside, go) {
             Some(Some((order, x))) => {
                 now = path(&order, &x);
                 // Limits for later rounds must hold for all obstacles, so the value found here is not one.
@@ -449,7 +486,7 @@ pub fn certify(w: &World, best: &[Event], threads: usize, go: &dyn Fn(u64) -> bo
                 out.bound = outer(limit - eta);
                 out.exact = true;
                 out.bodies = chosen.len();
-                out.note = format!("exact: {} problems over {} obstacles", out.problems, chosen.len());
+                out.note = format!("{} {} problems over {} obstacles", w.exact(), out.problems, w.obstacles(&chosen));
                 return out;
             }
             None => {
@@ -467,6 +504,8 @@ impl Problem {
             lines: Vec::new(),
             o: Vec::new(),
             convex: w.bodies.iter().map(|b| b.parts.len() == 1).collect(),
+            lone_lines: Vec::new(),
+            lone_faces: Vec::new(),
             a: w.start.q * ks,
             z: w.goal.q * ks,
             t: 8.0,
@@ -474,26 +513,54 @@ impl Problem {
         let mut face = 0u32;
         for &b in bodies {
             let o = &w.bodies[b];
-            for e in &o.edges {
-                let l = Line { w: e.w * ks, e: e.e, u: o.u * (ks / kt), len: e.len * ks };
-                // Heights of start and goal over both faces, as seen from the moving obstacle.
-                let high = |n: V3, q: V3, t: f64| n.dot(q - l.u * t - l.w);
-                for (i, j) in [(0, 1), (1, 0)] {
-                    let (nf, nt) = (e.n[i], e.n[j]);
-                    p.o.push(Oriented {
-                        edge: p.lines.len() as u32,
-                        body: b as u32,
-                        from: face + e.f[i] as u32,
-                        to: face + e.f[j] as u32,
-                        nf,
-                        nt,
-                        first: high(nf, p.a, 0.0) >= -1e-9 && high(nt, p.a, 0.0) <= 1e-9,
-                        last: high(nt, p.z, p.t) >= -1e-9 && high(nf, p.z, p.t) <= 1e-9,
-                    });
-                }
-                p.lines.push(l);
+            // Whether two events on these corners of the body always see each other.
+            let lone = |pts: &[V3]| {
+                bodies.iter().all(|&c| {
+                    let q = &w.bodies[c];
+                    // From the edges the parts that such bodies cover have been taken away.
+                    let along = pts.len() == 2 && (q.u - o.u).len2() == 0.0;
+                    along || c == b || q.seam.is_some() || w.parts[q.parts.clone()].iter().all(|k| apart(pts, o.u, k, w))
+                })
+            };
+            for (k, r) in o.faces.iter().enumerate() {
+                // The ends of an upright body are as its outline is; all other faces are convex.
+                let whole = o.parts.len() == 1 || k > 1;
+                p.lone_faces.push(whole && lone(r));
             }
-            face += o.faces as u32;
+            for e in &o.edges {
+                let ends = [e.w, e.w + e.e * e.len];
+                // Nothing touches an edge that lies inside another body all the time.
+                let hidden = bodies.iter().filter(|&&c| c != b).flat_map(|&c| &w.parts[w.bodies[c].parts.clone()]).any(|k| {
+                    let d = o.u - k.u;
+                    k.t0 <= 0.0
+                        && k.t1 >= w.goal.t
+                        && ends.iter().all(|&q| [q, q + d * w.goal.t].iter().all(|&q| k.planes.iter().all(|h| h.n.dot(q) < h.d - 2.0 * TOUCH)))
+                });
+                if hidden {
+                    continue;
+                }
+                for (s0, s1) in open_parts(w, bodies, b, e) {
+                    let l = Line { w: (e.w + e.e * s0) * ks, e: e.e, u: o.u * (ks / kt), len: (s1 - s0) * ks };
+                    // Heights of start and goal over both faces, as seen from the moving obstacle.
+                    let high = |n: V3, q: V3, t: f64| n.dot(q - l.u * t - l.w);
+                    for (i, j) in [(0, 1), (1, 0)] {
+                        let (nf, nt) = (e.n[i], e.n[j]);
+                        p.o.push(Oriented {
+                            edge: p.lines.len() as u32,
+                            body: b as u32,
+                            from: face + e.f[i] as u32,
+                            to: face + e.f[j] as u32,
+                            nf,
+                            nt,
+                            first: high(nf, p.a, 0.0) >= -1e-9 && high(nt, p.a, 0.0) <= 1e-9,
+                            last: high(nt, p.z, p.t) >= -1e-9 && high(nf, p.z, p.t) <= 1e-9,
+                        });
+                    }
+                    p.lines.push(l);
+                    p.lone_lines.push(lone(&ends));
+                }
+            }
+            face += o.faces.len() as u32;
         }
         p
     }
@@ -509,87 +576,213 @@ impl Problem {
         if l.body == n.body && self.convex[n.body as usize] && l.to != n.from {
             return false;
         }
-        // A face that was left is not touched again.
+        // A convex face that nothing else reaches is not touched again once it was left: the straight way over it is
+        // free and shorter. The same holds for an edge.
+        let again = |a: u32, b: u32| a == b && self.lone_faces[a as usize];
         s[..s.len() - 1].iter().all(|&i| {
             let q = &self.o[i as usize];
-            q.from != n.from && q.from != n.to && q.to != n.from && q.to != n.to
+            !(again(q.from, n.from)
+                || again(q.from, n.to)
+                || again(q.to, n.from)
+                || again(q.to, n.to)
+                || (q.edge == n.edge && self.lone_lines[n.edge as usize]))
         })
+    }
+
+    /// The best free path that touches the edges of the order `s` and no others, if it costs less than `u`. The flag
+    /// is false if it might exist and was not found.
+    fn finish(&self, s: &[u32], u: f64, eta: f64, free: &Free, inside: &Inside) -> (Option<(f64, Vec<f64>)>, bool) {
+        let mut best: Option<(f64, Vec<f64>)> = None;
+        let mut sure = true;
+        let mut todo: Vec<Vec<Wall>> = vec![Vec::new()];
+        while let Some(walls) = todo.pop() {
+            let limit = best.as_ref().map_or(u, |b| b.0);
+            let order = || Order::new(self, s).within(&walls);
+            // The highest place of a contact over its last wall. Below the wall there is no path.
+            if let Some(&(m, ..)) = walls.last() {
+                let o = order();
+                let c = o.c[m][o.c[m].len() - 1];
+                if c[0] + (c[1] * o.l[m].len).max(0.0) + (c[2] * self.t).max(0.0) < 0.0 || o.closed(limit - eta) {
+                    continue;
+                }
+            }
+            let (x, a) = order().solve();
+            if a >= limit - 1e-9 {
+                continue;
+            }
+            if free(s, &x) {
+                best = Some((a, x));
+                continue;
+            }
+            // Contacts outside of all bodies, and yet the path is not free: it touches more edges than these.
+            let Some((m, planes)) = (0..s.len()).find_map(|m| inside(s, &x, m).map(|h| (m, h))) else { continue };
+            // Moved out through one face it must not come back, unless there is no solution that obeys all walls.
+            let o = order();
+            let broken = walls.iter().any(|&(m, n, d, v)| {
+                let l = &o.l[m];
+                n.dot(l.w + l.e * x[2 * m] + (l.u - v) * x[2 * m + 1]) - d < -1e-5
+            });
+            if walls.len() == WALLS || broken {
+                sure = false;
+                continue;
+            }
+            for (n, d, v) in planes {
+                let mut w = walls.clone();
+                w.push((m, n, d, v));
+                todo.push(w);
+            }
+        }
+        (best, sure)
     }
 
     /// The best order and its solution with an action below `u`: `Some(None)` if there is none, `None` if the
     /// search was ended.
-    #[allow(clippy::type_complexity)]
+    #[allow(clippy::type_complexity, clippy::too_many_arguments)]
     fn search(
         &self,
         u: &mut f64,
         eta: f64,
         threads: usize,
         count: &mut u64,
-        free: &dyn Fn(&[u32], &[f64]) -> bool,
+        free: &Free,
+        inside: &Inside,
         go: &dyn Fn(u64) -> bool,
     ) -> Option<Option<(Vec<u32>, Vec<f64>)>> {
         let mut best: Option<(Vec<u32>, Vec<f64>)> = None;
         // Keeps the orders that are not closed. In blocks, so that a stop is noticed.
-        let mut keep = |list: Vec<Vec<u32>>, u: f64| -> Option<Vec<Vec<u32>>> {
+        let mut keep = |list: &mut dyn Iterator<Item = Vec<u32>>, u: f64| -> Option<Vec<Vec<u32>>> {
             let mut out = Vec::new();
-            for block in list.chunks(4096 * threads.max(1)) {
+            loop {
+                let block: Vec<Vec<u32>> = list.take(4096 * threads.max(1)).collect();
+                if block.is_empty() {
+                    return Some(out);
+                }
                 // A problem takes some microseconds; a few of them are not worth a thread.
-                let open = each(block, threads.min(block.len() / 32 + 1), |s| !Order::new(self, s).closed(u - eta));
+                let open = each(&block, threads.min(block.len() / 32 + 1), |s| !Order::new(self, s).closed(u - eta));
                 *count += block.len() as u64;
-                out.extend(block.iter().zip(open).filter(|x| x.1).map(|x| x.0.clone()));
-                if !go(*count) {
+                out.extend(block.into_iter().zip(open).filter(|x| x.1).map(|x| x.0));
+                if !go(*count) || out.len() > MOST {
                     return None;
                 }
             }
-            Some(out)
         };
-        let ones = keep((0..self.o.len() as u32).map(|i| vec![i]).collect(), *u)?;
-        let mut pairs = Vec::new();
-        for a in &ones {
-            for b in &ones {
-                if self.allowed(a, b[0]) {
-                    pairs.push(vec![a[0], b[0]]);
-                }
-            }
-        }
+        let ones = keep(&mut (0..self.o.len() as u32).map(|i| vec![i]), *u)?;
         // Which contacts can follow the last one, the last two and the last three: tables of what is not closed.
-        let pairs = keep(pairs, *u)?;
+        let mut pairs = ones.iter().flat_map(|a| ones.iter().filter(|b| self.allowed(a, b[0])).map(|b| vec![a[0], b[0]]));
+        let pairs = keep(&mut pairs, *u)?;
         let mut after: Vec<Vec<u32>> = vec![Vec::new(); self.o.len()];
         pairs.iter().for_each(|p| after[p[0] as usize].push(p[1]));
-        let longer = |list: &[Vec<u32>]| -> Vec<Vec<u32>> {
-            let mut out = Vec::new();
-            for s in list {
-                for &k in &after[s[s.len() - 1] as usize] {
-                    if self.allowed(s, k) {
-                        let mut t = s.clone();
-                        t.push(k);
-                        out.push(t);
+        let longer = |s: &Vec<u32>| -> Vec<Vec<u32>> {
+            let next = after[s[s.len() - 1] as usize].iter().filter(|&&k| self.allowed(s, k));
+            next.map(|&k| s.iter().copied().chain([k]).collect()).collect()
+        };
+        let triples = keep(&mut pairs.iter().flat_map(longer), *u)?;
+        let known: HashSet<[u32; 3]> = triples.iter().map(|t| [t[0], t[1], t[2]]).collect();
+        let mut list: Vec<Vec<u32>> = ones.iter().filter(|s| self.o[s[0] as usize].first).cloned().collect();
+        let mut solved = 0;
+        while !list.is_empty() {
+            let ends: Vec<&Vec<u32>> = list.iter().filter(|s| self.o[s[s.len() - 1] as usize].last).collect();
+            for block in ends.chunks(64 * threads.max(1)) {
+                let limit = *u;
+                for (s, (found, sure)) in block.iter().zip(each(block, threads, |s| self.finish(s, limit, eta, free, inside))) {
+                    if !sure {
+                        return None;
+                    }
+                    if let Some((a, x)) = found.filter(|f| f.0 < *u - 1e-9) {
+                        *u = a;
+                        best = Some((s.to_vec(), x));
                     }
                 }
-            }
-            out
-        };
-        let triples = keep(longer(&pairs), *u)?;
-        let known: HashSet<[u32; 3]> = triples.iter().map(|t| [t[0], t[1], t[2]]).collect();
-        let mut list: Vec<Vec<u32>> = ones.into_iter().filter(|s| self.o[s[0] as usize].first).collect();
-        while !list.is_empty() && list[0].len() < KM {
-            let ends: Vec<Vec<u32>> = list.iter().filter(|s| self.o[s[s.len() - 1] as usize].last).cloned().collect();
-            for (s, (x, a, g)) in ends.iter().zip(each(&ends, threads, |s| Order::new(self, s).solve())) {
-                // Only a path that obeys the contact law at every contact is a path of this order.
-                if g < 3e-3 && a < *u - 1e-9 && free(s, &x) {
-                    *u = a;
-                    best = Some((s.clone(), x));
+                solved += block.len() as u64;
+                if !go(solved) {
+                    return None;
                 }
             }
-            let mut next = longer(&list);
-            next.retain(|s| {
+            let mut next = list.iter().flat_map(longer).filter(|s| {
                 let n = s.len();
                 n < 3 || known.contains(&[s[n - 3], s[n - 2], s[n - 1]])
             });
-            list = keep(next, *u)?;
+            list = keep(&mut next, *u)?;
         }
         Some(best)
     }
+}
+
+/// Whether the solution of an order is free of the obstacles.
+type Free<'a> = dyn Fn(&[u32], &[f64]) -> bool + Sync + 'a;
+/// The planes of the piece that holds a contact of a solution, with their velocity, if there is one.
+type Inside<'a> = dyn Fn(&[u32], &[f64], usize) -> Option<Vec<(V3, f64, V3)>> + Sync + 'a;
+
+/// The parts of an edge at which a path can bend. Where it runs inside a body that moves along with it, or on a face
+/// of one, there is nothing to go around.
+fn open_parts(w: &World, bodies: &[usize], b: usize, e: &Edge) -> Vec<(f64, f64)> {
+    let u = w.bodies[b].u;
+    let mut out: Vec<(f64, f64)> = vec![(0.0, e.len)];
+    for k in bodies.iter().filter(|&&c| c != b && w.bodies[c].seam.is_none()).flat_map(|&c| &w.parts[w.bodies[c].parts.clone()]) {
+        if (k.u - u).len2() > 0.0 || k.t0 > 0.0 || k.t1 < w.goal.t {
+            continue;
+        }
+        // The share of the edge that the piece reaches when it is a hair larger.
+        let (mut s0, mut s1) = (0.0f64, e.len);
+        for h in &k.planes {
+            let (f, g) = (h.n.dot(e.w) - h.d - NEAR, h.n.dot(e.e));
+            if g.abs() < 1e-12 {
+                if f >= 0.0 {
+                    s1 = -1.0;
+                }
+            } else if g > 0.0 {
+                s1 = s1.min(-f / g);
+            } else {
+                s0 = s0.max(-f / g);
+            }
+        }
+        let mid = e.w + e.e * (0.5 * (s0 + s1));
+        // At an edge of the other body both can stand out together, and then a path bends there.
+        let faces = k.planes.iter().filter(|h| h.n.dot(mid) - h.d > -3.0 * NEAR).count();
+        if s1 - s0 > 1e-4 && faces < 2 {
+            out = out.into_iter().flat_map(|(a, z)| [(a, z.min(s0)), (a.max(s1), z)]).filter(|(a, z)| z - a > 1e-9).collect();
+        }
+    }
+    out
+}
+
+/// Whether a line or a face that moves with the velocity `u` stays away from a convex piece as long as the map lasts.
+/// False says no more than that no plane was found between them.
+fn apart(pts: &[V3], u: V3, k: &Part, w: &World) -> bool {
+    let (t0, t1) = (k.t0.max(0.0), k.t1.min(w.goal.t.max(0.0)));
+    // Two balls first.
+    let mid = pts.iter().fold(V3::ZERO, |s, &p| s + p) / pts.len() as f64;
+    let r = pts.iter().map(|&p| (p - mid).len()).fold(0.0, f64::max) + k.r + 1e-5;
+    let (g, v) = (k.c - mid, k.u - u);
+    let t = if v.len2() > 0.0 { (-g.dot(v) / v.len2()).clamp(t0, t1) } else { t0 };
+    if (g + v * t).len2() > r * r {
+        return true;
+    }
+    // As the line or face sees it, the piece covers what lies between its first and its last place.
+    let d = k.u - u;
+    let other: Vec<V3> = k.pts.iter().flat_map(|&p| [p + d * t0, p + d * t1]).collect();
+    let between = |n: V3| {
+        let l = n.len();
+        if l < 1e-9 {
+            return false;
+        }
+        let far = |v: &[V3], s: f64| v.iter().map(|&p| s * n.dot(p)).fold(f64::NEG_INFINITY, f64::max);
+        let gap = 1e-5 * l;
+        -far(&other, -1.0) - far(pts, 1.0) > gap || -far(pts, -1.0) - far(&other, 1.0) > gap
+    };
+    let sides = |v: &[V3]| -> Vec<V3> { (0..v.len()).map(|i| v[(i + 1) % v.len()] - v[i]).filter(|e| e.len2() > 1e-18).collect() };
+    let mine = sides(pts);
+    if k.planes.iter().any(|h| between(h.n)) || k.planes.iter().any(|h| between(h.n.cross(d))) {
+        return true;
+    }
+    if mine.iter().enumerate().any(|(i, &a)| mine[..i].iter().any(|&b| between(a.cross(b)))) {
+        return true;
+    }
+    // The edges of the piece run along two of its planes.
+    let edges = k.planes.iter().enumerate().flat_map(|(i, p)| k.planes[..i].iter().map(|q| p.n.cross(q.n)));
+    let mut list: Vec<V3> = edges.filter(|e| e.len2() > 1e-12).collect();
+    list.push(d);
+    mine.iter().any(|&a| list.iter().any(|&b| between(a.cross(b)))) || (w.dim == 2 && mine.iter().any(|a| between(v3(-a.y, a.x, 0.0))))
 }
 
 #[cfg(test)]
@@ -632,7 +825,7 @@ mod tests {
                 s.obstacles.push(Obstacle { outline: vec![[x, y], [x + a, y], [x + a, y + b], [x + a * 0.4, y + b * 0.5], [x, y + b]], ..Default::default() });
             }
             let w = World::new(&s).unwrap();
-            let go = |p: &str| run(&s, &w, &Settings { planner: p.into(), samples: 3000, ..Default::default() }, false, &|| 0.0, &|_| true).unwrap().0;
+            let go = |p: &str| run(&s, &w, &Settings { planner: p.into(), samples: 3000, ..Default::default() }, false, &|| 0.0, &|_, _| true).unwrap().0;
             let (exact, first) = (go("visibility-graph"), go("rrt-connect"));
             let p = certify(&w, &first.path, 8, &|_| true);
             let c = p.path.as_ref().map_or(first.cost.unwrap(), |q| w.path_cost(q));

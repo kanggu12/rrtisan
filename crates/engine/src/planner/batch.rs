@@ -126,7 +126,9 @@ pub fn plan(c: &mut Ctx) {
 /// Uses up everything that the present states can give.
 fn search(c: &mut Ctx, s: &mut States, tree: &mut Tree, state: &mut Vec<u32>, near: &mut Vec<u32>) {
     let w = c.w;
-    let r = radius(c, s.e.len());
+    // Only states that a better path can pass count: the ellipsoid that the radius is made for holds no others.
+    let useful = s.e.iter().filter(|&&e| w.cost(w.start, e) + w.cost(e, w.goal) < c.best_cost).count();
+    let r = radius(c, useful);
     let to_goal = |e: Event| w.cost(e, w.goal);
     let mut nodes: BinaryHeap<Turn> = BinaryHeap::new();
     let mut lines: BinaryHeap<Turn> = BinaryHeap::new();
