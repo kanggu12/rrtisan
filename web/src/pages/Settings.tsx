@@ -310,7 +310,7 @@ export function Settings() {
             </>
           )}
           {w ? (
-            <button type="button" className="btn relative flex-1 overflow-hidden" onClick={stop}>
+            <button type="button" className="btn btn-stop relative flex-1 overflow-hidden" onClick={stop}>
               <span className="absolute inset-y-0 left-0 bg-[var(--accent-soft)]" style={{ width: `${(long ? w.share : w.done / w.of) * 100}%` }} />
               <Square className="relative" />
               <span className="relative">

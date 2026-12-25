@@ -50,6 +50,14 @@ await field("Samples").press("Enter");
 const stop = p.getByRole("button", { name: /^Stop \(\d+ %, best / });
 await stop.waitFor();
 is("a long run says how far it is and what it has", /^Stop \(\d+ %, best 8\d\d/.test(await stop.innerText()), await stop.innerText());
+// Whoever changes a number meanwhile does not have to stop it first.
+await field("Samples").fill("3500");
+await field("Samples").press("Enter");
+await p.waitForFunction(() => document.body.innerText.includes("3,500"));
+is("Enter while a run goes on plans with the new number", (await row("Samples")) === "3,500", await row("Samples"));
+await field("Samples").fill("5000000");
+await field("Samples").press("Enter");
+await stop.waitFor();
 await stop.click();
 await p.getByRole("button", { name: "Plan", exact: true }).waitFor();
 await result.getByText("Checked").waitFor();

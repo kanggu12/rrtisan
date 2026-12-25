@@ -57,6 +57,7 @@ times faster, and mistakes in the engine, the commands and the pages are correct
 - The pages went white when the charts of a very long flight were opened.
 - A body with waypoints can be dragged by its middle, and Escape keeps the steps that can be redone.
 - "0,5" in a field was read as 5.
+- Enter in a field did nothing while a plan was still going on. It now plans with the new number.
 - The page Plan said "Loading" for ever after a map was drawn from nothing.
 - Maps less than 0.1 across are refused with a reason. On these the check failed for sound paths.
 

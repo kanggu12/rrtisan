@@ -15,7 +15,7 @@ import { Drop, Questions, Segments, Tips } from "./parts/controls";
 import { free } from "./parts/keys";
 import { Mark, Name } from "./parts/Logo";
 import { Safe } from "./parts/Safe";
-import { back, charts, dirty, empty, forget, map, mode, notes, open, shown, theme, use, type Mode } from "./store";
+import { back, charts, dirty, empty, forget, map, mode, notes, open, plan, shown, theme, use, type Mode } from "./store";
 import { Canvas } from "./view/Canvas";
 import { lang, t } from "./words";
 import { version } from "./version";
@@ -45,6 +45,8 @@ export function App() {
       else if (e.key === "?" && !typing) setHelp(true);
       // Also from a field, whose number is taken by then: one types it and wants to see what it does.
       else if (e.key === "Enter" && mode.get() !== "map" && !cmd && (typing ? typing.closest(".pane")?.contains(main()) : free(e))) main()?.click();
+      // While a plan goes on its button only stops it. One that began with the numbers from before gives way to the new ones.
+      else if (e.key === "Enter" && !cmd && typing?.closest(".pane")?.querySelector(".btn-stop")) void plan();
       else return;
       e.preventDefault();
     };
