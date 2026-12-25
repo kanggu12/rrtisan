@@ -72,6 +72,7 @@ Runs every planner with many seeds and prints medians and quarters.
 ```bash
 rrtisan bench clutter city -r 50 --time-ms 200 --all-samples --samples 20000000
 rrtisan bench city -p rrt-star,contact --csv > city.csv
+rrtisan bench clutter --spread -r 100
 rrtisan bench clutter --ompl-log logs
 ```
 
@@ -84,6 +85,8 @@ A path that fails the check is counted as `wrong` in its row, and the command th
 `first_ms`, `plan_ms`, `post_ms`, `samples`, `nodes`, `checks`, `hash`, `settings`. The last column has every setting
 that is not the usual one, in the form that `--set` takes. `--json` has the quarters of each planner and all its runs
 with their paths.
+
+`--spread` prints the least, the average and the greatest cost, number of samples and time of each planner instead.
 
 `--ompl-log` writes a log for each map. OMPL's `ompl_benchmark_statistics.py`, which comes with `pip install ompl`,
 turns it into the database that [Planner Arena](https://plannerarena.org) reads.

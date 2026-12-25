@@ -32,6 +32,9 @@ pub struct Bench {
     /// Runs at the same time; more than the machine has cores spoil the times
     #[arg(short, long)]
     jobs: Option<usize>,
+    /// Print the least, average and greatest cost, samples and time in place of the middle ones
+    #[arg(long, conflicts_with_all = ["csv", "json"])]
+    spread: bool,
     /// Print one line per run as CSV
     #[arg(long, conflicts_with = "json")]
     csv: bool,
@@ -161,7 +164,11 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
             }
         } else if !b.json {
             say(&format!("{name}, {} seeds, {jobs} at a time\n", b.runs));
-            say(&format!("{:26}{:>8}{:>12}{:>12}{:>12}{:>11}{:>11}{:>10}\n", "", "solved", "cost", "quarter", "three q.", "first ms", "time ms", "checks"));
+            if b.spread {
+                say(&format!("{:26}{:>8}{:>36}{:>30}{:>30}\n", "", "solved", "cost: least, average, greatest", "samples", "time ms"));
+            } else {
+                say(&format!("{:26}{:>8}{:>12}{:>12}{:>12}{:>11}{:>11}{:>10}\n", "", "solved", "cost", "quarter", "three q.", "first ms", "time ms", "checks"));
+            }
         }
         if let Some(to) = &b.ompl_log {
             let stem = path.file_stem().map_or("map".into(), |n| n.to_string_lossy().into_owned());
@@ -185,9 +192,25 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
             let first = sorted(runs.iter().filter_map(|r| r.counts.first_ms));
             let time = sorted(runs.iter().map(|r| r.counts.plan_ms + r.counts.post_ms).filter(|t| !t.is_nan()));
             let checks = sorted(runs.iter().map(|r| r.counts.checks as f64));
+            let samples = sorted(runs.iter().map(|r| r.counts.samples as f64));
+            let mean = |v: &[f64]| if v.is_empty() { f64::NAN } else { v.iter().sum::<f64>() / v.len() as f64 };
             if b.json {
-                let q = |v: &[f64]| serde_json::json!({ "min": quantile(v, 0.0), "q1": quantile(v, 0.25), "median": quantile(v, 0.5), "q3": quantile(v, 0.75), "max": quantile(v, 1.0) });
-                tables.push(serde_json::json!({ "map": name, "planner": p, "runs": runs.len(), "solved": ok, "wrong": wrong, "cost": q(&cost), "first_ms": q(&first), "time_ms": q(&time), "checks": q(&checks), "all": runs }));
+                let q = |v: &[f64]| serde_json::json!({ "min": quantile(v, 0.0), "q1": quantile(v, 0.25), "median": quantile(v, 0.5), "q3": quantile(v, 0.75), "max": quantile(v, 1.0), "mean": mean(v) });
+                tables.push(serde_json::json!({ "map": name, "planner": p, "runs": runs.len(), "solved": ok, "wrong": wrong, "cost": q(&cost), "first_ms": q(&first), "time_ms": q(&time), "samples": q(&samples), "checks": q(&checks), "all": runs }));
+            } else if b.spread {
+                // As many digits as the middle values below have.
+                let three = |v: &[f64], digits: usize, wide: usize| {
+                    [quantile(v, 0.0), mean(v), quantile(v, 1.0)].map(|x| format!("{:>wide$}", told(x, digits))).concat()
+                };
+                say(&format!(
+                    "{:26}{:>8}{}{}{}{}\n",
+                    info(p).map_or(p.as_str(), |i| i.name),
+                    format!("{ok}/{}", runs.len()),
+                    three(&cost, 3, 12),
+                    three(&samples, 0, 10),
+                    three(&time, 3, 10),
+                    if wrong > 0 { format!("  {wrong} wrong") } else { String::new() }
+                ));
             } else if !b.csv {
                 say(&format!(
                     "{:26}{:>8}{:>12}{:>12}{:>12}{:>11}{:>11}{:>10}{}\n",

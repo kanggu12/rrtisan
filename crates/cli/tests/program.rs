@@ -58,6 +58,8 @@ fn a_table_has_a_row_for_every_planner() {
     assert!(t.contains("Contact Rewiring") && t.contains("3/3") && t.contains("1/1"), "{t}");
     let c = out(&["bench", "clutter", "-r", "2", "-p", "rrt", "--csv"]);
     assert!(c.lines().count() == 3 && c.lines().all(|l| l.split(',').count() == 15), "{c}");
+    let s = out(&["bench", "clutter", "-r", "3", "-p", "rrt-star", "--set", "unlimited=true", "--set", "mutual=true", "--spread"]);
+    assert!(s.contains("least") && s.contains("average") && s.contains("greatest"), "{s}");
 }
 
 #[test]
