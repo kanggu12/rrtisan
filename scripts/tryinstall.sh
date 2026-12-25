@@ -27,6 +27,10 @@ if [ "${OS:-}" = Windows_NT ]; then
   # What a new window gets.
   pwsh -NoProfile -Command "\$env:Path = [Environment]::GetEnvironmentVariable('Path', 'User'); if ((rrtisan --version) -ne 'rrtisan $version') { exit 1 }"
   taskkill //F //IM rrtisan.exe
+  # Into a folder whose name means something to PowerShell, and a second time over what is there.
+  for _ in 1 2; do
+    RRTISAN_BIN_DIR='a b [x]' powershell -NoProfile -Command "cd '$(cygpath -w "$try")'; irm $script.ps1 | iex; if ((& (Convert-Path -LiteralPath 'a b [x]\rrtisan.exe') --version) -ne 'rrtisan $version') { exit 1 }"
+  done
 else
   curl -fsSL "$script.sh" | sh
   test "$("$HOME/.local/bin/rrtisan" --version)" = "rrtisan $version"
@@ -35,6 +39,18 @@ else
   running=$!
   curl -fsSL "$script.sh" | sh
   kill $running
+  # What cannot work says why, and changes nothing. A script that was cut off does nothing at all.
+  mkdir -p "$try/folder/rrtisan"
+  refuses() {
+    if curl -fsSL "$script.sh" | env "$2" "$3" sh > "$try/said" 2>&1; then echo "it went on where $1" >&2; exit 1; fi
+    grep -q "$1" "$try/said" || { cat "$try/said" >&2; exit 1; }
+  }
+  refuses "is a folder" -- "RRTISAN_BIN_DIR=$try/folder"
+  refuses "there is no HOME" -u HOME
+  refuses "there is no such file" -- "RRTISAN_BASE_URL=$RRTISAN_BASE_URL/nowhere"
+  test -z "$(ls "$try/folder/rrtisan")"
+  curl -fsSL "$script.sh" | head -c 2500 | RRTISAN_BIN_DIR=$try/cut sh > /dev/null 2>&1 || :
+  test ! -e "$try/cut"
   # A file that has been changed on the way is not installed.
   for f in dist/*.tar.gz; do printf x >> "$f"; done
   if curl -fsSL "$script.sh" | RRTISAN_BIN_DIR=$try/no sh; then echo "it took a changed file" >&2; exit 1; fi

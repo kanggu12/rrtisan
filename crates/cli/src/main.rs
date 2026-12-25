@@ -250,21 +250,20 @@ fn example(p: &Path) -> Option<Vec<u8>> {
 }
 
 pub fn read_map(p: &Path) -> Result<Scene, String> {
-    let mut text = String::new();
+    let mut bytes = Vec::new();
     if p == Path::new("-") {
-        std::io::stdin().read_to_string(&mut text).map_err(|e| format!("standard input: {e}"))?;
+        std::io::stdin().read_to_end(&mut bytes).map_err(|e| format!("standard input: {e}"))?;
     } else {
-        let bytes = match std::fs::read(p) {
+        bytes = match std::fs::read(p) {
             // A file goes before an example of the same name.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound || p.is_dir() => {
                 example(p).ok_or_else(|| format!("there is no file {}, nor an example of that name ({})", p.display(), examples().join(", ")))?
             }
             b => b.map_err(|e| format!("{}: {e}", p.display()))?,
         };
-        // Old maps can carry bytes that are not UTF-8 in no place that matters.
-        text = String::from_utf8_lossy(&bytes).into_owned();
     }
-    Scene::read(&text).map_err(|e| format!("{}: {e}", p.display()))
+    // Old maps can carry bytes that are not UTF-8 in no place that matters.
+    Scene::read(&String::from_utf8_lossy(&bytes)).map_err(|e| format!("{}: {e}", p.display()))
 }
 
 fn main() -> ExitCode {

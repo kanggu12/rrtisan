@@ -17,27 +17,37 @@
   $release = ''
   $web = New-Object Net.WebClient
   $web.Headers['User-Agent'] = 'installer'
+  $get = {
+    param($from, $to)
+    try { if ($to) { $web.DownloadFile($from, $to) } else { $web.DownloadString($from) } }
+    catch { throw "rrtisan: could not get ${from}: $($_.Exception.GetBaseException().Message)" }
+  }
   $version = if ($env:RRTISAN_VERSION) { $env:RRTISAN_VERSION } else { $release }
   if (-not $version) {
-    if ($web.DownloadString("https://api.github.com/repos/$repo/releases/latest") -match '"tag_name":\s*"([^"]+)"') { $version = $Matches[1] }
+    if ((& $get "https://api.github.com/repos/$repo/releases/latest") -match '"tag_name":\s*"([^"]+)"') { $version = $Matches[1] }
   }
   $version = "$version" -replace '^v', ''
   if ($version -notmatch '^[0-9]') { throw 'rrtisan: no release found' }
   $base = if ($env:RRTISAN_BASE_URL) { $env:RRTISAN_BASE_URL } else { "https://github.com/$repo/releases/download/v$version" }
   $name = "rrtisan-$version-windows-x64"
   $dir = if ($env:RRTISAN_BIN_DIR) { $env:RRTISAN_BIN_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\rrtisan' }
-  $exe = Join-Path $dir 'rrtisan.exe'
-  $new = "$exe.new"
+  # Everything below is .NET, which knows nothing of the folder of this window and takes [ ] in a name as they are.
+  $dir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($dir)
+  $exe = [IO.Path]::Combine($dir, 'rrtisan.exe')
+  $new = [IO.Path]::Combine($dir, 'rrtisan-new.exe')
   $zip = Join-Path ([IO.Path]::GetTempPath()) "$name-$PID.zip"
+  # What earlier runs left goes when it can.
+  $sweep = { foreach ($f in [IO.Directory]::GetFiles($dir, 'rrtisan.exe.*.old')) { try { [IO.File]::Delete($f) } catch { } } }
   try {
     Write-Host "rrtisan $version for windows-x64"
-    $web.DownloadFile("$base/$name.zip", $zip)
-    $want = ($web.DownloadString("$base/rrtisan-$version-checksums.txt") -split "`n" | Where-Object { $_ -match " $([regex]::Escape("$name.zip"))\s*$" }) -split ' ' | Select-Object -First 1
+    & $get "$base/$name.zip" $zip
+    $want = ((& $get "$base/rrtisan-$version-checksums.txt") -split "`n" | Where-Object { $_ -match " $([regex]::Escape("$name.zip"))\s*$" }) -split ' ' | Select-Object -First 1
     $sha = [Security.Cryptography.SHA256]::Create()
     $file = [IO.File]::OpenRead($zip)
     try { $have = -join ($sha.ComputeHash($file) | ForEach-Object { $_.ToString('x2') }) } finally { $file.Dispose() }
     if ($have -ne $want) { throw 'rrtisan: the download does not have the checksum of the release; nothing was installed' }
-    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    if ([IO.Directory]::Exists($exe)) { throw "rrtisan: $exe is a folder" }
+    [void][IO.Directory]::CreateDirectory($dir)
     # Beside the old one first and then in its place: a full disk leaves the old one whole.
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead($zip)
@@ -45,14 +55,25 @@
       $entry = $archive.Entries | Where-Object { $_.Name -eq 'rrtisan.exe' }
       [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $new, $true)
     } finally { $archive.Dispose() }
-    # Windows renames the file of a program that runs, but does not replace it. What earlier runs left goes when it can.
-    Get-ChildItem -Path $dir -Filter 'rrtisan.exe.*.old' | Remove-Item -Force -ErrorAction SilentlyContinue
-    if (Test-Path $exe) { Move-Item -Path $exe -Destination "$exe.$([DateTime]::Now.Ticks).old" }
-    Move-Item -Path $new -Destination $exe
-    Get-ChildItem -Path $dir -Filter 'rrtisan.exe.*.old' | Remove-Item -Force -ErrorAction SilentlyContinue
+    $said = & $new --version
+    if ($LASTEXITCODE -ne 0) { throw 'rrtisan: the program does not start here; nothing was installed' }
+    # Windows renames the file of a program that runs, but does not replace it.
+    & $sweep
+    $old = $null
+    if ([IO.File]::Exists($exe)) {
+      $old = "$exe.$([DateTime]::Now.Ticks).old"
+      [IO.File]::Move($exe, $old)
+    }
+    try { [IO.File]::Move($new, $exe) }
+    catch {
+      # Then the old one goes on.
+      if ($old) { [IO.File]::Move($old, $exe) }
+      throw
+    }
+    & $sweep
   } finally {
     $web.Dispose()
-    foreach ($f in $zip, $new) { if (Test-Path $f) { Remove-Item -Force $f } }
+    foreach ($f in $zip, $new) { if ([IO.File]::Exists($f)) { [IO.File]::Delete($f) } }
   }
   # For this window and for those to come.
   if (($env:Path -split ';') -notcontains $dir) { $env:Path = "$env:Path;$dir" }
@@ -67,6 +88,6 @@
     }
     $key.Dispose()
   }
-  Write-Host "installed: $exe"
+  Write-Host "installed: $exe, $said"
   Write-Host 'start it with: rrtisan'
 }
