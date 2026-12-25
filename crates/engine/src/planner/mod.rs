@@ -42,9 +42,6 @@ pub struct Settings {
     pub depth: usize,
     /// Share of samples that are the goal itself.
     pub goal_bias: f64,
-    /// Distance that is kept from the obstacles beyond the radius of the vehicle, such as for the arcs in which a
-    /// real one turns.
-    pub margin: f64,
     /// Draw again if a sample falls into an obstacle.
     pub skip_blocked: bool,
     /// Draw only samples that can shorten the best path.
@@ -85,7 +82,6 @@ impl Default for Settings {
             reach: None,
             depth: 1,
             goal_bias: 0.05,
-            margin: 0.0,
             skip_blocked: false,
             informed: false,
             post: "none".into(),
@@ -98,21 +94,6 @@ impl Default for Settings {
             threads: 0,
             ranking: "network".into(),
         }
-    }
-}
-
-impl Settings {
-    /// The world in which a run with these settings plans: obstacles keep the margin away.
-    pub fn world(&self, map: &Scene) -> Result<World, String> {
-        if !(self.margin >= 0.0 && self.margin.is_finite()) {
-            return Err("margin must not be negative".into());
-        }
-        if self.margin == 0.0 {
-            return World::new(map);
-        }
-        let mut m = map.clone();
-        m.vehicle.radius += self.margin;
-        World::new(&m)
     }
 }
 
@@ -648,7 +629,7 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &dyn Fn() -
     }
     for (what, e) in [("start", w.start), ("goal", w.goal)] {
         if !w.free_at(e, -1e-6) {
-            return Err(format!("the {what} lies inside an obstacle or closer to one than the radius of the vehicle"));
+            return Err(format!("the {what} lies inside an obstacle or closer to one than the radius of the vehicle and its margin"));
         }
     }
     let val = Values::of(w, set)?;

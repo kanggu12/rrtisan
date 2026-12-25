@@ -145,7 +145,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx)
         }
         Ask::Random { kind, seed, count, moving } => plain(json!({ "map": random::random(&kind, seed, count, moving)? })),
         Ask::Inspect { map, settings } => {
-            let w = settings.world(&map)?;
+            let w = World::new(&map)?;
             let ends = [("start", w.start), ("goal", w.goal)];
             let blocked: Vec<&str> = ends.iter().filter(|e| !w.free_at(e.1, -1e-6)).map(|e| e.0).collect();
             let refused: serde_json::Map<String, Value> = PLANNERS.iter().filter_map(|p| refuses(p, &w).map(|r| (p.id.to_string(), json!(r)))).collect();
@@ -161,7 +161,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx)
             }))
         }
         Ask::Run { map, settings, trace } => {
-            let w = settings.world(&map)?;
+            let w = World::new(&map)?;
             let (r, t) = run(&map, &w, &settings, trace, clock, go)?;
             let mut json = json!({ "run": r });
             let mut arrays = Vec::new();

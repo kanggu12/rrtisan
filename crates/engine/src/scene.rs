@@ -38,6 +38,9 @@ impl<'de> Deserialize<'de> for Pt {
 pub struct Vehicle {
     /// Radius of the ball that must stay out of all obstacles.
     pub radius: f64,
+    /// Distance that a planned path keeps from the obstacles beyond the radius, as room for the arcs in which a real
+    /// vehicle turns.
+    pub margin: f64,
     /// Greatest speed.
     pub speed: f64,
     /// Greatest acceleration, used by the flight simulation.
@@ -46,7 +49,7 @@ pub struct Vehicle {
 
 impl Default for Vehicle {
     fn default() -> Vehicle {
-        Vehicle { radius: 0.0, speed: 20.0, accel: 20.0 }
+        Vehicle { radius: 0.0, margin: 0.0, speed: 20.0, accel: 20.0 }
     }
 }
 
@@ -272,6 +275,9 @@ impl Scene {
         let v = self.vehicle;
         if !(v.radius >= 0.0 && v.radius < limit) {
             return bad("vehicle.radius must not be negative".into());
+        }
+        if !(v.margin >= 0.0 && v.margin < limit) {
+            return bad("vehicle.margin must not be negative".into());
         }
         if !(v.speed > 0.0 && v.speed.is_finite() && v.accel > 0.0 && v.accel.is_finite()) {
             return bad("vehicle.speed and vehicle.accel must be positive".into());

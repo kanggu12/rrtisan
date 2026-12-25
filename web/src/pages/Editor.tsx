@@ -84,7 +84,7 @@ export function MapPane() {
   const three = m.dim === 3;
   const size = (i: number, x: number) => edit((n) => ({ ...n, area: [n.area[0], n.area[1].map((v, k) => (k === i ? n.area[0][k]! + x : v))] }), `size${i}`);
   const put = (e: "start" | "goal", i: number, x: number) => edit((n) => ({ ...n, [e]: n[e].map((v, k) => (k === i ? x : v)) }), `${e}${i}`);
-  const car = (k: "radius" | "speed" | "accel", x: number) => edit((n) => ({ ...n, vehicle: { ...n.vehicle, [k]: x } }), k);
+  const car = (k: "radius" | "margin" | "speed" | "accel", x: number) => edit((n) => ({ ...n, vehicle: { ...n.vehicle, [k]: x } }), k);
   const point = (e: "start" | "goal", label: string) => (
     <div>
       <div className="label">{label}</div>
@@ -115,10 +115,11 @@ export function MapPane() {
         </div>
         <div className="part !mt-1">
           <h3 className="mb-2">{t("Vehicle")}</h3>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <NumberField label={t("Radius")} value={m.vehicle.radius} onChange={(x) => car("radius", x!)} min={0} max={1e6} />
-            <NumberField label={t("Speed")} value={m.vehicle.speed} onChange={(x) => car("speed", x!)} min={1e-6} max={1e7} />
-            <NumberField label={t("Accel.")} value={m.vehicle.accel} onChange={(x) => car("accel", x!)} min={1e-6} max={1e7} />
+            <NumberField label={t("Margin")} value={m.vehicle.margin} onChange={(x) => car("margin", x!)} min={0} max={1e6} tip={t("Distance that a planned path keeps from the obstacles beyond the radius, as room for the arcs in which the vehicle turns.")} />
+            <NumberField label={t("Top speed")} value={m.vehicle.speed} onChange={(x) => car("speed", x!)} min={1e-6} max={1e7} />
+            <NumberField label={t("Acceleration")} value={m.vehicle.accel} onChange={(x) => car("accel", x!)} min={1e-6} max={1e7} />
           </div>
         </div>
       </div>

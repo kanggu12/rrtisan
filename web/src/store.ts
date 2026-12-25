@@ -57,8 +57,8 @@ theme.on(() => {
 
 export const empty = (dim: 2 | 3): Map =>
   dim === 2
-    ? { format: "rrtmap", version: 1, dim, area: [[0, 0], [1000, 600]], vehicle: { radius: 0, speed: 200, accel: 400 }, start: [80, 300], goal: [920, 300], obstacles: [] }
-    : { format: "rrtmap", version: 1, dim, area: [[0, 0, 0], [200, 120, 60]], vehicle: { radius: 1, speed: 15, accel: 20 }, start: [12, 60, 10], goal: [188, 60, 10], obstacles: [] };
+    ? { format: "rrtmap", version: 1, dim, area: [[0, 0], [1000, 600]], vehicle: { radius: 0, margin: 0, speed: 200, accel: 400 }, start: [80, 300], goal: [920, 300], obstacles: [] }
+    : { format: "rrtmap", version: 1, dim, area: [[0, 0, 0], [200, 120, 60]], vehicle: { margin: 0, radius: 1, speed: 15, accel: 20 }, start: [12, 60, 10], goal: [188, 60, 10], obstacles: [] };
 
 export const map = cell<Map>(empty(2));
 export const picked = cell<readonly number[]>([]);
@@ -113,10 +113,9 @@ export const settings = kept<Settings>("settings", {
   planner: "contact",
   seed: 1,
   samples: 5000,
-  stop_at_goal: true,
+  stop_at_goal: false,
   depth: 1,
   goal_bias: 0.05,
-  margin: 0,
   skip_blocked: false,
   informed: false,
   post: "none",
@@ -142,8 +141,8 @@ async function look() {
   while (stale) {
     stale = false;
     try {
-      const { planner, step, gamma, reach, epsilon, cell, speed, margin } = settings.get();
-      state.set({ ok: true, is: await ask<Inspect>({ op: "inspect", map: map.get(), settings: { planner, step, gamma, reach, epsilon, cell, speed, margin } }) });
+      const { planner, step, gamma, reach, epsilon, cell, speed } = settings.get();
+      state.set({ ok: true, is: await ask<Inspect>({ op: "inspect", map: map.get(), settings: { planner, step, gamma, reach, epsilon, cell, speed } }) });
     } catch (e) {
       state.set({ ok: false, fault: (e as Error).message });
     }

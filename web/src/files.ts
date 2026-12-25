@@ -75,7 +75,7 @@ async function trace(f: File) {
       for (let d = 0; d < h / 2; d += 3) for (const y of [h / 2 + d, h / 2 - d]) if (y > 0 && y < h && free(x, y)) return [Math.round(x), Math.round(y)];
     return [Math.round(from), Math.round(h / 2)];
   };
-  open({ format: "rrtmap", version: 1, name: f.name.replace(/\.[^.]+$/, ""), dim: 2, area: [[0, 0], [w, h]], vehicle: { radius: 0, speed: 200, accel: 400 }, start: seek(w * 0.04, 4), goal: seek(w * 0.96, -4), obstacles });
+  open({ format: "rrtmap", version: 1, name: f.name.replace(/\.[^.]+$/, ""), dim: 2, area: [[0, 0], [w, h]], vehicle: { radius: 0, margin: 0, speed: 200, accel: 400 }, start: seek(w * 0.04, 4), goal: seek(w * 0.96, -4), obstacles });
   // It is nowhere on disk yet.
   dirty.set(true);
   say(t("{0} obstacles from the picture", obstacles.length));

@@ -117,7 +117,7 @@ impl World {
             order: Vec::new(),
             volume: d.x * d.y * if s.dim == 3 { d.z } else { 1.0 } * if moving { t } else { 1.0 },
         };
-        let r = s.vehicle.radius;
+        let r = s.vehicle.radius + s.vehicle.margin;
         for (i, o) in s.obstacles.iter().enumerate() {
             let solids: Vec<Solid> = if o.points.is_empty() {
                 let g = o.region().ok_or("the outline encloses no area")?;

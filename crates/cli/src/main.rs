@@ -93,9 +93,9 @@ pub struct Tune {
     /// Greatest length of a new branch
     #[arg(long)]
     step: Option<f64>,
-    /// Distance to keep from the obstacles beyond the radius of the vehicle
+    /// Distance to keep from the obstacles beyond the radius of the vehicle, in place of the one in the map
     #[arg(long)]
-    margin: Option<f64>,
+    pub margin: Option<f64>,
     /// Any other setting, as in `--set depth=2`; see `rrtisan planners`
     #[arg(long = "set", value_name = "NAME=VALUE")]
     set: Vec<String>,
@@ -135,11 +135,15 @@ impl Tune {
         s.samples = self.samples.unwrap_or(s.samples);
         s.time_ms = self.time_ms.or(s.time_ms);
         s.step = self.step.or(s.step);
-        s.margin = self.margin.unwrap_or(s.margin);
         s.stop_at_goal &= !self.all_samples;
         s.post = self.post.clone().unwrap_or(s.post);
         Ok(s)
     }
+}
+
+pub fn with_margin(mut s: Scene, margin: Option<f64>) -> Scene {
+    s.vehicle.margin = margin.unwrap_or(s.vehicle.margin);
+    s
 }
 
 pub fn read_map(p: &Path) -> Result<Scene, String> {
@@ -189,9 +193,9 @@ fn planners(json: bool) -> Result<bool, String> {
 }
 
 fn plan(a: &RunArgs) -> Result<bool, String> {
-    let s = read_map(&a.map)?;
+    let s = with_margin(read_map(&a.map)?, a.tune.margin);
     let set = a.tune.settings(&a.planner, a.seed)?;
-    let w = set.world(&s)?;
+    let w = World::new(&s)?;
     let t = Instant::now();
     let (r, _) = run(&s, &w, &set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_| true)?;
     let flight = if a.fly { fly::fly(&s, &r.path) } else { None };

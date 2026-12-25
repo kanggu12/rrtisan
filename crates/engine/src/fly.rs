@@ -160,7 +160,13 @@ fn plan_still(s: &Scene, p: &[Event]) -> (Vec<Piece>, f64) {
     let (vmax, acc) = (s.vehicle.speed, s.vehicle.accel);
     let side = (s.area[1].0 - s.area[0].0).len();
     // How far the arc may cut the corner.
-    let cut = if s.vehicle.radius > 0.0 { 0.2 * s.vehicle.radius } else { 0.002 * side };
+    let cut = if s.vehicle.margin > 0.0 {
+        0.8 * s.vehicle.margin
+    } else if s.vehicle.radius > 0.0 {
+        0.2 * s.vehicle.radius
+    } else {
+        0.002 * side
+    };
     let n = p.len();
     let dir: Vec<V3> = p.windows(2).map(|w| (w[1].q - w[0].q).unit()).collect();
     let len: Vec<f64> = p.windows(2).map(|w| (w[1].q - w[0].q).len()).collect();

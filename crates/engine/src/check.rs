@@ -111,9 +111,10 @@ pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
     }
     if worst.is_finite() {
         v.clearance = Some(worst - r);
-        if worst - r < -TOL {
+        if worst - r - s.vehicle.margin < -TOL {
             let name = v.nearest.map(|k| if s.obstacles[k].name.is_empty() { format!("obstacle {}", k + 1) } else { s.obstacles[k].name.clone() });
-            return fail(v, format!("the path meets {}", name.unwrap_or_default()));
+            let how = if worst - r < -TOL { "meets" } else { "comes too close to" };
+            return fail(v, format!("the path {how} {}", name.unwrap_or_default()));
         }
     }
     v.ok = true;

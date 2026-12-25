@@ -3,7 +3,7 @@ import { Check, Download, Trash2, TriangleAlert } from "lucide-react";
 import { useMemo } from "react";
 import { Segments } from "../parts/controls";
 import { Analysis } from "./Analysis";
-import { charts, clear, map, plan, planners, runs, settings, show, shown, use, type Done } from "../store";
+import { charts, clear, edit, map, plan, planners, runs, seal, show, shown, use, type Done } from "../store";
 import { Strip } from "../parts/Strip";
 import { fixed, int, ms, num, t } from "../words";
 import { save } from "../files";
@@ -100,7 +100,7 @@ function Group({ g, on, name, range }: { g: Done[]; on: Done; name: string; rang
 
 // How much farther away the path must be for the flight not to touch, with a fifth to spare, in two digits.
 function room(d: Done): number {
-  const x = (d.run.settings.margin + Math.max(0, -(d.flight?.clearance ?? 0))) * 1.2;
+  const x = (map.get().vehicle.margin + Math.max(0, -(d.flight?.clearance ?? 0))) * 1.2;
   const k = 10 ** (Math.floor(Math.log10(x)) - 1);
   return +(Math.ceil(x / k) * k).toPrecision(2);
 }
@@ -151,7 +151,7 @@ function Numbers({ d }: { d: Done }) {
             <TriangleAlert size={14} className="mt-px flex-none" />
             {t("In flight the vehicle touches an obstacle after {0} s, because it cannot turn on the spot.", fixed(d.flight.closest_at, 2))}
           </p>
-          <button type="button" className="btn mt-2 w-full" onClick={() => (settings.set({ ...settings.get(), margin: room(d) }), void plan())}>
+          <button type="button" className="btn mt-2 w-full" onClick={() => (edit((n) => ({ ...n, vehicle: { ...n.vehicle, margin: room(d) } })), seal(), void plan())}>
             {t("Plan with a margin of {0}", room(d))}
           </button>
           </>

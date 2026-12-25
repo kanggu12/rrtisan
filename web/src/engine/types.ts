@@ -15,7 +15,7 @@ export type Map = {
   dim: 2 | 3;
   area: [number[], number[]];
   duration?: number;
-  vehicle: { radius: number; speed: number; accel: number };
+  vehicle: { radius: number; margin: number; speed: number; accel: number };
   start: number[];
   goal: number[];
   obstacles: Obstacle[];
@@ -33,7 +33,6 @@ export type Settings = {
   reach?: number;
   depth: number;
   goal_bias: number;
-  margin: number;
   skip_blocked: boolean;
   informed: boolean;
   post: Post;

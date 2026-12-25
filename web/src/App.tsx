@@ -21,6 +21,7 @@ const titles: Record<string, string> = {
   "low-altitude-traffic": "Low-altitude traffic",
   forest: "Forest",
   lanes: "Eight lanes",
+  "drifting-clutter": "Drifting clutter",
   clutter: "Clutter",
   maze: "Maze",
 };

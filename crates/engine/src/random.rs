@@ -2,7 +2,7 @@
 
 use crate::math::{Rng, v3};
 use crate::polygon::{P2, Region, union};
-use crate::scene::{Motion, Obstacle, Pt, Scene};
+use crate::scene::{Motion, Obstacle, Pt, Scene, Vehicle};
 use crate::world::World;
 
 pub const KINDS: &[&str] = &["clutter", "maze", "traffic", "city", "forest"];
@@ -76,7 +76,7 @@ fn places(r: &mut Rng, n: usize, w: f64, h: f64, share: f64) -> Vec<(P2, f64)> {
 fn flat(w: f64, h: f64) -> Scene {
     let mut s = Scene::empty(2, v3(w, h, 0.0));
     (s.start, s.goal) = (Pt(v3(0.06 * w, 0.5 * h, 0.0)), Pt(v3(0.94 * w, 0.5 * h, 0.0)));
-    (s.vehicle.speed, s.vehicle.accel) = (200.0, 400.0);
+    (s.vehicle.margin, s.vehicle.speed, s.vehicle.accel) = (3.0, 200.0, 400.0);
     s
 }
 
@@ -194,7 +194,8 @@ fn tidy(r: Vec<P2>) -> Vec<P2> {
 fn traffic(r: &mut Rng, n: usize) -> Scene {
     let (w, h, time) = (240.0, 120.0, 10.0);
     let mut s = flat(w, h);
-    (s.vehicle.radius, s.vehicle.speed, s.vehicle.accel, s.duration) = (1.5, 45.0, 60.0, Some(time));
+    s.vehicle = Vehicle { radius: 1.5, margin: 0.4, speed: 45.0, accel: 60.0 };
+    s.duration = Some(time);
     let lanes = 8;
     for i in 0..lanes {
         let x = 34.0 + 172.0 * i as f64 / (lanes - 1) as f64;
@@ -224,7 +225,7 @@ fn city(r: &mut Rng, n: usize, moving: f64) -> Scene {
     let build = (n - fly).max(1);
     let (w, d, h) = (260.0, 160.0, 70.0);
     let mut s = Scene::empty(3, v3(w, d, h));
-    (s.vehicle.radius, s.vehicle.speed, s.vehicle.accel) = (0.6, 32.0, 30.0);
+    s.vehicle = Vehicle { radius: 0.6, margin: 0.8, speed: 32.0, accel: 30.0 };
     (s.start, s.goal) = (Pt(v3(8.0, 78.0, 8.0)), Pt(v3(252.0, 84.0, 10.0)));
     let rows = (libm::sqrt(build as f64 * d / w).round() as usize).max(1);
     let cols = build.div_ceil(rows);
@@ -285,7 +286,7 @@ fn city(r: &mut Rng, n: usize, moving: f64) -> Scene {
 fn forest(r: &mut Rng, n: usize) -> Scene {
     let (w, d, h) = (160.0, 90.0, 40.0);
     let mut s = Scene::empty(3, v3(w, d, h));
-    (s.vehicle.radius, s.vehicle.speed, s.vehicle.accel) = (0.4, 12.0, 15.0);
+    s.vehicle = Vehicle { radius: 0.4, margin: 0.25, speed: 12.0, accel: 15.0 };
     (s.start, s.goal) = (Pt(v3(6.0, 45.0, 5.0)), Pt(v3(154.0, 45.0, 5.0)));
     for (c, q) in places(r, n.div_ceil(2), w, d, 0.66) {
         let top = r.range(16.0, 34.0);
