@@ -46,6 +46,10 @@ pub struct Settings {
     pub goal_bias: f64,
     /// Draw again if a sample falls into an obstacle.
     pub skip_blocked: bool,
+    /// No limit on the length of a branch and on the radius of the search for neighbors.
+    pub unlimited: bool,
+    /// After a new node the neighbors are also tried as parents of each other.
+    pub mutual: bool,
     /// Draw only samples that can shorten the best path.
     pub informed: bool,
     /// Improvement of the finished path: `none`, `shortcut`, `midpoint`, `bisect` or `contact`.
@@ -94,6 +98,8 @@ impl Default for Settings {
             depth: 1,
             goal_bias: 0.05,
             skip_blocked: false,
+            unlimited: false,
+            mutual: false,
             informed: false,
             post: "none".into(),
             post_mode: "once".into(),
@@ -187,10 +193,13 @@ impl Values {
         // many. Quick-RRT* looks at ancestors as well and gains nothing from it.
         let wide = if w.moving && ["rrt-star", "rrt-star-connect", "informed-rrt-star", "bit-star"].contains(&s.planner.as_str()) { 2.0 } else { 1.0 };
         let gamma = 1.1 * wide * if graph { 2.0 } else { 1.0 } * libm::pow(if graph { 1.0 } else { 2.0 } * (1.0 + 1.0 / dim) * volume / ball, 1.0 / dim);
+        // Without a limit both reach over everything, in time as well as in space.
+        let far = 2.0 * (d.len() + if w.moving { w.goal.t * w.vmax.max(pace) } else { 0.0 });
+        let limit = |x: f64| if s.unlimited && info(&s.planner).is_some_and(|p| p.uses.contains(&"unlimited")) { far } else { x };
         Ok(Values {
-            step,
+            step: limit(step),
             gamma: positive(s.gamma, "gamma")?.unwrap_or(round(gamma)),
-            reach: positive(s.reach, "reach")?.unwrap_or(2.0 * wide * step),
+            reach: limit(positive(s.reach, "reach")?.unwrap_or(2.0 * wide * step)),
             epsilon: positive(s.epsilon, "epsilon")?.unwrap_or(round(step / 3.0)),
             cell: positive(s.cell, "cell")?.unwrap_or(round(side / if w.dim == 3 { 40.0 } else { 80.0 })),
             // Fast enough for a detour of a third of the way.
@@ -224,12 +233,13 @@ pub struct Info {
     pub uses: &'static [&'static str],
 }
 
-const TREE: &[&str] = &["seed", "samples", "stop_at_goal", "step", "goal_bias", "skip_blocked", "informed", "pace"];
-const PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "skip_blocked", "informed", "pace"];
-const STAR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "goal_bias", "skip_blocked", "informed", "pace"];
-const STAR_PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "skip_blocked", "informed", "pace"];
-const QUICK: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "depth", "goal_bias", "skip_blocked", "informed", "pace"];
-const QUICK_PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "depth", "skip_blocked", "informed", "pace"];
+const TREE: &[&str] = &["seed", "samples", "stop_at_goal", "step", "unlimited", "goal_bias", "skip_blocked", "informed", "pace"];
+const PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "unlimited", "skip_blocked", "informed", "pace"];
+const STAR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "unlimited", "mutual", "goal_bias", "skip_blocked", "informed", "pace"];
+const STAR_PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "unlimited", "mutual", "skip_blocked", "informed", "pace"];
+const QUICK: &[&str] =
+    &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "unlimited", "mutual", "depth", "goal_bias", "skip_blocked", "informed", "pace"];
+const QUICK_PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "unlimited", "mutual", "depth", "skip_blocked", "informed", "pace"];
 
 macro_rules! info {
     ($id:literal, $name:literal, $source:literal, $idea:literal, $flat:literal $space:literal $still:literal $moving:literal, $uses:expr) => {
@@ -251,7 +261,7 @@ pub const PLANNERS: &[Info] = &[
     info!("visibility-graph", "Visibility Graph", "Lozano-Pérez and Wesley 1979", "Searches the lines between corners that see each other. Exact on flat maps.", 1 0 1 0, &[]),
     info!("a-star", "A*", "Hart et al. 1968", "Searches a grid with straight and diagonal steps.", 1 1 1 0, &["cell"]),
     info!("theta-star", "Theta*", "Nash et al. 2007", "A* whose nodes hang from any ancestor in sight.", 1 1 1 0, &["cell"]),
-    info!("st-rrt-star", "ST-RRT*", "Grothe et al. 2022", "Two trees in space-time that look for the earliest arrival.", 1 1 0 1, &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "pace"]),
+    info!("st-rrt-star", "ST-RRT*", "Grothe et al. 2022", "Two trees in space-time that look for the earliest arrival.", 1 1 0 1, &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "unlimited", "pace"]),
     info!("sipp", "SIPP", "Phillips and Likhachev 2011", "A* over the periods in which the cells of a grid stay free.", 1 1 0 1, &["cell", "speed"]),
     info!("contact", "Contact Rewiring", "Kang 2026", "Pulls paths from RRT-Connect tight until they bend exactly where they touch.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "ranking", "mix", "edges", "pace", "prove"]),
 ];

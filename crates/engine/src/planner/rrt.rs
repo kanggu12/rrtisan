@@ -39,6 +39,9 @@ pub fn plan(c: &mut Ctx, id: &str) {
 
 /// Radius in which a tree of this size looks for neighbors. It shrinks as the tree becomes dense.
 fn radius(c: &Ctx, t: &Tree) -> f64 {
+    if c.set.unlimited {
+        return c.val.reach;
+    }
     let n = t.e.len() as f64;
     let dim = (c.w.dim + c.w.moving as usize) as f64;
     let share = libm::log(n.max(2.0)) / n.max(2.0);
@@ -167,7 +170,30 @@ fn branch(c: &mut Ctx, t: &mut Tree, k: Kind, near: u32, to: Event) -> Option<(u
             }
         }
     }
+    if c.set.mutual {
+        among(c, t, &around);
+    }
     Some((id, there))
+}
+
+/// Gives every neighbor of a new node the best parent among the others. RRT* tries only the new node for that.
+fn among(c: &mut Ctx, t: &mut Tree, around: &[u32]) {
+    for &i in around {
+        let e = t.e[i as usize];
+        // Only what makes the branch shorter, cheapest first: the first free one is the best. A node below this one costs
+        // more than it, so none of them can be its parent.
+        let most = t.cost[i as usize] * (1.0 - 1e-12);
+        let mut from: Vec<(f64, u32)> = around
+            .iter()
+            .filter(|&&q| q != i && t.causal(c.w, t.e[q as usize], e))
+            .map(|&q| (t.cost[q as usize] + t.step_cost(c.w, t.e[q as usize], e), q))
+            .filter(|x| x.0 < most)
+            .collect();
+        from.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        if let Some(&(cost, q)) = from.iter().find(|&&(_, q)| t.free(c, t.e[q as usize], e)) {
+            t.rehang(c, i, q, cost);
+        }
+    }
 }
 
 fn one(c: &mut Ctx, k: Kind) {

@@ -132,3 +132,36 @@ fn trees_that_meet_at_the_limit_of_the_speed_come_to_an_end() {
         }
     }
 }
+
+#[test]
+fn without_a_limit_one_branch_reaches_the_goal() {
+    // Nothing is in the way, so the first branch toward the goal is the straight way.
+    let mut s = Scene::empty(2, v3(600.0, 600.0, 0.0));
+    (s.start, s.goal) = (Pt(v3(50., 50., 0.)), Pt(v3(550., 550., 0.)));
+    let set = |unlimited| Settings { planner: "rrt".into(), goal_bias: 1.0, unlimited, ..Default::default() };
+    let (free, short) = (go(&s, &set(true)), go(&s, &set(false)));
+    assert_eq!((free.counts.nodes, free.path.len()), (2, 2));
+    assert!(short.counts.nodes > 20 && free.verdict.ok);
+    // Among moving obstacles the speed is still a limit.
+    let r = go(&town(), &Settings { planner: "rrt-star-connect".into(), unlimited: true, samples: 3000, stop_at_goal: false, ..Default::default() });
+    assert!(r.verdict.ok, "{:?}", r.verdict);
+}
+
+#[test]
+fn neighbors_that_rewire_each_other_shorten_the_tree() {
+    let s = walls();
+    for id in ["rrt-star", "rrt-star-connect", "quick-rrt-star", "quick-rrt-star-connect", "informed-rrt-star"] {
+        let sum = |mutual| -> f64 {
+            (1..=20)
+                .map(|seed| {
+                    let r = go(&s, &Settings { planner: id.into(), seed, samples: 2000, stop_at_goal: false, mutual, ..Default::default() });
+                    assert!(r.verdict.ok, "{id} seed {seed}: {:?}", r.verdict);
+                    r.cost.unwrap()
+                })
+                .sum()
+        };
+        let (without, with) = (sum(false), sum(true));
+        println!("{id:24} {:8.2} {:8.2}", without / 20.0, with / 20.0);
+        assert!(with < without, "{id}: {with} against {without}");
+    }
+}

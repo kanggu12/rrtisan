@@ -86,6 +86,8 @@ planner uses which.
 | `step` | Greatest length of a new branch. | 5 % of the longer side of the map |
 | `gamma` | Factor of the search radius γ (log n / n)^(1/d). | 1.1 times the published bound; twice that for four planners where obstacles move, see below |
 | `reach` | Upper limit of that radius. | twice `step`; four times for the same planners |
+| `unlimited` | Branches reach all the way to their sample, and every node counts as a neighbor. `step`, `gamma` and `reach` then have no effect. | no |
+| `mutual` | After every new node the neighbors also try each other as parents, in RRT\* and its relatives. Paths get shorter and collision checks more. | no |
 | `depth` | Generations of ancestors that Quick-RRT\* tries; 0 tries all. | 1 |
 | `goal_bias` | Share of samples that are the goal itself. | 0.05 |
 | `pace` | Length that counts as much as one second when a planner looks for the events nearby. On the pages it is called **1 s counts as**. | a fifth of the way at top speed |

@@ -69,6 +69,7 @@ height is left out of account.
 | `fly` | `map`, `path`, `wind` (`speed`, `to`, `gusts`, `seed`), `brief` | `flight`; with `brief` without its course. |
 | `drill` | `map`, `settings`, `drill` (`how`, `every`, `change`, `share`, `seed`) | `flown`: a flight with replanning. |
 | `union` | `obstacles` | `obstacles` joined into one where they overlap. |
+| `untangle` | `obstacles` | `obstacles` whose outlines do not cross themselves. What is enclosed an even number of times is a hole. |
 | `subtract` | `from`, `cut` | `obstacles`: the first ones without the area of the others. |
 | `hull` | `points` | `corners` and `faces` of their convex hull. |
 | `ompl_log` | `name`, `date`, `seed`, `samples`, `setup`, `planners` | `text` of a benchmark log of OMPL. |

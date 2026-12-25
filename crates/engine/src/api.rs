@@ -7,8 +7,8 @@ use crate::check::judge;
 use crate::math::{Event, ev, v3};
 use crate::physics::Wind;
 use crate::planner::cycle::{Drill, drill};
-use crate::planner::{Clock, Go, PLANNERS, Settings, Values, adopt, refuses, run};
-use crate::polygon::{Region, minus, union};
+use crate::planner::{Clock, Go, PLANNERS, Settings, Values, adopt, graph, refuses, run};
+use crate::polygon::{Region, minus, union, untangle};
 use crate::scene::{Obstacle, Scene};
 use crate::world::World;
 use crate::{fly, hull, image, random, taut};
@@ -97,6 +97,10 @@ enum Ask {
         brief: bool,
     },
     Union {
+        obstacles: Vec<Obstacle>,
+    },
+    /// The same shapes from outlines that do not cross themselves.
+    Untangle {
         obstacles: Vec<Obstacle>,
     },
     /// The first obstacles without the area of the others.
@@ -210,6 +214,8 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
             let mut json = json!({ "run": r });
             let mut arrays = Vec::new();
             if let Some(t) = t {
+                // The search looks at a few of the lines of sight; the picture shows them all.
+                let sights = if settings.planner == "visibility-graph" { graph::sights(&w) } else { Vec::new() };
                 json["moments"] = json!(t.now);
                 // Paths of the record: where each begins, its moment, cost and kind.
                 let mut points = Vec::new();
@@ -219,8 +225,9 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
                     points.extend(p.p.iter().flat_map(|e| [e.q.x as f32, e.q.y as f32, e.q.z as f32, e.t as f32]));
                 }
                 json["paths"] = json!(list);
-                json["arrays"] = json!(["ends", "life", "samples", "sampled", "checks", "checked", "rings", "ringed", "points", "clocked"]);
-                arrays = vec![t.ends, t.life, t.samples, t.sampled, t.checks.into_inner(), t.checked.into_inner(), t.rings, t.ringed, points, t.clocked];
+                json["arrays"] = json!(["ends", "life", "samples", "sampled", "checks", "checked", "rings", "ringed", "points", "clocked", "sights"]);
+                arrays =
+                    vec![t.ends, t.life, t.samples, t.sampled, t.checks.into_inner(), t.checked.into_inner(), t.rings, t.ringed, points, t.clocked, sights];
             }
             Ok(Reply { json, arrays })
         }
@@ -268,6 +275,13 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
             plain(json!({ "flight": f }))
         }
         Ask::Union { obstacles } => plain(json!({ "obstacles": shapes(union(&regions(&obstacles)?)) })),
+        Ask::Untangle { obstacles } => {
+            let mut all = Vec::new();
+            for o in &obstacles {
+                all.extend(untangle(&o.region().ok_or("only outlines can be untangled")?.outer));
+            }
+            plain(json!({ "obstacles": shapes(all) }))
+        }
         Ask::Subtract { from, cut } => plain(json!({ "obstacles": shapes(minus(&regions(&from)?, &regions(&cut)?)) })),
         Ask::Hull { points } => {
             let h = hull::hull(&points.iter().map(|p| v3(p[0], p[1], p[2])).collect::<Vec<_>>()).ok_or("the points enclose no volume")?;
@@ -326,6 +340,27 @@ mod tests {
         assert_eq!(i["values"]["step"], 0.5);
         assert!(ask(json!({ "op": "run", "map": map, "settings": { "planer": "rrt" } })).err().unwrap().contains("planer"));
         assert!(ask(json!({ "op": "fly", "map": map, "path": r.json["run"]["path"] })).unwrap().json["flight"]["seconds"].as_f64().unwrap() > 0.5);
+    }
+
+    #[test]
+    fn the_whole_visibility_graph_comes_with_the_record() {
+        let map = json!({ "format": "rrtmap", "version": 1, "dim": 2, "area": [[0, 0], [10, 10]], "start": [1, 5], "goal": [9, 5],
+            "obstacles": [{ "outline": [[4, 4], [6, 4], [6, 6], [4, 6]] }] });
+        let lines = |planner: &str| {
+            let r = ask(json!({ "op": "run", "map": map, "settings": { "planner": planner }, "trace": true })).unwrap();
+            let i = r.json["arrays"].as_array().unwrap().iter().position(|a| a == "sights").unwrap();
+            r.arrays[i].len() / 8
+        };
+        // Two lines from each end to the corners on its side, and the four sides of the square.
+        assert_eq!(lines("visibility-graph"), 8);
+        assert_eq!(lines("rrt"), 0);
+    }
+
+    #[test]
+    fn an_outline_that_crosses_itself_is_untangled() {
+        let tie = json!([{ "outline": [[0, 0], [4, 4], [4, 0], [0, 4]] }]);
+        assert_eq!(ask(json!({ "op": "untangle", "obstacles": tie })).unwrap().json["obstacles"].as_array().unwrap().len(), 2);
+        assert!(ask(json!({ "op": "untangle", "obstacles": [{ "points": [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]] }] })).is_err());
     }
 
     #[test]

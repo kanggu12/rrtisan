@@ -2,7 +2,7 @@
 
 use super::Ctx;
 use crate::math::{Event, V3, ev, v3};
-use crate::world::MARGIN;
+use crate::world::{MARGIN, Probe, World};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
@@ -29,14 +29,13 @@ impl Ord for Open {
     }
 }
 
-/// A* over the corners of the obstacles. A line between two corners is tested only when the search gets there,
-/// and only if a shortest path can turn around both of them.
-pub fn visibility(c: &mut Ctx) {
-    let w = c.w;
-    // Corners with the normals of their two sides; start and goal have none. The third entry is the place a hair
-    // outside the corner from which lines are tested. Without it a line could slip between two obstacles that
-    // touch: each is only touched by it, and yet nothing fits through.
-    let mut v: Vec<(V3, Option<[V3; 2]>, V3)> = vec![(w.start.q, None, w.start.q), (w.goal.q, None, w.goal.q)];
+/// A corner, the normals of its two sides, and the place a hair outside of it from which lines are tested. Without that a
+/// line could slip between two obstacles that touch: each is only touched by it, and yet nothing fits through.
+type Corner = (V3, Option<[V3; 2]>, V3);
+
+/// Start, goal, and every corner that a shortest path can turn around; start and goal have no sides.
+fn corners(w: &World) -> Vec<Corner> {
+    let mut v: Vec<Corner> = vec![(w.start.q, None, w.start.q), (w.goal.q, None, w.goal.q)];
     for b in &w.bodies {
         for e in &b.edges {
             let q = v3(e.w.x, e.w.y, 0.0);
@@ -47,17 +46,45 @@ pub fn visibility(c: &mut Ctx) {
             }
         }
     }
+    v
+}
+
+/// Whether a shortest path can leave a corner in this direction: along a side of the obstacle, or past the corner with
+/// the obstacle on one side. Any other line through the corner could be shortened there.
+fn passes(c: &Corner, d: V3) -> bool {
+    c.1.is_none_or(|[a, b]| a.dot(d) * b.dot(d) <= 1e-9 * d.len2())
+}
+
+/// Every line of the visibility graph, both ends of each as x, y, z, t. The search itself tests only those it needs, so
+/// this is for the picture. Maps with more corners than a picture can show get none.
+pub fn sights(w: &World) -> Vec<f32> {
+    let v = corners(w);
+    let mut out = Vec::new();
+    if v.len() > 2000 {
+        return out;
+    }
+    let probe = Probe::new(w);
+    for (i, a) in v.iter().enumerate() {
+        for b in &v[i + 1..] {
+            let d = b.0 - a.0;
+            if passes(a, d) && passes(b, d) && !probe.hits(ev(a.2, 0.0), ev(b.2, 0.0), 0.0) {
+                out.extend([a.0.x as f32, a.0.y as f32, 0.0, 0.0, b.0.x as f32, b.0.y as f32, 0.0, 0.0]);
+            }
+        }
+    }
+    out
+}
+
+/// A* over the corners of the obstacles. A line between two corners is tested only when the search gets there,
+/// and only if a shortest path can turn around both of them.
+pub fn visibility(c: &mut Ctx) {
+    let w = c.w;
+    let v = corners(w);
     let n = v.len();
     let goal = w.goal.q;
     let (mut g, mut up, mut done) = (vec![f64::INFINITY; n], vec![0usize; n], vec![false; n]);
     g[0] = 0.0;
     let mut open = BinaryHeap::from([Open((goal - w.start.q).len(), 0)]);
-    // A line along a side of the obstacle, or past the corner with the obstacle on one side. Any other line
-    // through the corner could be shortened there.
-    let passes = |i: usize, d: V3| match v[i].1 {
-        None => true,
-        Some([a, b]) => a.dot(d) * b.dot(d) <= 1e-9 * d.len2(),
-    };
     while let Some(Open(_, i)) = open.pop() {
         let i = i as usize;
         if done[i] {
@@ -74,7 +101,7 @@ pub fn visibility(c: &mut Ctx) {
         for j in 1..n {
             let d = v[j].0 - v[i].0;
             let cost = g[i] + d.len();
-            if done[j] || cost >= g[j] * (1.0 - 1e-12) || !passes(i, d) || !passes(j, d) {
+            if done[j] || cost >= g[j] * (1.0 - 1e-12) || !passes(&v[i], d) || !passes(&v[j], d) {
                 continue;
             }
             let (a, b) = (ev(v[i].2, 0.0), ev(v[j].2, 0.0));
