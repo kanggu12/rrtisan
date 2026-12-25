@@ -491,7 +491,12 @@ pub fn certify(w: &World, best: &[Event], threads: usize, go: &dyn Fn(u64) -> bo
             }
             None => {
                 out.bodies = chosen.len();
-                out.note = format!("the proof was not finished after {} problems", out.problems);
+                // Either it was told to end, or it cannot come to an end.
+                out.note = if go(out.problems) {
+                    format!("the proof gave up after {} problems: one was too close to call, or too many were open", out.problems)
+                } else {
+                    format!("the proof was not finished after {} problems", out.problems)
+                };
                 return out;
             }
         }

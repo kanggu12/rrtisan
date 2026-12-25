@@ -53,7 +53,7 @@ fn wind_leans_the_vehicle_and_does_not_carry_it_off() {
 fn a_wall_stops_what_flies_into_it() {
     let mut s = space(0.4);
     s.obstacles.push(wall(50.0));
-    let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)], Wind::default()).unwrap();
+    let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)], Wind::default()).unwrap().unwrap();
     let hit = &f.contacts[0];
     // The drum of the vehicle is a little narrower than its ball.
     assert!((hit.at[0] - (50.0 - 0.39)).abs() < 0.15 && hit.obstacle == Some(0), "{hit:?}");
@@ -69,7 +69,7 @@ fn a_moving_wall_hits_with_its_own_speed() {
     let mut s = space(0.4);
     s.duration = Some(10.0);
     s.obstacles.push(Obstacle { motion: Some(Motion::Velocity(Pt(v3(-6., 0., 0.)))), ..wall(70.0) });
-    let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 10.0)], Wind::default()).unwrap();
+    let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 10.0)], Wind::default()).unwrap().unwrap();
     let hit = &f.contacts[0];
     // Eight meters per second against six: they meet after (70 - 10 - 0.4) / 14 seconds.
     assert!((hit.t - 59.6 / 14.0).abs() < 0.05 && (hit.speed - 14.0).abs() < 0.5, "{hit:?}");
@@ -113,4 +113,39 @@ fn gusts_have_the_strength_of_the_model() {
     let sigma = (sq / n as f64 - mean * mean).sqrt();
     // At ten meters Dryden's model has about 1.9 m/s along a wind of ten.
     assert!((mean - 10.0).abs() < 0.7 && (sigma - 1.9).abs() < 0.5, "{mean} {sigma}");
+}
+
+/// At the start the rotors turn as they must against the wind, but no faster than they can.
+#[test]
+fn a_flight_starts_within_the_thrust_that_there_is() {
+    let mut s = space(0.27);
+    s.vehicle.accel = 5.0;
+    for speed in [0.0, 14.0, 25.0] {
+        let wind = Wind { speed, to: 90.0, gusts: 0.0, seed: 1 };
+        let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)], wind).unwrap().unwrap();
+        let first = f.thrust[0].into_iter().fold(0.0, f64::max);
+        assert!(first > 0.0 && first <= 1.0 + 1e-9, "{speed}: {first}");
+    }
+}
+
+/// A vehicle with the thrust for it holds its place against a strong steady wind.
+#[test]
+fn a_strong_vehicle_keeps_its_way_in_a_steady_wind() {
+    let mut s = space(0.27);
+    // Slow, so that the flight is long enough to settle.
+    (s.vehicle.speed, s.vehicle.accel) = (4.0, 30.0);
+    let wind = Wind { speed: 14.0, to: 90.0, gusts: 0.0, seed: 1 };
+    let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)], wind).unwrap().unwrap();
+    // The start from rest shakes it; after that nothing is left.
+    let rest = &f.apart[f.apart.len() / 2..f.apart.len() * 9 / 10];
+    assert!(rest.iter().all(|&d| d < 0.01), "{} off the path", rest.iter().copied().fold(0.0, f64::max));
+}
+
+/// A flight that would take hours is refused, and not cut off in silence.
+#[test]
+fn a_flight_without_end_is_refused() {
+    let mut s = Scene::empty(3, v3(100_000.0, 1000.0, 100.0));
+    (s.vehicle.speed, s.vehicle.accel) = (10.0, 5.0);
+    let why = fly(&s, &[ev(v3(10.0, 500.0, 50.0), 0.0), ev(v3(99_990.0, 500.0, 50.0), 0.0)], Wind::default()).err();
+    assert!(why.as_ref().is_some_and(|w| w.contains("4000 s")), "{why:?}");
 }

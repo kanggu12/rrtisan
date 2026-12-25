@@ -213,13 +213,12 @@ fn search(c: &mut Ctx, s: &mut States, tree: &mut Tree, state: &mut Vec<u32>, ne
     }
 }
 
-/// How far a state looks for others: the least radius at which the graph of `n` random states still holds a path as
-/// good as any, and a tenth more. It counts the part of the map in which a better path can pass.
+/// How far a state looks for others: `gamma` stands for the least radius at which the graph of `n` random states still
+/// holds a path as good as any, and a tenth more. Only the part of the map in which a better path can pass counts.
 fn radius(c: &Ctx, n: usize) -> f64 {
     let w = c.w;
     let d = (w.dim + w.moving as usize) as f64;
     let pi = std::f64::consts::PI;
-    let ball = [0.0, 2.0, pi, 4.18879020478639, 4.93480220054468][d as usize];
     let whole = w.volume * if w.moving { c.val.pace } else { 1.0 };
     let (best, floor) = (c.best_cost, w.floor());
     let part = if !best.is_finite() {
@@ -234,5 +233,5 @@ fn radius(c: &Ctx, n: usize) -> f64 {
         if w.dim == 2 { pi / 4.0 * best * b2.sqrt() } else { pi / 6.0 * best * b2 }
     };
     let n = (n as f64).max(2.0);
-    2.2 * libm::pow((1.0 + 1.0 / d) * part.min(whole) / ball * libm::log(n) / n, 1.0 / d)
+    c.val.gamma * libm::pow((part / whole).min(1.0) * libm::log(n) / n, 1.0 / d)
 }

@@ -236,7 +236,16 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
                 return Err("the path is not free, so it cannot be pulled tight".into());
             }
             let probe = crate::world::Probe::new(&w);
-            let (q, o) = taut::Rewirer::new(&probe).path(&p);
+            let mut r = taut::Rewirer::new(&probe);
+            let (mut q, mut o) = r.path(&p);
+            // A tight path can still have a corner that a longer straight line leaves out.
+            loop {
+                let (x, y) = r.path(&q);
+                if w.path_cost(&x) >= w.path_cost(&q) * (1.0 - 1e-9) {
+                    break;
+                }
+                (q, o) = (x, y);
+            }
             plain(
                 json!({ "path": out(&q), "cost": w.path_cost(&q), "taut": o.taut, "gradient": if o.gradient.is_finite() { json!(o.gradient) } else { Value::Null }, "verdict": judge(&map, &q) }),
             )
@@ -252,7 +261,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
             if p.iter().any(|e| (e.q - mid).len() > 2.0 * (hi - lo).len()) {
                 return Err("the path leaves the map".into());
             }
-            let mut f = fly::fly(&map, &p, wind);
+            let mut f = fly::fly(&map, &p, wind)?;
             if let Some(f) = f.as_mut().filter(|_| brief) {
                 f.forget();
             }

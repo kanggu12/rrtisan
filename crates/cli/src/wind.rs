@@ -53,10 +53,15 @@ pub fn direction(seed: u64) -> f64 {
 
 pub fn wind(a: &Wind) -> Result<bool, String> {
     let map = read_map(&a.map)?;
+    a.tune.used(&a.planners)?;
     for &speed in &a.speeds {
         Air { speed, to: a.wind_to.unwrap_or(0.0), gusts: a.gusts, seed: 1 }.check()?;
     }
     let margins: Vec<Option<f64>> = if a.margins.is_empty() { vec![a.tune.margin] } else { a.margins.iter().copied().map(Some).collect() };
+    // One that leaves no room at the start or the goal is named before anything is planned.
+    for m in margins.iter().flatten() {
+        World::new(&with_margin(map.clone(), Some(*m))).map_err(|e| format!("margin {m}: {e}"))?;
+    }
     // A row for every planner and margin, with a path for every seed in it.
     let mut rows = Vec::new();
     for p in &a.planners {
@@ -90,12 +95,14 @@ pub fn wind(a: &Wind) -> Result<bool, String> {
         }
     }
     let all: Vec<Option<Flight>> = each(&jobs, n, |&(i, _, w)| {
-        let mut f = fly(&rows[plans[i].0].1, &paths[i], w);
+        let mut f = fly(&rows[plans[i].0].1, &paths[i], w)?;
         if let Some(f) = &mut f {
             f.forget();
         }
-        f
-    });
+        Ok(f)
+    })
+    .into_iter()
+    .collect::<Result<_, String>>()?;
     if a.json {
         let one = |((i, _, w), f): (&(usize, usize, Air), &Option<Flight>)| {
             let (k, set) = &plans[*i];

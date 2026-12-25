@@ -12,7 +12,15 @@ pub fn improve(c: &mut Ctx, p: &[Event]) -> Vec<Event> {
     if c.set.post == "contact" {
         let mut r = Rewirer::new(&c.probe);
         r.watch = c.trace.is_some();
-        let (q, out) = r.path(p);
+        let (mut q, mut out) = r.path(p);
+        // A tight path can still have a corner that a longer straight line leaves out.
+        while c.set.post_mode != "once" && !c.stopped() {
+            let (x, y) = r.path(&q);
+            if c.w.path_cost(&x) >= c.w.path_cost(&q) * (1.0 - 1e-9) {
+                break;
+            }
+            (q, out) = (x, y);
+        }
         let seen = std::mem::take(&mut r.seen);
         steps(c, seen);
         c.note = if out.taut { "taut: every corner obeys the contact law".into() } else { "not taut: a corner could not be settled".into() };

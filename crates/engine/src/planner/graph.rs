@@ -107,24 +107,34 @@ pub fn visibility(c: &mut Ctx) {
     }
 }
 
+/// A grid whose lines go through the start: the numbers of cells below the start, those along every axis, and
+/// how many there are. One with too many is not made.
+type Grid = ([i64; 3], [i64; 3], usize);
+
+fn cells(c: &mut Ctx, h: f64, most: usize) -> Option<Grid> {
+    let w = c.w;
+    let s = w.start.q;
+    let (mut lo, mut size) = ([0.0f64; 3], [1.0f64; 3]);
+    for k in 0..w.dim {
+        lo[k] = libm::floor((s[k] - w.lo[k]) / h + 1e-9);
+        size[k] = lo[k] + libm::floor((w.hi[k] - s[k]) / h + 1e-9) + 1.0;
+    }
+    // Counted before they become integers, which a tiny cell would overflow.
+    let total = size[0] * size[1] * size[2];
+    if total > most as f64 {
+        let many = if total < 1e15 { format!("{total:.0}") } else { "far too many".into() };
+        c.note = format!("the grid would have {many} cells; choose a larger cell");
+        return None;
+    }
+    Some((lo.map(|x| x as i64), size.map(|x| x as i64), total as usize))
+}
+
 /// A* or Theta* over a grid whose lines go through the start.
 pub fn grid(c: &mut Ctx, any_angle: bool) {
     let w = c.w;
     let h = c.val.cell;
     let s = w.start.q;
-    let dims: Vec<usize> = (0..w.dim).collect();
-    // Numbers of cells below and above the start along every axis.
-    let (mut lo, mut size) = ([0i64; 3], [1i64; 3]);
-    for &k in &dims {
-        lo[k] = libm::floor((s[k] - w.lo[k]) / h + 1e-9) as i64;
-        size[k] = lo[k] + libm::floor((w.hi[k] - s[k]) / h + 1e-9) as i64 + 1;
-    }
-    let total = size[0] as i128 * size[1] as i128 * size[2] as i128;
-    if total > 40_000_000 {
-        c.note = format!("the grid would have {total} cells; choose a larger cell");
-        return;
-    }
-    let total = total as usize;
+    let Some((lo, size, total)) = cells(c, h, 40_000_000) else { return };
     let at = |i: usize| -> Event {
         let i = i as i64;
         let (x, y, z) = (i % size[0], i / size[0] % size[1], i / size[0] / size[1]);
@@ -238,17 +248,7 @@ pub fn sipp(c: &mut Ctx) {
     let s = w.start.q;
     let end = w.goal.t;
     let v = c.val.speed;
-    let (mut lo, mut size) = ([0i64; 3], [1i64; 3]);
-    for k in 0..w.dim {
-        lo[k] = libm::floor((s[k] - w.lo[k]) / h + 1e-9) as i64;
-        size[k] = lo[k] + libm::floor((w.hi[k] - s[k]) / h + 1e-9) as i64 + 1;
-    }
-    let total = size[0] as i128 * size[1] as i128 * size[2] as i128;
-    if total > 4_000_000 {
-        c.note = format!("the grid would have {total} cells; choose a larger cell");
-        return;
-    }
-    let goal = total as usize;
+    let Some((lo, size, goal)) = cells(c, h, 4_000_000) else { return };
     let place = |i: usize| -> V3 {
         if i == goal {
             return w.goal.q;

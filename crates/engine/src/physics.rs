@@ -104,6 +104,8 @@ struct Craft {
     disc: f64,
     /// Greatest thrust of one rotor.
     most: f64,
+    /// The greatest steady push, as an acceleration, against which the control holds the place.
+    hold: f64,
     rotor: [f64; 2],
     frame: [f64; 2],
 }
@@ -201,6 +203,7 @@ impl Sim {
             disc: DISC * k,
             // Enough to hold the height and accelerate as the map allows, with half as much again for control.
             most: mass * (1.5 * (G * G + s.vehicle.accel * s.vehicle.accel).sqrt()).max(2.0 * G) / 4.0,
+            hold: s.vehicle.accel.max(6.0),
             rotor: ROTOR_DRAG.map(|d| d / root),
             frame: FRAME_DRAG.map(|d| d / k),
         };
@@ -336,6 +339,8 @@ impl Sim {
         // Thrust and drag depend on the attitude and that on them; a few rounds settle it.
         let nose = v3(libm::cos(self.heading), libm::sin(self.heading), 0.0);
         let mut z = v3(0.0, 0.0, 1.0);
+        // No rotor turns faster than it can, however strong the wind is.
+        let top = (4.0 * c.most / (c.mass * G)).sqrt();
         for _ in 0..12 {
             let y = z.cross(nose).unit();
             let x = y.cross(z);
@@ -347,7 +352,7 @@ impl Sim {
             self.sum = (drag(v) - d) / ki;
             let f = v3(0.0, 0.0, G) - d;
             z = f.unit();
-            self.spin = [(f.len() / G).sqrt(); 4];
+            self.spin = [(f.len() / G).sqrt().min(top); 4];
         }
         let y = z.cross(nose).unit();
         let x = y.cross(z);
@@ -455,7 +460,7 @@ impl Sim {
         let (e, d) = (aim.q - q, aim.v - v);
         self.sum += e * self.dt;
         // A sum that cannot be worked off, as after an impact, would throw the vehicle off its way later.
-        let most = 6.0 / (0.2 * w * w * w);
+        let most = self.craft.hold / (0.2 * w * w * w);
         if self.sum.len() > most {
             self.sum = self.sum * (most / self.sum.len());
         }

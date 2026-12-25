@@ -181,7 +181,9 @@ impl Values {
         // The bound for asymptotic optimality of RRT* with the volume of the whole map, and a tenth more.
         let ball = [0.0, 2.0, std::f64::consts::PI, 4.18879020478639, 4.93480220054468][dim as usize];
         let volume = w.volume * if w.moving { pace } else { 1.0 };
-        let gamma = 1.1 * libm::pow(2.0 * (1.0 + 1.0 / dim) * volume / ball, 1.0 / dim);
+        // BIT* connects a random graph, whose bound is another one: 2 outside of the root instead of inside.
+        let graph = s.planner == "bit-star";
+        let gamma = 1.1 * if graph { 2.0 } else { 1.0 } * libm::pow(if graph { 1.0 } else { 2.0 } * (1.0 + 1.0 / dim) * volume / ball, 1.0 / dim);
         Ok(Values {
             step,
             gamma: positive(s.gamma, "gamma")?.unwrap_or(round(gamma)),
@@ -242,7 +244,7 @@ pub const PLANNERS: &[Info] = &[
     info!("quick-rrt-star", "Quick-RRT*", "Jeong, Lee and Kim 2019", "RRT* that also tries the ancestors of its neighbors as parents.", 1 1 1 1, QUICK),
     info!("quick-rrt-star-connect", "Quick-RRT*-Connect", "Jeong, Lee and Kim 2019; Klemm et al. 2015", "Two Quick-RRT* trees that run toward each other.", 1 1 1 1, QUICK_PAIR),
     info!("informed-rrt-star", "Informed RRT*", "Gammell et al. 2014", "RRT* that samples only where a better path can pass.", 1 1 1 1, STAR),
-    info!("bit-star", "BIT*", "Gammell et al. 2015", "Draws samples in batches and checks their lines in the order of the cost they promise.", 1 1 1 1, &["seed", "samples", "per_batch", "stop_at_goal", "pace"]),
+    info!("bit-star", "BIT*", "Gammell et al. 2015", "Draws samples in batches and checks their lines in the order of the cost they promise.", 1 1 1 1, &["seed", "samples", "per_batch", "stop_at_goal", "gamma", "pace"]),
     info!("visibility-graph", "Visibility Graph", "Lozano-Pérez and Wesley 1979", "Searches the lines between corners that see each other. Exact on flat maps.", 1 0 1 0, &[]),
     info!("a-star", "A*", "Hart et al. 1968", "Searches a grid with straight and diagonal steps.", 1 1 1 0, &["cell"]),
     info!("theta-star", "Theta*", "Nash et al. 2007", "A* whose nodes hang from any ancestor in sight.", 1 1 1 0, &["cell"]),

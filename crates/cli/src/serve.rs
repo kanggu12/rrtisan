@@ -98,7 +98,8 @@ fn answer(r: &mut Request, port: u16) -> Reply {
                 let best = if best > 0.0 && best.is_finite() { best.to_string() } else { "null".into() };
                 Reply::new(200, "application/json", format!("{{\"samples\":{},\"best\":{best}}}", run.samples.load(Ordering::Relaxed)).into_bytes())
             }
-            None => Reply::text(404, "there is no run with this name"),
+            // Not begun yet, or over: that is no fault, and a browser would write one into its console.
+            None => Reply::text(204, ""),
         },
         "/api" if post => api(r),
         "/api" | "/api/stop" => Reply::text(405, "the API takes POST"),

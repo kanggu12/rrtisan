@@ -31,7 +31,8 @@ impl From<&Run> for Line {
         let (c, v) = (&r.counts, &r.verdict);
         Line {
             ok: v.ok,
-            cost: r.cost,
+            // A path that failed the check is no solution, and its cost would mix with those of the others.
+            cost: r.cost.filter(|_| v.ok),
             length: v.length,
             clearance: v.clearance,
             plan_ms: c.plan_ms,
@@ -41,7 +42,7 @@ impl From<&Run> for Line {
             nodes: c.nodes,
             checks: c.checks,
             segments: r.path.len().saturating_sub(1),
-            gains: r.gains.clone(),
+            gains: if v.ok { r.gains.clone() } else { Vec::new() },
         }
     }
 }

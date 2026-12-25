@@ -105,8 +105,8 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
         return Err("every must be positive and give a thousand cycles at most".into());
     }
     let change = d.change.unwrap_or(super::round(0.06 * first.vmax));
-    if !(change >= 0.0 && change.is_finite() && (0.0..=1.0).contains(&d.share)) {
-        return Err("change must not be negative, and share must lie between 0 and 1".into());
+    if !((0.0..=1e6).contains(&change) && (0.0..=1.0).contains(&d.share)) {
+        return Err("change must lie between 0 and 1000000, and share between 0 and 1".into());
     }
     let room = s.vehicle.radius + s.vehicle.margin;
     let mut rooms = vec![room; s.obstacles.len()];
@@ -129,7 +129,7 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
         // An obstacle that has come nearer than the margin leaves what room there is.
         for (i, r) in rooms.iter_mut().enumerate() {
             let gap = if k == 0 { room } else { distance_to(&truth, &truth.obstacles[i], ev(here.q, t)).unwrap_or(room) };
-            let want = if gap > room { room } else { (gap - 1e-4).clamp(0.0, room) };
+            let want = if gap >= room { room } else { (gap - 1e-4).clamp(0.0, room) };
             // A body without ends has them farther out when it rises or sinks.
             let o = &truth.obstacles[i];
             let taller = s.dim == 3 && o.points.is_empty() && o.z.is_none() && changed.contains(&i);
@@ -234,14 +234,20 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
     let bare = Scene { vehicle: crate::scene::Vehicle { margin: 0.0, ..s.vehicle }, ..truth.clone() };
     let verdict = judge(&bare, &path);
     let best = World::new(&truth).ok().filter(|w| w.free_at(w.goal, -1e-6)).and_then(|w| {
-        let set = Settings { planner: "contact".into(), stop_at_goal: false, samples: 8000, ..Settings::default() };
-        let val = Values::of(&w, &set).ok()?;
-        let mut c = Ctx::new(&w, set, val, 1, false, clock, go);
-        contact::plan(&mut c);
-        c.best_cost.is_finite().then_some(c.best_cost)
+        // One search can end in the second best way around; several of them seldom do.
+        let cost = |seed: u64| {
+            let set = Settings { planner: "contact".into(), stop_at_goal: false, samples: 4000, seed, ..Settings::default() };
+            let mut c = Ctx::new(&w, set.clone(), Values::of(&w, &set).ok()?, seed, false, clock, go);
+            contact::plan(&mut c);
+            Some(c.best_cost)
+        };
+        (1..=6).filter_map(cost).min_by(f64::total_cmp).filter(|c| c.is_finite())
     });
+    let cost: f64 = path.windows(2).map(|w| action(w[0], w[1])).sum();
+    // What was flown counts as well, if it kept the margin that the others keep.
+    let best = best.map(|b| if judge(&truth, &path).ok { b.min(cost) } else { b });
     Ok(Flown {
-        cost: path.windows(2).map(|w| action(w[0], w[1])).sum(),
+        cost,
         hash: super::hash(path.iter().flat_map(|e| [e.q.x, e.q.y, e.q.z, e.t].map(f64::to_bits))),
         drill: Drill { change: Some(change), ..d.clone() },
         settings: set.clone(),

@@ -212,6 +212,25 @@ pub fn alone(set: &mut Settings) {
 }
 
 impl Tune {
+    /// A setting that none of the planners looks at would change nothing, and nobody would notice.
+    pub fn used(&self, planners: &[String]) -> Result<(), String> {
+        const ALL: &[&str] = &["samples", "time_ms", "stop_at_goal", "threads", "post", "post_mode", "epsilon"];
+        let list: Vec<_> = planners.iter().filter_map(|p| info(p.trim().split(':').next()?)).collect();
+        // A planner that does not exist is named elsewhere, and one from outside takes what it takes.
+        if list.len() < planners.len() {
+            return Ok(());
+        }
+        for k in self.set.iter().filter_map(|s| s.split_once('=')).map(|(k, _)| k) {
+            let known = serde_json::to_value(Settings::default()).is_ok_and(|v| v.get(k).is_some()) || list.iter().any(|p| p.uses.contains(&k));
+            let known = known || rrtisan_engine::planner::PLANNERS.iter().any(|p| p.uses.contains(&k));
+            if known && !["planner", "seed"].contains(&k) && !ALL.contains(&k) && !list.iter().any(|p| p.uses.contains(&k)) {
+                let names: Vec<&str> = list.iter().map(|p| p.name).collect();
+                return Err(format!("{k} means nothing to {}", names.join(", ")));
+            }
+        }
+        Ok(())
+    }
+
     pub fn settings(&self, planner: &str, seed: u64) -> Result<Settings, String> {
         let mut v = serde_json::to_value(Settings { planner: planner.into(), seed, ..Default::default() }).map_err(|e| e.to_string())?;
         for s in &self.set {
@@ -333,12 +352,13 @@ fn planners(json: bool) -> Result<bool, String> {
 
 fn plan(a: &RunArgs) -> Result<bool, String> {
     let s = with_margin(read_map(&a.map)?, a.tune.margin);
+    a.tune.used(std::slice::from_ref(&a.planner))?;
     let set = a.tune.settings(&a.planner, a.seed)?;
     a.air.wind().check()?;
     let w = World::new(&s)?;
     let t = Instant::now();
     let (r, _) = run(&s, &w, &set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_, _| true)?;
-    let flight = if a.fly || a.air.wind.is_some() { fly::fly(&s, &r.path, a.air.wind()) } else { None };
+    let flight = if a.fly || a.air.wind.is_some() { fly::fly(&s, &r.path, a.air.wind())? } else { None };
     if a.json {
         let v = serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "run": r, "flight": flight });
         say(&format!("{}\n", serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?));

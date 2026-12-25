@@ -245,7 +245,7 @@ fn a_run_can_be_asked_how_far_it_is() {
     let mut a = String::new();
     c.read_to_string(&mut a).unwrap();
     assert!(a.starts_with("HTTP/1.1 200"));
-    assert!(s.talk(&s.head("GET /api/progress?far", "")).starts_with("HTTP/1.1 404"));
+    assert!(s.talk(&s.head("GET /api/progress?far", "")).starts_with("HTTP/1.1 204"));
 }
 
 /// Seconds of processor time that a process has used.

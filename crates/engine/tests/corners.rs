@@ -310,3 +310,61 @@ fn a_path_from_elsewhere_can_be_anything() {
     let s = random("clutter", 4, 60, 0.5).unwrap();
     assert!(try_it(&s, &contact(false)).unwrap().path.iter().all(|e| e.q.z == 0.0));
 }
+
+/// Pulling a path tight once can leave a corner that a longer straight line goes past; repeating it does not.
+#[test]
+fn a_repeated_pull_leaves_nothing_to_pull() {
+    let mut gained = 0;
+    for seed in 1..=60 {
+        let s = random("city", seed, 40, 0.25).unwrap();
+        let set = |mode: &str| Settings {
+            planner: "rrt-star".into(),
+            seed,
+            samples: 3000,
+            stop_at_goal: false,
+            post: "contact".into(),
+            post_mode: mode.into(),
+            ..Default::default()
+        };
+        let (once, again) = (try_it(&s, &set("once")).unwrap(), try_it(&s, &set("repeat")).unwrap());
+        let (Some(a), Some(b)) = (once.cost, again.cost) else { continue };
+        assert!(b <= a + 1e-9 && again.verdict.ok, "seed {seed}: {a} {b} {:?}", again.verdict);
+        gained += (b < a * (1.0 - 1e-6)) as usize;
+    }
+    assert!(gained > 0, "none of these paths had anything left, so the test shows nothing");
+}
+
+/// A cell that is far too small is refused in words, whatever its size.
+#[test]
+fn a_tiny_cell_is_refused() {
+    let s = flat([10., 50.], [90., 50.], &[[40., 20., 60., 80.]]);
+    for cell in [1e-4, 1e-9, 1e-300] {
+        for id in ["a-star", "theta-star"] {
+            let r = try_it(&s, &Settings { planner: id.into(), cell: Some(cell), ..Default::default() }).unwrap();
+            assert!(r.cost.is_none() && r.note.contains("choose a larger cell"), "{id} {cell}: {}", r.note);
+        }
+    }
+}
+
+/// The radius of BIT* follows its setting.
+#[test]
+fn bit_star_looks_as_far_as_it_is_told() {
+    let s = flat([10., 50.], [90., 50.], &[[40., 20., 60., 80.]]);
+    let of = |gamma: Option<f64>| try_it(&s, &Settings { planner: "bit-star".into(), gamma, stop_at_goal: false, ..Default::default() }).unwrap();
+    let usual = of(None);
+    let wide = of(Some(2.0 * usual.values.gamma));
+    assert!(wide.counts.checks > usual.counts.checks && wide.cost.unwrap() < usual.cost.unwrap() * 1.01, "{:?} {:?}", usual.counts, wide.counts);
+    assert_eq!(of(Some(usual.values.gamma)).hash, usual.hash);
+}
+
+/// What was flown is never better than the best way in hindsight, as long as it keeps the margin.
+#[test]
+fn hindsight_is_not_beaten() {
+    let s = Scene::read(include_str!("../../../examples/city.rrtmap")).unwrap();
+    let set = Settings { samples: 500, ..contact(false) };
+    let t = Instant::now();
+    let d = Drill { how: "cycle".into(), every: 100.0, change: None, share: 0.0, seed: 1 };
+    let f = drill(&s, &set, &d, &move || t.elapsed().as_secs_f64() * 1e3, &|_, _| true).unwrap();
+    assert!(f.verdict.clearance.unwrap() > s.vehicle.margin - 1e-6, "the first cycle gave away some of the margin: {:?}", f.verdict);
+    assert!(f.cost >= f.hindsight.unwrap(), "{} {:?}", f.cost, f.hindsight);
+}

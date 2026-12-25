@@ -66,12 +66,16 @@ struct Piece {
     a: V3,
 }
 
+/// The longest flight, in seconds. It takes two million steps.
+const LONGEST: f64 = 4000.0;
+
 /// Flies a path. On maps without motion the times come from the speed and acceleration of the vehicle.
-pub fn fly(s: &Scene, path: &[Event], wind: Wind) -> Option<Flight> {
+/// Without a path there is no flight.
+pub fn fly(s: &Scene, path: &[Event], wind: Wind) -> Result<Option<Flight>, String> {
     let mut p: Vec<Event> = path.to_vec();
     p.dedup_by(|b, a| (b.q - a.q).len2() < 1e-18 && (b.t - a.t).abs() < 1e-9);
     if p.len() < 2 {
-        return None;
+        return Ok(None);
     }
     // The vehicle is on its way already on maps with motion, and starts from rest on the others.
     let blur = BLUR * physics::pace(s);
@@ -79,7 +83,10 @@ pub fn fly(s: &Scene, path: &[Event], wind: Wind) -> Option<Flight> {
     let mut sim = Sim::new(s, p[0].q, plan.at(0.0).1, wind);
     // The attitude answers late, so the plan is read a little ahead.
     let ahead = if s.dim == 2 { 0.06 } else { AHEAD * physics::pace(s) };
-    let steps = ((end / DT).round() as usize).clamp(1, 2_000_000);
+    if end > LONGEST {
+        return Err(format!("the flight would take {end:.0} s; {LONGEST} s are the most that is flown"));
+    }
+    let steps = ((end / DT).round() as usize).max(1);
     let every = 10;
     let mut f = Flight {
         wind,
@@ -126,15 +133,19 @@ pub fn fly(s: &Scene, path: &[Event], wind: Wind) -> Option<Flight> {
             }
             far(leg)
         };
-        f.off = f.off.max(apart);
-        f.top_speed = f.top_speed.max(v.len());
+        // What a wreck does counts for nothing.
+        let whole = sim.broken.is_none();
+        if whole {
+            f.off = f.off.max(apart);
+            f.top_speed = f.top_speed.max(v.len());
+        }
         if k % every == 0 || k == steps {
             let r = sim.attitude();
             f.track.push([t, q.x, q.y, q.z, v.x, v.y, v.z, r[0], r[1], r[2], r[3]]);
             // Over a fiftieth of a second: what the vehicle feels, without the trembling of single steps.
             let a = before.map_or(V3::ZERO, |b| (v - b.0) / (DT * every as f64));
             // The first acceleration has nothing before it that it could differ from.
-            if let Some(b) = before.filter(|_| f.accel.len() > 1) {
+            if let Some(b) = before.filter(|_| whole && f.accel.len() > 1) {
                 f.jerk += (a - b.1).len2() / (DT * every as f64);
             }
             // Of the first moment nothing is known yet; the second one tells it.
@@ -144,13 +155,13 @@ pub fn fly(s: &Scene, path: &[Event], wind: Wind) -> Option<Flight> {
             before = Some((v, a));
             last = q;
             f.accel.push(a.len());
-            f.top_accel = f.top_accel.max(a.len());
+            f.top_accel = if whole { f.top_accel.max(a.len()) } else { f.top_accel };
             f.near.push(drawn.distance(Event { q, t }).map(|d| d - s.vehicle.radius));
             f.apart.push(apart);
             f.thrust.push(sim.thrust());
             let w = sim.air();
             f.air.push([w.x, w.y, w.z]);
-            if let Some(m) = &mut f.top_tilt {
+            if let Some(m) = f.top_tilt.as_mut().filter(|_| whole) {
                 // The third component of the body's own axis.
                 let up = 1.0 - 2.0 * (r[0] * r[0] + r[1] * r[1]);
                 *m = m.max(libm::acos(up.clamp(-1.0, 1.0)).to_degrees());
@@ -182,7 +193,7 @@ pub fn fly(s: &Scene, path: &[Event], wind: Wind) -> Option<Flight> {
     let near = (s.vehicle.radius + s.vehicle.margin).max(0.003 * (s.area[1].0 - s.area[0].0).len());
     f.arrived = f.broken.is_none() && (last - s.goal.0).len() <= near;
     f.contacts = std::mem::take(&mut sim.contacts);
-    Some(f)
+    Ok(Some(f))
 }
 
 /// Width of the blur over the plan at the scale of the reference vehicle, in seconds, and how far ahead of the time
@@ -385,7 +396,7 @@ mod tests {
         s.obstacles.push(Obstacle { outline: vec![[40., 0.], [60., 0.], [60., 50.], [40., 50.]], ..Default::default() });
         (s.start, s.goal) = (Pt(v3(5., 10., 0.)), Pt(v3(95., 10., 0.)));
         let p: Vec<Event> = [[5., 10.], [39.4, 50.7], [60.6, 50.7], [95., 10.]].iter().map(|q| ev(v3(q[0], q[1], 0.0), 0.0)).collect();
-        let f = fly(&s, &p, Wind::default()).unwrap();
+        let f = fly(&s, &p, Wind::default()).unwrap().unwrap();
         let last = f.track[f.track.len() - 1];
         assert!((v3(last[1], last[2], 0.0) - s.goal.0).len() < 0.3 && v3(last[4], last[5], 0.0).len() < 0.8, "{last:?}");
         assert!(f.off < 0.4 && !f.hit && f.top_speed < 13.5, "{} {:?} {}", f.off, f.clearance, f.top_speed);

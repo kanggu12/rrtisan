@@ -44,7 +44,7 @@ pub struct Bench {
 }
 
 /// Value below which the share `p` of a sorted list lies.
-fn quantile(v: &[f64], p: f64) -> f64 {
+pub fn quantile(v: &[f64], p: f64) -> f64 {
     if v.is_empty() {
         return f64::NAN;
     }
@@ -53,7 +53,7 @@ fn quantile(v: &[f64], p: f64) -> f64 {
     if i + 1 < v.len() { v[i] + (v[i + 1] - v[i]) * r } else { v[i] }
 }
 
-fn sorted(v: impl Iterator<Item = f64>) -> Vec<f64> {
+pub fn sorted(v: impl Iterator<Item = f64>) -> Vec<f64> {
     let mut v: Vec<f64> = v.collect();
     v.sort_by(f64::total_cmp);
     v
@@ -78,11 +78,16 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
     let jobs = b.jobs.unwrap_or(cores.div_ceil(2)).clamp(1, cores);
     let mut tables = Vec::new();
     let mut all_ok = true;
+    // Planners from outside that never answered.
+    let mut silent: Vec<String> = Vec::new();
     // Everything that can be wrong with the command is looked at before the first run.
     let every = b.planners.iter().any(|p| p.trim() == "all");
     let named: Vec<String> = b.planners.iter().map(|p| p.trim().to_string()).collect();
     if let Some(p) = named.iter().find(|p| !every && info(p).is_none()) {
         return Err(format!("there is no planner \"{p}\""));
+    }
+    if !every {
+        b.tune.used(&named)?;
     }
     let range = seeds(b.seed, b.runs)?;
     if let Some(to) = &b.ompl_log {
@@ -118,11 +123,17 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
             let runs = seeds.iter().zip(runs).map(|(&seed, r)| {
                 r.or_else(|e| {
                     eprintln!("rrtisan: {e} (seed {seed})");
-                    let none = adopt(&s, &w, Vec::new(), &p.name, seed, 0.0)?;
+                    let mut none = adopt(&s, &w, Vec::new(), &p.name, seed, 0.0)?;
+                    // It took no time that would say anything about the planner.
+                    none.counts.plan_ms = f64::NAN;
                     Ok::<Run, String>(Run { note: e, ..none })
                 })
             });
-            rows.push((p.name.clone(), runs.collect::<Result<Vec<_>, _>>()?));
+            let runs = runs.collect::<Result<Vec<_>, _>>()?;
+            if runs.iter().all(|r| r.counts.plan_ms.is_nan()) {
+                silent.push(p.name.clone());
+            }
+            rows.push((p.name.clone(), runs));
         }
         let name = path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
         if b.csv {
@@ -139,7 +150,7 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
                     r.verdict.length,
                     cell(r.verdict.clearance),
                     cell(c.first_ms),
-                    c.plan_ms,
+                    cell(Some(c.plan_ms).filter(|t| !t.is_nan())),
                     c.post_ms,
                     c.samples,
                     c.nodes,
@@ -172,7 +183,7 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
             all_ok &= wrong == 0;
             let cost = sorted(runs.iter().filter(|r| r.verdict.ok).filter_map(|r| r.cost));
             let first = sorted(runs.iter().filter_map(|r| r.counts.first_ms));
-            let time = sorted(runs.iter().map(|r| r.counts.plan_ms + r.counts.post_ms));
+            let time = sorted(runs.iter().map(|r| r.counts.plan_ms + r.counts.post_ms).filter(|t| !t.is_nan()));
             let checks = sorted(runs.iter().map(|r| r.counts.checks as f64));
             if b.json {
                 let q = |v: &[f64]| serde_json::json!({ "min": quantile(v, 0.0), "q1": quantile(v, 0.25), "median": quantile(v, 0.5), "q3": quantile(v, 0.75), "max": quantile(v, 1.0) });
@@ -195,6 +206,9 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
     }
     if b.json {
         say(&format!("{}\n", serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "jobs": jobs, "rows": tables })));
+    }
+    if !silent.is_empty() {
+        return Err(format!("no answer from {}", silent.join(", ")));
     }
     Ok(all_ok)
 }

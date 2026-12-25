@@ -1,5 +1,6 @@
 //! Flights in which the obstacles change their course, for one planner or several over many seeds.
 
+use crate::bench::{quantile, sorted};
 use crate::{Tune, alone, cell, changed, read_map, say, seeds, told, with_margin};
 use clap::Args;
 use rrtisan_engine::exact::each;
@@ -44,9 +45,8 @@ pub struct Fly {
     tune: Tune,
 }
 
-fn middle(mut v: Vec<f64>) -> f64 {
-    v.sort_by(f64::total_cmp);
-    v.get(v.len() / 2).copied().unwrap_or(f64::NAN)
+fn middle(v: Vec<f64>) -> f64 {
+    quantile(&sorted(v.into_iter()), 0.5)
 }
 
 pub fn fly(a: &Fly) -> Result<bool, String> {
@@ -55,6 +55,7 @@ pub fn fly(a: &Fly) -> Result<bool, String> {
     seeds(a.changes, a.runs)?;
     let first = seeds(a.seed, a.runs)?;
     let planners: Vec<String> = a.planners.iter().map(|p| p.trim().to_string()).collect();
+    a.tune.used(&planners)?;
     for name in &planners {
         let (id, how) = name.split_once(':').unwrap_or((name, if name == "contact" { "cycle" } else { "again" }));
         for (k, seed) in first.clone().enumerate() {

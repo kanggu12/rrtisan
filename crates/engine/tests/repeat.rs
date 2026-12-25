@@ -21,12 +21,13 @@ fn told() -> String {
         let s = Scene::read(text).unwrap();
         let w = World::new(&s).unwrap();
         for p in PLANNERS.iter().filter(|p| refuses(p, &w).is_none()) {
+            // The release plans with as many samples to see that its archives give the same (release.yml).
             let set = Settings { planner: p.id.into(), samples: 4000, stop_at_goal: false, ..Default::default() };
             // The clock stands still: it must not have a say.
             let r = run(&s, &w, &set, false, &|| 0.0, &|_, _| true).unwrap().0;
             let wind = Wind { speed: 5.0, to: 137.5, gusts: 1.0, seed: 3 };
             // The last place, speed and attitude depend on every step before them.
-            let f = fly(&s, &r.path, wind).map(|f| hash(f.track.last().unwrap().iter().chain([&f.jerk, &f.seconds]).map(|x| x.to_bits())));
+            let f = fly(&s, &r.path, wind).unwrap().map(|f| hash(f.track.last().unwrap().iter().chain([&f.jerk, &f.seconds]).map(|x| x.to_bits())));
             out += &format!("{name} {} {} {}\n", p.id, r.hash, f.unwrap_or("-".into()));
         }
     }
