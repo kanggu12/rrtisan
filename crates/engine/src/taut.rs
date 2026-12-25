@@ -73,6 +73,9 @@ pub struct Rewirer<'a, 'b> {
     /// Set to keep every state that the path passes through.
     pub watch: bool,
     pub seen: Vec<Vec<Event>>,
+    /// Asked at every corner whether to go on. Without it the work goes on to its end, which can take minutes on a path
+    /// with many thousands of corners.
+    pub go: Option<&'b dyn Fn() -> bool>,
     lifts: Vec<V3>,
 }
 
@@ -82,11 +85,16 @@ impl<'a, 'b> Rewirer<'a, 'b> {
         let mut g = Rng::new(7);
         let n = if probe.w.dim == 2 { 16 } else { 40 };
         let lifts = (0..n).map(|_| g.ball(probe.w.dim).unit()).collect();
-        Rewirer { probe, watch: false, seen: Vec::new(), lifts }
+        Rewirer { probe, watch: false, seen: Vec::new(), go: None, lifts }
     }
 
     fn w(&self) -> &'a World {
         self.probe.w
+    }
+
+    /// Whether somebody has said that it is enough.
+    fn over(&self) -> bool {
+        self.go.is_some_and(|go| !go())
     }
 
     fn note(&mut self, x: &Chain) {
@@ -347,6 +355,10 @@ impl<'a, 'b> Rewirer<'a, 'b> {
             let (mut n, mut k) = (1, 0);
             while n + 1 < x.len() && k < 4000 {
                 k += 1;
+                // The path is whole after every corner, so it can be left here.
+                if self.over() {
+                    return;
+                }
                 let (a, b, c) = (x[n - 1].y, x[n].y, x[n + 1].y);
                 let ch = self.tight(a, b, c, 2.0 * GRAZE);
                 if ch.len() == 1 && ch[0].y.gap2(b) < 9e-16 {
@@ -827,6 +839,9 @@ impl<'a, 'b> Rewirer<'a, 'b> {
             self.contract(x, 40, 1e-7, false);
         }
         for r in 0..40 {
+            if self.over() {
+                break;
+            }
             out.rounds = r + 1;
             let last = x.len() - 1;
             let mut k = 0;

@@ -430,3 +430,18 @@ fn waiting_for_a_goal_that_is_the_start_is_a_path() {
         assert!(r.verdict.ok, "{}: {:?}", p.id, r.verdict);
     }
 }
+
+#[test]
+fn stop_ends_the_pulling_of_a_long_path_as_well() {
+    let s = Scene::read(include_str!("../../../examples/clutter.rrtmap")).unwrap();
+    let w = World::new(&s).unwrap();
+    // A small step makes a path of many corners, and the first question after the search is answered with no.
+    let set = Settings { planner: "rrt".into(), post: "contact".into(), step: Some(1.0), samples: 200_000, ..Default::default() };
+    let asked = std::sync::atomic::AtomicUsize::new(0);
+    let go = |_: usize, best: f64| best.is_infinite() || asked.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0;
+    let r = run(&s, &w, &set, false, &|| 0.0, &go).unwrap().0;
+    let whole = run(&s, &w, &set, false, &|| 0.0, &|_, _| true).unwrap().0;
+    assert!(r.verdict.ok && r.raw.len() > 500, "{:?}, {} corners", r.verdict, r.raw.len());
+    // The same search, and hardly any work after it.
+    assert!(r.raw == whole.raw && r.cost > whole.cost && r.counts.checks + 1000 < whole.counts.checks, "{:?} {:?}", r.counts, whole.counts);
+}

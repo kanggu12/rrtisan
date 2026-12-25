@@ -286,8 +286,15 @@ impl Scene {
         let (lo, hi) = (self.area[0].0, self.area[1].0);
         let limit = 1e7;
         let fits = |p: V3| p.finite() && p.x.abs().max(p.y.abs()).max(p.z.abs()) <= limit;
-        if !fits(lo) || !fits(hi) || hi.x - lo.x <= 0.0 || hi.y - lo.y <= 0.0 || (self.dim == 3 && hi.z - lo.z <= 0.0) {
+        if !fits(lo) || !fits(hi) {
+            return bad(format!("area: coordinates may be up to {limit} from zero"));
+        }
+        if hi.x - lo.x <= 0.0 || hi.y - lo.y <= 0.0 || (self.dim == 3 && hi.z - lo.z <= 0.0) {
             return bad("area: the second corner must be greater than the first in every direction".into());
+        }
+        // The check of a path looks a few hundred-thousandths of a unit aside, which must be nothing beside the map.
+        if (hi - lo).len() < 0.1 {
+            return bad("area: the map is less than 0.1 across; take a smaller unit, such as millimeters".into());
         }
         if let Some(t) = self.duration
             && !(t > 0.0 && t <= limit)
