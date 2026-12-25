@@ -96,6 +96,9 @@ Contact Rewiring ends at the same cost with every one of the 50 seeds on six of 
 and two within a hundredth of a percent of it. On the two flat maps without motion the cost is that of the visibility
 graph, which is the best there is. The planners with two trees have a path sooner.
 
+The number of samples matters here too. On the city map 28 of the 50 seeds end at 2,670.0 with 5000 samples, 47 with
+100,000 and all with 400,000. Seed 1, which the pages start with, is one of the last: it shows 2,673.9 until then.
+
 ## The search radius
 
 RRT\* and its relatives rewire within a radius whose published bound was proven for lengths. Where obstacles move, the
