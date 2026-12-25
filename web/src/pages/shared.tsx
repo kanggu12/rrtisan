@@ -100,7 +100,10 @@ const engine: Partial<Settings> & Record<string, unknown> = { ...fresh, stop_at_
 // The settings of a run that differ from that, as the command line takes them with --set.
 export function told(x: Settings): string {
   const all = Object.entries(x).filter(([k, v]) => !["planner", "seed", "threads"].includes(k) && v !== undefined && v !== null && v !== engine[k]);
-  return all.map(([k, v]) => `${k}=${v}`).join(" ");
+  return all
+    .map(([k, v]) => `${k}=${v}`)
+    .sort()
+    .join(" ");
 }
 
 export function csv(runs: Run[]): string {

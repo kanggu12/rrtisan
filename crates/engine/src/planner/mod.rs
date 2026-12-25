@@ -815,7 +815,8 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &Clock, go:
     };
     let words = path.iter().flat_map(|e| [e.q.x, e.q.y, e.q.z, e.t].map(f64::to_bits)).chain([counts.samples as u64, counts.nodes as u64, counts.checks]);
     let run = Run {
-        settings: c.set.clone(),
+        // As they were asked for: some planners turn things on for themselves.
+        settings: set.clone(),
         values: c.val,
         map: map_hash(s),
         hash: hash(words),

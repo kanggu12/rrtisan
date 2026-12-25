@@ -1,6 +1,7 @@
 // Paths in stronger and stronger wind: how many of the flights arrive, how close they come, and where they end.
 import { Play, Square, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import type { Wind } from "../engine/types";
 import { save } from "../files";
 import { Curves, Figure, Split, type Curve } from "../parts/Chart";
 import { reveal } from "../parts/Columns";
@@ -33,10 +34,11 @@ import {
   trialOf,
   use,
   type Blown,
+  type Gale,
 } from "../store";
 import { int, num, t } from "../words";
 import { Saves } from "./Compare";
-import { Shared } from "./shared";
+import { Shared, told } from "./shared";
 
 // Which of the two trials the page is about; without moving obstacles there is only one.
 export function Trials() {
@@ -245,7 +247,7 @@ export function WindReport() {
           <h2 className="flex-1 truncate">{stale ? t("Result for an earlier state of the map") : t("Result")}</h2>
           <Saves
             items={[
-              [t("All flights as CSV"), () => save(`${file}.csv`, csv(g.rows.flatMap((r) => r.runs)), "text/csv")],
+              [t("All flights as CSV"), () => save(`${file}.csv`, csv(g), "text/csv")],
               [t("All flights as JSON"), () => save(`${file}.json`, JSON.stringify(g.rows, null, 1), "application/json")],
             ]}
           />
@@ -365,11 +367,30 @@ export function WindReport() {
 }
 
 // Every flight as a line, for a table elsewhere.
-function csv(all: Blown[]): string {
-  const head = "planner,seed,wind,wind_to,gusts,arrived,touched,crashed_at,clearance,off,tilt,energy_j,seconds";
+function csv(g: Gale): string {
+  const head = "planner,margin,seed,wind,wind_to,gusts,arrived,touched,crashed_at,clearance,off,tilt,energy_j,seconds,settings";
+  const set = told(g.settings);
   const line = ({ planner, seed, wind: w, flight: f }: Blown) =>
-    [planner, seed, w.speed, w.to, w.gusts, f.arrived, f.hit, f.broken ?? "", f.clearance ?? "", f.off, f.top_tilt ?? "", f.energy ?? "", f.seconds].join(",");
-  return [head, ...all.map(line), ""].join("\n");
+    [
+      planner,
+      g.of.vehicle.margin,
+      seed,
+      w.speed,
+      w.to,
+      w.gusts,
+      f.arrived,
+      f.hit,
+      f.broken ?? "",
+      f.clearance ?? "",
+      f.off,
+      f.top_tilt ?? "",
+      f.energy ?? "",
+      f.seconds,
+      set,
+    ].join(",");
+  // Without a path there is no flight, and that is a row as well: it has not arrived.
+  const none = (planner: string, w: Wind) => [planner, g.of.vehicle.margin, w.seed, w.speed, w.to, w.gusts, false, "", "", "", "", "", "", "", set].join(",");
+  return [head, ...g.rows.flatMap((r) => [...r.runs.map(line), ...r.lost.map((w) => none(r.planner, w))]), ""].join("\n");
 }
 
 // How the flights ended, one bar for each planner.

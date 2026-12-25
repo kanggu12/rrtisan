@@ -57,7 +57,7 @@ fn a_table_has_a_row_for_every_planner() {
     let t = out(&["bench", "clutter", "-r", "3", "-p", "contact, a-star"]);
     assert!(t.contains("Contact Rewiring") && t.contains("3/3") && t.contains("1/1"), "{t}");
     let c = out(&["bench", "clutter", "-r", "2", "-p", "rrt", "--csv"]);
-    assert!(c.lines().count() == 3 && c.lines().all(|l| l.split(',').count() == 14), "{c}");
+    assert!(c.lines().count() == 3 && c.lines().all(|l| l.split(',').count() == 15), "{c}");
 }
 
 #[test]
@@ -65,6 +65,25 @@ fn equal_planners_and_winds_are_counted_apart() {
     let t = out(&["wind", "city", "-p", "contact,contact", "--speeds", "0,0", "-r", "2", "--time-ms", "50"]);
     let rows: Vec<Vec<&str>> = t.lines().skip(2).map(|l| l.split_whitespace().collect()).collect();
     assert!(rows.len() == 2 && rows.iter().all(|r| r[3..].iter().all(|n| n.parse::<u32>().unwrap() <= 2)), "{t}");
+}
+
+#[test]
+fn every_table_says_what_was_set() {
+    let row = |args: &[&str], line: usize| -> Vec<String> {
+        let t = out(args);
+        let width = t.lines().next().unwrap().split(',').count();
+        assert!(t.lines().all(|l| l.split(',').count() == width), "{t}");
+        t.lines().nth(line).unwrap().split(',').map(String::from).collect()
+    };
+    let r = row(&["bench", "clutter", "-r", "1", "-p", "contact", "--post", "contact", "--step", "9", "--csv"], 1);
+    assert_eq!(r.last().unwrap(), "post=contact step=9");
+    let r = row(&["bench", "clutter", "-r", "1", "-p", "contact", "--csv"], 1);
+    assert_eq!(r.last().unwrap(), "");
+    let r = row(&["fly", "city", "-r", "2", "-p", "rrt-connect", "--step", "9", "--changes", "7", "--csv"], 2);
+    assert_eq!((&r[..3], r.last().unwrap().as_str()), (&["rrt-connect".to_string(), "2".into(), "8".into()][..], "step=9"));
+    // Two samples find no path in a city: there is no flight, and it still has its row.
+    let r = row(&["wind", "city", "-r", "1", "-p", "rrt", "--speeds", "3", "--margins", "0.5", "--samples", "2", "--csv"], 1);
+    assert_eq!((r[1].as_str(), r[3].as_str(), r[6].as_str(), r[7].as_str()), ("0.5", "3", "false", ""));
 }
 
 #[test]
@@ -196,6 +215,37 @@ fn a_run_can_be_stopped_even_before_its_body_has_come() {
     let mut a = String::new();
     c.read_to_string(&mut a).unwrap();
     assert!(a.starts_with("HTTP/1.1 200") && t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
+}
+
+#[test]
+fn a_run_can_be_asked_how_far_it_is() {
+    let s = Server::start();
+    let b = long_run().to_string();
+    let mut c = s.open();
+    c.write_all((s.head("POST /api", &format!("Content-Length: {}\r\nX-Run: far\r\n", b.len())) + &b).as_bytes()).unwrap();
+    let ask = || -> Value {
+        let a = s.talk(&s.head("GET /api/progress?far", ""));
+        serde_json::from_str(a.split("\r\n\r\n").nth(1).unwrap()).unwrap_or(Value::Null)
+    };
+    // The first path of this map comes after some thousand samples at most.
+    let t = Instant::now();
+    let first = loop {
+        let v = ask();
+        if v["best"].is_f64() {
+            break v;
+        }
+        assert!(t.elapsed().as_secs() < 30, "{v}");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    std::thread::sleep(Duration::from_millis(500));
+    let later = ask();
+    assert!(later["samples"].as_u64() > first["samples"].as_u64() && later["best"].as_f64() <= first["best"].as_f64(), "{first} {later}");
+    assert!(s.talk(&s.head("POST /api/progress?far", "Content-Length: 0\r\n")).starts_with("HTTP/1.1 405"));
+    assert!(s.talk(&s.head("POST /api/stop?far", "")).starts_with("HTTP/1.1 204"));
+    let mut a = String::new();
+    c.read_to_string(&mut a).unwrap();
+    assert!(a.starts_with("HTTP/1.1 200"));
+    assert!(s.talk(&s.head("GET /api/progress?far", "")).starts_with("HTTP/1.1 404"));
 }
 
 /// Seconds of processor time that a process has used.

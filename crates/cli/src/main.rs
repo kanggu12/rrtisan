@@ -183,6 +183,29 @@ pub fn told(x: f64, digits: usize) -> String {
     if x.is_nan() { "-".into() } else { format!("{x:.digits$}") }
 }
 
+/// A number in a table for other programs, or nothing where there is none.
+pub fn cell(x: Option<f64>) -> String {
+    x.map_or(String::new(), |x| x.to_string())
+}
+
+/// What a run was told beyond the defaults, as `--set` takes it: `post=contact step=9`.
+pub fn changed(set: &Settings) -> String {
+    let all = |s: &Settings| serde_json::to_value(s).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default();
+    let usual = all(&Settings::default());
+    let mut list: Vec<String> = all(set)
+        .iter()
+        // The first two have columns of their own, and the threads change no path.
+        .filter(|(k, v)| !["planner", "seed", "threads"].contains(&k.as_str()) && !v.is_null() && usual.get(*k) != Some(v))
+        .map(|(k, v)| match (v.as_str(), v.as_f64()) {
+            (Some(w), _) => format!("{k}={w}"),
+            (_, Some(x)) => format!("{k}={x}"),
+            _ => format!("{k}={v}"),
+        })
+        .collect();
+    list.sort();
+    list.join(" ")
+}
+
 /// How many threads a run has when others run beside it: one, unless a setting says more.
 pub fn alone(set: &mut Settings) {
     set.threads = set.threads.max(1);

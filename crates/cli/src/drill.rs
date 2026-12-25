@@ -1,6 +1,6 @@
 //! Flights in which the obstacles change their course, for one planner or several over many seeds.
 
-use crate::{Tune, alone, read_map, say, seeds, told, with_margin};
+use crate::{Tune, alone, cell, changed, read_map, say, seeds, told, with_margin};
 use clap::Args;
 use rrtisan_engine::exact::each;
 use rrtisan_engine::planner::cycle::{Drill, Flown, drill};
@@ -34,6 +34,9 @@ pub struct Fly {
     /// Seed of the planner in the first flight
     #[arg(long, default_value_t = 1)]
     seed: u64,
+    /// Print one line per flight as CSV
+    #[arg(long, conflicts_with = "json")]
+    csv: bool,
     /// Print JSON with every cycle
     #[arg(long)]
     json: bool,
@@ -73,6 +76,28 @@ pub fn fly(a: &Fly) -> Result<bool, String> {
     let good = all.iter().any(|r| r.verdict.ok);
     if a.json {
         say(&serde_json::to_string(&all).map_err(|e| e.to_string())?);
+        return Ok(good);
+    }
+    if a.csv {
+        say("planner,seed,changes,arrived,cost,hindsight,clearance,cycles,cycle_ms,longest_ms,rewired,corners,settings\n");
+        for ((name, set, d), f) in jobs.iter().zip(&all) {
+            let steps = &f.steps[1..];
+            let ms = || steps.iter().map(|s| s.ms);
+            let (some, of) = steps.iter().filter(|s| s.kept > 0).fold((0, 0), |x, s| (x.0 + s.rewired, x.1 + s.corners));
+            say(&format!(
+                "{name},{},{},{},{},{},{},{},{},{},{some},{of},{}\n",
+                set.seed,
+                d.seed,
+                f.verdict.ok,
+                cell(f.verdict.ok.then_some(f.cost)),
+                cell(f.hindsight),
+                cell(f.verdict.clearance),
+                steps.len(),
+                cell(Some(middle(ms().collect())).filter(|x| x.is_finite())),
+                cell(ms().max_by(f64::total_cmp)),
+                changed(set)
+            ));
+        }
         return Ok(good);
     }
     say(&format!("{:24} {:>10} {:>11} {:>10} {:>12} {:>10} {:>9}\n", "planner", "cost", "% over best", "ms/cycle", "longest ms", "rewired", "arrived"));

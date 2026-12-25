@@ -1,6 +1,6 @@
 //! How much wind the paths of a planner stand: the same flights in stronger and stronger wind.
 
-use crate::{Tune, alone, read_map, say, seeds, with_margin};
+use crate::{Tune, alone, cell, changed, read_map, say, seeds, with_margin};
 use clap::Args;
 use rrtisan_engine::exact::each;
 use rrtisan_engine::fly::{Flight, fly};
@@ -36,6 +36,9 @@ pub struct Wind {
     /// First seed
     #[arg(long, default_value_t = 1)]
     seed: u64,
+    /// Print one line per flight as CSV
+    #[arg(long, conflicts_with = "json")]
+    csv: bool,
     /// Print JSON with every flight
     #[arg(long)]
     json: bool,
@@ -97,6 +100,20 @@ pub fn wind(a: &Wind) -> Result<bool, String> {
         };
         let list: Vec<_> = jobs.iter().zip(&all).map(one).collect();
         say(&serde_json::to_string(&list).map_err(|e| e.to_string())?);
+        return Ok(true);
+    }
+    if a.csv {
+        say("planner,margin,seed,wind,wind_to,gusts,arrived,touched,crashed_at,clearance,off,tilt,energy_j,seconds,settings\n");
+        for ((i, _, w), f) in jobs.iter().zip(&all) {
+            let (k, set) = &plans[*i];
+            say(&format!("{},{},{},{},{},{},", rows[*k].0, rows[*k].1.vehicle.margin, set.seed, w.speed, w.to, w.gusts));
+            // Without a path there is no flight, and that is a row as well: it has not arrived.
+            say(&f.as_ref().map_or("false,,,,,,,,".into(), |f| {
+                let [broken, near, tilt, energy] = [f.broken, f.clearance, f.top_tilt, f.energy].map(cell);
+                format!("{},{},{broken},{near},{},{tilt},{energy},{},", f.arrived, f.hit, f.off, f.seconds)
+            }));
+            say(&format!("{}\n", changed(set)));
+        }
         return Ok(true);
     }
     // A planner that always finds the best path flies the same one each time.

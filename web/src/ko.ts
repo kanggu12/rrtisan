@@ -486,7 +486,7 @@ export const ko: Record<string, string> = {
   "Greatest tilt": "최대 기울기",
   "Energy of the rotors": "로터 에너지",
   Trial: "시험",
-  "Replanning": "재계획",
+  Replanning: "재계획",
   "Obstacles change their course while the vehicle is on its way.": "비행하는 동안 장애물이 방향을 바꿉니다.",
   "The planned paths are flown in stronger and stronger wind.": "계획한 경로를 점점 센 바람 속에서 비행합니다.",
   "Flights in wind": "바람 속 비행",

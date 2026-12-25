@@ -35,7 +35,7 @@ import {
 import { fixed, lang, ms, num, t } from "../words";
 import { Saves } from "./Compare";
 import { Playback } from "./Playback";
-import { Shared } from "./shared";
+import { Shared, told } from "./shared";
 import { View } from "./View";
 import { Trials, WindReport, WindSetup } from "./Wind";
 
@@ -374,7 +374,7 @@ function Report() {
 
 // Every flight as a line, for a table elsewhere.
 function csv(all: Sortie[]): string {
-  const head = "planner,seed,arrived,cost,hindsight,clearance,cycles,cycle_ms,longest_ms,rewired,corners";
+  const head = "planner,seed,changes,arrived,cost,hindsight,clearance,cycles,cycle_ms,longest_ms,rewired,corners,settings";
   const line = ({ way, seed, flown: f }: Sortie) => {
     const s = f.steps.slice(1);
     const kept = s.filter((q) => q.kept > 0);
@@ -388,6 +388,7 @@ function csv(all: Sortie[]): string {
     return [
       way,
       seed,
+      f.drill.seed,
       f.verdict.ok,
       f.verdict.ok ? f.cost : "",
       f.hindsight ?? "",
@@ -397,6 +398,7 @@ function csv(all: Sortie[]): string {
       worst({ way, seed, flown: f }),
       sum("rewired"),
       sum("corners"),
+      told(f.settings),
     ].join(",");
   };
   return [head, ...all.map(line), ""].join("\n");

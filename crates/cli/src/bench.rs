@@ -1,7 +1,7 @@
 //! Many runs of several planners, and what they have in common.
 
 use crate::plug::Plug;
-use crate::{Tune, alone, read_map, say, seeds, told, with_margin};
+use crate::{Tune, alone, cell, changed, read_map, say, seeds, told, with_margin};
 use clap::Args;
 use rrtisan_engine::exact::each;
 use rrtisan_engine::log::{Line, Log, log};
@@ -89,7 +89,7 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
         std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
     }
     if b.csv {
-        say("map,planner,seed,solved,cost,length,clearance,first_ms,plan_ms,post_ms,samples,nodes,checks,hash\n");
+        say("map,planner,seed,solved,cost,length,clearance,first_ms,plan_ms,post_ms,samples,nodes,checks,hash,settings\n");
     }
     for path in &b.maps {
         let s = with_margin(read_map(path)?, b.tune.margin);
@@ -127,25 +127,25 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
         let name = path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
         if b.csv {
             for r in rows.iter().flat_map(|r| &r.1) {
-                let n = |x: Option<f64>| x.map_or(String::new(), |x| format!("{x}"));
                 let c = &r.counts;
                 let word = |w: &str| format!("\"{}\"", w.replace('"', "\"\""));
                 say(&format!(
-                    "{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
+                    "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
                     word(&name),
                     if info(&r.settings.planner).is_some() { r.settings.planner.clone() } else { word(&r.settings.planner) },
                     r.settings.seed,
                     r.verdict.ok,
-                    n(r.cost),
+                    cell(r.cost),
                     r.verdict.length,
-                    n(r.verdict.clearance),
-                    n(c.first_ms),
+                    cell(r.verdict.clearance),
+                    cell(c.first_ms),
                     c.plan_ms,
                     c.post_ms,
                     c.samples,
                     c.nodes,
                     c.checks,
-                    r.hash
+                    r.hash,
+                    changed(&r.settings)
                 ));
             }
         } else if !b.json {

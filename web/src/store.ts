@@ -656,7 +656,14 @@ export const storm = kept<{ most?: number; steps: number; flights: number; gusts
   { numbers: ["most"] },
 );
 export type Blown = { planner: string; seed: number; wind: Wind; path: P4[]; flight: Flight };
-export type Gale = { of: Map; speeds: number[]; rows: { planner: string; tried: number; paths: number; runs: Blown[] }[]; each: number };
+// In `lost` are the winds of the flights that did not take place, as there was no path. The seed of a wind is that of its path.
+export type Gale = {
+  of: Map;
+  settings: Settings;
+  speeds: number[];
+  rows: { planner: string; tried: number; paths: number; runs: Blown[]; lost: Wind[] }[];
+  each: number;
+};
 // The strongest wind: a fresh breeze over ground, and a part of the top speed on maps without a height.
 export const strongest = (m: Map) => (m.dim === 3 ? 12 : +(0.6 * m.vehicle.speed).toPrecision(2));
 export const gale = cell<Gale | null>(null);
@@ -682,13 +689,13 @@ export async function blow() {
   const speeds = speedsOf(c.most ?? strongest(of), c.steps);
   gust.set(speeds[Math.floor(speeds.length / 2)]!);
   const list = order.filter((id) => chosen.get().list.includes(id) && !refused[id] && planners.get().some((p) => p.id === id));
-  const rows = list.map((planner) => ({ planner, tried: 0, paths: 0, runs: [] as Blown[] }));
+  const rows = list.map((planner) => ({ planner, tried: 0, paths: 0, runs: [] as Blown[], lost: [] as Wind[] }));
   const total = list.length * c.flights * speeds.length;
-  const shared = settings.get();
+  const set: Settings = { ...settings.get(), samples: c.samples, stop_at_goal: false, prove: false, threads: 1 };
   let done = 0;
   let drawn = 0;
   const draw = () => {
-    gale.set({ of, speeds, each: c.flights, rows: rows.map((r) => ({ ...r, runs: [...r.runs].sort((a, b) => a.seed - b.seed) })) });
+    gale.set({ of, settings: set, speeds, each: c.flights, rows: rows.map((r) => ({ ...r, runs: [...r.runs].sort((a, b) => a.seed - b.seed) })) });
     blowing.set({ done, of: total });
   };
   held.set(null);
@@ -699,7 +706,7 @@ export async function blow() {
       const { r, seed } = j;
       const { run } = await ask<{ run: Run }>(
         // The best path that the samples give: a first path that is improved no further says little about its planner.
-        { op: "run", map: of, settings: { ...shared, planner: r.planner, seed, samples: c.samples, stop_at_goal: false, prove: false, threads: 1 } },
+        { op: "run", map: of, settings: { ...set, planner: r.planner, seed } },
         { signal: mine.signal },
       );
       if (run.path.length > 1) r.paths++;
@@ -708,7 +715,7 @@ export async function blow() {
         if (run.path.length > 1) {
           const flight = (await ask<{ flight: Flight | null }>({ op: "fly", map: of, path: run.path, wind: w, brief: true }, { signal: mine.signal })).flight;
           if (flight) r.runs.push({ planner: r.planner, seed, wind: w, path: run.path, flight });
-        }
+        } else r.lost.push(w);
         done++;
       }
       r.tried++;
