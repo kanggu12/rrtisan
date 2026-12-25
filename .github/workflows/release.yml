@@ -190,7 +190,9 @@ jobs:
         with:
           subject-name: ${{ steps.names.outputs.image }}
           subject-digest: ${{ steps.push.outputs.digest }}
-          push-to-registry: true
+          # GitHub keeps the proof, and `gh attestation verify` asks there. Beside the image it would be the newest
+          # version of the package, and the page of the package would tell people to pull it instead of the image.
+          push-to-registry: false
 
   installers:
     needs: [release, image]
