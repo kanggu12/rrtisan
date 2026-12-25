@@ -6,6 +6,7 @@
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
 use i_overlay::float::overlay::FloatOverlay;
+use std::collections::HashMap;
 
 pub type P2 = [f64; 2];
 
@@ -379,29 +380,48 @@ fn clip_ears(pts: &[P2], mut ring: Vec<usize>) -> Vec<Vec<usize>> {
 
 /// Joins neighbors as long as the result is convex (Hertel and Mehlhorn). At most four times the least number
 /// of parts remain.
+///
+/// The angles at the two ends of an edge only grow when parts are joined. So an edge that could not be taken out once
+/// never can be, and nobody has to go back to a part that is done.
 fn join_convex(pts: &[P2], polys: &mut Vec<Vec<usize>>) {
-    'again: loop {
-        for i in 0..polys.len() {
-            for k in 0..polys[i].len() {
-                let (a, b) = (polys[i][k], polys[i][(k + 1) % polys[i].len()]);
-                let twin = |g: &Vec<usize>| (0..g.len()).position(|m| g[m] == b && g[(m + 1) % g.len()] == a);
-                let Some((j, m)) = polys.iter().enumerate().skip(i + 1).find_map(|(j, g)| twin(g).map(|m| (j, m))) else {
-                    continue;
-                };
-                let (f, g) = (&polys[i], &polys[j]);
-                // Around f from b to a, then around g from a to b.
-                let mut u: Vec<usize> = (0..f.len()).map(|x| f[(k + 1 + x) % f.len()]).collect();
-                u.extend((2..g.len()).map(|x| g[(m + x) % g.len()]));
-                let n = u.len();
-                if (0..n).all(|x| turn(pts[u[x]], pts[u[(x + 1) % n]], pts[u[(x + 2) % n]]) > 0.0) {
-                    polys[i] = u;
-                    polys.remove(j);
-                    continue 'again;
-                }
-            }
-        }
-        return;
+    // Which part has an edge in this direction. No two have the same one.
+    let mut owner: HashMap<(usize, usize), usize> = HashMap::new();
+    let edges = |f: &[usize]| -> Vec<(usize, usize)> { (0..f.len()).map(|k| (f[k], f[(k + 1) % f.len()])).collect() };
+    for (i, f) in polys.iter().enumerate() {
+        owner.extend(edges(f).into_iter().map(|e| (e, i)));
     }
+    let left = |a: usize, b: usize, c: usize| turn(pts[a], pts[b], pts[c]) > 0.0;
+    for i in 0..polys.len() {
+        let mut k = 0;
+        while k < polys[i].len() {
+            let f = &polys[i];
+            let (a, b) = (f[k], f[(k + 1) % f.len()]);
+            k += 1;
+            // Those before this one have been through all their edges.
+            let Some(&j) = owner.get(&(b, a)).filter(|&&j| j > i) else { continue };
+            let g = &polys[j];
+            let m = (0..g.len()).find(|&m| g[m] == b && g[(m + 1) % g.len()] == a).expect("the owner has the edge");
+            // Around f from b to a, then around g from a to b. The corners at a and b decide; the others were convex.
+            let n = f.len();
+            if !left(f[(k + n - 2) % n], a, g[(m + 2) % g.len()]) || !left(g[(m + g.len() - 1) % g.len()], b, f[(k + 1) % n]) {
+                continue;
+            }
+            let mut u: Vec<usize> = (0..n).map(|x| f[(k + x) % n]).collect();
+            u.extend((2..g.len()).map(|x| g[(m + x) % g.len()]));
+            let n = u.len();
+            if !(0..n).all(|x| left(u[x], u[(x + 1) % n], u[(x + 2) % n])) {
+                continue;
+            }
+            owner.remove(&(a, b));
+            owner.remove(&(b, a));
+            owner.extend(edges(&u).into_iter().map(|e| (e, i)));
+            polys[i] = u;
+            // It keeps its place in the list, without corners, until all are done.
+            polys[j].clear();
+            k = 0;
+        }
+    }
+    polys.retain(|f| !f.is_empty());
 }
 
 #[cfg(test)]
@@ -444,6 +464,51 @@ mod tests {
         // A frame with two holes, one behind the other.
         let sq = |x: f64, y: f64, s: f64| vec![[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
         agree(&Region::new(&sq(0.0, 0.0, 20.0), &[sq(2.0, 4.0, 5.0), sq(11.0, 5.0, 6.0)]).unwrap(), 7);
+    }
+
+    /// The plain way: after every join from the beginning again.
+    fn join_slowly(pts: &[P2], polys: &mut Vec<Vec<usize>>) {
+        'again: loop {
+            for i in 0..polys.len() {
+                for k in 0..polys[i].len() {
+                    let (a, b) = (polys[i][k], polys[i][(k + 1) % polys[i].len()]);
+                    let twin = |g: &Vec<usize>| (0..g.len()).position(|m| g[m] == b && g[(m + 1) % g.len()] == a);
+                    let Some((j, m)) = polys.iter().enumerate().skip(i + 1).find_map(|(j, g)| twin(g).map(|m| (j, m))) else {
+                        continue;
+                    };
+                    let (f, g) = (&polys[i], &polys[j]);
+                    // Around f from b to a, then around g from a to b.
+                    let mut u: Vec<usize> = (0..f.len()).map(|x| f[(k + 1 + x) % f.len()]).collect();
+                    u.extend((2..g.len()).map(|x| g[(m + x) % g.len()]));
+                    let n = u.len();
+                    if (0..n).all(|x| turn(pts[u[x]], pts[u[(x + 1) % n]], pts[u[(x + 2) % n]]) > 0.0) {
+                        polys[i] = u;
+                        polys.remove(j);
+                        continue 'again;
+                    }
+                }
+            }
+            return;
+        }
+    }
+
+    #[test]
+    fn parts_are_joined_as_by_the_plain_way() {
+        let mut g = Rng::new(5);
+        let sq = |x: f64, y: f64, s: f64| vec![[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
+        let round = |n: usize| (0..n).map(|i| i as f64 / n as f64 * std::f64::consts::TAU).map(|a| [9.0 * a.cos(), 9.0 * a.sin()]).collect::<Vec<P2>>();
+        let mut all: Vec<Region> = (0..200).map(|k| Region::new(&star(&mut g, 4 + k % 90, [0.0, 0.0], 30.0), &[]).unwrap()).collect();
+        all.push(Region::new(&round(100), &[]).unwrap());
+        all.push(Region::new(&round(60), &[sq(-3.0, -2.0, 2.0), sq(1.0, 1.0, 3.0)]).unwrap());
+        all.push(Region::new(&sq(0.0, 0.0, 20.0), &[sq(2.0, 4.0, 5.0), sq(11.0, 5.0, 6.0)]).unwrap());
+        for r in all {
+            let (pts, ..) = r.linked();
+            let mut fast = clip_ears(&pts, r.bridged(&pts));
+            let mut plain = fast.clone();
+            join_convex(&pts, &mut fast);
+            join_slowly(&pts, &mut plain);
+            assert_eq!(fast, plain);
+        }
     }
 
     #[test]
