@@ -199,8 +199,9 @@ fn squeezed(s: &Scene, path: &[Event], touches: &[Touch], limit: f64) -> Option<
                     inside(p.q) && all.distance(p).is_none_or(|d| d > limit + 0.1 * h)
                 })
             };
-            // Who does not move against the obstacle passes nothing.
-            if d != V3::ZERO && !when.iter().any(|&late| (0..n).any(|k| room(k, late))) {
+            // Who does not move against the obstacle passes nothing, nor does one who only starts to: a planner lets the
+            // vehicle wait for a billionth of a second behind a body that has just made way.
+            if (w[1].q - w[0].q - t.u * (w[1].t - w[0].t)).len() > TOL && !when.iter().any(|&late| (0..n).any(|k| room(k, late))) {
                 return Some((t.obstacle, t.segment as f64 + at));
             }
         }

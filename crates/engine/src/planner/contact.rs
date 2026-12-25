@@ -75,10 +75,14 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
         let hints = if best.is_finite() { Rewirer::new(&c.probe).promising(best) } else { Vec::new() };
         // What is left of the time, and what the outside says, count for the restarts too: on a map without a way
         // one of them would use up all samples.
-        let set = Settings { time_ms: set.time_ms.map(|m| m - c.clock_ms()), ..set };
         let (clock, go, before) = (c.clock, c.go, c.samples);
+        let end = set.time_ms.map(|m| m - c.clock_ms() + clock());
         let go = |n: usize, _: f64| go(before + n, best);
-        let one = |s: u64, most: usize| restart(w, &set, val, s, best, &hints, most.min(patience), trace, clock, &go);
+        // One after the other, each restart has what the ones before it have left.
+        let one = |s: u64, most: usize| {
+            let set = Settings { time_ms: end.map(|e| e - clock()), ..set.clone() };
+            restart(w, &set, val, s, best, &hints, most.min(patience), trace, clock, &go)
+        };
         let all = if threads > 1 {
             each(&seeds, threads, |&s| one(s, left))
         } else {

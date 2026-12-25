@@ -51,8 +51,8 @@ fn unit(a: P2) -> P2 {
 }
 
 pub fn area(r: &[P2]) -> f64 {
-    let n = r.len();
-    (0..n).map(|i| r[i][0] * r[(i + 1) % n][1] - r[(i + 1) % n][0] * r[i][1]).sum::<f64>() / 2.0
+    // Seen from the first corner: the products of large coordinates would swallow the area of a small ring.
+    r.iter().skip(1).zip(r.iter().skip(2)).map(|(&a, &b)| turn(r[0], a, b)).sum::<f64>() / 2.0
 }
 
 /// Outward normal of the edge from `a` to `b`.

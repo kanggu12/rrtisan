@@ -5,7 +5,7 @@ use rrtisan_engine::api::call;
 use rrtisan_engine::check::judge;
 use rrtisan_engine::math::{ev, v3};
 use rrtisan_engine::planner::cycle::{Drill, drill};
-use rrtisan_engine::planner::{Run, Settings, run};
+use rrtisan_engine::planner::{PLANNERS, Run, Settings, refuses, run};
 use rrtisan_engine::random::random;
 use rrtisan_engine::scene::{Key, Motion, Obstacle, Pt, Scene};
 use rrtisan_engine::world::World;
@@ -367,4 +367,66 @@ fn hindsight_is_not_beaten() {
     let f = drill(&s, &set, &d, &move || t.elapsed().as_secs_f64() * 1e3, &|_, _| true).unwrap();
     assert!(f.verdict.clearance.unwrap() > s.vehicle.margin - 1e-6, "the first cycle gave away some of the margin: {:?}", f.verdict);
     assert!(f.cost >= f.hindsight.unwrap(), "{} {:?}", f.cost, f.hindsight);
+}
+
+#[test]
+fn a_thin_post_far_from_the_origin_is_an_obstacle() {
+    // Five centimeters in the coordinates of a web map, where the products of two of them have fourteen digits.
+    let (x, y) = (1_489_000.3, 6_894_000.7);
+    let mut s = flat([x + 5.0, y + 30.0], [x + 95.0, y + 30.0], &[[x + 50.74, y + 29.97, x + 50.79, y + 30.02]]);
+    s.area = [Pt(v3(x, y, 0.0)), Pt(v3(x + 100.0, y + 60.0, 0.0))];
+    (s.vehicle.radius, s.vehicle.margin) = (0.3, 0.1);
+    // Around it, and not through it.
+    let r = try_it(&s, &Settings { planner: "visibility-graph".into(), ..Default::default() }).unwrap();
+    assert!(r.verdict.ok && r.cost.unwrap() > 90.0001, "{:?} {:?}", r.verdict, r.cost);
+}
+
+#[test]
+fn a_faster_vehicle_finds_its_way_as_well() {
+    let mut s = Scene::read(include_str!("../../../examples/city.rrtmap")).unwrap();
+    // A hundred times as fast as the map was made for: time must not count for everything then.
+    s.vehicle.speed = 3200.0;
+    for planner in ["rrt-star", "bit-star", "contact"] {
+        for seed in 1..=3 {
+            let r = try_it(&s, &Settings { planner: planner.into(), seed, samples: 5000, stop_at_goal: false, ..Default::default() }).unwrap();
+            // The straight way costs about 2480, and a path among the buildings not twice as much.
+            assert!(r.verdict.ok && r.cost.unwrap() < 5000.0, "{planner} seed {seed}: {:?} {:?}", r.cost, r.verdict);
+        }
+    }
+}
+
+#[test]
+fn pulling_a_path_tight_keeps_the_limit_of_the_speed() {
+    let mut s = Scene::read(include_str!("../../../examples/lanes.rrtmap")).unwrap();
+    // Hardly more than the straight way needs, so that a shorter way around the last vehicle would be too fast.
+    s.vehicle.speed = 27.0;
+    for seed in [1, 12] {
+        let set = Settings { planner: "rrt-connect".into(), post: "contact".into(), seed, samples: 3000, ..Default::default() };
+        let r = try_it(&s, &set).unwrap();
+        assert!(r.verdict.ok, "seed {seed}: {:?}", r.verdict);
+    }
+}
+
+#[test]
+fn the_limit_of_time_holds_for_all_restarts_together() {
+    // The goal is walled in, so every restart uses all that it is given.
+    let s = flat([10., 10.], [80., 80.], &[[60., 60., 100., 65.], [60., 95., 100., 100.], [60., 60., 65., 100.], [95., 60., 100., 100.]]);
+    let set = Settings { samples: 20_000_000, time_ms: Some(200.0), threads: 1, ..contact(false) };
+    let t = Instant::now();
+    try_it(&s, &set).unwrap();
+    assert!(t.elapsed().as_secs_f64() < 1.0, "{:?}", t.elapsed());
+}
+
+#[test]
+fn waiting_for_a_goal_that_is_the_start_is_a_path() {
+    let mut s = flat([20., 20.], [20., 20.], &[[40., 20., 60., 50.]]);
+    s.duration = Some(5.0);
+    s.obstacles[0].motion = Some(Motion::Velocity(Pt(v3(1.0, 0.0, 0.0))));
+    for p in PLANNERS {
+        if refuses(p, &World::new(&s).unwrap()).is_some() {
+            continue;
+        }
+        let r = try_it(&s, &Settings { planner: p.id.into(), samples: 20_000, ..Default::default() }).unwrap();
+        assert!(r.verdict.ok, "{}: {:?}", p.id, r.verdict);
+    }
 }

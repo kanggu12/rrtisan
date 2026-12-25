@@ -44,7 +44,8 @@ their numbers say what an early arrival costs in action, and nothing about how e
 Most of these were published for spaces without time. Here a node is an event, a place with a time, and a line is allowed
 if it goes forward in time, keeps the top speed and stays clear of the obstacles where they are at that moment. The
 nearest node is found in a k-d tree over place and time, in which one second counts as a fifth of the way that the
-vehicle makes in it at top speed. The setting `pace` changes that.
+vehicle makes in it at top speed, or at three times the speed of the straight way if that is less. The setting `pace`
+changes that.
 
 ## Trees in space-time
 
@@ -90,7 +91,7 @@ planner uses which.
 | `mutual` | After every new node the neighbors also try each other as parents, in RRT\* and its relatives. Paths get shorter and collision checks more. | no |
 | `depth` | Generations of ancestors that Quick-RRT\* tries; 0 tries all. | 1 |
 | `goal_bias` | Share of samples that are the goal itself. | 0.05 |
-| `pace` | Length that counts as much as one second when a planner looks for the events nearby. On the pages it is called **1 s counts as**. | a fifth of the way at top speed |
+| `pace` | Length that counts as much as one second when a planner looks for the events nearby. On the pages it is called **1 s counts as**. | a fifth of the way at top speed, or at three times the speed of the straight way if that is less |
 | `skip_blocked` | Draws again if a sample falls into an obstacle. | no |
 | `informed` | Draws only samples that can shorten the best path. | no; always on in Informed RRT\*, BIT\* and Contact Rewiring |
 | `per_batch` | Samples per batch of BIT\*. | 100 |

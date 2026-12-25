@@ -12,6 +12,8 @@ const MAPS: &[(&str, &str)] = &[
     ("city", include_str!("../../../examples/city.rrtmap")),
     ("lanes", include_str!("../../../examples/lanes.rrtmap")),
     ("low-altitude-traffic", include_str!("../../../examples/low-altitude-traffic.rrtmap")),
+    ("maze", include_str!("../../../examples/maze.rrtmap")),
+    ("drifting-clutter", include_str!("../../../examples/drifting-clutter.rrtmap")),
 ];
 
 /// One line for each run: the map, the planner, the hash of the run and that of its flight in wind.

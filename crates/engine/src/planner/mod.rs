@@ -181,7 +181,7 @@ impl Values {
         let step = positive(s.step, "step")?.unwrap_or(round(side * 0.05));
         // A second counts as a small part of the way that the vehicle makes in it: events that are near in space
         // are good parents even if they are some time apart.
-        let pace = positive(s.pace, "pace")?.unwrap_or(round(w.vmax * 0.2));
+        let pace = positive(s.pace, "pace")?.unwrap_or(round(w.brisk() * 0.2));
         let pace = if w.moving { pace } else { 0.0 };
         let dim = (w.dim + w.moving as usize) as f64;
         // The bound for asymptotic optimality of RRT* with the volume of the whole map, and a tenth more.
@@ -824,8 +824,13 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &Clock, go:
         raw = c.best.clone();
         let q = post::improve(&mut c, &raw);
         let cost = w.path_cost(&q);
-        if cost < c.best_cost {
+        // Pulling tight knows no limit of the speed, and can lead through a gap that closes. A path that counts is not given
+        // away for one that does not.
+        let sound = |p: &[Event]| judge(s, p).ok;
+        if cost < c.best_cost && (set.post != "contact" || sound(&q) || !sound(&raw)) {
             c.offer(q, cost);
+        } else if cost < c.best_cost {
+            c.note = "the path was not pulled tight: that way needs more speed or room than there is".into();
         }
     }
     c.mark();

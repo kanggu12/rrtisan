@@ -55,8 +55,8 @@ fn radius(c: &Ctx, t: &Tree) -> f64 {
 
 /// The end of a branch of at most one step from `a` toward `b`, and whether it reaches `b`.
 fn steer(c: &Ctx, a: Event, b: Event) -> (Event, bool) {
-    // In time a step takes as long as its length does at a fifth of the greatest speed.
-    let far = (b.q - a.q).len().max(if c.w.moving { (b.t - a.t).abs() * c.w.vmax * 0.2 } else { 0.0 });
+    // In time a step takes as long as its length does at a fifth of the speed that counts.
+    let far = (b.q - a.q).len().max(if c.w.moving { (b.t - a.t).abs() * c.w.brisk() * 0.2 } else { 0.0 });
     if far <= c.val.step { (b, true) } else { (a.lerp(b, c.val.step / far), false) }
 }
 

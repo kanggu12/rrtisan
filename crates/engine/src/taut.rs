@@ -978,7 +978,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
     }
 
     /// Rewires a path of the world, in maps with and without motion, and returns it with its outcome. A path that
-    /// got worse or lost its freedom by rounding is not taken.
+    /// got worse, lost its freedom by rounding or needs more speed than there is, is not taken.
     pub fn path(&mut self, p: &[Event]) -> (Vec<Event>, Outcome) {
         let w = self.w();
         let mut q = p.to_vec();
@@ -999,7 +999,8 @@ impl<'a, 'b> Rewirer<'a, 'b> {
         let mut x = chain_of(&q);
         let out = self.rewire(&mut x, false);
         let mut r = events(&x);
-        let free = w.path_free(&r, -TOUCH);
+        // The contact law knows no limit of the speed: around the last obstacle in its way a path may have to hurry.
+        let free = w.path_free(&r, -TOUCH) && r.windows(2).all(|s| w.reachable(s[0], s[1]));
         if !w.moving {
             r.iter_mut().for_each(|e| e.t = 0.0);
         }

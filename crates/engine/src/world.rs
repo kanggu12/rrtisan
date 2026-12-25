@@ -528,6 +528,17 @@ impl World {
         (self.goal.q - self.start.q).len()
     }
 
+    /// The speed by which planners weigh time against space: the greatest one, but no more than three times what the
+    /// straight way needs. Faster vehicles have more ways open to them, and the good ones among these are not faster.
+    pub fn brisk(&self) -> f64 {
+        if !self.moving {
+            return self.vmax;
+        }
+        let d = self.hi - self.lo;
+        // A vehicle that has to come back to where it is needs no speed at all; then the size of the map counts.
+        self.vmax.min(3.0 * self.floor_length().max(0.1 * d.len()) / self.goal.t)
+    }
+
     /// Whether the vehicle can go from `a` to `b` in the time between them.
     #[inline]
     pub fn reachable(&self, a: Event, b: Event) -> bool {

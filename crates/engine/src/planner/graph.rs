@@ -443,6 +443,8 @@ pub fn sipp(c: &mut Ctx) {
         k = u;
     }
     p.reverse();
+    // Where the goal is the start, the step between the two takes no time.
+    p.dedup_by(|b, a| b.t <= a.t);
     let cost = w.path_cost(&p);
     c.offer(p, cost);
     c.note = format!("cells of {h:.3} at a speed of {v:.3}");
