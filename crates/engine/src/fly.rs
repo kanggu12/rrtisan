@@ -111,6 +111,7 @@ pub fn fly(s: &Scene, path: &[Event], wind: Wind) -> Result<Option<Flight>, Stri
         arrived: false,
     };
     let drawn = Drawn::new(s);
+    let others = fastest(s);
     let mut skip = 0usize;
     // The line of the path that the vehicle is on.
     let mut leg = 0usize;
@@ -176,7 +177,7 @@ pub fn fly(s: &Scene, path: &[Event], wind: Wind) -> Result<Option<Flight>, Stri
                 }
                 // Nothing can come close within the time that this distance lasts; no need to look until then.
                 let near = f.clearance.unwrap_or(0.0);
-                let closing = s.vehicle.speed.max(v.len()) * 1.5 + fastest(s);
+                let closing = s.vehicle.speed.max(v.len()) * 1.5 + others;
                 skip = (((d - near) / (closing * DT)) as usize).min(1000);
             }
         } else {

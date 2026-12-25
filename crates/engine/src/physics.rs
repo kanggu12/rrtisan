@@ -139,11 +139,27 @@ pub struct Sim {
     body: rp::RigidBodyHandle,
     hull: rp::ColliderHandle,
     /// Obstacles that move, with their bodies.
-    movers: Vec<(usize, rp::RigidBodyHandle)>,
+    movers: Vec<Mover>,
+    steps: usize,
+    size: f64,
     /// Which obstacle a collider belongs to.
     owner: Vec<(rp::ColliderHandle, Option<usize>)>,
     w: Rapier,
 }
+
+/// An obstacle that moves: its body, the box around it as it is drawn, and its greatest speed.
+struct Mover {
+    obstacle: usize,
+    body: rp::RigidBodyHandle,
+    lo: V3,
+    hi: V3,
+    speed: f64,
+    /// Whether it is near enough to be part of the physics.
+    near: bool,
+}
+
+/// After so many steps it is looked again which obstacles are near.
+const LOOK: usize = 50;
 
 /// All that Rapier keeps between two steps.
 struct Rapier {
@@ -249,7 +265,13 @@ impl Sim {
             let b = if moves { rp::RigidBodyBuilder::kinematic_position_based() } else { rp::RigidBodyBuilder::fixed() };
             let h = bodies.insert(b.translation(at));
             if moves {
-                movers.push((i, h));
+                let (mut lo, mut hi) = (parts[0][0], parts[0][0]);
+                for p in parts.iter().flatten() {
+                    lo = v3(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
+                    hi = v3(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
+                }
+                let speed = o.legs().iter().map(|l| l.3.len()).fold(0.0, f64::max);
+                movers.push(Mover { obstacle: i, body: h, lo, hi, speed, near: true });
             }
             for p in parts {
                 let p: Vec<rp::Vector> = p.into_iter().map(to).collect();
@@ -296,6 +318,8 @@ impl Sim {
             body,
             hull,
             movers,
+            steps: 0,
+            size,
             owner,
             w: Rapier {
                 pipeline: rp::PhysicsPipeline::new(),
@@ -444,8 +468,25 @@ impl Sim {
             self.push_rotors(aim, q, v, air)
         }
         // Obstacles are where the map says at the end of the step; Rapier gives them the velocity that this takes.
-        for &(i, h) in &self.movers {
-            self.w.bodies[h].set_next_kinematic_translation(to(s.obstacles[i].offset(self.t + self.dt)));
+        // Those that cannot come near before the next look are left out of it, as hundreds of them would take most of the time.
+        if self.steps % LOOK == 0 {
+            for m in &mut self.movers {
+                let by = s.obstacles[m.obstacle].offset(self.t);
+                let far = |k: usize| (m.lo[k] + by[k] - q[k]).max(q[k] - m.hi[k] - by[k]).max(0.0);
+                // Three times as fast as it is now, and some room beside that.
+                let way = (3.0 * v.len().max(s.vehicle.speed) + m.speed) * self.dt * LOOK as f64 + 6.0 * self.size;
+                let near = v3(far(0), far(1), far(2)).len() < way;
+                if near != m.near {
+                    m.near = near;
+                    let b = &mut self.w.bodies[m.body];
+                    b.set_enabled(near);
+                    b.set_translation(to(by), true);
+                }
+            }
+        }
+        self.steps += 1;
+        for m in self.movers.iter().filter(|m| m.near) {
+            self.w.bodies[m.body].set_next_kinematic_translation(to(s.obstacles[m.obstacle].offset(self.t + self.dt)));
         }
         self.advance(v);
     }

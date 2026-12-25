@@ -328,7 +328,7 @@ export async function plan() {
     // The same run once more takes the place of the first one: only its time may differ.
     const id = (d: Done) => d.run.hash + JSON.stringify(d.run.settings);
     const again = new Set(got.map(id));
-    runs.set([...runs.get().filter((d) => !again.has(id(d))), ...got].slice(-600));
+    runs.set(lighter([...runs.get().filter((d) => !again.has(id(d))), ...got].slice(-600)));
     moment.set(Infinity);
     clock.set(0);
     await show(best);
@@ -376,6 +376,19 @@ function put(d: Done, x: Partial<Done>) {
   runs.set(runs.get().map((r) => (r.id === d.id ? now : r)));
   if (shown.get()?.id === d.id) shown.set(now);
 }
+// The record of a search can have hundreds of megabytes. The last ones stay at hand, and an older one is made again when
+// its run is looked at.
+const ROOM = 400e6;
+function lighter(list: Done[]): Done[] {
+  let sum = 0;
+  const kept = list.toReversed().map((d) => {
+    if (!d.trace || d.file) return d;
+    for (const x of Object.values(d.trace)) if (ArrayBuffer.isView(x)) sum += x.byteLength;
+    return sum < ROOM ? d : { ...d, trace: undefined };
+  });
+  return kept.reverse();
+}
+
 export async function show(d: Done) {
   shown.set(d);
   const add = (x: Partial<Done>) => put(d, x);

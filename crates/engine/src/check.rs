@@ -95,6 +95,7 @@ pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
         let Some(shape) = Shape::of(s, o) else {
             return fail(v, format!("obstacle {} has no volume", k + 1));
         };
+        let bounds = shape.bounds();
         for (t0, t1, by, u) in o.legs() {
             for (i, w) in path.windows(2).enumerate() {
                 let (mut x, mut y) = (0.0, 1.0);
@@ -111,6 +112,9 @@ pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
                     let e = w[0].lerp(w[1], r);
                     e.q - by - if moving { u * e.t } else { V3::ZERO }
                 };
+                if bounds.gap(see(x), see(y)) > worst.max(limit) {
+                    continue;
+                }
                 let (d, at) = shape.distance(see(x), see(y));
                 if d < limit {
                     let at = shape.shares(see(x), see(y), limit).into_iter().map(|c| x + (y - x) * c).collect();
@@ -205,17 +209,32 @@ fn squeezed(s: &Scene, path: &[Event], touches: &[Touch], limit: f64) -> Option<
 }
 
 /// All obstacles as drawn, for many questions about distances.
-pub struct Drawn<'a>(&'a Scene, Vec<(Shape, &'a Obstacle)>);
+pub struct Drawn<'a>(&'a Scene, Vec<(Shape, Box3, &'a Obstacle)>);
 
 impl<'a> Drawn<'a> {
     pub fn new(s: &'a Scene) -> Drawn<'a> {
-        Drawn(s, s.obstacles.iter().filter_map(|o| Some((Shape::of(s, o)?, o))).collect())
+        let one = |o: &'a Obstacle| {
+            let g = Shape::of(s, o)?;
+            let b = g.bounds();
+            Some((g, b, o))
+        };
+        Drawn(s, s.obstacles.iter().filter_map(one).collect())
     }
 
     /// Distance between a point at a time and the nearest obstacle; negative inside.
     pub fn distance(&self, e: Event) -> Option<f64> {
         let t = if self.0.moving() { e.t } else { 0.0 };
-        self.1.iter().map(|(g, o)| g.point(e.q - o.offset(t))).min_by(f64::total_cmp)
+        let seen = |o: &Obstacle| e.q - o.offset(t);
+        // The one whose box is nearest is measured first, and then those whose boxes are nearer than what came of it.
+        let gaps: Vec<f64> = self.1.iter().map(|(_, b, o)| b.gap(seen(o), seen(o))).collect();
+        let first = (0..gaps.len()).min_by(|&a, &b| gaps[a].total_cmp(&gaps[b]))?;
+        let mut best = self.1[first].0.point(seen(self.1[first].2));
+        for (k, (g, _, o)) in self.1.iter().enumerate() {
+            if k != first && gaps[k] <= best {
+                best = best.min(g.point(seen(o)));
+            }
+        }
+        Some(best)
     }
 }
 
@@ -229,7 +248,32 @@ pub fn distance_to(s: &Scene, o: &Obstacle, e: Event) -> Option<f64> {
     Some(Shape::of(s, o)?.point(e.q - o.offset(if s.moving() { e.t } else { 0.0 })))
 }
 
+/// A box around a shape, which tells of most obstacles that they are too far away to be measured.
+struct Box3(V3, V3);
+
+impl Box3 {
+    /// No point between `a` and `b` is closer to what is in the box than this.
+    fn gap(&self, a: V3, b: V3) -> f64 {
+        let along = |k: usize| (self.0[k] - a[k].max(b[k])).max(a[k].min(b[k]) - self.1[k]).max(0.0);
+        // A little less, for the rounding of the exact distance.
+        v3(along(0), along(1), along(2)).len() * (1.0 - 1e-9) - 1e-9
+    }
+}
+
 impl Shape {
+    fn bounds(&self) -> Box3 {
+        let (mut lo, mut hi) = (v3(f64::INFINITY, f64::INFINITY, f64::INFINITY), v3(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY));
+        let mut take = |p: V3| {
+            lo = v3(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
+            hi = v3(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
+        };
+        match self {
+            Shape::Upright(g, z) => g.outer.iter().for_each(|p| z.iter().for_each(|&h| take(v3(p[0], p[1], h)))),
+            Shape::Hull(p) => p.verts.iter().for_each(|&q| take(q)),
+        }
+        Box3(lo, hi)
+    }
+
     fn of(s: &Scene, o: &Obstacle) -> Option<Shape> {
         if o.points.is_empty() {
             let far = 1e9;
