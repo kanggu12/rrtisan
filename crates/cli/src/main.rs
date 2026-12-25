@@ -9,15 +9,17 @@ mod serve;
 mod wind;
 
 use clap::{Args, Parser, Subcommand};
+use rrtisan_engine::math::v3;
 use rrtisan_engine::physics::Wind;
 use rrtisan_engine::planner::{PLANNERS, Settings, info, run};
-use rrtisan_engine::scene::Scene;
-use rrtisan_engine::world::World;
+use rrtisan_engine::scene::{Pt, Scene};
+use rrtisan_engine::world::{MARGIN, World};
 use rrtisan_engine::{fly, image, polygon};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 /// The same on every system, so that times can be compared.
@@ -68,6 +70,7 @@ enum What {
 enum MapWhat {
     /// Tell what is in a map, or what is wrong with it
     Check {
+        /// Map file, the name of an example such as city, or - for standard input
         map: PathBuf,
         /// Print JSON
         #[arg(long)]
@@ -76,29 +79,39 @@ enum MapWhat {
     /// List the example maps, which every command takes by name
     Examples,
     /// Write a map in the current format; reads .rrtmap and .jgk
-    Convert { map: PathBuf, out: PathBuf },
+    Convert {
+        /// Map file, or - for standard input
+        map: PathBuf,
+        /// File to write, or - for standard output
+        out: PathBuf,
+    },
     /// Make a map by chance: clutter, maze, traffic, city or forest
     Random {
+        /// clutter, maze, traffic, city or forest
         kind: String,
+        /// File to write, or - for standard output
         out: PathBuf,
+        /// Another seed gives another map, the same one always the same
         #[arg(long, default_value_t = 1)]
         seed: u64,
-        /// About how many obstacles
+        /// About how many obstacles, or how many cells of a maze
         #[arg(long, default_value_t = 40)]
         count: usize,
-        /// Share of them that moves, in clutter and city
-        #[arg(long, default_value_t = 0.0)]
+        /// Share of them that moves, from 0 to 1, in clutter and city; in traffic all do
+        #[arg(long, default_value_t = 0.0, allow_negative_numbers = true)]
         moving: f64,
     },
     /// Make a flat map from the dark areas of a PGM picture
     Picture {
+        /// Binary PGM file (P5), or - for standard input
         picture: PathBuf,
+        /// File to write, or - for standard output
         out: PathBuf,
         /// Gray value below which a pixel is an obstacle
         #[arg(long, default_value_t = 128)]
         level: u8,
         /// Pixels by which an outline may differ from the picture
-        #[arg(long, default_value_t = 1.0)]
+        #[arg(long, default_value_t = 1.0, allow_negative_numbers = true)]
         tolerance: f64,
     },
 }
@@ -110,16 +123,16 @@ pub struct Tune {
     #[arg(long)]
     samples: Option<usize>,
     /// Greatest planning time in milliseconds
-    #[arg(long)]
+    #[arg(long, allow_negative_numbers = true)]
     time_ms: Option<f64>,
     /// Use all samples instead of stopping at the first path
     #[arg(long)]
     all_samples: bool,
     /// Greatest length of a new branch
-    #[arg(long)]
+    #[arg(long, allow_negative_numbers = true)]
     step: Option<f64>,
     /// Distance to keep from the obstacles beyond the radius of the vehicle, in place of the one in the map
-    #[arg(long)]
+    #[arg(long, allow_negative_numbers = true)]
     pub margin: Option<f64>,
     /// Any other setting, as in `--set depth=2`; see `rrtisan planners`
     #[arg(long = "set", value_name = "NAME=VALUE")]
@@ -136,6 +149,7 @@ struct RunArgs {
     /// Name from `rrtisan planners`
     #[arg(short, long, default_value = "rrt-connect")]
     planner: String,
+    /// Another seed gives another run, the same one always the same
     #[arg(long, default_value_t = 1)]
     seed: u64,
     #[command(flatten)]
@@ -157,12 +171,13 @@ pub struct Air {
     #[arg(long, value_name = "SPEED")]
     wind: Option<f64>,
     /// Where the wind blows to, in degrees counterclockwise from the x axis
-    #[arg(long, value_name = "DEGREES", default_value_t = 0.0, allow_negative_numbers = true)]
+    #[arg(long, value_name = "DEGREES", default_value_t = 0.0, allow_negative_numbers = true, requires = "wind")]
     wind_to: f64,
     /// Strength of the gusts, 1 being usual for the wind
-    #[arg(long, value_name = "FACTOR", default_value_t = 1.0)]
+    #[arg(long, value_name = "FACTOR", default_value_t = 1.0, requires = "wind")]
     gusts: f64,
-    #[arg(long, default_value_t = 1)]
+    /// Another seed gives other gusts
+    #[arg(long, default_value_t = 1, requires = "wind")]
     wind_seed: u64,
 }
 
@@ -206,33 +221,65 @@ pub fn changed(set: &Settings) -> String {
     list.join(" ")
 }
 
+/// The planner that somebody means by `RRT*`, `bit_star` or `Contact Rewiring`, by the name that the list has for it.
+pub fn planner(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    let id = name.to_lowercase().replace(['_', ' '], "-").replace('*', "-star");
+    if let Some(p) = PLANNERS.iter().find(|p| p.id == id || p.name.eq_ignore_ascii_case(name)) {
+        return Ok(p.id.into());
+    }
+    if id.split_once(':').is_some_and(|(p, _)| info(p).is_some()) {
+        return Err(format!("\"{name}\" is a way of replanning, which only `rrtisan fly` knows"));
+    }
+    Err(format!("there is no planner \"{name}\"; choose one of {}", PLANNERS.iter().map(|p| p.id).collect::<Vec<_>>().join(", ")))
+}
+
+/// A number with its noun: `1 obstacle`, `2 obstacles`.
+fn count(n: usize, what: &str) -> String {
+    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
+}
+
 /// How many threads a run has when others run beside it: one, unless a setting says more.
 pub fn alone(set: &mut Settings) {
     set.threads = set.threads.max(1);
 }
 
 impl Tune {
-    /// A setting that none of the planners looks at would change nothing, and nobody would notice.
-    pub fn used(&self, planners: &[String]) -> Result<(), String> {
-        const ALL: &[&str] = &["samples", "time_ms", "stop_at_goal", "threads", "post", "post_mode", "epsilon"];
+    /// A setting that none of the planners looks at would change nothing, and nobody would notice. `moving` tells whether
+    /// obstacles move.
+    pub fn used(&self, planners: &[String], moving: bool) -> Result<(), String> {
+        let s = self.settings("contact", 1)?;
         let list: Vec<_> = planners.iter().filter_map(|p| info(p.trim().split(':').next()?)).collect();
         // A planner that does not exist is named elsewhere, and one from outside takes what it takes.
         if list.len() < planners.len() {
             return Ok(());
         }
-        for k in self.set.iter().filter_map(|s| s.split_once('=')).map(|(k, _)| k) {
-            let known = serde_json::to_value(Settings::default()).is_ok_and(|v| v.get(k).is_some()) || list.iter().any(|p| p.uses.contains(&k));
-            let known = known || rrtisan_engine::planner::PLANNERS.iter().any(|p| p.uses.contains(&k));
-            if known && !["planner", "seed"].contains(&k) && !ALL.contains(&k) && !list.iter().any(|p| p.uses.contains(&k)) {
-                let names: Vec<&str> = list.iter().map(|p| p.name).collect();
-                return Err(format!("{k} means nothing to {}", names.join(", ")));
+        let flags =
+            [("samples", "--samples", self.samples.is_some()), ("stop_at_goal", "--all-samples", self.all_samples), ("step", "--step", self.step.is_some())];
+        let flags = flags.into_iter().filter(|f| f.2).map(|f| (f.0, f.1));
+        for (k, said) in flags.chain(self.set.iter().filter_map(|s| s.split_once('=')).map(|(k, _)| (k, k))) {
+            let lacks = |what: &str| Err(format!("{said} means nothing without {what}"));
+            match k {
+                // Every planner has these.
+                "time_ms" | "threads" | "post" => {}
+                "post_mode" if s.post == "none" => return lacks("post"),
+                "epsilon" if !["midpoint", "bisect"].contains(&s.post.as_str()) => return lacks("post=midpoint or post=bisect"),
+                "post_mode" | "epsilon" => {}
+                _ if !list.iter().any(|p| p.uses.contains(&k)) => {
+                    let names: Vec<&str> = list.iter().map(|p| p.name).collect();
+                    return Err(format!("{said} means nothing to {}", names.join(", ")));
+                }
+                "mix" if s.ranking != "network" => return lacks("ranking=network"),
+                "pace" if !moving => return lacks("moving obstacles"),
+                _ => {}
             }
         }
         Ok(())
     }
 
     pub fn settings(&self, planner: &str, seed: u64) -> Result<Settings, String> {
-        let mut v = serde_json::to_value(Settings { planner: planner.into(), seed, ..Default::default() }).map_err(|e| e.to_string())?;
+        let usual = serde_json::to_value(Settings { planner: planner.into(), seed, ..Default::default() }).map_err(|e| e.to_string())?;
+        let mut v = usual.clone();
         for s in &self.set {
             let (k, x) = s.split_once('=').ok_or_else(|| format!("\"{s}\" is not of the form name=value"))?;
             // These name the runs. Here they would only change what a row stands for.
@@ -241,6 +288,27 @@ impl Tune {
             }
             // Numbers and true or false are themselves; everything else is a word.
             v[k] = serde_json::from_str(x).unwrap_or_else(|_| serde_json::Value::String(x.into()));
+            // Each on its own, so that the message can name the one that is wrong. Those without a default are numbers.
+            let mut one = usual.clone();
+            one[k] = v[k].clone();
+            if let Err(e) = serde_json::from_value::<Settings>(one) {
+                let want = match usual.get(k) {
+                    _ if e.to_string().contains("unknown field") => {
+                        // Each planner names what it looks at; the others are for all of them.
+                        let mut all: Vec<&str> =
+                            PLANNERS.iter().flat_map(|p| p.uses).copied().chain(["time_ms", "threads", "post", "post_mode", "epsilon"]).collect();
+                        all.sort_unstable();
+                        all.dedup();
+                        all.retain(|&x| x != "seed");
+                        return Err(format!("there is no setting \"{k}\"; choose one of {}", all.join(", ")));
+                    }
+                    Some(d) if d.is_boolean() => "true or false",
+                    Some(d) if d.is_string() => "a word",
+                    Some(d) if d.is_u64() => "a whole number from 0 on",
+                    _ => "a number",
+                };
+                return Err(format!("{k} is \"{x}\", but must be {want}"));
+            }
         }
         let mut s: Settings = serde_json::from_value(v).map_err(|e| e.to_string())?;
         s.samples = self.samples.unwrap_or(s.samples);
@@ -268,24 +336,40 @@ fn example(p: &Path) -> Option<Vec<u8>> {
     Examples::get(&format!("{}.rrtmap", name.strip_suffix(".rrtmap").unwrap_or(name))).map(|f| f.data.into_owned())
 }
 
-pub fn read_map(p: &Path) -> Result<Scene, String> {
-    let mut bytes = Vec::new();
-    if p == Path::new("-") {
-        std::io::stdin().read_to_end(&mut bytes).map_err(|e| format!("standard input: {e}"))?;
-    } else {
-        bytes = match std::fs::read(p) {
-            // A file goes before an example of the same name.
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound || p.is_dir() => {
-                example(p).ok_or_else(|| format!("there is no file {}, nor an example of that name ({})", p.display(), examples().join(", ")))?
-            }
-            b => b.map_err(|e| format!("{}: {e}", p.display()))?,
-        };
+/// All of a file, or of the standard input if it is called -.
+fn bytes(p: &Path) -> Result<Vec<u8>, String> {
+    if p != Path::new("-") {
+        return std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
     }
+    let mut b = Vec::new();
+    std::io::stdin().read_to_end(&mut b).map_err(|e| format!("standard input: {e}"))?;
+    Ok(b)
+}
+
+pub fn read_map(p: &Path) -> Result<Scene, String> {
+    let bytes = if p == Path::new("-") {
+        bytes(p)?
+    } else {
+        match std::fs::read(p) {
+            // A file goes before an example of the same name.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound || p.is_dir() => example(p).ok_or_else(|| {
+                let not = if p.is_dir() { format!("{} is a folder", p.display()) } else { format!("there is no file {}", p.display()) };
+                format!("{not}, and no example has that name; those are {}", examples().join(", "))
+            })?,
+            b => b.map_err(|e| format!("{}: {e}", p.display()))?,
+        }
+    };
     // Old maps can carry bytes that are not UTF-8 in no place that matters.
-    Scene::read(&String::from_utf8_lossy(&bytes)).map_err(|e| format!("{}: {e}", p.display()))
+    let name = if p == Path::new("-") { "standard input".into() } else { p.display().to_string() };
+    Scene::read(&String::from_utf8_lossy(&bytes)).map_err(|e| format!("{name}: {e}"))
 }
 
 fn main() -> ExitCode {
+    // The first process of a container gets no signal that it has not asked for: Ctrl+C would do nothing there.
+    #[cfg(target_os = "linux")]
+    if std::process::id() == 1 {
+        let _ = ctrlc::set_handler(|| std::process::exit(130));
+    }
     let r = match Cli::parse().what {
         None => serve::serve(&serve::Serve::default()),
         Some(What::Serve(s)) => serve::serve(&s),
@@ -315,12 +399,22 @@ fn main() -> ExitCode {
 /// The first fault of the standard output. The program ends with it, so that nobody takes half a file for a whole one.
 static LOST: Mutex<Option<String>> = Mutex::new(None);
 
+/// Whether nobody reads what is written any more.
+static GONE: AtomicBool = AtomicBool::new(false);
+pub fn gone() -> bool {
+    GONE.load(Ordering::Relaxed)
+}
+
 /// Keeps a fault; a reader that has gone away, as `head` does, is none.
 fn lost(r: std::io::Result<()>) {
-    if let (Err(e), Ok(mut l)) = (r, LOST.lock())
-        && e.kind() != std::io::ErrorKind::BrokenPipe
-    {
-        l.get_or_insert(e.to_string());
+    match r {
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => GONE.store(true, Ordering::Relaxed),
+        Err(e) => {
+            if let Ok(mut l) = LOST.lock() {
+                l.get_or_insert(e.to_string());
+            }
+        }
+        Ok(()) => {}
     }
 }
 
@@ -354,9 +448,10 @@ fn planners(json: bool) -> Result<bool, String> {
 }
 
 fn plan(a: &RunArgs) -> Result<bool, String> {
+    let id = planner(&a.planner)?;
     let s = with_margin(read_map(&a.map)?, a.tune.margin);
-    a.tune.used(std::slice::from_ref(&a.planner))?;
-    let set = a.tune.settings(&a.planner, a.seed)?;
+    a.tune.used(std::slice::from_ref(&id), s.moving())?;
+    let set = a.tune.settings(&id, seeds(a.seed, 1)?.start)?;
     a.air.wind().check()?;
     let w = World::new(&s)?;
     let t = Instant::now();
@@ -367,7 +462,7 @@ fn plan(a: &RunArgs) -> Result<bool, String> {
         say(&format!("{}\n", serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?));
         return Ok(r.verdict.ok);
     }
-    let name = info(&a.planner).map_or("", |p| p.name);
+    let name = info(&id).map_or("", |p| p.name);
     let mut out = String::new();
     let mut line = |k: &str, v: String| out.push_str(&format!("{k:12}{v}\n"));
     line("planner", name.into());
@@ -390,6 +485,9 @@ fn plan(a: &RunArgs) -> Result<bool, String> {
     line("effort", format!("{} samples, {} nodes, {} collision checks", r.counts.samples, r.counts.nodes, r.counts.checks));
     if !r.note.is_empty() {
         line("note", r.note.clone());
+    }
+    if let Some(why) = w.too_far().filter(|_| r.cost.is_none()) {
+        line("note", why);
     }
     if let Some(f) = flight {
         let near = f.clearance.map_or("no obstacles".into(), |c| format!("clearance {c:.4} at {:.2} s", f.closest_at));
@@ -416,32 +514,35 @@ fn map(w: &MapWhat) -> Result<bool, String> {
         MapWhat::Check { map, json } => {
             let s = read_map(map)?;
             let w = World::new(&s)?;
-            let blocked: Vec<&str> = [("start", w.start), ("goal", w.goal)].iter().filter(|e| !w.free_at(e.1, -1e-6)).map(|e| e.0).collect();
+            let blocked: Vec<&str> = [("start", w.start), ("goal", w.goal)].iter().filter(|e| !w.free_at(e.1, MARGIN)).map(|e| e.0).collect();
+            // What keeps every planner from an answer, and what is said in vain.
+            let (far, idle) = (w.too_far(), s.idle());
             let edges: usize = w.bodies.iter().map(|b| b.edges.len()).sum();
             let open = rrtisan_engine::open::open(&w);
             if *json {
                 say(&format!(
                     "{}\n",
-                    serde_json::json!({ "ok": blocked.is_empty(), "dim": s.dim, "obstacles": s.obstacles.len(), "moving": s.moving(), "edges": edges, "blocked": blocked, "open": open })
+                    serde_json::json!({ "ok": blocked.is_empty() && far.is_none(), "dim": s.dim, "obstacles": s.obstacles.len(), "moving": s.moving(), "edges": edges, "blocked": blocked, "too_far": far, "without_effect": idle, "open": open })
                 ));
             } else {
                 let moving = s.obstacles.iter().filter(|o| o.motion.is_some()).count();
-                say(&format!("{}D, {} obstacles, {moving} of them moving, {edges} edges\n", s.dim, s.obstacles.len()));
+                say(&format!("{}D, {}, {moving} of them moving, {edges} edges\n", s.dim, count(s.obstacles.len(), "obstacle")));
                 say(&format!(
                     "{:.1} % of it is blocked for the vehicle; a mean free way of {:.4}, {:.1} % of that in an empty map\n",
                     open.blocked * 100.0,
                     open.way,
                     open.share * 100.0
                 ));
-                blocked.iter().for_each(|b| say(&format!("the {b} lies inside an obstacle\n")));
+                blocked.iter().for_each(|b| say(&format!("the {b} lies inside an obstacle, or nearer to one than the radius of the vehicle and its margin\n")));
+                far.iter().chain(&idle).for_each(|why| say(&format!("{why}\n")));
             }
-            Ok(blocked.is_empty())
+            Ok(blocked.is_empty() && far.is_none())
         }
         MapWhat::Examples => {
             for name in examples() {
                 let s = read_map(Path::new(&name))?;
                 let moving = if s.moving() { ", moving" } else { "" };
-                say(&format!("{:24}{} ({}D, {} obstacles{moving})\n", name, s.name, s.dim, s.obstacles.len()));
+                say(&format!("{:24}{} ({}D, {}{moving})\n", name, s.name, s.dim, count(s.obstacles.len(), "obstacle")));
             }
             Ok(true)
         }
@@ -450,27 +551,49 @@ fn map(w: &MapWhat) -> Result<bool, String> {
             write(out, &s.write())?;
             Ok(true)
         }
-        MapWhat::Random { kind, out, seed, count, moving } => {
-            let s = rrtisan_engine::random::random(kind, *seed, *count, *moving)?;
+        MapWhat::Random { kind, out, seed, count: n, moving } => {
+            if *moving != 0.0 && !["clutter", "city"].contains(&kind.as_str()) {
+                return Err(format!("--moving is for clutter and city, and changes nothing in a map of the kind {kind}"));
+            }
+            let s = rrtisan_engine::random::random(kind, *seed, *n, *moving)?;
             write(out, &s.write())?;
+            if out != Path::new("-") {
+                say(&format!("{}\n", count(s.obstacles.len(), "obstacle")));
+            }
             Ok(true)
         }
         MapWhat::Picture { picture, out, level, tolerance } => {
-            let (w, h, gray) = pgm(&std::fs::read(picture).map_err(|e| format!("{}: {e}", picture.display()))?)?;
-            let mut s = Scene::empty(2, rrtisan_engine::math::v3(w as f64, h as f64, 0.0));
+            if !(*tolerance >= 0.0 && tolerance.is_finite()) {
+                return Err("--tolerance must be a number from 0 on".into());
+            }
+            let (w, h, gray) = pgm(&bytes(picture)?)?;
+            let mut s = Scene::empty(2, v3(w as f64, h as f64, 0.0));
             s.obstacles = image::trace(w, h, &gray, *level, *tolerance)
                 .into_iter()
                 .map(|polygon::Region { outer, holes }| rrtisan_engine::scene::Obstacle { outline: outer, holes, ..Default::default() })
                 .collect();
+            if let Some((from, to)) = ends(w, h, |x, y| gray[(h - 1 - y) * w + x] >= *level) {
+                (s.start, s.goal) = (from, to);
+            }
             // A picture full of noise gives more than a map may have.
             s.check()?;
             write(out, &s.write())?;
             if out != Path::new("-") {
-                say(&format!("{} obstacles\n", s.obstacles.len()));
+                say(&format!("{}\n", count(s.obstacles.len(), "obstacle")));
             }
             Ok(true)
         }
     }
+}
+
+/// A start and a goal on a picture: in the middle of the first free places from the left and from the right, as the pages
+/// choose them. None if there is no free place.
+fn ends(w: usize, h: usize, free: impl Fn(usize, usize) -> bool) -> Option<(Pt, Pt)> {
+    // From the middle of a column up and down by turns.
+    let seek =
+        |x: usize| (0..h / 2).step_by(3).flat_map(|d| [h / 2 + d, h / 2 - d]).find(|&y| y > 0 && y < h && free(x, y)).map(|y| Pt(v3(x as f64, y as f64, 0.0)));
+    let edge = (w as f64 * 0.04).round() as usize;
+    Some(((edge.max(1)..w).step_by(4).find_map(seek)?, (1..w.saturating_sub(edge)).rev().step_by(4).find_map(seek)?))
 }
 
 /// Binary PGM (P5) with one byte per pixel, the simplest picture that every tool can write.

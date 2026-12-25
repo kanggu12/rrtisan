@@ -778,6 +778,9 @@ pub fn adopt(s: &Scene, w: &World, mut path: Vec<Event>, name: &str, seed: u64, 
     if path.len() == 1 {
         return Err("a path has two points at least".into());
     }
+    if ms.is_nan() || ms < 0.0 {
+        return Err("the time that its planner took must be a number from 0 on".into());
+    }
     if !w.moving {
         path.iter_mut().for_each(|e| e.t = 0.0);
     }

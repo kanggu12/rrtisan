@@ -505,6 +505,12 @@ impl World {
         self.cost(self.start, self.goal)
     }
 
+    /// Why no path can arrive, whatever the obstacles do: the way is too long for the time.
+    pub fn too_far(&self) -> Option<String> {
+        let (way, t) = (self.floor_length(), self.goal.t - self.start.t);
+        (!self.reachable(self.start, self.goal)).then(|| format!("the goal is {way:.1} m away, too far for {} m/s in {t} s", self.vmax))
+    }
+
     /// How many obstacles some bodies are.
     pub fn obstacles(&self, bodies: &[usize]) -> usize {
         let mut all: Vec<usize> = bodies.iter().map(|&b| self.bodies[b].obstacle).collect();

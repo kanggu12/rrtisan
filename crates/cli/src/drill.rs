@@ -1,7 +1,7 @@
 //! Flights in which the obstacles change their course, for one planner or several over many seeds.
 
 use crate::bench::{quantile, sorted};
-use crate::{Tune, alone, cell, changed, read_map, say, seeds, told, with_margin};
+use crate::{Tune, alone, cell, changed, planner, read_map, say, seeds, told, with_margin};
 use clap::Args;
 use rrtisan_engine::exact::each;
 use rrtisan_engine::planner::cycle::{Drill, Flown, drill};
@@ -54,8 +54,13 @@ pub fn fly(a: &Fly) -> Result<bool, String> {
     let mut jobs = Vec::new();
     seeds(a.changes, a.runs)?;
     let first = seeds(a.seed, a.runs)?;
-    let planners: Vec<String> = a.planners.iter().map(|p| p.trim().to_string()).collect();
-    a.tune.used(&planners)?;
+    // `contact:again` is a planner and a way of flying it.
+    let named = |p: &String| match p.trim().split_once(':') {
+        Some((id, how)) => planner(id).map(|id| format!("{id}:{how}")),
+        None => planner(p),
+    };
+    let planners: Vec<String> = a.planners.iter().map(named).collect::<Result<_, _>>()?;
+    a.tune.used(&planners, s.moving())?;
     for name in &planners {
         let (id, how) = name.split_once(':').unwrap_or((name, if name == "contact" { "cycle" } else { "again" }));
         for (k, seed) in first.clone().enumerate() {
@@ -76,7 +81,9 @@ pub fn fly(a: &Fly) -> Result<bool, String> {
     let all: Vec<Flown> = all.into_iter().collect::<Result<_, _>>()?;
     let good = all.iter().any(|r| r.verdict.ok);
     if a.json {
-        say(&serde_json::to_string(&all).map_err(|e| e.to_string())?);
+        // Each with the name that it was asked for by: the settings know the planner and not the way of flying it.
+        let flights: Vec<_> = jobs.iter().zip(&all).map(|((name, ..), f)| serde_json::json!({ "name": name, "flown": f })).collect();
+        say(&format!("{}\n", serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "flights": flights })));
         return Ok(good);
     }
     if a.csv {

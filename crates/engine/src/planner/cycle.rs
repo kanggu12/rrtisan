@@ -5,7 +5,7 @@
 //! that they touch, rewires only the interval that a change has reached, and lets a few new restarts compete.
 //! `again` starts a planner from nothing. `once` flies the first path to the end.
 
-use super::{Clock, Ctx, Go, Settings, Values, contact, info, refuses, start};
+use super::{Clock, Ctx, Go, Settings, Values, contact, info, post, refuses, start};
 use crate::check::{Verdict, distance_to, judge};
 use crate::math::{Event, Rng, V3, action, ev};
 use crate::scene::{Key, Motion, Pt, Scene};
@@ -32,7 +32,7 @@ pub struct Drill {
 
 impl Default for Drill {
     fn default() -> Drill {
-        Drill { how: "cycle".into(), every: 1.0, change: None, share: 0.3, seed: 1 }
+        Drill { how: String::new(), every: 1.0, change: None, share: 0.3, seed: 1 }
     }
 }
 
@@ -86,9 +86,13 @@ const POOL: usize = 8;
 
 pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Result<Flown, String> {
     let p = info(&set.planner).ok_or_else(|| format!("there is no planner \"{}\"", set.planner))?;
-    if !["cycle", "again", "once"].contains(&d.how.as_str()) {
-        return Err(format!("there is no way of replanning called \"{}\"", d.how));
-    }
+    // Unless it is said, the planner that can keep its paths does so, and the others start anew.
+    let how = match d.how.as_str() {
+        "" => if p.id == "contact" { "cycle" } else { "again" }.to_string(),
+        "cycle" | "again" | "once" => d.how.clone(),
+        other => return Err(format!("there is no way of replanning called \"{other}\"; choose one of cycle, again, once")),
+    };
+    let d = &Drill { how, ..d.clone() };
     if d.how == "cycle" && p.id != "contact" {
         return Err("only the contact planner keeps its paths; the others start anew".into());
     }
@@ -197,6 +201,15 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
             }
         } else if (d.how == "again" || k == 0) && open {
             start(&mut c, p.id);
+            // As after a single run. Paths that are kept are tight already.
+            if c.set.post != "none" && c.best.len() > 1 {
+                let first = c.best.clone();
+                let q = post::improve(&mut c, &first);
+                let cost = w.path_cost(&q);
+                if cost < c.best_cost {
+                    c.offer(q, cost);
+                }
+            }
         }
         step.ms = c.clock_ms();
         if c.best.is_empty() {

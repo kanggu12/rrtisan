@@ -1,13 +1,14 @@
 //! Many runs of several planners, and what they have in common.
 
-use crate::plug::Plug;
-use crate::{Tune, alone, cell, changed, read_map, say, seeds, told, with_margin};
+use crate::plug::{Plug, guard};
+use crate::{Tune, alone, cell, changed, gone, planner, read_map, say, seeds, told, with_margin};
 use clap::Args;
 use rrtisan_engine::exact::each;
 use rrtisan_engine::log::{Line, Log, log};
-use rrtisan_engine::planner::{Run, adopt, info, refuses, run};
+use rrtisan_engine::planner::{PLANNERS, Run, Values, adopt, info, refuses, run};
+use rrtisan_engine::scene::Scene;
 use rrtisan_engine::world::World;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Args)]
@@ -29,9 +30,9 @@ pub struct Bench {
     seed: u64,
     #[command(flatten)]
     tune: Tune,
-    /// Runs at the same time; more than the machine has cores spoil the times
-    #[arg(short, long)]
-    jobs: Option<usize>,
+    /// Runs at the same time; more than the machine has cores spoil the times [default: half of the logical processors]
+    #[arg(short, long, value_parser = clap::value_parser!(u64).range(1..=1024))]
+    jobs: Option<u64>,
     /// Print the least, average and greatest cost, samples and time in place of the middle ones
     #[arg(long, conflicts_with_all = ["csv", "json"])]
     spread: bool,
@@ -75,37 +76,74 @@ fn now() -> String {
     format!("{y:04}-{m:02}-{d:02} {:02}:{:02}:{:02}", s / 3600 % 24, s / 60 % 60, s % 60)
 }
 
-pub fn bench(b: &Bench) -> Result<bool, String> {
-    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
-    // Half of the logical processors: two runs on one core would slow each other down.
-    let jobs = b.jobs.unwrap_or(cores.div_ceil(2)).clamp(1, cores);
-    let mut tables = Vec::new();
-    let mut all_ok = true;
-    // Planners from outside that never answered.
-    let mut silent: Vec<String> = Vec::new();
-    // Everything that can be wrong with the command is looked at before the first run.
+/// A map that planners are compared on, and those that can take it.
+struct Field {
+    /// What it is called in the table, and what the file with its log is called.
+    name: String,
+    stem: String,
+    scene: Scene,
+    world: World,
+    planners: Vec<String>,
+}
+
+/// The maps with their planners. All that can be wrong with them is found here, before anything runs.
+fn fields(b: &Bench) -> Result<Vec<Field>, String> {
     let every = b.planners.iter().any(|p| p.trim() == "all");
-    let named: Vec<String> = b.planners.iter().map(|p| p.trim().to_string()).collect();
-    if let Some(p) = named.iter().find(|p| !every && info(p).is_none()) {
-        return Err(format!("there is no planner \"{p}\""));
+    let named: Vec<String> = if every { Vec::new() } else { b.planners.iter().map(|p| planner(p)).collect::<Result<_, _>>()? };
+    let short = |p: &Path| p.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+    let mut all: Vec<Field> = Vec::new();
+    for path in &b.maps {
+        let scene = with_margin(read_map(path)?, b.tune.margin);
+        // Two files of the same name are told apart by their folders.
+        let twins = b.maps.iter().filter(|p| short(p) == short(path)).count() > 1;
+        let name = if twins { path.display().to_string() } else { short(path) };
+        let world = World::new(&scene).map_err(|e| format!("{name}: {e}"))?;
+        let planners = if every { PLANNERS.iter().filter(|p| refuses(p, &world).is_none()).map(|p| p.id.into()).collect() } else { named.clone() };
+        for p in &planners {
+            let info = info(p).ok_or_else(|| format!("there is no planner \"{p}\""))?;
+            let set = b.tune.settings(p, 1)?;
+            let fault = refuses(info, &world).or_else(|| set.check(&world).and_then(|_| Values::of(&world, &set)).err());
+            if let Some(why) = fault {
+                return Err(format!("{name}: {why}"));
+            }
+        }
+        let stem = if path == Path::new("-") { "map".into() } else { path.file_stem().map_or("map".into(), |n| n.to_string_lossy().into_owned()) };
+        if b.ompl_log.is_some() && all.iter().any(|f| f.stem == stem) {
+            return Err(format!("two maps would write the log {stem}.log; give them different names"));
+        }
+        all.push(Field { name, stem, scene, world, planners });
     }
     if !every {
-        b.tune.used(&named)?;
+        b.tune.used(&named, all.iter().any(|f| f.world.moving))?;
     }
+    Ok(all)
+}
+
+pub fn bench(b: &Bench) -> Result<bool, String> {
+    // Half of the logical processors: two runs on one core would slow each other down.
+    let jobs = b.jobs.map_or(std::thread::available_parallelism().map_or(1, |n| n.get()).div_ceil(2), |j| j as usize);
+    let mut tables = Vec::new();
+    let mut all_ok = true;
+    // Planners from outside that never gave an answer of any use.
+    let mut silent: Vec<String> = Vec::new();
     let range = seeds(b.seed, b.runs)?;
+    let fields = fields(b)?;
+    if !b.plug.is_empty() {
+        guard();
+    }
     if let Some(to) = &b.ompl_log {
         std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
     }
     if b.csv {
         say("map,planner,seed,solved,cost,length,clearance,first_ms,plan_ms,post_ms,samples,nodes,checks,hash,settings\n");
     }
-    for path in &b.maps {
-        let s = with_margin(read_map(path)?, b.tune.margin);
-        let w = World::new(&s)?;
-        let list: Vec<String> =
-            if every { rrtisan_engine::planner::PLANNERS.iter().filter(|p| refuses(p, &w).is_none()).map(|p| p.id.into()).collect() } else { named.clone() };
+    for Field { name, stem, scene: s, world: w, planners } in &fields {
+        // Nobody waits for the other maps.
+        if gone() {
+            break;
+        }
         let mut rows = Vec::new();
-        for p in &list {
+        for p in planners {
             // A planner without a seed gives the same path every time.
             let seeded = info(p).ok_or_else(|| format!("there is no planner \"{p}\""))?.uses.contains(&"seed");
             let seeds: Vec<u64> = range.clone().take(if seeded { usize::MAX } else { 1 }).collect();
@@ -114,38 +152,45 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
             let runs: Vec<Result<Run, String>> = each(&seeds, jobs, |&seed| {
                 let t = Instant::now();
                 let set = rrtisan_engine::planner::Settings { seed, ..set.clone() };
-                run(&s, &w, &set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_, _| true).map(|r| r.0)
+                run(s, w, &set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_, _| true).map(|r| r.0)
             });
             rows.push((p.clone(), runs.into_iter().collect::<Result<Vec<_>, _>>()?));
         }
         for p in &b.plug {
             let set = b.tune.settings(&p.name, 1)?;
             let seeds: Vec<u64> = range.clone().collect();
-            let runs = each(&seeds, jobs, |&seed| p.run(&s, &w, &rrtisan_engine::planner::Settings { seed, ..set.clone() }));
+            let runs = each(&seeds, jobs, |&seed| p.run(s, w, &rrtisan_engine::planner::Settings { seed, ..set.clone() }));
+            // What went wrong, each fault once: the seed that had it first, and how many more.
+            let mut faults: Vec<(String, u64, usize)> = Vec::new();
             // A seed that fails has not found a path. The other planners keep their results.
             let runs = seeds.iter().zip(runs).map(|(&seed, r)| {
                 r.or_else(|e| {
-                    eprintln!("rrtisan: {e} (seed {seed})");
-                    let mut none = adopt(&s, &w, Vec::new(), &p.name, seed, 0.0)?;
+                    match faults.iter_mut().find(|f| f.0 == e) {
+                        Some(f) => f.2 += 1,
+                        None => faults.push((e.clone(), seed, 0)),
+                    }
+                    let mut none = adopt(s, w, Vec::new(), &p.name, seed, 0.0)?;
                     // It took no time that would say anything about the planner.
                     none.counts.plan_ms = f64::NAN;
                     Ok::<Run, String>(Run { note: e, ..none })
                 })
             });
             let runs = runs.collect::<Result<Vec<_>, _>>()?;
+            for (e, seed, more) in &faults {
+                eprintln!("rrtisan: {e} (seed {seed}{})", if *more > 0 { format!(" and {more} more") } else { String::new() });
+            }
             if runs.iter().all(|r| r.counts.plan_ms.is_nan()) {
                 silent.push(p.name.clone());
             }
             rows.push((p.name.clone(), runs));
         }
-        let name = path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
         if b.csv {
             for r in rows.iter().flat_map(|r| &r.1) {
                 let c = &r.counts;
                 let word = |w: &str| format!("\"{}\"", w.replace('"', "\"\""));
                 say(&format!(
                     "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
-                    word(&name),
+                    word(name),
                     if info(&r.settings.planner).is_some() { r.settings.planner.clone() } else { word(&r.settings.planner) },
                     r.settings.seed,
                     r.verdict.ok,
@@ -171,7 +216,6 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
             }
         }
         if let Some(to) = &b.ompl_log {
-            let stem = path.file_stem().map_or("map".into(), |n| n.to_string_lossy().into_owned());
             let text = log(&Log {
                 name: stem.clone(),
                 date: now(),
@@ -225,13 +269,18 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
                     if wrong > 0 { format!("  {wrong} wrong") } else { String::new() }
                 ));
             }
+            // Why a path does not count: whoever wrote the planner has to know it.
+            if let Some(r) = runs.iter().find(|r| !r.verdict.ok && !r.path.is_empty()) {
+                let why = format!("seed {}: {}", r.settings.seed, r.verdict.fault);
+                if b.csv || b.json { eprintln!("rrtisan: {p}: {why}") } else { say(&format!("  {why}\n")) }
+            }
         }
     }
     if b.json {
         say(&format!("{}\n", serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "jobs": jobs, "rows": tables })));
     }
     if !silent.is_empty() {
-        return Err(format!("no answer from {}", silent.join(", ")));
+        return Err(format!("no usable answer from {}", silent.join(", ")));
     }
     Ok(all_ok)
 }

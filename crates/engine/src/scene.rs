@@ -55,12 +55,32 @@ impl Default for Vehicle {
 
 /// How an obstacle moves away from the place where it is drawn.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(try_from = "Way")]
 pub enum Motion {
     /// Uniform motion; the obstacle is where it is drawn at time zero.
     Velocity(Pt),
     /// Offsets at given times with uniform motion in between, and rest before the first and after the last.
     Path(Vec<Key>),
+}
+
+/// A motion as the file has it, whose mistakes are told in its own words.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Way {
+    velocity: Option<Pt>,
+    path: Option<Vec<Key>>,
+}
+
+impl TryFrom<Way> for Motion {
+    type Error = &'static str;
+    fn try_from(w: Way) -> Result<Motion, &'static str> {
+        match (w.velocity, w.path) {
+            (Some(v), None) => Ok(Motion::Velocity(v)),
+            (None, Some(p)) => Ok(Motion::Path(p)),
+            (Some(_), Some(_)) => Err("a motion has a velocity or a path, and not both"),
+            (None, None) => Err("a motion needs a velocity or a path"),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -206,6 +226,9 @@ impl Scene {
     /// Reads a map of either kind.
     pub fn read(text: &str) -> Result<Scene, String> {
         let text = text.trim_start_matches('\u{feff}');
+        if text.trim().is_empty() {
+            return Err("there is nothing in it".into());
+        }
         let s = if text.trim_start().starts_with('{') { serde_json::from_str::<Scene>(text).map_err(|e| format!("not a map: {e}"))? } else { jgk(text)? };
         s.check()?;
         Ok(s)
@@ -307,6 +330,34 @@ impl Scene {
             o.check(self.dim, limit).map_err(|e| format!("{label}: {e}"))?;
         }
         Ok(())
+    }
+}
+
+/// Kinds of obstacles for which there is a picture of their own, or that the maps by chance use.
+const KINDS: [&str; 6] = ["building", "drone", "airship", "car", "trunk", "crown"];
+
+impl Scene {
+    /// What the map says without any effect. It is no mistake, but likely that something else was meant.
+    pub fn idle(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.duration.is_some() && !self.moving() {
+            out.push("duration: nothing moves, so the time does not matter".into());
+        }
+        for (i, o) in self.obstacles.iter().enumerate() {
+            let label = if o.name.is_empty() { format!("obstacle {}", i + 1) } else { format!("obstacle {} ({})", i + 1, o.name) };
+            if !o.kind.is_empty() && !KINDS.contains(&o.kind.as_str()) {
+                out.push(format!("{label}: the kind \"{}\" is none of {}, so it is drawn like any other", o.kind, KINDS.join(", ")));
+            }
+            for (what, there) in [("z", o.z.is_some()), ("holes", !o.holes.is_empty())] {
+                if there && !o.points.is_empty() {
+                    out.push(format!("{label}: {what} means nothing for a body from points"));
+                }
+            }
+            if self.dim == 2 && o.z.is_some() {
+                out.push(format!("{label}: z means nothing on a flat map"));
+            }
+        }
+        out
     }
 }
 

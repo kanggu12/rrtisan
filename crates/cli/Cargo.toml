@@ -18,3 +18,9 @@ serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 rust-embed = { version = "8.14.0", features = ["mime-guess"] }
 # Memory by one allocator on every system: those of the systems differ in speed by a multiple, and times are compared here.
 mimalloc = { version = "3.7.3", default-features = false }
+
+# In a container the program is the first process, which no signal ends unless it asks for it. And planners from outside
+# are ended together with what they have started.
+[target.'cfg(unix)'.dependencies]
+ctrlc = { version = "3.5", features = ["termination"] }
+nix = { version = "0.32", default-features = false, features = ["signal"] }

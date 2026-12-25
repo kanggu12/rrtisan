@@ -1,4 +1,5 @@
-//! One entry for everything that a program can ask, used by the browser, the server and the command line alike.
+//! One entry for everything that a program can ask of the server, the pages and scripts alike. The commands call the same
+//! functions without it, so that equal maps and settings give equal runs in all three.
 //!
 //! A request is a JSON object with the name of the operation in `op`. The answer is JSON too, and the record of a
 //! run follows as plain numbers, because it can have millions of them.
@@ -180,7 +181,11 @@ fn shapes(r: Vec<Region>) -> Value {
 
 /// Answers a request. `bytes` follow the request where an operation takes them.
 pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, String> {
-    let ask: Ask = serde_json::from_str(text).map_err(|e| format!("not a request: {e}"))?;
+    // Names of types of this program mean nothing to the one who asks.
+    let plainly = |e: serde_json::Error| {
+        e.to_string().replace("internally tagged enum Ask", "an object with the name of an operation in \"op\"").replace("struct ", "an object with ")
+    };
+    let ask: Ask = serde_json::from_str(text).map_err(|e| format!("not a request: {}", plainly(e)))?;
     let plain = |json: Value| Ok(Reply { json, arrays: Vec::new() });
     match ask {
         Ask::Planners {} => plain(json!({ "planners": PLANNERS })),
@@ -194,11 +199,12 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
         Ask::Inspect { map, settings } => {
             let w = World::new(&map)?;
             let ends = [("start", w.start), ("goal", w.goal)];
-            let blocked: Vec<&str> = ends.iter().filter(|e| !w.free_at(e.1, -1e-6)).map(|e| e.0).collect();
+            let blocked: Vec<&str> = ends.iter().filter(|e| !w.free_at(e.1, crate::world::MARGIN)).map(|e| e.0).collect();
             let refused: serde_json::Map<String, Value> = PLANNERS.iter().filter_map(|p| refuses(p, &w).map(|r| (p.id.to_string(), json!(r)))).collect();
             plain(json!({
                 "values": Values::of(&w, &settings)?,
                 "blocked": blocked,
+                "too_far": w.too_far(),
                 "refused": refused,
                 "moving": w.moving,
                 "bodies": w.bodies.len(),

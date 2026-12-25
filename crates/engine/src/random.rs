@@ -10,8 +10,12 @@ pub const KINDS: &[&str] = &["clutter", "maze", "traffic", "city", "forest"];
 /// A map with about `count` obstacles, of which the share `moving` moves where the kind allows it. Start and goal
 /// are always free; whether a way leads from one to the other is for the planners to find out.
 pub fn random(kind: &str, seed: u64, count: usize, moving: f64) -> Result<Scene, String> {
-    let count = count.clamp(1, 5000);
-    let moving = moving.clamp(0.0, 1.0);
+    if !(1..=5000).contains(&count) {
+        return Err(format!("{count} obstacles cannot be made; choose a number from 1 to 5000"));
+    }
+    if !(0.0..=1.0).contains(&moving) {
+        return Err("the share of obstacles that move must lie between 0 and 1".into());
+    }
     let mut r = Rng::new(seed ^ 0x6d61_7073);
     let mut s = match kind {
         "clutter" => clutter(&mut r, count, moving),

@@ -6,7 +6,7 @@ use clap::Args;
 use rrtisan_engine::api::call_bytes;
 use rust_embed::RustEmbed;
 use std::collections::HashMap;
-use std::net::{Ipv4Addr, Ipv6Addr, TcpListener};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener};
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -21,6 +21,12 @@ pub struct Serve {
     /// Port on this machine; 0 picks a free one
     #[arg(short, long)]
     port: Option<u16>,
+    /// Address to listen on in place of this machine alone, such as 0.0.0.0 for every one it has
+    #[arg(short, long, value_name = "ADDRESS")]
+    listen: Option<IpAddr>,
+    /// Another name under which browsers reach this machine; may be given several times
+    #[arg(long = "name", value_name = "NAME")]
+    names: Vec<String>,
     /// Do not open the browser
     #[arg(long)]
     no_open: bool,
@@ -47,40 +53,63 @@ const PORT: u16 = 8797;
 const MOST: u64 = 80 << 20;
 
 pub fn serve(a: &Serve) -> Result<bool, String> {
-    // Only this machine: the API runs planners for whoever asks.
-    let bind = |p: u16| TcpListener::bind((Ipv4Addr::LOCALHOST, p));
+    // Only this machine, unless told otherwise: the API runs planners for whoever asks.
+    let at = a.listen.unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
+    let bind = |p: u16| TcpListener::bind((at, p));
     let one = match a.port {
-        Some(p) => bind(p).map_err(|e| format!("port {p}: {e}"))?,
+        Some(p) => bind(p).map_err(|e| format!("{at}, port {p}: {e}"))?,
         // The usual port may be taken by another rrtisan.
         None => bind(PORT).or_else(|_| bind(0)).map_err(|e| e.to_string())?,
     };
     let port = one.local_addr().map_err(|e| e.to_string())?.port();
     // The name localhost may stand for either address, and some systems wait for a while before they try the second one.
-    let two = TcpListener::bind((Ipv6Addr::LOCALHOST, port));
+    let home = at == Ipv4Addr::LOCALHOST || at == Ipv4Addr::UNSPECIFIED;
+    let two = home.then(|| TcpListener::bind((Ipv6Addr::LOCALHOST, port)));
     // If another program has the second one, the name could lead there.
-    let taken = two.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::AddrInUse);
-    let url = format!("http://{}:{port}", if taken { "127.0.0.1" } else { "localhost" });
-    say(&format!("rrtisan {} at {url}\nCtrl+C ends it\n", env!("CARGO_PKG_VERSION")));
+    let taken = two.as_ref().is_some_and(|t| t.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::AddrInUse));
+    let name = match at {
+        _ if taken => "127.0.0.1".into(),
+        _ if at.is_unspecified() || at.is_loopback() => "localhost".into(),
+        IpAddr::V4(v4) => v4.to_string(),
+        IpAddr::V6(v6) => format!("[{v6}]"),
+    };
+    let url = format!("http://{name}:{port}");
+    // In a container those addresses mean nothing to the one who reads this.
+    let all = at.is_unspecified() && std::process::id() != 1;
+    let more = if all { format!("and at port {port} of every address of this machine\n") } else { String::new() };
+    say(&format!("rrtisan {} at {url}\n{more}Ctrl+C ends it\n", env!("CARGO_PKG_VERSION")));
     if !a.no_open {
         open(&url);
     }
+    // For as long as the program runs, as are the threads of the connections.
+    let names: &'static [String] = a.names.clone().leak();
     std::thread::scope(|s| {
-        if let Ok(two) = two {
-            s.spawn(move || listen(two, move |r| answer(r, port)));
+        if let Some(Ok(two)) = two {
+            s.spawn(move || listen(two, move |r| answer(r, names)));
         }
-        listen(one, move |r| answer(r, port));
+        listen(one, move |r| answer(r, names));
     });
     Ok(true)
 }
 
-fn answer(r: &mut Request, port: u16) -> Reply {
-    // A page from elsewhere must not use the server through the browser, neither by a name that it points to this
-    // machine nor by a form.
-    // Browsers leave the port of the web away.
-    let here = |h: &str| ["localhost", "127.0.0.1", "[::1]"].iter().any(|n| h == format!("{n}:{port}") || (port == 80 && h == *n));
-    let host = r.header("Host").is_some_and(here);
-    let origin = r.header("Origin").is_none_or(|o| o.strip_prefix("http://").is_some_and(here));
-    if !host || !origin {
+/// Whether a request is for this server and from a page of its own. A page from elsewhere must not use the server through
+/// the browser, neither by a name that it points to this machine nor by a form.
+///
+/// The port is left out: behind a tunnel or in a container it is another one than here. An address in numbers is what the
+/// browser has gone to, and nobody can point it elsewhere.
+fn ours(host: Option<&str>, origin: Option<&str>, names: &[String]) -> bool {
+    let Some(host) = host else { return false };
+    // The port is what follows the last colon, unless that is within the brackets of a longer address.
+    let name = host.rsplit_once(':').filter(|(_, port)| port.bytes().all(|b| b.is_ascii_digit())).map_or(host, |(name, _)| name);
+    let name = name.strip_prefix('[').and_then(|n| n.strip_suffix(']')).unwrap_or(name);
+    let known = name.eq_ignore_ascii_case("localhost") || name.parse::<IpAddr>().is_ok() || names.iter().any(|n| n.eq_ignore_ascii_case(name));
+    // Behind a server that adds TLS the page is at https.
+    let own = |o: &str| o.strip_prefix("http://").or(o.strip_prefix("https://")).is_some_and(|o| o.eq_ignore_ascii_case(host));
+    known && origin.is_none_or(own)
+}
+
+fn answer(r: &mut Request, names: &[String]) -> Reply {
+    if !ours(r.header("Host"), r.header("Origin"), names) {
         return Reply::text(403, "this address is not served");
     }
     let post = r.method == "POST";
@@ -125,7 +154,10 @@ impl Drop for Named {
 }
 
 fn api(r: &mut Request) -> Reply {
-    let name = r.header("X-Run").filter(|n| n.len() < 64).map(str::to_string);
+    let name = r.header("X-Run").map(str::to_string);
+    if name.as_ref().is_some_and(|n| n.len() > 64) {
+        return Reply::text(400, "the name of a run in X-Run has at most 64 characters");
+    }
     // Plain JSON for people and scripts, the packed form for the app.
     let packed = r.header("Content-Type") == Some("application/octet-stream");
     // Known before the body has come, so that no stop is lost.
@@ -192,4 +224,29 @@ fn open(url: &str) {
         ("xdg-open", vec![url])
     };
     let _ = std::process::Command::new(cmd).args(args).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ours;
+
+    #[test]
+    fn only_pages_of_its_own_use_the_server() {
+        let names = ["lab.example".to_string()];
+        let ok = |h: &str, o: Option<&str>| ours(Some(h), o, &names);
+        // As it is opened here, through a tunnel or a container with another port, from another machine, and by its name.
+        for h in ["localhost:8797", "LOCALHOST:9000", "localhost", "127.0.0.1:8797", "[::1]:8797", "192.168.0.7:8797", "lab.example", "Lab.Example:80"] {
+            assert!(ok(h, None), "{h}");
+            assert!(ok(h, Some(&format!("http://{h}"))) && ok(h, Some(&format!("https://{h}"))), "{h}");
+        }
+        // A name that somebody has pointed here, and none.
+        for h in ["evil.example:8797", "localhost.evil.example", "127.0.0.1.evil.example:8797", "[::1].evil.example", "", ":8797", "[evil.example]"] {
+            assert!(!ok(h, None), "{h}");
+        }
+        assert!(!ours(None, None, &names));
+        // Pages of other servers, also of one on this machine.
+        for o in ["http://evil.example", "http://localhost:3000", "http://127.0.0.1:8797", "null", "file://", "localhost:8797"] {
+            assert!(!ok("localhost:8797", Some(o)), "{o}");
+        }
+    }
 }

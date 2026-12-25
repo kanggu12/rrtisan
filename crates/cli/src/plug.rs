@@ -12,18 +12,83 @@ use rrtisan_engine::scene::Scene;
 use rrtisan_engine::world::World;
 use serde_json::Value;
 use std::io::{Read, Write};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::str::FromStr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
 /// The longest answer: a path of a million corners has about this size.
 const MOST: u64 = 64 << 20;
 
+/// After this time without an answer the one who waits is told for what.
+const PATIENCE: Duration = Duration::from_secs(10);
+
 #[derive(Clone, Debug)]
 pub struct Plug {
     pub name: String,
     command: String,
+    /// Whether that has been said: once is enough.
+    slow: Arc<AtomicBool>,
+}
+
+/// The groups of the programs that run, each called by the number of its first process.
+#[cfg(unix)]
+static GROUPS: std::sync::Mutex<Vec<i32>> = std::sync::Mutex::new(Vec::new());
+
+/// Programs in groups of their own do not hear the Ctrl+C that ends this one, so it is passed on.
+#[cfg(unix)]
+pub fn guard() {
+    let _ = ctrlc::set_handler(|| {
+        if let Ok(all) = GROUPS.lock() {
+            all.iter().for_each(|&g| kill(g));
+        }
+        std::process::exit(130)
+    });
+}
+/// On Windows all programs of a window get it.
+#[cfg(not(unix))]
+pub fn guard() {}
+
+#[cfg(unix)]
+fn kill(group: i32) {
+    let _ = nix::sys::signal::killpg(nix::unistd::Pid::from_raw(group), nix::sys::signal::Signal::SIGKILL);
+}
+
+/// A program that was started, with all that it starts itself. The shell in between is not the one that plans.
+struct Started(Child);
+
+impl Started {
+    fn new(c: &mut Command) -> std::io::Result<Started> {
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(c, 0);
+        let child = c.spawn()?;
+        #[cfg(unix)]
+        if let Ok(mut all) = GROUPS.lock() {
+            all.push(child.id() as i32);
+        }
+        Ok(Started(child))
+    }
+}
+
+impl Drop for Started {
+    fn drop(&mut self) {
+        // Also after a good answer: what it has left running would spoil the times of the others.
+        #[cfg(unix)]
+        {
+            kill(self.0.id() as i32);
+            if let Ok(mut all) = GROUPS.lock() {
+                all.retain(|&g| g != self.0.id() as i32);
+            }
+        }
+        #[cfg(windows)]
+        if let Ok(None) = self.0.try_wait() {
+            let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &self.0.id().to_string()]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        }
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
 }
 
 impl FromStr for Plug {
@@ -31,7 +96,7 @@ impl FromStr for Plug {
     fn from_str(s: &str) -> Result<Plug, String> {
         match s.split_once('=') {
             Some((n, _)) if info(n.trim()).is_some() => Err(format!("\"{}\" is the name of a planner that is built in", n.trim())),
-            Some((n, c)) if !n.trim().is_empty() && !c.trim().is_empty() => Ok(Plug { name: n.trim().into(), command: c.trim().into() }),
+            Some((n, c)) if !n.trim().is_empty() && !c.trim().is_empty() => Ok(Plug { name: n.trim().into(), command: c.trim().into(), slow: Arc::default() }),
             _ => Err("a planner of your own is given as name=command".into()),
         }
     }
@@ -52,7 +117,8 @@ impl Plug {
         std::os::windows::process::CommandExt::raw_arg(&mut shell, &self.command);
         #[cfg(not(windows))]
         shell.arg(&self.command);
-        let mut child = shell.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| fault(e.to_string()))?;
+        let mut started = Started::new(shell.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())).map_err(|e| fault(e.to_string()))?;
+        let child = &mut started.0;
         let mut input = child.stdin.take().ok_or_else(|| fault("no standard input".into()))?;
         // A program may answer before it has read everything, and a full pipe in both directions would block.
         std::thread::spawn(move || {
@@ -88,7 +154,11 @@ impl Plug {
                 }
                 continue;
             }
-            match take.recv_timeout(left().min(Duration::from_secs(3600))) {
+            // Without a limit it may take as long as it likes, but not without a word.
+            if end.is_none() && t.elapsed() >= PATIENCE && !self.slow.swap(true, Ordering::Relaxed) {
+                eprintln!("rrtisan: {}: no answer to seed {} after {} s yet; --time-ms sets a limit", self.name, set.seed, PATIENCE.as_secs());
+            }
+            match take.recv_timeout(left().min(PATIENCE)) {
                 Ok((true, b)) => out = Some(b),
                 Ok((false, b)) => said = Some(b),
                 Err(RecvTimeoutError::Timeout) if left() > Duration::ZERO => {}
@@ -96,11 +166,8 @@ impl Plug {
             }
         };
         let life = t.elapsed().as_secs_f64() * 1e3;
-        let status = fine.map_err(|e| {
-            let _ = child.kill();
-            let _ = child.wait();
-            fault(e)
-        })?;
+        let status = fine.map_err(fault)?;
+        drop(started);
         if !status.success() {
             let said = said.unwrap_or_default();
             return Err(fault(format!("ended with {status}: {}", String::from_utf8_lossy(&said).trim().lines().last().unwrap_or(""))));

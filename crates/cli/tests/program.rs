@@ -46,6 +46,26 @@ fn wrong_settings_are_refused_before_anything_runs() {
         (&["run", "clutter", "-p", "contact", "--set", "batch=1000000000000"], "batch"),
         (&["fly", "city", "-p", "bit-star", "--set", "per_batch=0"], "per_batch"),
         (&["run", "nowhere"], "nowhere"),
+        (&["run", "/"], "is a folder"),
+        (&["run", "-"], "nothing in it"),
+        (&["run", "city", "-p", "nobody"], "choose one of rrt,"),
+        (&["run", "city", "-p", "contact:again"], "rrtisan fly"),
+        (&["fly", "city", "-p", "contact:never"], "cycle, again, once"),
+        (&["run", "city", "--set", "samples=1e3"], "a whole number"),
+        (&["run", "city", "--set", "sample=9"], "no setting \"sample\""),
+        (&["run", "city", "--step", "-4", "-p", "rrt"], "step"),
+        // What would change nothing.
+        (&["run", "clutter", "-p", "a-star", "--samples", "9"], "--samples means nothing to A*"),
+        (&["run", "clutter", "-p", "rrt", "--set", "pace=3"], "moving obstacles"),
+        (&["run", "clutter", "-p", "contact", "--set", "mix=0.3"], "ranking=network"),
+        (&["run", "clutter", "--set", "post_mode=repeat"], "without post"),
+        (&["run", "clutter", "--gusts", "2"], "--wind"),
+        (&["map", "random", "maze", "-", "--moving", "0.5"], "--moving"),
+        (&["map", "random", "maze", "-", "--count", "9000"], "9000"),
+        // The last map is looked at before the first one is planned on.
+        (&["bench", "city", "clutter", "-p", "sipp"], "clutter: SIPP needs moving obstacles"),
+        (&["bench", "city", "city", "--ompl-log", "/nowhere"], "city.log"),
+        (&["wind", "lanes", "--margins", "0.8,99"], "margin 99"),
     ] {
         let e = refusal(args);
         assert!(e.contains(word), "{args:?}: {e}");
@@ -112,7 +132,7 @@ fn planners_from_outside_can_fail() {
     let bench = |plug: &str, more: &[&str]| {
         let o = call(plug, more);
         assert_eq!(o.status.code(), Some(2), "{plug}");
-        assert!(String::from_utf8_lossy(&o.stderr).contains("no answer from Mine"), "{plug}: {}", String::from_utf8_lossy(&o.stderr));
+        assert!(String::from_utf8_lossy(&o.stderr).contains("no usable answer from Mine"), "{plug}: {}", String::from_utf8_lossy(&o.stderr));
         String::from_utf8(o.stdout).unwrap()
     };
     let good = call(r#"My, "best"=cat > /dev/null; echo '{"path": [], "ms": 1.5}'"#, &["--csv"]);
@@ -128,6 +148,36 @@ fn planners_from_outside_can_fail() {
     assert!(bench("Mine=yes", &[]).contains("0/2"));
     assert!(bench("Mine=sleep 1000", &["--time-ms", "10"]).contains("0/2"));
     assert!(t.elapsed().as_secs() < 60, "{:?}", t.elapsed());
+}
+
+/// What a program from outside has started ends with it, whether it answered or not.
+#[test]
+#[cfg(target_os = "linux")]
+fn planners_from_outside_leave_nothing_running() {
+    let note = std::env::temp_dir().join(format!("rrtisan-left-{}", std::process::id()));
+    let left = |plug: &str| {
+        let plug = format!("Mine={}", plug.replace("NOTE", note.to_str().unwrap()));
+        let t = Instant::now();
+        rrtisan(&["bench", "clutter", "-r", "1", "-p", "rrt-connect", "--time-ms", "10", "--plug", &plug]);
+        assert!(t.elapsed().as_secs() < 30, "{plug}: {:?}", t.elapsed());
+        let pid = std::fs::read_to_string(&note).unwrap();
+        std::fs::remove_file(&note).unwrap();
+        // One that has ended and that nobody has asked about yet is there by name only.
+        std::fs::read_to_string(format!("/proc/{}/stat", pid.trim())).is_ok_and(|s| !s.contains(") Z "))
+    };
+    // One that holds the pipe open, so that no end of the answer comes, and one that does not.
+    assert!(!left("sleep 300 & echo $! > NOTE; echo '{\"path\": []}'"));
+    assert!(!left("sleep 300 > /dev/null 2>&1 & echo $! > NOTE; echo '{\"path\": []}'"));
+}
+
+/// Improving a path is for flights as well: it changes the first path, and never to a dearer one.
+#[test]
+fn flights_take_the_improvement_that_was_asked_for() {
+    let cost = |more: &[&str]| {
+        let v: Value = serde_json::from_str(&out(&[&["fly", "city", "-p", "rrt-connect", "--json"], more].concat())).unwrap();
+        v["flights"][0]["flown"]["steps"][0]["rest"].as_f64().unwrap()
+    };
+    assert!(cost(&["--post", "shortcut"]) < cost(&[]));
 }
 
 /// The program as a server, for as long as a test needs it.
