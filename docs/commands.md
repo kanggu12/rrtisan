@@ -133,7 +133,7 @@ $ rrtisan fly lanes -r 10 --samples 3000
 planner                        cost % over best   ms/cycle   longest ms    rewired   arrived
 contact                     2316.61        0.28       2.19        10.22       74 %     10/10
 contact:again               2338.45        0.87       0.91         6.92          -     10/10
-rrt-connect                 4216.33       84.09       0.02         0.28          -     10/10
+rrt-connect                 4217.96       84.16       0.02         0.28          -     10/10
 ```
 
 `% over best` compares with [the best path in hindsight](flight.md#replanning). `ms/cycle` is the median time to plan in

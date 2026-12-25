@@ -136,10 +136,10 @@ Ten flights on each of three maps, with the medians of the cost over that in hin
 
 | | City crossing | Low-altitude traffic | Eight lanes |
 | :--- | ---: | ---: | ---: |
-| Interval Rewiring (`contact`) | 0.15 %, 10 of 10 | 0.45 %, 10 of 10 | 0.28 %, 10 of 10 |
-| Contact Rewiring (`contact:again`) | 0.15 %, 10 of 10 | 0.94 %, 9 of 10 | 0.87 %, 10 of 10 |
-| Without replanning (`contact:once`) | 0.15 %, 10 of 10 | 1.73 %, 6 of 10 | 0 of 10 |
-| RRT-Connect | 55.33 %, 10 of 10 | 148.68 %, 10 of 10 | 84.09 %, 10 of 10 |
+| Interval Rewiring (`contact`) | 0.15 %, 10 of 10 | 0.52 %, 10 of 10 | 0.28 %, 10 of 10 |
+| Contact Rewiring (`contact:again`) | 0.15 %, 10 of 10 | 1.32 %, 10 of 10 | 0.87 %, 10 of 10 |
+| Without replanning (`contact:once`) | 0.15 %, 10 of 10 | 1.61 %, 7 of 10 | 0 of 10 |
+| RRT-Connect | 55.33 %, 10 of 10 | 147.27 %, 10 of 10 | 84.16 %, 10 of 10 |
 
 ```bash
 rrtisan fly lanes -r 10 --samples 3000 -p contact,contact:again,contact:once,rrt-connect

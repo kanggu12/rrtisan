@@ -134,7 +134,7 @@ Start and goal are always free. Whether a way leads from one to the other is for
 | Maze | 2D | 7 | 0 | 15.3 % | 27.0 % |
 | Forest | 3D | 130 | 0 | 10.2 % | 62.3 % |
 | City crossing | 3D | 48 | 14 | 19.3 % | 66.8 % |
-| Low-altitude traffic | 3D | 15 | 12 | 0.3 % | 98.2 % |
+| Low-altitude traffic | 3D | 15 | 12 | 0.5 % | 97.6 % |
 | Eight lanes | 2D | 44 | 44 | 14.1 % | 43.2 % |
 | Drifting clutter | 2D | 46 | 10 | 18.6 % | 31.6 % |
 

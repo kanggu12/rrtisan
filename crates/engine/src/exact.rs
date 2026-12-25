@@ -798,6 +798,8 @@ mod tests {
     fn town(names: &[&str]) -> World {
         let mut s = Scene::read(include_str!("../../../examples/low-altitude-traffic.rrtmap")).unwrap();
         s.obstacles.retain(|o| names.contains(&o.name.as_str()));
+        // The paper has a point that may touch.
+        s.vehicle.margin = 0.0;
         // Without a moving body the map would be planned as a still one.
         s.obstacles[0].motion = Some(crate::scene::Motion::Velocity(crate::scene::Pt(V3::ZERO)));
         World::new(&s).unwrap()
