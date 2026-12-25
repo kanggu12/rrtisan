@@ -401,7 +401,7 @@ fn to_line(p: P2, a: P2, b: P2) -> f64 {
 fn cross(a: P2, b: P2, c: P2, d: P2) -> Option<f64> {
     let f = crate::polygon::turn;
     let (p, q) = (f(c, d, a), f(c, d, b));
-    ((p > 0.0) != (q > 0.0) && f(a, b, c) * f(a, b, d) <= 0.0).then(|| p / (p - q))
+    ((p > 0.0) != (q > 0.0) && f(a, b, c) * f(a, b, d) <= 0.0).then_some(p / (p - q))
 }
 
 /// Least distance between two line segments and the share on the first where it is reached.
