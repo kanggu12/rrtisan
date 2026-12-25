@@ -214,10 +214,10 @@ impl Region {
             o += h.len();
         }
         let right = |h: &Vec<usize>| h.iter().copied().max_by(|&a, &b| pts[a][0].total_cmp(&pts[b][0])).unwrap();
-        // From right to left, so that a cut never has to pass a hole that is not tied yet.
+        // From right to left, so that there always is a cut that passes no hole that is not tied yet.
         holes.sort_by(|a, b| pts[right(b)][0].total_cmp(&pts[right(a)][0]));
-        for h in holes {
-            let m = right(&h);
+        for (k, h) in holes.iter().enumerate() {
+            let m = right(h);
             // The nearest corner of the ring that is seen from the hole's rightmost one.
             let mut order: Vec<usize> = (0..ring.len()).collect();
             let far = |i: usize| dot(sub(pts[ring[i]], pts[m]), sub(pts[ring[i]], pts[m]));
@@ -231,7 +231,9 @@ impl Region {
                 let into = if wide { turn(p, b, a) > 0.0 || turn(b, q, a) > 0.0 } else { turn(p, b, a) > 0.0 && turn(b, q, a) > 0.0 };
                 let blocks =
                     |c: P2, d: P2| c != b && d != b && c != a && d != a && turn(a, b, c) * turn(a, b, d) <= 0.0 && turn(c, d, a) * turn(c, d, b) <= 0.0;
-                into && (0..n).all(|k| !blocks(pts[ring[k]], pts[ring[(k + 1) % n]])) && (0..h.len()).all(|k| !blocks(pts[h[k]], pts[h[(k + 1) % h.len()]]))
+                let open = |g: &[usize]| (0..g.len()).all(|k| !blocks(pts[g[k]], pts[g[(k + 1) % g.len()]]));
+                // The nearest corner can lie behind this hole or behind one that has its turn later.
+                into && open(&ring) && holes[k..].iter().all(|g| open(g))
             };
             let i = order.iter().copied().find(|&i| clear(i)).unwrap_or(order[0]);
             let at = h.iter().position(|&x| x == m).unwrap();
@@ -402,13 +404,15 @@ fn clip_ears(pts: &[P2], mut ring: Vec<usize>) -> Vec<Vec<usize>> {
         if size <= 0.0 {
             return None;
         }
-        // No other corner in the triangle; copies of its own corners do not count.
-        let held = |p: P2| p != a && p != b && p != c && turn(a, b, p) >= 0.0 && turn(b, c, p) >= 0.0 && turn(c, a, p) >= 0.0;
+        // Prefer well-shaped triangles: the area against the longest side.
+        let side = [sub(b, a), sub(c, b), sub(a, c)].iter().map(|&v| dot(v, v)).fold(0.0, f64::max);
+        // No other corner in the triangle, nor on its border, where rounding can put one to either side; copies of its
+        // own corners do not count.
+        let hair = -1e-12 * side;
+        let held = |p: P2| p != a && p != b && p != c && turn(a, b, p) >= hair && turn(b, c, p) >= hair && turn(c, a, p) >= hair;
         if ring.iter().any(|&k| held(pts[k])) {
             return None;
         }
-        // Prefer well-shaped triangles: the area against the longest side.
-        let side = [sub(b, a), sub(c, b), sub(a, c)].iter().map(|&v| dot(v, v)).fold(0.0, f64::max);
         Some(size / side)
     };
     let all = |ring: &[usize]| -> Vec<Option<f64>> { (0..ring.len()).map(|i| ear(ring, i)).collect() };
@@ -544,6 +548,34 @@ mod tests {
         // A frame with two holes, one behind the other.
         let sq = |x: f64, y: f64, s: f64| vec![[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
         agree(&Region::new(&sq(0.0, 0.0, 20.0), &[sq(2.0, 4.0, 5.0), sq(11.0, 5.0, 6.0)]).unwrap(), 7);
+    }
+
+    #[test]
+    fn parts_go_around_many_holes() {
+        // Coordinates on a coarse raster, as people draw them: corners in line, and holes that hide one another.
+        let mut g = Rng::new(11);
+        let mut most = 0;
+        for k in 0..4000 {
+            let outer = vec![[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]];
+            // One hole at most in each of twelve fields, so that none touches another.
+            let mut holes: Vec<Vec<P2>> = Vec::new();
+            for f in 0..12 {
+                if g.range(0.0, 1.0) < 0.6 {
+                    let at = [5.0 + 10.0 * (f % 4) as f64, 5.0 + 10.0 * (f / 4) as f64];
+                    let r: Vec<P2> = star(&mut g, 3 + k % 5, at, 4.5).iter().map(|p| [(p[0] * 2.0).round() / 2.0, (p[1] * 2.0).round() / 2.0]).collect();
+                    let one = Region::new(&r, &[]);
+                    if one.is_some_and(|r| !r.crosses_itself()) {
+                        holes.push(r);
+                    }
+                }
+            }
+            most = most.max(holes.len());
+            let whole = 1200.0 - holes.iter().map(|h| area(h).abs()).sum::<f64>();
+            let r = Region::new(&outer, &holes).unwrap();
+            let sum: f64 = r.parts().iter().map(|(_, p)| area(p)).sum();
+            assert!((sum - whole).abs() < 1e-6, "{k}: {sum} of {whole}, {holes:?}");
+        }
+        assert!(most > 8);
     }
 
     /// The plain way: after every join from the beginning again.
