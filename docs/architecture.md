@@ -3,6 +3,7 @@
 - [One engine, two programs](#one-engine-two-programs)
 - [The world](#the-world)
 - [Collisions](#collisions)
+- [Neighbors](#neighbors)
 - [The check](#the-check)
 - [Why runs repeat](#why-runs-repeat)
 - [The pages](#the-pages)
@@ -28,6 +29,9 @@ follows waypoints becomes one body for each piece of uniform motion.
 
 The parts are held in a tree of boxes over space and time.
 
+Two obstacles that touch have a gap without width between them. A line in it meets neither, and nothing fits through. The
+world closes such gaps with thin sheets, which belong to both bodies.
+
 ## Collisions
 
 A line of a path is a uniform motion, and so is that of an obstacle. Seen from the obstacle the line is a straight
@@ -35,6 +39,14 @@ segment, and whether it enters a convex part follows from its planes. The answer
 no step size, and no thin wall that a path could slip through.
 
 While planning, bodies are taken larger by a millionth of a unit, so that rounding never puts a path inside one.
+
+## Neighbors
+
+A tree planner asks for the nearest node with every sample, and an optimal one for all nodes within a radius. Both
+answers come from a k-d tree whose leaves hold sixteen points side by side in memory. Up to there comparing all of them
+is quicker than another level of the tree. A leaf that is full is parted in the middle of its longest side. What the
+tree answers does not depend on its shape, so it never changes a path. Against a tree with one point in each node, runs
+with 5000 samples take about two thirds of the time, and runs with 200,000 samples a half to a quarter.
 
 ## The check
 

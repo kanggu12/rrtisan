@@ -3,11 +3,34 @@
 The pages one after the other, and what to try on each. `rrtisan` opens them in the browser, and so does
 [the demo](https://kanggu12.github.io/rrtisan/).
 
+- [Around the pages](#around-the-pages)
 - [Plan](#plan)
 - [Map](#map)
 - [Compare](#compare)
 - [Flight](#flight)
 - [Keys](#keys)
+
+## Around the pages
+
+| Page | The question it answers |
+| :--- | :--- |
+| **Plan** | How does this planner find its path, and what is the path worth? |
+| **Map** | What does the world look like? |
+| **Compare** | Which planner is better here, and by how much? |
+| **Flight** | What is left of the path when obstacles change their course, or in wind? |
+
+The map fills the window, and the panes lie over it. At its upper right are the tools for the view: layers, radii, from
+above or in perspective, the whole map, closer and farther, and a picture of what is seen.
+
+**Colors.** Gold is the path. Blue is what moves. Ice blue is what you have chosen, and the search radius. The white ring
+is where the vehicle is.
+
+**Units.** Lengths are in meters on maps in space. A flat map may stand for anything, so its lengths have no unit.
+
+**A narrow window** shows the parts of a page one at a time, with a switch at the bottom. One of middle width keeps the
+settings and turns between **Result** and **Map**.
+
+**English and Korean** are changed at the top right, and so is the theme. Both follow the browser until then.
 
 ## Plan
 
@@ -15,55 +38,90 @@ The first start opens **City crossing**: 34 buildings, 14 aircraft between them,
 the goal at the right.
 
 1. Choose a planner, such as RRT\*, and press **Plan**. The bar below plays the search: every sample, every branch, and
-   the best path so far. **Search** plays how the planner searched, **Time** how the vehicle moves among the obstacles. On a
-   map where nothing moves the second one is called **Flight**.
+   the best path so far. **Search** plays how the planner searched, **Time** how the vehicle moves among the obstacles.
+   On a map where nothing moves the second one is called **Flight**.
 2. The panel at the right has the cost, how far it is above the bound, and the check of the path. **Charts** shows the
    cost during the search, the distance to the obstacles, the height, the speed and the turns along the way. Press into
    a chart to go to that moment.
 3. Choose Contact Rewiring and plan again. Both runs stay in the list below, and a press on one shows it.
 4. Choose **Time** in the bar. The video camera there follows the vehicle, and the wind beside it flies the path in wind.
 
-Every setting left empty is chosen from the map, and the chosen value stands in gray. Point at a name to read what the
-setting does. With more than one **run**, each takes the next seed. All paths are drawn, and the best is gold.
+| In the bar | |
+| :--- | :--- |
+| **+1**, **+10**, **+100**, **+500** | That many steps on |
+| The arrow beside them | A step of your own, and how long the whole search takes to play |
+| The flag | To the first path |
+| **0.25×**, **1×**, **4×** | How fast the time goes |
 
-**Colors.** Gold is the path. Blue is what moves. Ice blue is what you have chosen, and the search radius. The white ring
-is where the vehicle is.
+**Settings.** One that is left empty is chosen from the map, and the chosen value stands in gray. Point at a name to read
+what the setting does. While something is typed that a field cannot take, it says what it can.
 
-**Radii.** The button beside the layers shows the search radius, the step length, the room that the vehicle needs along
-the path, and the region in which a better path can still be.
+**Several runs.** With more than one **run**, each takes the next seed. All paths are drawn, and the best is gold. The
+charts then also show how the costs of the runs are spread.
+
+**Radii** shows the search radius, the step length, the room that the vehicle needs along the path, and the region
+in which [a better path can still be](contact-rewiring.md#where-a-better-path-can-be).
+
+**After a flight that touches something** the panel offers to plan again with as much more margin as was missing.
 
 ## Map
 
 **Maps** at the top has the examples, new and random maps, and opens and saves files. A file or a picture can also be
-dropped onto the page.
+dropped onto the page. A map that is not saved is still there after the page was loaded again, and before you leave it
+for another one the page offers to save it.
 
 1. Draw an obstacle with **Polygon**, **Rectangle** or **Regular polygon**. In space it stands on the ground, and a
    second movement gives its height.
 2. Drag it, turn it at the round handle, or type its numbers at the right. Double click it to move single corners.
 3. Give it a **Motion**: straight, or waypoints with their times. **Obstacles move** at the left sets the time from start
-   to goal.
+   to goal. Switched off, all of them stand still; switched on again, they have their ways back.
 4. With **Plan while editing** the path follows every change.
 
-Several obstacles can be joined into one or cut out of each other. Lines snap to round numbers and to other obstacles;
-Alt switches that off for a moment.
+| To | Do this |
+| :--- | :--- |
+| add a corner | Drag the dot between two of them. |
+| take one away | Press it with Alt held. |
+| lift a body | Drag the handle over it, or type **Lower end** and **Upper end**. |
+| join obstacles | Choose several, then **Join into one**. Those of different heights stay apart. |
+| cut one out of others | Choose it last, then cut. The cut goes through their whole height. |
+| see what the map asks for | **Blocked** and **Free line of sight** at the left, as in [the table of the examples](maps.md#the-examples). |
 
-At the left is also the vehicle: its radius, the margin it keeps, its top speed and its acceleration.
+Lines snap to round numbers and to other obstacles; Alt switches that off for a moment.
+
+At the left is also the vehicle: its radius, the margin it keeps, its top speed and its acceleration. The start and the
+goal are moved with the mouse or by their numbers, in space with their height.
 
 ## Compare
 
-**Statistics** runs every chosen planner with many seeds. Each run is a mark in the row of its planner, so you see the
-spread as well as the median. Below are what a better path costs in time, how the cost falls over the search, how likely
-a planner is to have a path after a given time, and who beats whom. Press on a run to see it on the map. **Save** has the runs and
-the tables for a paper. [Measuring](measuring.md) explains the numbers.
+**Statistics** runs every chosen planner with many seeds, with the settings from the page **Plan**. Each run is a mark in
+the row of its planner, so you see the spread as well as the median.
+
+| Below | |
+| :--- | :--- |
+| Time and cost | What a better path costs in time or in collision checks |
+| Cost over the search | How it falls, by time or by samples |
+| Runs with a path | How likely a planner is to have one after a given time |
+| Who beats whom | On how many of the same seeds one is better than the other |
+
+- Press on a run to see it on the map. A trial that was stopped keeps what is done and says how much that is.
+- Beyond six planners the lines differ by their style as well as by their color, and the last table numbers them.
+- **Save** has all runs as CSV or JSON, a log for Planner Arena, and the table for LaTeX or Markdown. The arrow at a
+  chart saves it as SVG, on white and without the glass.
+
+[Measuring](measuring.md) explains the numbers.
 
 **Race** runs every planner once and plays them side by side, at the same moment or after the same number of
-samples.
+samples. A press on one opens its run on the page **Plan**.
 
 ## Flight
 
-**Replanning** flies a map whose obstacles change their course, with a new plan at every cycle. **Wind** flies the
-paths of several planners in stronger and stronger wind and marks where they crashed. [Flight](flight.md) explains
-both.
+**Replanning** flies a map whose obstacles change their course, with a new plan at every cycle. Press on a flight to see
+it on the map, and go through its cycles in the bar.
+
+**Wind** flies the paths of several planners in stronger and stronger wind and marks where they crashed. Press on a
+speed in the first chart to see how the flights in it ended.
+
+[Flight](flight.md) explains both.
 
 ## Keys
 
@@ -71,10 +129,11 @@ The question mark at the top right shows them on the page. On macOS, Cmd works l
 
 | Everywhere | |
 | :--- | :--- |
-| Enter | Plan, on the page **Plan** |
-| Space | Play or pause |
-| Ctrl O | Open a map or a picture |
+| Ctrl O | Open a map, a picture or a path |
 | Ctrl S | Save the map |
+| Ctrl Z, Ctrl Y | Undo, redo |
+| Space | Play or pause |
+| Enter | Plan, on the page **Plan** |
 | Wheel | Closer or farther |
 | Right button | Move the view, or turn it |
 
@@ -84,20 +143,22 @@ The question mark at the top right shows them on the page. On macOS, Cmd works l
 | 2, 3, 4 | Polygon, rectangle, regular polygon or ellipse |
 | 5, 6 | Place the start, the goal |
 | Alt | Do not snap |
-| Shift | Straight, square, or one more |
+| Shift | Right angles and equal sides |
+| Enter | Finish a polygon |
+| Backspace | Take back its last corner |
 
 | Map: what is chosen | |
 | :--- | :--- |
+| Shift and a click | Choose one more |
 | W A S D | Move |
 | Q E | Turn |
-| Z X | Narrower or wider |
-| F R | Lower or higher |
+| Z X | Less or more width |
+| F R | Less or more depth |
 | N M | Smaller or larger |
 | Shift with these | Twenty steps at once |
 | Ctrl D | Duplicate |
-| Delete, Backspace | Remove; while a polygon is drawn, Backspace takes back its last corner |
+| Delete | Remove |
 | Double click | Move single corners |
+| Alt and a click | Remove a corner |
 | Ctrl A | Choose all |
-| Ctrl Z, Ctrl Y | Undo, redo |
-| Enter | Finish a polygon |
 | Escape | Cancel, or choose nothing |

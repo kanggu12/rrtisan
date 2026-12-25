@@ -84,9 +84,22 @@ An obstacle is drawn where it is at time 0. It moves without turning, in one of 
 
 The obstacles are grown by the radius and the margin before planning, and the vehicle becomes a point. A grown corner is
 round. rrtisan takes a polygon or a polytope around the round shape, so a path keeps at least the radius and the margin
-everywhere, and a little more than that at some corners.
+everywhere, and a little more at some corners:
 
-A finished path is then measured against the shapes as they were drawn.
+| Where | A path stays away by at most |
+| :--- | :--- |
+| Along a wall or a face | the radius and the margin, r |
+| Around a corner of an outline, and an upright edge of a building | 1.1 r |
+| Around the rim of a roof, where it meets the wall | 1.41 r |
+| Around the corner of a roof | 1.49 r |
+| Around the edges and corners of a body from `points` | 1.5 r |
+
+A finished path is then measured against the shapes as they were drawn, without any of this.
+
+- Two obstacles that touch leave no way between them, not even for a point. If they move toward each other, the way is
+  open until the moment in which they meet.
+- A wall without `z` has no end, also while it rises or sinks.
+- On a flat map there is no height: numbers for it are left out.
 
 ## Reading other files
 
@@ -117,15 +130,15 @@ Start and goal are always free. Whether a way leads from one to the other is for
 
 | Map | | Obstacles | Moving | Blocked | Mean free way |
 | :--- | :-- | ---: | ---: | ---: | ---: |
-| Clutter | 2D | 46 | 0 | 20.3 % | 27.1 % |
-| Maze | 2D | 7 | 0 | 15.3 % | 26.8 % |
+| Clutter | 2D | 46 | 0 | 20.3 % | 27.4 % |
+| Maze | 2D | 7 | 0 | 15.3 % | 27.0 % |
 | Forest | 3D | 130 | 0 | 10.2 % | 62.3 % |
-| City crossing | 3D | 48 | 14 | 19.4 % | 66.6 % |
+| City crossing | 3D | 48 | 14 | 19.3 % | 66.8 % |
 | Low-altitude traffic | 3D | 15 | 12 | 0.3 % | 98.2 % |
-| Eight lanes | 2D | 44 | 44 | 14.4 % | 42.0 % |
-| Drifting clutter | 2D | 46 | 10 | 18.6 % | 31.4 % |
+| Eight lanes | 2D | 44 | 44 | 14.1 % | 43.2 % |
+| Drifting clutter | 2D | 46 | 10 | 18.6 % | 31.6 % |
 
-**Blocked** is the share of the area in which the vehicle cannot be, with its radius and margin. **Mean free way** is how
-far one gets from a free place in a random direction, as a share of the same in an empty map. It says how open a map is, and
-is the traversability of [Nous et al. (2016)](https://doi.org/10.1109/IROS.2016.7759532), given as a share as in AvoidBench
-([Yu, de Croon and De Wagter 2023](https://arxiv.org/abs/2301.07430)).
+**Blocked** is the share of the area in which the vehicle cannot be, with its radius and margin. **Mean free way** is
+how far one gets from a free place in a random direction, as a share of the same in an empty map. It says how open a map
+is, and is the traversability of [Nous et al. (2016)](https://doi.org/10.1109/IROS.2016.7759532), given as a share as in
+AvoidBench ([Yu, de Croon and De Wagter 2023](https://arxiv.org/abs/2301.07430)).

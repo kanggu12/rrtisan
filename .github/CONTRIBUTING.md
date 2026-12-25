@@ -45,8 +45,8 @@ planner that gives a wrong path is the worst thing that can happen.
 
 ## Build and try it
 
-You need Rust with `rustup`, Node.js 24 and a C compiler. `rust-toolchain.toml` names the version of Rust, and `rustup` gets
-it with the target for browsers.
+You need Rust with `rustup`, Node.js 24 and a C compiler. `rust-toolchain.toml` names the version of Rust, and `rustup`
+gets it with the target for browsers.
 
 ```sh
 git clone https://github.com/kanggu12/rrtisan && cd rrtisan
@@ -64,17 +64,17 @@ make ui                         # the pages in Chromium: what a person does on t
 make browsers                   # the pages in Firefox and WebKit, in a container that is gone after; needs Docker
 ```
 
-`make check` is what CI runs on Linux, macOS and Windows. CI also fails on a broken link in the docs and if `make notices`
-would change its file. `sh scripts/ui.sh race` runs a single test of `test/ui`; before the
-first one, `cd test/ui && npx playwright install chromium` gets the browser.
+`make check` is what CI runs on Linux, macOS and Windows. CI also fails on a broken link in the docs and if `make
+notices` would change its file. `sh scripts/ui.sh race` runs a single test of `test/ui`; before the first one, `cd
+test/ui && npx playwright install chromium` gets the browser.
 
 ## Make a change
 
 - **A planner** is a function `plan(c: &mut Ctx)` in `crates/engine/src/planner`, a line in the list `PLANNERS` in
-  `mod.rs`, and an arm in the `match` below it that calls the function. `c.another()` counts a sample and says whether to
-  go on, `c.sample()` draws one, and `c.offer(path, cost)` hands over a better path; `rrt.rs` shows all three. The planner
-  then appears in the pages, the commands and the comparison, and the tests run it on every kind of map. Add its idea to
-  `web/src/ko.ts` and its row to [docs/planners.md](../docs/planners.md).
+  `mod.rs`, and an arm in the `match` below it that calls the function. `c.another()` counts a sample and says whether
+  to go on, `c.sample()` draws one, and `c.offer(path, cost)` hands over a better path; `rrt.rs` shows all three. The
+  planner then appears in the pages, the commands and the comparison, and the tests run it on every kind of map. Add its
+  idea to `web/src/ko.ts` and its row to [docs/planners.md](../docs/planners.md).
 - **A change of what a planner does** changes the fixed hashes in `crates/engine/tests/hashes.txt`. `make hashes` writes
   them again. A change that should not alter any path leaves them as they are.
 - **Numbers in the engine** come from operations that IEEE 754 fixes and from `libm`. `f64::sin` and the like differ
@@ -87,21 +87,32 @@ first one, `cd test/ui && npx playwright install chromium` gets the browser.
 
 ## Release
 
-A release is a `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md` that opens with a sentence on what the release is, the
-same version in `Cargo.toml` and `CITATION.cff`, `make badges`, a commit, and an annotated tag `vX.Y.Z` on it once CI is green. The section
-is the release's notes. The workflow builds the archives, the install scripts and the checksums, signs a record of where
-each was built, puts the demo onto GitHub Pages, and then installs the release on every system as people would.
+1. `CHANGELOG.md` gets a section `## [X.Y.Z] - YYYY-MM-DD` that opens with a sentence on what the release is. It becomes
+   the release's notes; `sh scripts/notes.sh vX.Y.Z` shows them.
+2. The same version goes into `Cargo.toml`, `Cargo.lock` (any `cargo build` writes it) and `CITATION.cff`, whose
+   `date-released` is the day of the tag. `make badges` draws the one in the README.
+3. A commit with these goes to `main`. Once CI is green, start the workflow `release` by hand on `main`: it builds and
+   installs all archives and publishes nothing.
+4. An annotated tag `vX.Y.Z` on that commit publishes. The workflow builds the archives, the install scripts and the
+   checksums, signs a record of where each was built, puts the demo onto GitHub Pages, and then installs the release on
+   every system as people would.
 
-Started by hand, the workflow `release` builds and installs everything and publishes nothing. Pages needs two settings
-once: GitHub Actions as its source, and `v*` among the tags that may deploy to the environment `github-pages`.
+The repository needs these settings once:
+
+| Setting | Value |
+| :--- | :--- |
+| Pages, source | GitHub Actions |
+| Environment `github-pages`, may deploy | `main`, and tags like `v*` |
+| Private vulnerability reporting | on; SECURITY.md and the issue forms lead there |
+| Labels | `planner`, which one of the issue forms sets |
 
 ## Style
 
 - Comment nearly every step, saying why it is there.
 - Names of tests are sentences about the behavior.
 - `cargo fmt` and Prettier decide the layout, with lines of up to 160 characters.
-- Commits: a short subject in the imperative ("Keep a contact inside its edge"), then what was wrong, what changed and how
-  it was checked.
+- Commits: a short subject in the imperative ("Keep a contact inside its edge"), then what was wrong, what changed and
+  how it was checked.
 
 By contributing you agree that your contribution is licensed under the [MIT License](../LICENSE), and to follow the
 [code of conduct](CODE_OF_CONDUCT.md).

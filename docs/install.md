@@ -1,6 +1,7 @@
 # Installing
 
-rrtisan is one file with the pages in it. It needs nothing else and writes nothing but the files you save.
+rrtisan is one file with the pages in it. It needs nothing else and writes nothing but the files you save. The licenses
+of what it is built from are in it too: **Help** links to them, and `docs/THIRD_PARTY_NOTICES.md` is in each archive.
 
 - [With the script](#with-the-script)
 - [By hand](#by-hand)
@@ -42,8 +43,8 @@ anywhere:
 
 The Linux files are linked statically and run on every distribution. The example maps are in each archive.
 
-The programs are not signed. macOS blocks one that was downloaded with a browser until you run
-`xattr -d com.apple.quarantine rrtisan`, and Windows may ask before it starts one for the first time.
+The programs are not signed. macOS blocks one that was downloaded with a browser until you run `xattr -d
+com.apple.quarantine rrtisan`, and Windows may ask before it starts one for the first time.
 
 ## Checking a download
 
@@ -67,9 +68,15 @@ target/release/rrtisan
 
 ## Upgrading and removing
 
-The script of a newer release replaces the program. To remove it, delete the file, and on
-Windows also the folder `%LOCALAPPDATA%\Programs\rrtisan` and its entry in your user path. The pages keep their settings, such as
-the theme and the last choice of planners, in the storage of the browser.
+The script of a newer release replaces the program. To remove it, delete the file, and on Windows also the folder
+`%LOCALAPPDATA%\Programs\rrtisan` and its entry in your user path:
+
+```bash
+rm ~/.local/bin/rrtisan
+```
+
+The pages keep their settings, such as the theme and the last choice of planners, in the storage of the browser, and a
+map that is not saved for as long as its tab is open.
 
 ## The pages on a web site
 

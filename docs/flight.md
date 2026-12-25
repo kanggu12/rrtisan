@@ -25,30 +25,36 @@ Paths are flown as their planner made them. `--post` improves them first.
 
 ## The vehicle
 
-The equations are those of [RotorPy](https://github.com/spencerfolk/rotorpy) ([Folk, Paulos and Kumar 2023](https://arxiv.org/abs/2306.04485)), and the
-numbers those of the AscTec Hummingbird, a quadrotor of 0.5 kg:
+The equations are those of [RotorPy](https://github.com/spencerfolk/rotorpy) ([Folk, Paulos and Kumar
+2023](https://arxiv.org/abs/2306.04485)), and the numbers those of the AscTec Hummingbird, a quadrotor of 0.5 kg:
 
 - Four rotors that follow their command with a delay of 25 ms.
 - Drag of the rotors, which grows with speed, and of the frame, which grows with its square, each across and along the
   axis of the vehicle.
-- The power that the rotor discs would need for their thrust in hover, at a figure of merit of 0.6, summed to the energy of
-  the flight. What the airspeed changes about it is left out.
+- The power that the rotor discs need for their thrust by momentum theory, at a figure of merit of 0.6, summed to the
+  energy of the flight. A climb and the drag at speed cost more than hovering, air from the side makes it cheaper, and a
+  descent gives nothing back.
 
-The controller is the geometric tracking controller of [Lee, Leok and McClamroch (2010)](https://doi.org/10.1109/CDC.2010.5717652), with an integral
-term against a steady push such as wind. If the rotors cannot give everything it asks for, yaw gives way first and then lift.
+The controller is the geometric tracking controller of [Lee, Leok and McClamroch
+(2010)](https://doi.org/10.1109/CDC.2010.5717652), with an integral term against a steady push such as wind, up to what
+the vehicle can accelerate. If the rotors cannot give everything it asks for, yaw gives way first and then lift.
 
 The vehicle of the map can have another size. It is then the same aircraft at another scale by the rule of Froude:
 lengths grow by the factor, masses by its third power, times by its root, and accelerations stay. A large vehicle is
 slower to answer, as real ones are. The greatest thrust is what the acceleration of the map needs beside the weight, and
-half as much again.
+half as much again. Near its top speed most of that goes into the drag, and little is left for a climb.
 
-One step of the simulation takes 2 ms.
+One step of the simulation takes 2 ms. A flight can last 4000 s; a longer one is refused.
 
 ## The wind
 
 The mean wind is given for a height of ten meters and grows with the height to the power of 1/7, as over open ground. The
 gusts follow the model of Dryden for low heights (MIL-F-8785C): their strength is a share of the wind that falls with the
-height, and they change over lengths that grow with it. `gusts` scales their strength.
+height, and they change over lengths that grow with it. The norm takes the wind at 20 feet for that share; here it is the
+one at ten meters, which makes the gusts 7 % stronger. `gusts` scales their strength.
+
+The speed can be from 0 to 1000 and the strength of the gusts from 0 to 100. A flight begins as if the vehicle had
+hovered in this wind for a while: it leans against the mean wind already.
 
 Gusts have a seed of their own. The same seed gives the same gusts to every planner.
 
@@ -56,15 +62,15 @@ Gusts have a seed of their own. The same seed gives the same gusts to every plan
 
 [Rapier](https://rapier.rs) moves the bodies and finds their contacts. The vehicle is a flat drum that just fits into the
 ball that the planners keep free. A contact pushes it off, and one with more than 0.7 m/s at the size of the Hummingbird
-breaks a rotor. A broken vehicle falls.
+breaks a rotor. A broken vehicle falls, and what is measured of the flight ends at the impact.
 
 The ground is the lower face of the area.
 
 ## Flat maps
 
 On a 2D map the vehicle keeps its height and pushes itself in the plane with a delay of 60 ms. The units of such a map
-need not be meters, so its drag is a share of what the vehicle can do: a quarter of its acceleration at top speed. There is no
-tilt and no energy.
+need not be meters, so its drag is a share of what the vehicle can do: a quarter of its acceleration at top speed. There
+is no tilt and no energy.
 
 A vehicle with neither radius nor margin is a point whose path lies on the walls themselves. It does not collide.
 
@@ -83,19 +89,32 @@ The page **Flight**, tab **Wind**, and `rrtisan wind` fly many paths in stronger
 path, direction and gusts, and count those that arrive:
 
 ```console
-$ rrtisan wind city -r 20 --time-ms 100
+$ rrtisan wind city -r 20
 flights that arrive, of 20
-wind                        margin      0      2      4      6      8     10     12
-contact                        0.8     20     20     20     20     17     11      9
-quick-rrt-star-connect         0.8      4      4      5      4      5      4      3
-rrt-connect                    0.8      1      1      0      0      0      0      0
+wind                        margin   paths      0      2      4      6      8     10     12
+contact                        0.8       4     20     16     15     15     12      8      6
+quick-rrt-star-connect         0.8      20      1      2      2      3      2      2      2
+rrt-connect                    0.8      20      1      0      0      0      0      0      0
 ```
+
+Every planner uses all its samples here. `paths` counts how many different paths the seeds gave: a planner that always
+finds the best one flies the same path in each of the winds.
 
 The corners decide this. In this city a path that turns sharply at speed between two buildings asks for more
 than the vehicle has, in still air already. A taut path has few corners and gentle ones. On open flat maps it can be the
 other way round: a taut path runs along the obstacles, and one with detours has more room for the wind.
 
-`--margins 0.8,1.2,1.6` compares distances that planners keep from the obstacles beyond the radius.
+`--margins` compares distances that planners keep from the obstacles beyond the radius. More room helps against a
+moderate wind, until the longer way and its sharper turns cost as much:
+
+```console
+$ rrtisan wind city -r 20 -p contact --margins 0.8,1.2,1.6
+flights that arrive, of 20
+wind                        margin   paths      0      2      4      6      8     10     12
+contact                        0.8       4     20     16     15     15     12      8      6
+contact                        1.2       3     20     20     17     16     16     11      6
+contact                        1.6       4     20     20     16     15     13     10      6
+```
 
 ## Replanning
 
@@ -109,9 +128,25 @@ planners get the same changes.
 | `contact:again` | Contact Rewiring | Plans from nothing at every cycle, as all other planners do. |
 | `contact:once` | Without replanning | Flies the first path to the end. |
 
-**In hindsight** is the cost of the best path that was found with all changes known from the beginning. The cost of a
-flight is compared with that. Here the vehicle is a point that can change its velocity at
-once; its mass comes in when the finished way is flown.
+**In hindsight** is the cost of the best path with all changes known from the beginning: the least of six searches by
+Contact Rewiring and of the flight itself. The cost of a flight is compared with that. It can lie a little below, when
+an obstacle turned toward the vehicle and left it less room than the margin, which no path in hindsight takes. Here the
+vehicle is a point that can change its velocity at once; its mass comes in when the finished way is flown.
+
+Ten flights on each of three maps, with the medians of the cost over that in hindsight and the flights that arrive:
+
+| | City crossing | Low-altitude traffic | Eight lanes |
+| :--- | ---: | ---: | ---: |
+| Interval Rewiring (`contact`) | 0.15 %, 10 of 10 | 0.45 %, 10 of 10 | 0.28 %, 10 of 10 |
+| Contact Rewiring (`contact:again`) | 0.15 %, 10 of 10 | 0.94 %, 9 of 10 | 0.87 %, 10 of 10 |
+| Without replanning (`contact:once`) | 0.15 %, 10 of 10 | 1.73 %, 6 of 10 | 0 of 10 |
+| RRT-Connect | 55.33 %, 10 of 10 | 148.68 %, 10 of 10 | 84.09 %, 10 of 10 |
+
+```bash
+rrtisan fly lanes -r 10 --samples 3000 -p contact,contact:again,contact:once,rrt-connect
+```
+
+In the city the best way bends at buildings only, so no change reaches it.
 
 ## Limits
 

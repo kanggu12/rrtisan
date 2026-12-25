@@ -10,6 +10,7 @@ clock. `rrtisan planners` prints this list with the settings of each.
 - [Contact Rewiring](#contact-rewiring)
 - [Settings](#settings)
 - [Improving a finished path](#improving-a-finished-path)
+- [References](#references)
 
 ## What they look for
 
@@ -42,8 +43,8 @@ their numbers say what an early arrival costs in action, and nothing about how e
 
 Most of these were published for spaces without time. Here a node is an event, a place with a time, and a line is allowed
 if it goes forward in time, keeps the top speed and stays clear of the obstacles where they are at that moment. The
-nearest node is found in a k-d tree over place and time, in which one second counts as a tenth of the way that the
-vehicle makes in it at top speed.
+nearest node is found in a k-d tree over place and time, in which one second counts as a fifth of the way that the
+vehicle makes in it at top speed. The setting `pace` changes that.
 
 ## Trees in space-time
 
@@ -66,14 +67,15 @@ These have no random numbers: one run is enough.
 
 | Planner | Works on | How | Source |
 | :--- | :--- | :--- | :--- |
-| Contact Rewiring | 2D, 3D, moving | Pulls paths from RRT-Connect tight until they bend exactly where they touch. | introduced here |
+| Contact Rewiring | 2D, 3D, moving | Pulls paths from RRT-Connect tight until they bend exactly where they touch. | Kang 2026, introduced here |
 
 It has [a page of its own](contact-rewiring.md).
 
 ## Settings
 
 What is left empty is chosen from the map, and the pages show the chosen value in gray. On the command line `--set
-NAME=VALUE` takes any of these.
+NAME=VALUE` takes any of these, and refuses one that none of the chosen planners uses. `rrtisan planners` lists which
+planner uses which.
 
 | Name | Meaning | Without it |
 | :--- | :--- | :--- |
@@ -82,10 +84,11 @@ NAME=VALUE` takes any of these.
 | `time_ms` | The search ends after this time. | no limit |
 | `stop_at_goal` | Ends at the first path. | yes; `--all-samples` turns it off |
 | `step` | Greatest length of a new branch. | 5 % of the longer side of the map |
-| `gamma` | Factor of the search radius γ (log n / n)^(1/d). | 1.1 times the bound of Karaman and Frazzoli |
+| `gamma` | Factor of the search radius γ (log n / n)^(1/d). | 1.1 times the published bound, see below |
 | `reach` | Upper limit of that radius. | twice `step` |
 | `depth` | Generations of ancestors that Quick-RRT\* tries; 0 tries all. | 1 |
 | `goal_bias` | Share of samples that are the goal itself. | 0.05 |
+| `pace` | Length that counts as much as one second when a planner looks for the events nearby. On the pages it is called **1 s counts as**. | a fifth of the way at top speed |
 | `skip_blocked` | Draws again if a sample falls into an obstacle. | no |
 | `informed` | Draws only samples that can shorten the best path. | no; always on in Informed RRT\*, BIT\* and Contact Rewiring |
 | `per_batch` | Samples per batch of BIT\*. | 100 |
@@ -100,8 +103,13 @@ NAME=VALUE` takes any of these.
 | `epsilon` | `midpoint` and `bisect` below stop when the triangle at a corner is lower than this. | a third of `step` |
 
 In the radius, n is the number of nodes and d the number of dimensions, with time as one of them where obstacles move.
-Solovey et al. (2020) found a gap in the proof of 2011 and show that the exponent should be 1/(d + 1); rrtisan keeps the
-published 1/d.
+The bound is that of Karaman and Frazzoli for RRT\* and that of Gammell et al. for BIT\*, which counts only the part of
+the map in which a better path can pass.
+
+- Solovey et al. (2020) found a gap in the proof of 2011 and show that the exponent should be 1/(d + 1); rrtisan keeps
+  the published 1/d.
+- Both bounds were proven for the length of a path in a space without time. For the action among moving obstacles nothing
+  is proven, and a wider radius pays there. [Measuring](measuring.md#the-search-radius) has the numbers.
 
 ## Improving a finished path
 
@@ -114,12 +122,15 @@ published 1/d.
 | `bisect` | Goes on in both directions until the cut is as wide as `epsilon` allows. |
 | `contact` | Pulls the path tight, as Contact Rewiring does. |
 
-`post_mode` is `once`, `repeat` until nothing gets shorter, or `fine` to repeat also after every new corner.
+`post_mode` is `once`, `repeat` until nothing gets shorter, or `fine` to repeat also after every new corner. A path that
+was pulled tight once can still have a corner that a longer straight line goes past, so `repeat` is worth it for
+`contact` too.
 
 ## References
 
 - Gammell, Srinivasa and Barfoot 2014. Informed RRT\*: optimal sampling-based path planning focused via direct sampling
-  of an admissible ellipsoidal heuristic. IROS. [doi:10.1109/IROS.2014.6942976](https://doi.org/10.1109/IROS.2014.6942976)
+  of an admissible ellipsoidal heuristic. IROS.
+  [doi:10.1109/IROS.2014.6942976](https://doi.org/10.1109/IROS.2014.6942976)
 - Gammell, Srinivasa and Barfoot 2015. Batch Informed Trees (BIT\*): sampling-based optimal planning via the
   heuristically guided search of implicit random geometric graphs. ICRA.
   [doi:10.1109/ICRA.2015.7139620](https://doi.org/10.1109/ICRA.2015.7139620)
@@ -134,6 +145,8 @@ published 1/d.
   planning. Sensors 21(2), 333. [doi:10.3390/s21020333](https://doi.org/10.3390/s21020333)
 - Kang and Jung 2021. Post triangular rewiring method for shorter RRT robot path planning. International Journal of Fuzzy
   Logic and Intelligent Systems 21(3). [doi:10.5391/IJFIS.2021.21.3.213](https://doi.org/10.5391/IJFIS.2021.21.3.213)
+- Kang 2026. Contact Rewiring and Interval Rewiring, introduced with rrtisan. [Their page](contact-rewiring.md) has the
+  method, the law at a contact and the proof.
 - Karaman and Frazzoli 2011. Sampling-based algorithms for optimal motion planning. The International Journal of Robotics
   Research 30(7). [doi:10.1177/0278364911406761](https://doi.org/10.1177/0278364911406761)
 - Klemm et al. 2015. RRT\*-Connect: faster, asymptotically optimal motion planning. ROBIO.

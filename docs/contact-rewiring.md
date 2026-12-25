@@ -9,6 +9,7 @@ nowhere else, like a string that is pulled tight.
 - [Pulling a path tight](#pulling-a-path-tight)
 - [The planner around it](#the-planner-around-it)
 - [The proof](#the-proof)
+- [Where a better path can be](#where-a-better-path-can-be)
 - [Replanning](#replanning)
 - [What it does not do](#what-it-does-not-do)
 
@@ -41,8 +42,8 @@ Three operations take turns, and none of them raises the cost.
 3. **Move together.** A Newton step moves all contacts at once, which settles a long chain in a few rounds.
 
 If an obstacle blocks a move, the edge that blocks it becomes a new contact. The work ends when every corner obeys the
-law to a jump of velocity near the rounding of the numbers. The note of a run counts the paths that were pulled tight, and
-`--post contact` and the operation [`tighten`](api.md#operations) say whether theirs is taut.
+law to a jump of velocity near the rounding of the numbers. The note of a run counts the paths that were pulled tight,
+and `--post contact` and the operation [`tighten`](api.md#operations) say whether theirs is taut.
 
 Taut means that no path which touches the same edges in the same order is better. Another order can be better, and
 finding it is the task of the planner.
@@ -65,15 +66,33 @@ compare with.
 
 ## The proof
 
-With `--set prove=true` the planner goes on to search all orders in which a path can touch the edges.
+With `--set prove=true`, or **Prove that no path is better** on the pages, the planner goes on to search all orders in
+which a path can touch the edges.
 
 For a fixed order the best contacts are the solution of a convex problem, whose multipliers give a lower bound that holds
 at any accuracy. An order whose bound is not below the best path is closed, and with it every longer order that contains
 it. The search starts without obstacles and adds those that the best path so far runs through. When no order is left, the
 path is the best one of the map, and the run says so.
 
-This can take minutes on a map with hundreds of edges in the way. It stops with the best bound it has when the time is
-up.
+| The note says | It means |
+| :--- | :--- |
+| `exact:` | No path of the map costs less than the bound, and this one reaches it within a millionth. |
+| `exact for the grown outlines:` | The same among all paths around the outlines that the radius and the margin grow. Their corners are straight pieces in place of arcs, so a path along the true arcs can be [a little shorter](maps.md#what-is-exact). |
+| `the proof was not finished after N problems` | The time was up, or somebody pressed **Stop**. The bound is the best one until then. |
+| `the proof gave up after N problems` | One order was too close to call at the accuracy of the numbers, or more than three million were open. |
+
+- On a flat map without motion the visibility graph gives the proof, in milliseconds.
+- Obstacles that touch or overlap are allowed. The search then also counts the places where a path comes back to a face
+  that it has left.
+- Obstacles have to move uniformly. On a map with waypoints there is no proof.
+- It can take minutes on a map with hundreds of edges in the way. The city takes about a second.
+
+## Where a better path can be
+
+Every place that a better path can reach at a time t lies in a ball around the straight way, which is widest at half of
+the time. All balls together fill an ellipse with the start and the goal as its foci, whose long axis is √(2 T A) for
+the duration T and the cost A of the best path so far. It is the same ellipse as that of Informed RRT\* for a path of
+this length. The planner draws its samples from the balls, and the button **Radii** shows them.
 
 ## Replanning
 
@@ -87,7 +106,7 @@ explains how this is compared.
 - The path bends at points, and a vehicle cannot. [Flight](flight.md) rounds the corners, and the margin of the map
   leaves room for that.
 - Obstacles move without turning. The vehicle is a ball that may move in any direction.
-- Where several edges meet almost in one point, a path can end within 0.1 % of taut and not at it. On random city maps with
-  a quarter of the obstacles moving that is one to three paths in a hundred, and more if more of them move. Such a path is
-  valid and checked, and the run does not call it taut.
+- Where several edges meet almost in one point, a path can end within 0.1 % of taut and not at it. On random city maps
+  with a quarter of the obstacles moving that is one to three paths in a hundred, with half of them moving eleven, and
+  with all of them nineteen. Such a path is valid and checked, and the run does not call it taut.
 - Where the best order is hard to find, more samples help, and only the proof tells whether there is a better one.

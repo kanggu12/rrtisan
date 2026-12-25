@@ -101,5 +101,6 @@ sooner.
   better, and other implementations have other times.
 - Seven maps are few, and they were made for this program. `rrtisan map random` makes as many as you like.
 - ST-RRT\* and SIPP look for the earliest arrival. The action is not what they lower.
-- After 200 ms the planners that improve with time are still improving. With more time the differences shrink on flat maps.
+- After 200 ms the planners that improve with time are still improving. With more time the differences shrink on flat
+  maps.
 - A lower cost is not a better flight in every wind. [Flight](flight.md#what-is-measured) measures that.
