@@ -28,9 +28,12 @@ export function duel(a: Seen[], b: Seen[], once: { a: boolean; b: boolean } = { 
   return points / pairs.length;
 }
 
+// Values that differ by no more than the rounding of a sum are one value: no axis could tell them apart.
+export const apart = (lo: number, hi: number) => hi - lo > 1e-9 * Math.max(Math.abs(lo), Math.abs(hi));
+
 // Round numbers from lo to hi, about n of them and never fewer than two.
 export function ticks(lo: number, hi: number, n: number, log = false): number[] {
-  if (!(hi > lo)) return [lo];
+  if (!apart(lo, hi)) return [lo];
   if (log && lo > 0) {
     const all: number[] = [];
     const wide = Math.log10(hi / lo) > 2.2;

@@ -265,6 +265,13 @@ await p.getByRole("radio", { name: "Waypoints" }).click();
 await p.getByRole("button", { name: "Waypoint", exact: true }).click();
 m = await saved();
 is("and waypoints", m.obstacles[0].motion?.path?.length === 3, m.obstacles[0].motion);
+const was = JSON.stringify(m.obstacles[0].motion);
+await p.getByRole("switch", { name: "Obstacles move" }).click();
+m = await saved();
+is("without motion nothing keeps a way", m.duration === undefined && m.obstacles.every((o) => !o.motion), m.obstacles[0].motion);
+await p.getByRole("switch", { name: "Obstacles move" }).click();
+m = await saved();
+is("and with it again the old ways are back", m.duration === 10 && JSON.stringify(m.obstacles[0].motion) === was, m.obstacles[0].motion);
 
 // ---- a map with height
 await fresh("New map with height");
@@ -281,6 +288,29 @@ m = await saved();
 is("its upper end by a number", near(m.obstacles[0].z[1], Z * 0.8, 1e-6), m.obstacles[0].z);
 await p.waitForTimeout(500);
 is("it is planned while the map is made", /Contact|RRT|no path/.test(await p.locator("section.pane").first().innerText()));
+
+// ---- what is not saved is not lost
+await tool("Rectangle");
+await drag([X * 0.1, Y * 0.1], [X * 0.2, Y * 0.2]);
+await p.waitForTimeout(300);
+await p.reload();
+await p.waitForSelector("header");
+await p.waitForTimeout(1200);
+m = await saved();
+is("a map that was not saved is there after a reload", m.dim === 3 && m.obstacles.length === 2, m.obstacles.length);
+await p.getByRole("radio", { name: "Map", exact: true }).click();
+await tool("Rectangle");
+await drag([X * 0.7, Y * 0.1], [X * 0.8, Y * 0.2]);
+await p.getByRole("button", { name: "Maps" }).click();
+await p.getByRole("button", { name: "New flat map" }).click();
+is("leaving it asks first", await p.getByRole("button", { name: "Save it" }).isVisible());
+await p.evaluate(() => (window.file = null));
+await p.getByRole("button", { name: "Save it" }).click();
+await p.waitForFunction(() => window.file);
+is("and saves it on the way", JSON.parse(await p.evaluate(() => window.file.text())).obstacles.length === 3);
+await p.waitForTimeout(500);
+m = await saved();
+is("then the new map is open", m.dim === 2 && m.obstacles.length === 0, m.obstacles.length);
 
 console.log(bad ? `${bad} failed` : "all good");
 if (process.argv[2]) await p.screenshot({ path: process.argv[2] });

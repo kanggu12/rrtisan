@@ -25,6 +25,10 @@ test("quantiles lie between the values", () => {
 test("an axis has two ticks at least", () => {
   for (let hi = 0.013; hi < 1e5; hi *= 1.07) for (const n of [2, 3, 5]) assert.ok(ticks(0, hi, n).length >= 2, `${hi} ${n}`);
 });
+test("values that differ by rounding only are one tick, and it is found at once", () => {
+  assert.deepEqual(ticks(2673.936865, 2673.936865 + 5e-13, 5), [2673.936865]);
+  assert.equal(ticks(0, 1e-15, 5).length > 1, true);
+});
 test("so does an axis in powers of ten, however short it is", () => {
   for (const [lo, hi] of [
     [2.1, 4.9],

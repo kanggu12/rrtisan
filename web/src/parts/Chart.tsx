@@ -1,6 +1,6 @@
 // Charts: one frame with axes, a line under the pointer and a box that says every value there. What is drawn in it
 // is chosen by the question: curves for what develops, dots for two measures of the same runs, steps for shares.
-import { labels, reading, thin, ticks } from "../stats";
+import { apart, labels, reading, thin, ticks } from "../stats";
 import { Download } from "lucide-react";
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -33,7 +33,7 @@ function domain(v: number[], a: Axis, pad = 0.06): [number, number] {
   const f = v.filter((x) => Number.isFinite(x) && (!a.log || x > 0));
   let [lo, hi] = f.length ? [Math.min(...f), Math.max(...f)] : [a.log ? 0.1 : 0, 1];
   if (a.log) [lo, hi] = [lo / 1.15, hi * 1.15];
-  else if (hi > lo) [lo, hi] = [lo - (hi - lo) * pad, hi + (hi - lo) * pad];
+  else if (apart(lo, hi)) [lo, hi] = [lo - (hi - lo) * pad, hi + (hi - lo) * pad];
   else [lo, hi] = [lo - Math.abs(lo) * 0.05 - 1e-9, hi + Math.abs(hi) * 0.05 + 1e-9];
   return [a.from ?? lo, a.to ?? hi];
 }
@@ -613,11 +613,12 @@ export function Histogram({
   const [box, w] = useWidth();
   const [over, setOver] = useState<number | null>(null);
   const [b, top] = [32, 16];
-  const [lo, hi] = [Math.min(...values), Math.max(...values)];
+  const lo = Math.min(...values);
+  const hi = apart(lo, Math.max(...values)) ? Math.max(...values) : lo;
   // Bins of a round width, about as many as Freedman and Diaconis propose.
   const v = [...values].sort((p, q) => p - q);
   const iqr = v[Math.floor(v.length * 0.75)]! - v[Math.floor(v.length * 0.25)]!;
-  const want = iqr > 0 ? (hi - lo) / ((2 * iqr) / Math.cbrt(v.length)) : 8;
+  const want = iqr > 0 && hi > lo ? (hi - lo) / ((2 * iqr) / Math.cbrt(v.length)) : 8;
   const e = ticks(lo, hi > lo ? hi : lo + 1, Math.min(24, Math.max(5, want)));
   const s = e.length > 1 ? e[1]! - e[0]! : 1;
   const from = Math.floor(lo / s + 1e-9) * s;

@@ -129,6 +129,8 @@ export function MapPane() {
   const why = useHurdle();
   // Without moving obstacles a map has no time. Switched on again it has the one from before.
   const time = useRef(m.duration);
+  // How the obstacles moved, for a second press on the switch.
+  const ways = useRef<Record<string, Obstacle["motion"]>>({});
   const on = use(live);
   const d = use(shown);
   const busy = use(running);
@@ -174,8 +176,21 @@ export function MapPane() {
             on={moving(m)}
             onChange={(v) => {
               clock.set(0);
-              if (!v) time.current = m.duration;
-              edit((n) => ({ ...n, duration: v ? (time.current ?? enough()) : undefined }));
+              // An obstacle is known again by its shape, whatever has become of the list in the meantime.
+              const shape = ({ motion: _, ...o }: Obstacle) => JSON.stringify(o);
+              if (!v) {
+                time.current = m.duration;
+                ways.current = Object.fromEntries(m.obstacles.map((o) => [shape(o), o.motion]));
+              }
+              edit((n) => ({
+                ...n,
+                duration: v ? (time.current ?? enough()) : undefined,
+                obstacles: n.obstacles.map((o) => {
+                  const { motion: _, ...still } = o;
+                  const way = v ? (o.motion ?? ways.current[shape(o)]) : undefined;
+                  return way ? { ...still, motion: way } : still;
+                }),
+              }));
             }}
           />
           {moving(m) && (
