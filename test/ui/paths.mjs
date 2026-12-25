@@ -1,13 +1,15 @@
 // A path from a file: drawn, measured, checked and flown like one that was planned here.
-import { chromium } from "playwright";
+import { launch } from "./browser.mjs";
 
 const url = process.env.URL ?? "http://localhost:8797";
-const browser = await chromium.launch();
+const browser = await launch();
 const p = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-US", colorScheme: "dark" })).newPage();
 let bad = 0;
 const is = (what, ok) => (console.log(`${ok ? "ok  " : "FAIL"} ${what}`), ok || bad++);
 p.on("pageerror", (e) => is(`no error on the page: ${e.message}`, false));
+p.setDefaultNavigationTimeout(60000);
 await p.goto(url);
+await p.waitForTimeout(1500);
 await p.getByRole("button", { name: "Maps" }).click();
 await p.getByRole("button", { name: "Clutter", exact: true }).click();
 await p.waitForTimeout(800);

@@ -1,5 +1,5 @@
 // Pictures of the app for the eye. `node look.mjs <folder> [name ...]`; the server must run at URL.
-import { chromium, firefox, webkit } from "playwright";
+import { launch } from "./browser.mjs";
 import { mkdirSync } from "node:fs";
 
 const url = process.env.URL ?? "http://localhost:8797";
@@ -7,8 +7,7 @@ const out = process.argv[2] ?? "shots";
 const only = process.argv.slice(3);
 mkdirSync(out, { recursive: true });
 
-const kind = { chromium, firefox, webkit }[process.env.BROWSER ?? "chromium"];
-const browser = await kind.launch({ args: process.env.BROWSER ? [] : ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"] });
+const browser = await launch();
 
 async function page(theme, lang, size = [1440, 900]) {
   const c = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1, colorScheme: theme, locale: lang === "ko" ? "ko-KR" : "en-US" });

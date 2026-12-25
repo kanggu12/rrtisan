@@ -1,11 +1,12 @@
 // The map editor by hand: every tool, key and handle, and what the saved file then says.
-//   URL=http://localhost:8797 node editor.mjs        BROWSER=firefox or webkit for the others
-import { chromium, firefox, webkit } from "playwright";
+//   URL=http://localhost:8797 node editor.mjs        scripts/browsers.sh runs it in Firefox and WebKit
+import { launch } from "./browser.mjs";
 
 const url = process.env.URL ?? "http://localhost:8797";
-const browser = await { chromium, firefox, webkit }[process.env.BROWSER ?? "chromium"].launch();
+const browser = await launch();
 const p = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-US", colorScheme: "dark" })).newPage();
-p.setDefaultTimeout(6000);
+p.setDefaultTimeout(process.env.BROWSER ? 15000 : 6000);
+p.setDefaultNavigationTimeout(60000);
 let bad = 0;
 const is = (what, ok, saw) => (console.log(`${ok ? "ok  " : "FAIL"} ${what}${ok || saw === undefined ? "" : `: ${JSON.stringify(saw)}`}`), ok || bad++);
 const near = (a, b, d = 1e-6) => Math.abs(a - b) <= d;
