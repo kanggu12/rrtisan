@@ -61,7 +61,9 @@ panel then has the least, the average and the greatest cost, number of samples a
 costs of the runs are spread.
 
 **Layers** has the tree, the samples, the collision checks and, for the planner Visibility graph, all lines of sight
-between the corners.
+between the corners, on maps with up to 2,000 of them. **Scales and readings** are the rulers along the map, on which the
+place of the pointer is marked when the map is seen from above, the names and places of the start and the goal, the size
+of the map, and the speed and the height at the vehicle while it moves. They are not in saved pictures.
 
 **Radii** shows the search radius, the step length, the room that the vehicle needs along the path, and the region
 in which [a better path can still be](contact-rewiring.md#where-a-better-path-can-be).

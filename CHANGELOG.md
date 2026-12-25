@@ -8,12 +8,16 @@ heading gets the date when the release is tagged.
 
 ## [0.2.0] - 2026-12-25
 
-Maps are lit now, flat ones have some depth, and the editor and the results do all that the JGK RRT Simulator did.
+Maps are lit now, flat ones have some depth, scales and readings stand beside the picture, and the editor and the results
+do all that the JGK RRT Simulator did.
 
 ### Added
 
 - Light on every map: a lamp over one corner, shadows, darker feet of the walls, and a glow around the start and the goal.
   On a flat map the obstacles stand a little above the ground, seen from above as well.
+- Scales beside the picture: rulers along the map that mark the place of the pointer, the names and places of the start
+  and the goal, the directions of the axes, the size of the map, and the speed and the height at the vehicle. **Layers**
+  switches them off.
 - In the editor: a raster on the ground that corners snap to, the place of the pointer, Ctrl J to join an obstacle with
   everything that it touches, Ctrl C, X and V to take obstacles to another map, and Alt with W, A, S or D to lay them flush
   against an edge of the map.
@@ -28,7 +32,18 @@ Maps are lit now, flat ones have some depth, and the editor and the results do a
 ### Changed
 
 - Z makes an obstacle wider and X narrower, N makes it larger and M smaller. It was the other way around.
+- The start and the goal are hoops of light in the color of the path. The start is empty, and the goal has the light in
+  it. Bends are small rings.
+- When the light of a new path arrives, a ring goes out from the goal. The time bars have a scale and a needle.
 - In perspective the circles of a flat map lie on the ground.
+
+### Fixed
+
+- The path is one line while the camera goes with the vehicle; it fell into dashes near the camera.
+- **Whole map** also ends going with the vehicle.
+- A press on an obstacle that lies within another one chooses the smaller of the two.
+- A double click on the button that cuts one obstacle out of others took another obstacle away as well.
+- `untangle`, `union` and `subtract` give no outline any more that touches itself in a point, which the check refuses.
 
 ## [0.1.0] - 2026-12-25
 
