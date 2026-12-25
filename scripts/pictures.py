@@ -31,6 +31,10 @@ for name in ["search", "map", "compare", "race", "flight", "wind"]:
     page.paste(shot, (x, y))
     page.save(out / f"readme-{name}-dark.webp", quality=88, method=6)
 
+# The drawing of how it works, on a page of either colour.
+for theme in ["dark", "light"]:
+    Image.open(shots / f"how-it-works-{theme}.png").convert("RGB").save(out / f"how-it-works-{theme}.webp", quality=90, method=6)
+
 # The moving picture, and one still of it for those who asked their system for less motion.
 frames = [Image.open(f).convert("RGB") for f in sorted(shots.glob("hero-*.png"))]
 for f in frames:

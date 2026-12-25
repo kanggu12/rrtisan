@@ -62,7 +62,12 @@ const map = async (p, name) => {
   await wait(p, 1500);
 };
 const planner = async (p, name) => {
-  await press(p, button(p, "Planner").or(p.getByRole("combobox", { name: "Planner" })).first());
+  await press(
+    p,
+    button(p, "Planner")
+      .or(p.getByRole("combobox", { name: "Planner" }))
+      .first(),
+  );
   await press(p, p.getByRole("option", { name }).first());
 };
 const field = async (p, name, value) => {
@@ -150,7 +155,10 @@ const film = async () => {
   await p.mouse.move(640, 1);
   await frames(58, 0.0022);
   // The way of the other planner, which found it before.
-  await p.getByRole("button", { name: /^Contact Rewiring/ }).last().click();
+  await p
+    .getByRole("button", { name: /^Contact Rewiring/ })
+    .last()
+    .click();
   await p.mouse.move(640, 1);
   await frames(12, 0.0022);
   await press(p, radio(p, "Time"));
@@ -166,6 +174,18 @@ const film = async () => {
   console.log("hero", n, "frames");
 };
 if (!only.length || only.includes("hero")) await film();
+
+// The drawing of how it works, for pages in both themes.
+if (!only.length || only.includes("works"))
+  for (const theme of ["dark", "light"]) {
+    const c = await browser.newContext({ viewport: { width: 1240, height: 652 }, deviceScaleFactor: 2 });
+    const p = await c.newPage();
+    await p.goto(new URL("../../scripts/how-it-works.html", import.meta.url).href);
+    await p.evaluate((dark) => (document.documentElement.classList.toggle("dark", dark), document.fonts.ready), theme === "dark");
+    await p.waitForTimeout(400);
+    await p.screenshot({ path: `${out}/how-it-works-${theme}.png` });
+    await c.close();
+  }
 
 for (const [name, f] of Object.entries(shots)) {
   if (only.length && !only.includes(name)) continue;
