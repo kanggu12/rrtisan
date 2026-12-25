@@ -35,20 +35,20 @@ const shots = {
     await p.waitForTimeout(1500);
   },
   async charts(p) {
-    await p.getByRole("radio", { name: "Charts" }).click();
-    await p.getByRole("radio", { name: "Time", exact: true }).click();
+    await p.getByRole("radio", { name: /^(Charts|차트)$/ }).click();
+    await p.getByRole("radio", { name: /^(Time|Flight|재생|시간|비행)$/ }).click();
     await p.waitForTimeout(700);
   },
   async map(p) {
-    await p.getByRole("radio", { name: "Map" }).click();
+    await p.getByRole("radio", { name: /^(Map|지도)$/ }).click();
     await p.waitForTimeout(500);
-    await p.getByRole("button", { name: "tower" }).click();
+    await p.getByRole("button", { name: /^(Building|건물) 12$/ }).click();
     await p.waitForTimeout(500);
   },
   async compare(p) {
-    await p.getByRole("radio", { name: "Compare" }).click();
+    await p.getByRole("radio", { name: /^(Compare|비교)$/ }).click();
     await p.waitForTimeout(300);
-    const b = p.getByRole("button", { name: "Compare", exact: true });
+    const b = p.getByRole("button", { name: /^(Compare|비교)$/ });
     if (await b.count()) await b.click();
     await p.waitForTimeout(4000);
   },

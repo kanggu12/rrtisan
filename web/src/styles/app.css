@@ -10,6 +10,7 @@
 :root {
   color-scheme: light;
   --desk: #dfe0e1;
+  --desk-picture: url("../assets/desk-light.webp");
   --panel: #ffffff;
   --glass-panel: rgb(252 252 253 / 0.8);
   --glass-drop: rgb(254 254 255 / 0.82);
@@ -61,6 +62,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --desk: #0d0d0e;
+  --desk-picture: url("../assets/desk-dark.webp");
   --panel: #161617;
   --glass-panel: rgb(21 21 22 / 0.76);
   --glass-drop: rgb(27 27 28 / 0.84);
@@ -133,7 +135,7 @@
   html {
     font-family: var(--font-sans);
     color: var(--ink);
-    background: var(--desk);
+    background: var(--desk) var(--desk-picture) center / cover no-repeat;
     -webkit-font-smoothing: antialiased;
     font-feature-settings: "tnum" 1;
   }

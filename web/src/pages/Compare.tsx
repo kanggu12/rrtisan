@@ -2,9 +2,9 @@
 import { Download, Play, Square, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Run } from "../engine/types";
-import { Curves, Figure, Scatter, ticks, useWidth, type Axis, type Curve } from "../parts/Chart";
+import { Curves, Figure, Scatter, useWidth, type Axis, type Curve } from "../parts/Chart";
 import { Drop, NumberField, Segments, Select, Switch } from "../parts/controls";
-import { quantile } from "../parts/Strip";
+import { duel, quantile, ticks } from "../stats";
 import { save } from "../files";
 import { choose, chosen, colour, compare, compared, comparing, endCompare, map, order, planners, say, slots, state, tables, use, type Table } from "../store";
 import { singled, stage } from "../view/Canvas";
@@ -305,23 +305,12 @@ function solved(r: Table, name: string, x: "ms" | "samples"): Curve {
 
 // On how many of the common seeds the planner of the row has the better path. Blue for more than half, red for less.
 function Duels({ rows, name, on }: { rows: Table[]; name: (id: string) => string; on: string | null }) {
-  const cell = (a: Table, b: Table) => {
-    const other = new Map(b.runs.map((r) => [r.settings.seed, r.cost ?? Infinity]));
-    let [win, n] = [0, 0];
-    // A planner without a seed has one run, which meets all of the other.
-    const pairs = a.of === 1 ? b.runs.map((r) => [a.runs[0]!.cost ?? Infinity, r.cost ?? Infinity]) : a.runs.map((r) => [r.cost ?? Infinity, b.of === 1 ? (b.runs[0]!.cost ?? Infinity) : (other.get(r.settings.seed) ?? NaN)]);
-    for (const [x, y] of pairs as [number, number][]) {
-      if (Number.isNaN(y)) continue;
-      n++;
-      // Equal up to a millionth is a draw.
-      win += Math.abs(x - y) <= 1e-6 * Math.abs(y) || x === y ? 0.5 : x < y ? 1 : 0;
-    }
-    return n ? win / n : null;
-  };
+  const seen = (r: Table) => r.runs.map((x) => ({ seed: x.settings.seed, cost: x.verdict.ok ? x.cost : null }));
+  const cell = (a: Table, b: Table) => duel(seen(a), seen(b), { a: a.of === 1, b: b.of === 1 });
   return (
     <figure>
       <figcaption className="mb-1 flex min-h-[30px] items-center font-semibold">
-        <span data-tip={t("Share of seeds on which the planner of the row finds the better path than the one of the column.")}>{t("Who beats whom")}</span>
+        <span data-tip={t("Share of seeds on which the planner of the row finds the better path than the one of the column. A draw counts half.")}>{t("Who beats whom")}</span>
       </figcaption>
       <div className="grid gap-[2px] text-xs" style={{ gridTemplateColumns: `minmax(0,132px) repeat(${rows.length}, minmax(0,1fr))` }}>
         <span />

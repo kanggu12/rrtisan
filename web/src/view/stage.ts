@@ -45,7 +45,7 @@ export class Stage {
   private casing = new Lines({ color: "#000", width: 7, lift: 3e-5, alpha: 0.9 });
   // The path behind a body, faint, so that it is never lost.
   private ghost = new Lines({ color: "#888", width: 3, alpha: 0.6, behind: true, dash: 7, least: 0.8 });
-  private path = new Lines({ color: "#888", width: 3.6, lift: 4e-5, passed: 0.55, least: 0.6 });
+  private path = new Lines({ color: "#888", width: 3.6, lift: 4e-5, passed: 0.5, least: 0.82 });
   private bends = new Dots({ color: "#000", radius: 3.4, lift: 5e-5 });
   private rims = new Dots({ color: "#888", radius: 3.4, line: 1.8, lift: 6e-5 });
   private stems = new Lines({ color: "#888", width: 1, alpha: 0.5, cap: false });

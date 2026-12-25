@@ -1,10 +1,5 @@
+import { quantile } from "../stats";
 // Runs as ticks on a line from the best to the worst, with the middle half as a bar and the median as a gap in it.
-export function quantile(v: number[], p: number): number {
-  const x = p * (v.length - 1);
-  const i = Math.floor(x);
-  return i + 1 < v.length ? v[i]! + (v[i + 1]! - v[i]!) * (x - i) : (v[i] ?? NaN);
-}
-
 export function Strip({ range, marks, height = 22 }: { range: [number, number]; marks: { x: number; on?: boolean; tip: string; pick?: () => void; over?: (on: boolean) => void }[]; height?: number }) {
   const [lo, hi] = range;
   const at = (x: number) => (hi > lo ? ((x - lo) / (hi - lo)) * 100 : 50);

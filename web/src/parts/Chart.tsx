@@ -1,5 +1,6 @@
 // Charts: one frame with axes, a line under the pointer and a box that says every value there. What is drawn in it
 // is chosen by the question: curves for what develops, dots for two measures of the same runs, steps for shares.
+import { ticks } from "../stats";
 import { Download } from "lucide-react";
 import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { save } from "../files";
@@ -8,24 +9,6 @@ import { num, t } from "../words";
 // ---- scales
 
 export type Axis = { label: string; log?: boolean; from?: number; to?: number; say?: (x: number) => string };
-
-export function ticks(lo: number, hi: number, n: number, log = false): number[] {
-  if (!(hi > lo)) return [lo];
-  if (log) {
-    const all: number[] = [];
-    const wide = Math.log10(hi / lo) > 2.2;
-    for (let e = Math.floor(Math.log10(lo)); 10 ** e <= hi; e++) for (const k of wide ? [1] : [1, 2, 5]) if (k * 10 ** e >= lo * 0.999 && k * 10 ** e <= hi * 1.001) all.push(k * 10 ** e);
-    // At most as many as there is room for.
-    const s = Math.ceil(all.length / n);
-    return all.filter((_, i) => i % s === 0);
-  }
-  const raw = (hi - lo) / Math.max(1, n - 1);
-  const k = 10 ** Math.floor(Math.log10(raw));
-  const s = [1, 2, 2.5, 5, 10].map((m) => m * k).find((m) => m >= raw)!;
-  const out: number[] = [];
-  for (let x = Math.ceil(lo / s - 1e-9) * s; x <= hi + s * 1e-9; x += s) out.push(+x.toPrecision(12));
-  return out;
-}
 
 const short = (x: number) => (Math.abs(x) >= 10_000 ? `${num(x / 1000, 3)}K` : num(x, 3));
 

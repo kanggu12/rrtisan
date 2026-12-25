@@ -147,7 +147,9 @@ export function MapPane() {
 
 // ---- the obstacles
 
-const title = (o: Obstacle, i: number) => o.name || t("Obstacle {0}", i + 1);
+// What a map may call its obstacles without giving them names.
+const kinds: Record<string, string> = { building: "Building {0}", drone: "Drone {0}", airship: "Airship {0}", car: "Car {0}", trunk: "Trunk {0}", crown: "Crown {0}" };
+const title = (o: Obstacle, i: number) => o.name || t(kinds[o.kind ?? ""] ?? "Obstacle {0}", i + 1);
 
 export function ObstaclePane() {
   const m = use(map);
@@ -340,7 +342,6 @@ function List({ m }: { m: Map }) {
         <button key={i} type="button" className="row !min-h-7 !px-4" onClick={(e) => picked.set(e.shiftKey ? [...picked.get(), i] : [i])} onPointerEnter={() => s?.pick([i])} onPointerLeave={() => s?.pick(picked.get())}>
           <span className={`size-2 flex-none ${o.motion && moving(m) ? "bg-[var(--blue)]" : "bg-ink-3"}`} />
           <span className="min-w-0 flex-1 truncate">{title(o, i)}</span>
-          <span className="mono text-ink-3">{plan(o).length}</span>
         </button>
       ))}
       {m.obstacles.length > rows.length && <p className="px-4 pt-2 text-xs text-ink-3">{t("The {0} largest of {1}", rows.length, m.obstacles.length)}</p>}
