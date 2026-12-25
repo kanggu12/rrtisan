@@ -10,6 +10,7 @@ import { far, num, t } from "../words";
 
 export function View({ trace, race = false }: { trace: boolean; race?: boolean }) {
   const l = use(layers);
+  const d = use(shown);
   const s = use(stage);
   const m = use(map);
   // The view itself knows from where it looks: another map or another page may have changed it.
@@ -34,6 +35,7 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
         {() => (
           <div className="w-56 py-1">
             {(trace || race) && row("tree", t("Tree"))}
+            {trace && !!d?.trace?.sights.length && row("sights", t("Lines of sight"))}
             {trace && row("samples", t("All samples"))}
             {trace && row("checks", t("Collision checks"))}
             {trace && row("tries", t("Paths on the way"))}
@@ -99,6 +101,8 @@ function Radii({ className }: { className: string }) {
   const search = page === "plan" || page === "map";
   const both = m.vehicle.radius + m.vehicle.margin;
   // The radius of the last search for neighbors: it shrinks as the tree grows.
+  // Of the search that is shown, or on the Map page of the one that would be made.
+  const free = uses.includes("unlimited") && set.unlimited;
   const last = d?.trace?.ringed.length ? d.trace.ringed[d.trace.ringed.length - 1]! : null;
   return (
     <Drop end label={t("Radii")} className={className} tip={t("Radii")} button={<Radius />}>
@@ -115,8 +119,15 @@ function Radii({ className }: { className: string }) {
             </>,
             both <= 0,
           )}
-          {search && row("step", t("Step length"), uses.includes("step") && v ? far(m, num(v.step, 4)) : "–", ring("var(--ink-2)"), !uses.includes("step"))}
-          {search && row("search", t("Search radius"), last ? far(m, num(last, 4)) : "–", ring("var(--accent)"), !uses.includes("reach"))}
+          {search &&
+            row(
+              "step",
+              t("Step length"),
+              free ? "∞" : uses.includes("step") && v ? far(m, num(v.step, 4)) : "–",
+              ring("var(--ink-2)"),
+              free || !uses.includes("step"),
+            )}
+          {search && row("search", t("Search radius"), free ? "∞" : last ? far(m, num(last, 4)) : "–", ring("var(--accent)"), free || !uses.includes("reach"))}
           {search &&
             row("region", t("Where a better path can be"), "", <ellipse cx="8" cy="8" rx="7" ry="4.5" fill="none" stroke="var(--ink)" strokeWidth="1.4" />)}
           {page === "plan" && (

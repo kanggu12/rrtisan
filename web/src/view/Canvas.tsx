@@ -132,11 +132,14 @@ export function Canvas() {
       const st = state.get();
       const step = page === "plan" && d ? d.run.values.step : st?.ok ? st.is.values.step : 0;
       const search = page === "plan" || page === "map";
+      // Without a limit the circles would lie outside of the map.
+      const free = page === "plan" && d ? d.run.settings.unlimited : settings.get().unlimited;
       if (
         r.step &&
         search &&
         !playing &&
         !r.all &&
+        !free &&
         step > 0 &&
         planners
           .get()
@@ -146,7 +149,7 @@ export function Canvas() {
         rings.push({ at: m.start, r: step });
         if (/connect|contact|st-rrt/.test(id)) rings.push({ at: m.goal, r: step });
       }
-      if (r.search && d?.trace && !playing && !r.all) {
+      if (r.search && d?.trace && !free && !playing && !r.all) {
         const t = d.trace;
         const last = t.paths.findLast((p) => p[4] === 0);
         const nodes = [...(d.run.raw.length ? d.run.raw : last ? way(t.points, last) : [])];
@@ -219,7 +222,7 @@ export function Canvas() {
         s.setMany(list.map((r) => r.path));
         s.setPath(best?.path ?? []);
       } else {
-        const tree = d?.run.settings.step ?? d?.run.values.step ?? 0;
+        const tree = d?.run.settings.unlimited ? 0 : (d?.run.values.step ?? 0);
         s.setTrace(d?.trace ?? null, tree);
         s.setMany(same.length > 1 ? same.map((r) => r.run.path) : []);
       }

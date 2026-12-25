@@ -50,6 +50,48 @@ export function body(m: Map, o: Obstacle): THREE.BufferGeometry | null {
   return g;
 }
 
+// Where the light comes from, seen from above: a unit vector toward it.
+export const LAMP: P2 = [-0.853, 0.522];
+
+// The edges of a body as lines, with how much each of them faces the light, from 0 to 1. For a body with an outline
+// they are its rings and the corners between its walls; flat corners of a round wall are none.
+export function edges(m: Map, o: Obstacle, g: THREE.BufferGeometry): { ends: Float32Array; life: Float32Array } {
+  const ends: number[] = [];
+  const life: number[] = [];
+  const line = (a: number[], b: number[], face: number) => (ends.push(...a, 0, ...b, 0), life.push(0, 2e9, face));
+  if (o.outline) {
+    const [z0, z1] = span(m, o);
+    [o.outline, ...(o.holes ?? [])].forEach((r, k) => {
+      // The normal points away from the body: outward from an outline, inward from a hole.
+      const turn = Math.sign(area(r)) * (k ? -1 : 1);
+      const n = r.length;
+      const faces = r.map((p, i) => {
+        const q = r[(i + 1) % n]!;
+        const [x, y] = [(q[1] - p[1]) * turn, (p[0] - q[0]) * turn];
+        const l = Math.hypot(x, y) || 1;
+        return [x / l, y / l] as P2;
+      });
+      const light = (f: P2) => 0.5 + 0.5 * (f[0] * LAMP[0] + f[1] * LAMP[1]);
+      r.forEach((p, i) => {
+        const q = r[(i + 1) % n]!;
+        const f = faces[i]!;
+        const was = faces[(i + n - 1) % n]!;
+        line([...p, z1], [...q, z1], light(f));
+        if (m.dim === 3 && z0 > floor(m)) line([...p, z0], [...q, z0], 0.2);
+        // A turn of more than 24 degrees is a corner.
+        if (f[0] * was[0] + f[1] * was[1] < 0.914) line([...p, z0], [...p, z1], 0.6 * Math.max(light(f), light(was)));
+      });
+    });
+  } else {
+    const e = new THREE.EdgesGeometry(g, 24);
+    const p = e.getAttribute("position");
+    const at = (i: number) => [p.getX(i), p.getY(i), p.getZ(i)];
+    for (let i = 0; i < p.count; i += 2) line(at(i), at(i + 1), 0.45);
+    e.dispose();
+  }
+  return { ends: new Float32Array(ends), life: new Float32Array(life) };
+}
+
 export function box(p: P2[]): [P2, P2] {
   let [a, b, c, d] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [x, y] of p) [a, b, c, d] = [Math.min(a, x), Math.min(b, y), Math.max(c, x), Math.max(d, y)];

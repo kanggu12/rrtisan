@@ -34,6 +34,8 @@ export type Settings = {
   depth: number;
   goal_bias: number;
   skip_blocked: boolean;
+  unlimited: boolean;
+  mutual: boolean;
   informed: boolean;
   post: Post;
   post_mode: "once" | "repeat" | "fine";
@@ -155,6 +157,8 @@ export type Trace = {
   rings: Float32Array;
   ringed: Float32Array;
   points: Float32Array;
+  // Both ends of every line of the visibility graph, for the planner that searches it.
+  sights: Float32Array;
   // Now and then: the moment, the milliseconds and the samples until then.
   clocked: Float32Array;
   // Where each path begins in points, its length, moment, cost and kind (0 best, 1 candidate, 2 step).

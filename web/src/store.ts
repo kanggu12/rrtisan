@@ -163,6 +163,8 @@ export const fresh: Settings = {
   depth: 1,
   goal_bias: 0.05,
   skip_blocked: false,
+  unlimited: false,
+  mutual: false,
   informed: false,
   post: "none",
   post_mode: "repeat",
@@ -217,7 +219,7 @@ export const work = cell<{ samples: number; best: number; done: number; of: numb
 export const moment = cell(Infinity);
 // Seconds on the way.
 export const clock = cell(0);
-export const layers = kept<Layers>("layers", { tree: true, samples: false, checks: false, tries: false, motion: true });
+export const layers = kept<Layers>("layers", { tree: true, samples: false, checks: false, tries: false, motion: true, sights: true });
 export const radii = kept<Radii>("radii", { room: true, step: true, search: false, region: false, all: false });
 
 // Charts of the shown run instead of its numbers.
@@ -495,6 +497,7 @@ export async function race() {
         checked: none,
         rings: none,
         ringed: none,
+        sights: none,
       };
       got.push({ planner, run, trace, clock: clocked(t, run.gains, took(run)) });
       racers.set([...got]);

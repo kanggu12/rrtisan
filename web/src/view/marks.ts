@@ -25,9 +25,10 @@ attribute vec4 a, b;
 attribute vec3 life;
 uniform vec2 size;
 uniform float dpr, now, since, width, cap, lift, clock, fade, fresh;
-varying float along, across, len, glow, when;
+varying float along, across, len, glow, when, face;
 varying vec3 place;
 void main() {
+  face = life.z;
   if (life.x > now || life.y <= now || life.x <= since) { gl_Position = vec4(2., 2., 2., 1.); return; }
   mat4 m = projectionMatrix * modelViewMatrix;
   vec4 p = m * vec4(a.xyz, 1.), q = m * vec4(b.xyz, 1.);
@@ -56,9 +57,9 @@ void main() {
 const LINE_F = /* glsl */ `
 precision highp float;
 uniform vec3 color, bright;
-uniform float dpr, width, alpha, clock, fade, dash, passed, least, boxed;
+uniform float dpr, width, alpha, clock, fade, dash, passed, least, boxed, relief;
 uniform vec3 low, high;
-varying float along, across, len, glow, when;
+varying float along, across, len, glow, when, face;
 varying vec3 place;
 void main() {
   if (boxed > 0. && (any(lessThan(place, low)) || any(greaterThan(place, high)))) discard;
@@ -71,7 +72,9 @@ void main() {
   if (passed > 0. && when < clock) o *= 1. - passed;
   o = mix(o, min(1., o * 2.4), glow);
   if (o < .004) discard;
-  gl_FragColor = vec4(mix(color, bright, glow), o);
+  // An edge that faces the light shines, and one that lies away from it is nearly gone.
+  float shine = mix(1., mix(.3, 1.7, face), relief);
+  gl_FragColor = vec4(mix(color, bright, max(glow, relief * face * .5)), min(1., o * shine));
   #include <colorspace_fragment>
 }`;
 
@@ -91,6 +94,7 @@ export type Look = {
   passed?: number;
   least?: number;
   boxed?: boolean;
+  relief?: boolean;
   behind?: boolean;
   passing?: boolean;
 };
@@ -124,13 +128,15 @@ export class Lines extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shade
         // What stays of a line far from the time that is shown.
         least: { value: look.least ?? 0.22 },
         boxed: { value: look.boxed ? 1 : 0 },
+        // Whether the third number of each line says how much of the light it gets.
+        relief: { value: look.relief ? 1 : 0 },
       },
     });
     super(g, m);
     this.frustumCulled = false;
   }
 
-  // ends: x, y, z, t of both ends per line; life: birth, end and a spare number per line.
+  // ends: x, y, z, t of both ends per line; life: birth, end and, for a line with relief, its share of the light.
   fill(ends: Float32Array, life?: Float32Array) {
     const g = this.geometry;
     const n = ends.length / 8;
@@ -238,6 +244,7 @@ export class Dots extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shader
     depth?: boolean;
     passing?: boolean;
     wash?: number;
+    level?: boolean;
   }) {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(square, 3));
@@ -262,7 +269,7 @@ export class Dots extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shader
           // How much of the inside of a circle is filled.
           wash: { value: look.wash ?? 0 },
           // 1 for circles that lie level instead of facing the eye.
-          level: { value: 0 },
+          level: { value: look.level ? 1 : 0 },
           fresh: { value: look.fresh ?? 0 },
           lift: { value: look.lift ?? 0 },
         },
@@ -283,7 +290,7 @@ export class Dots extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shader
   }
 
   set(k: "color" | "bright", v: string): void;
-  set(k: "alpha" | "fresh" | "level", v: number): void;
+  set(k: "alpha" | "fresh", v: number): void;
   set(k: string, v: string | number) {
     const u = this.material.uniforms[k]!;
     if (typeof v === "string") u.value.set(v);

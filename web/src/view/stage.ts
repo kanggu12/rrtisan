@@ -4,11 +4,11 @@ import * as THREE from "three";
 import type { Flight, Map as Plan, Trace } from "../engine/types";
 import { drone } from "./drone";
 import { Beam, Dots, Gems, Lines, Pad, shared, since } from "./marks";
-import { along, body, floor, moving, offset, plan, side, span } from "./shape";
+import { along, body, edges, floor, LAMP, moving, offset, plan, side, span } from "./shape";
 
 const themes = {
   dark: {
-    floor: "#1b1b1d",
+    floor: "#232427",
     rim: "#4a4a4e",
     still: "#8b8d92",
     moving: "#4f86b8",
@@ -30,13 +30,18 @@ const themes = {
     ice: "#a6dcff",
     sky: "#ffffff",
     ground: "#5a5c63",
-    sun: 2.1,
-    fill: 1.35,
+    sun: 2.4,
+    fill: 1.15,
+    // The brightest and the darkest place of the light on the map, and the foot of a wall.
+    lamp: [1.3, 0.55, 0.5],
+    // How dark a shadow is.
+    dusk: 0.86,
+    lantern: 5,
   },
   light: {
     floor: "#f6f6f7",
     rim: "#a9abb0",
-    still: "#c4c6cb",
+    still: "#b4b7be",
     moving: "#7fb2de",
     edge: "#75787f",
     moved: "#2f6ea6",
@@ -58,10 +63,13 @@ const themes = {
     ground: "#c9cbd1",
     sun: 1.9,
     fill: 1.9,
+    lamp: [1.04, 0.86, 0.78],
+    dusk: 0.5,
+    lantern: 1.4,
   },
 } as const;
 
-export type Layers = { tree: boolean; samples: boolean; checks: boolean; tries: boolean; motion: boolean };
+export type Layers = { tree: boolean; samples: boolean; checks: boolean; tries: boolean; motion: boolean; sights: boolean };
 // Half the height of the stones at the start and at the goal, in pixels.
 const STONES = [8, 10] as const;
 
@@ -101,25 +109,58 @@ function split(e: Float32Array, k: number, of: Float32Array, life: (i: number) =
   return out;
 }
 
-// A wall with a line at every floor, for the scale of a building seen from near. From far away, where the lines would
-// run into each other, they fade.
+// The light that falls on the map: a wide pool that lies toward the lamp and fades to the far corner, and how much of it
+// is left there.
+const lamp = { at: { value: new THREE.Vector2() }, far: { value: 1 }, least: { value: 0.6 }, most: { value: 1.2 } };
+// How high the foot of a wall is dark, where little light comes between the bodies and the ground, and how dark it is.
+const foot = { floor: { value: 0 }, high: { value: 1 }, dark: { value: 0.5 } };
+// The raster that drawn corners snap to, on the ground while the map is edited: its width, how clear its lines are, and
+// their color.
+const raster = { cell: { value: 1 }, clear: { value: 0 }, color: { value: new THREE.Color() } };
+// A wall has a line at every floor, for the scale of a building seen from near. From far away, where the lines would run
+// into each other, they fade.
 const storey = { value: 4 };
-function storeys() {
-  const k = new THREE.MeshLambertMaterial();
+function coat(kind: "ground" | "body" | "storeys") {
+  // Without the dithering a soft light on a dark floor falls into bands.
+  const k = new THREE.MeshLambertMaterial({ dithering: true });
   k.onBeforeCompile = (s) => {
-    s.uniforms.storey = storey;
+    Object.assign(s.uniforms, { lampAt: lamp.at, lampFar: lamp.far, lampLeast: lamp.least, lampMost: lamp.most });
+    Object.assign(s.uniforms, { cell: raster.cell, clear: raster.clear, line: raster.color });
+    Object.assign(s.uniforms, { storey, footFloor: foot.floor, footHigh: foot.high, footDark: foot.dark });
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying float vUp;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvUp = position.z;");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vUp;\nuniform float storey;").replace(
-      "#include <color_fragment>",
-      `#include <color_fragment>
+      .replace("#include <common>", "#include <common>\nvarying vec3 vPlace;\nvarying float vUp, vWall;")
+      .replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nvUp = position.z;\nvWall = 1. - abs(normal.z);\nvPlace = (modelMatrix * vec4(position, 1.)).xyz;",
+      );
+    const walls = `
+      // Little light comes to the foot of a wall.
+      diffuseColor.rgb *= mix(1., mix(footDark, 1., smoothstep(0., footHigh, vPlace.z - footFloor)), vWall);`;
+    const floors = `
       float up = vUp / storey, fine = fwidth(up);
       // A roof has no floors.
-      if (fine > 1e-5) diffuseColor.rgb *= 1. - .34 * (1. - smoothstep(fine * .5, fine * 1.5, abs(fract(up - .5) - .5))) * clamp(1.25 - fine * 14., 0., 1.);`,
-    );
+      if (fine > 1e-5) diffuseColor.rgb *= 1. - .34 * (1. - smoothstep(fine * .5, fine * 1.5, abs(fract(up - .5) - .5))) * clamp(1.25 - fine * 14., 0., 1.);`;
+    // Every tenth line is always there, and those between them come as soon as there is room.
+    const lines = `
+      if (clear > 0.) {
+        vec2 wide = max(fwidth(vPlace.xy), vec2(1e-9));
+        vec2 small = abs(fract(vPlace.xy / cell - .5) - .5) * cell / wide, big = abs(fract(vPlace.xy / cell / 10. - .5) - .5) * cell * 10. / wide;
+        float room = smoothstep(7., 16., cell / max(wide.x, wide.y));
+        float on = max(clamp(1. - min(big.x, big.y), 0., 1.), clamp(1. - min(small.x, small.y), 0., 1.) * room * .45);
+        diffuseColor.rgb = mix(diffuseColor.rgb, line, on * clear);
+      }`;
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nvarying vec3 vPlace;\nvarying float vUp, vWall;\nuniform vec2 lampAt;\nuniform float storey, lampFar, lampLeast, lampMost, footFloor, footHigh, footDark, cell, clear;\nuniform vec3 line;",
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+      diffuseColor.rgb *= mix(lampMost, lampLeast, smoothstep(0., 1., distance(vPlace.xy, lampAt) / lampFar));${kind === "ground" ? lines : walls}${kind === "storeys" ? floors : ""}`,
+      );
   };
-  k.customProgramCacheKey = () => "storeys";
+  k.customProgramCacheKey = () => kind;
   return k;
 }
 
@@ -135,19 +176,23 @@ export class Stage {
   private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1000);
   private sun = new THREE.DirectionalLight("#ffffff", 2);
   private sky = new THREE.HemisphereLight("#ffffff", "#888888", 1);
-  private ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }));
+  private ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), coat("ground"));
+  // The start and the goal shine on what is near them.
+  private lanterns = [new THREE.PointLight("#fff"), new THREE.PointLight("#fff")] as const;
   private frame = new Lines({ color: "#888", width: 1, cap: false });
   private bodies = new THREE.Group();
   private marks = new THREE.Group();
   private tree = new Lines({ color: "#888", width: 1.15, alpha: 0.42, cap: false, fresh: 40, lift: 1e-5 });
   private twin = new Lines({ color: "#888", width: 1.15, alpha: 0.42, cap: false, fresh: 40, lift: 1e-5 });
+  // The whole visibility graph, under the lines that its search has used.
+  private sights = new Lines({ color: "#888", width: 1, alpha: 0.2, cap: false, lift: 0.5e-5 });
   private samples = new Dots({ color: "#888", radius: 1.7, alpha: 0.6, fresh: 12, lift: 1e-5 });
-  private steps = new Dots({ color: "#888", line: 1, alpha: 0.32, passing: true, lift: 1e-5 });
+  private steps = new Dots({ color: "#888", line: 1, alpha: 0.32, passing: true, level: true, lift: 1e-5 });
   private tested = new Lines({ color: "#0a0", width: 1, alpha: 0.4, cap: false, passing: true, lift: 2e-5 });
   private refused = new Lines({ color: "#a00", width: 1.2, alpha: 0.55, cap: false, passing: true, lift: 2e-5 });
-  private radii = new Dots({ color: "#888", line: 1.2, alpha: 0.5, passing: true, lift: 1e-5 });
+  private radii = new Dots({ color: "#888", line: 1.2, alpha: 0.5, passing: true, level: true, lift: 1e-5 });
   // The same around the places that matter, whatever moment is shown.
-  private rings = new Dots({ color: "#888", bright: "#888", line: 1.2, alpha: 0.62, wash: 0.05, lift: 1e-5 });
+  private rings = new Dots({ color: "#888", bright: "#888", line: 1.2, alpha: 0.62, wash: 0.05, level: true, lift: 1e-5 });
   private region = new Lines({ color: "#888", width: 1.4, alpha: 0.7, cap: false, boxed: true });
   private tracks = new Lines({ color: "#888", width: 1.1, alpha: 0.5, boxed: true });
   private many = new Lines({ color: "#888", width: 1.4, alpha: 0.3 });
@@ -223,11 +268,14 @@ export class Stage {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.radius = 2.4;
+    this.ground.material.side = THREE.DoubleSide;
     this.ground.receiveShadow = true;
     // Gold lies over everything else, and what comes later over what came before.
     const order = [
       this.radii,
       this.steps,
+      this.sights,
       this.samples,
       this.twin,
       this.tree,
@@ -253,7 +301,7 @@ export class Stage {
     order.forEach((o, i) => ((o.renderOrder = 10 + i), (o.visible = false)));
     this.marks.add(...order, this.craft);
     this.craft.visible = false;
-    this.scene.add(this.sky, this.sun, this.sun.target, this.ground, this.frame, this.bodies, this.marks);
+    this.scene.add(this.sky, this.sun, this.sun.target, ...this.lanterns, this.ground, this.frame, this.bodies, this.marks);
     this.watch = new ResizeObserver(() => this.resize());
     this.watch.observe(host);
     this.resize();
@@ -281,10 +329,16 @@ export class Stage {
     this.sky.intensity = c.fill;
     this.sun.intensity = c.sun;
     this.ground.material.color.set(c.floor);
+    [lamp.most.value, lamp.least.value, foot.dark.value] = c.lamp;
+    this.sun.shadow.intensity = c.dusk;
+    raster.color.value.set(c.rim);
+    this.lanterns.forEach((l) => l.color.set(c.gold));
+    this.hang();
     this.frame.set("color", c.rim);
     for (const [m, k, b] of [
       [this.tree, c.tree, c.fresh],
       [this.twin, c.twin, c.fresh],
+      [this.sights, c.tree, c.tree],
       [this.samples, c.tree, c.fresh],
       [this.steps, c.tree, c.tree],
       [this.tested, c.good, c.good],
@@ -321,6 +375,19 @@ export class Stage {
     this.draw();
   }
 
+  // Hangs the lanterns a little over the start and the goal, so that the ground around them is lit as well.
+  private hang() {
+    const m = this.map;
+    if (!m) return;
+    const over = side(m) * 0.035;
+    this.lanterns.forEach((l, i) => {
+      const p = i ? m.goal : m.start;
+      l.position.set(p[0]!, p[1]!, (m.dim === 3 ? p[2]! : 0) + over);
+      l.distance = side(m) * 0.24;
+      l.intensity = this.look.lantern * over ** 2;
+    });
+  }
+
   setMap(m: Plan) {
     const old = this.map;
     this.map = m;
@@ -333,17 +400,13 @@ export class Stage {
       let b = kept.get(o);
       if (b === undefined || used.has(b)) {
         const g = body(m, o);
-        b = g && new THREE.Mesh(g, m.dim === 3 && o.kind === "building" ? storeys() : new THREE.MeshLambertMaterial());
+        b = g && new THREE.Mesh(g, coat(m.dim === 3 && o.kind === "building" ? "storeys" : "body"));
         if (b) {
           b.castShadow = b.receiveShadow = true;
-          const e = new THREE.EdgesGeometry(g!, 24);
-          const p = e.getAttribute("position");
-          const line = new Lines({ color: "#888", width: 1, cap: true, lift: 1e-5 });
+          const line = new Lines({ color: "#888", width: 1, cap: true, lift: 1e-5, relief: true });
           line.renderOrder = 5;
-          const f = new Float32Array((p.count / 2) * 8);
-          for (let i = 0; i < p.count; i++) f.set([p.getX(i), p.getY(i), p.getZ(i), 0], i * 4);
-          line.fill(f);
-          e.dispose();
+          const e = edges(m, o, g!);
+          line.fill(e.ends, e.life);
           b.add(line);
         }
       }
@@ -396,7 +459,15 @@ export class Stage {
 
     const mid = this.ground.position;
     const r = Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, m.dim === 3 ? hi[2]! - z : 0) / 2;
-    this.sun.position.set(mid.x - r * 0.9, mid.y + r * 0.55, mid.z + r * 2);
+    // Lower over a flat map, whose bodies are low: their shadows are what shows that they stand on it.
+    const slant = m.dim === 3 ? 1.05 : 1.25;
+    this.sun.position.set(mid.x + r * slant * LAMP[0], mid.y + r * slant * LAMP[1], mid.z + r * 2);
+    const wide = side(m);
+    lamp.at.value.set(mid.x + r * 0.42 * LAMP[0], mid.y + r * 0.42 * LAMP[1]);
+    lamp.far.value = r * 1.45;
+    foot.floor.value = z;
+    foot.high.value = m.dim === 3 ? Math.max(wide * 0.02, (hi[2]! - z) * 0.3) : wide * 0.02;
+    this.hang();
     this.sun.target.position.copy(mid);
     const s = this.sun.shadow.camera;
     [s.left, s.right, s.top, s.bottom, s.near, s.far] = [-r * 1.05, r * 1.05, r * 1.05, -r * 1.05, r * 0.2, r * 5];
@@ -408,7 +479,6 @@ export class Stage {
     const at = new Float32Array([...from, 0, ...to, 0]);
     this.ends.fill(at, new Float32Array([STONES[0], 1, STONES[1], 2]));
     this.pads.forEach((p, i) => (p.position.set(...((i ? to : from).slice(0, 2) as [number, number]), z), (p.visible = true)));
-    for (const d of [this.steps, this.radii, this.rings]) d.set("level", m.dim === 3 ? 1 : 0);
     if (m.dim === 3)
       this.stems.chains([
         [from, [from[0]!, from[1]!, z]],
@@ -439,11 +509,19 @@ export class Stage {
     this.draw();
   }
 
+  // The raster of a map that is edited, or none.
+  setRaster(cell: number) {
+    if (cell) raster.cell.value = cell;
+    raster.clear.value = cell ? 0.42 : 0;
+    this.draw();
+  }
+
   setLayers(l: Layers) {
     const has = (o: Lines | Dots) => o.geometry.instanceCount > 0;
     for (const t of this.tiles) [t.tree, t.twin].forEach((o) => (o.visible = l.tree && has(o)));
     this.tree.visible = l.tree && has(this.tree);
     this.twin.visible = l.tree && has(this.twin);
+    this.sights.visible = l.sights && has(this.sights);
     this.samples.visible = l.samples && has(this.samples);
     this.tested.visible = l.checks && has(this.tested);
     this.refused.visible = l.checks && has(this.refused);
@@ -496,11 +574,14 @@ export class Stage {
   setTrace(t: Trace | null, step = 0) {
     const none = new Float32Array(0);
     if (!t) {
-      for (const l of [this.tree, this.twin, this.tested, this.refused]) l.fill(none);
+      for (const l of [this.tree, this.twin, this.sights, this.tested, this.refused]) l.fill(none);
       for (const d of [this.samples, this.steps, this.radii]) d.fill(none);
       return this.draw();
     }
     this.grow(t, this.tree, this.twin);
+    this.sights.fill(t.sights);
+    // Of a graph with many lines each is fainter, or they would run into one surface.
+    this.sights.set("alpha", Math.max(0.07, Math.min(0.24, 60 / Math.sqrt(Math.max(1, t.sights.length / 8)) / 40)));
     const [c, cl, d, dl] = split(t.checks, 2, t.checked, (i) => [t.checked[i * 2]!, 2e9, 0]);
     this.refused.fill(c, cl);
     this.tested.fill(d, dl);
@@ -850,7 +931,6 @@ export class Stage {
   }
 
   private aim() {
-    this.sun.castShadow = this.view.free || this.map?.dim === 3;
     const { x, y, z, far, turn, tilt, free } = this.view;
     const b = this.room;
     const [dx, dy] = [this.w / 2 - b.x - b.w / 2, this.h / 2 - b.y - b.h / 2];
