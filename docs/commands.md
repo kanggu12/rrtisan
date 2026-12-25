@@ -19,8 +19,14 @@ What `rrtisan` does without a command: it starts the pages and opens them in the
 rrtisan serve --port 9000 --no-open
 ```
 
-The usual port is 8797. If it is taken, another free one is used, and the address is printed. With `--port` it is that
-port or an error, and `--port 0` takes a free one. The pages and the [API](api.md) answer to this machine only.
+| Option | Meaning |
+| :--- | :--- |
+| `--port` | The port, 8797 by default. If that one is taken, a free one is used, and the address is printed. One that you name is used or refused, and `0` takes a free one. |
+| `--no-open` | Only print the address. |
+| `--listen` | An address of this machine at which others may reach the pages and the [API](api.md), or `0.0.0.0` for all it has. Without it they answer this machine only. |
+| `--name` | A name under which others reach it. Requests under a name that it does not know are refused; addresses in numbers always work. |
+
+[On another machine](install.md#on-another-machine) has examples.
 
 ## run
 

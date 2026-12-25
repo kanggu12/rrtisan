@@ -41,31 +41,26 @@ what differs in the result is the planner.
 
 ## Quick start
 
-Paste the lines for your system. They install rrtisan and open it in your browser, with a city to fly through.
+Paste the line for your system. It installs rrtisan and opens it in your browser.
 
 ```bash
 # Linux and macOS
-curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.2.0/rrtisan-0.2.0-installer.sh | sh
-~/.local/bin/rrtisan
+curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.3.0/rrtisan-0.3.0-installer.sh | sh
 ```
 
 ```powershell
 # Windows (PowerShell)
-irm https://github.com/kanggu12/rrtisan/releases/download/v0.2.0/rrtisan-0.2.0-installer.ps1 | iex
-rrtisan
+irm https://github.com/kanggu12/rrtisan/releases/download/v0.3.0/rrtisan-0.3.0-installer.ps1 | iex
 ```
-
-It is one file and needs nothing else but a browser with WebGL 2. It runs on Linux and macOS on x64 or arm64, and on
-Windows on x64. [The first hour](docs/guide.md) shows the pages one after the other, and [Installing](docs/install.md)
-has the other ways, building it, and removing it.
-
-What the pages do, the commands do as well, on Linux and macOS once `~/.local/bin` is in your `PATH`:
 
 ```bash
-rrtisan run city -p contact    # one plan: its cost, its check and its time
-rrtisan bench city             # all planners over 50 seeds, as a table
-rrtisan wind city -r 20        # how many paths a drone can fly in stronger wind
+# Docker, at http://localhost:8797
+docker run --rm -p 8797:8797 ghcr.io/kanggu12/rrtisan
 ```
+
+A city with a path through it is there from the start: choose another planner and press **Plan**. The next time,
+`rrtisan` opens it again. [The first hour](docs/guide.md) goes on from there, and [Installing](docs/install.md) has the
+other ways, and how to remove it.
 
 ## What it does
 
@@ -117,6 +112,8 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
 - **Checked twice.** Separate code measures every path against the shapes as they were drawn.
 - **Runs that repeat.** The same seed gives the same path on every system, to the last bit, unless a time limit ends
   the search.
+- **From the shell as well.** `rrtisan run city -p contact` plans once, `rrtisan bench city` compares all planners over
+  50 seeds, and `rrtisan wind city` flies their paths: [every command](docs/commands.md).
 - **Results for a paper.** Charts as SVG, tables for LaTeX, all runs as CSV or JSON, and logs for OMPL's statistics and
   Planner Arena.
 - **An [HTTP API](docs/api.md)** on your own machine, pages in English and Korean, dark and light.
@@ -148,8 +145,29 @@ seven maps and planners, the commands behind the numbers, and what they do not s
   </picture>
 </p>
 
-The engine is one Rust library, and pages, commands and API all ask it the same way. Collisions are tested exactly along
-each line, also in time, and never at points along the way. [Architecture](docs/architecture.md) has the rest.
+Every planner gets the same map, the same collision tests and the same random numbers, and its path goes through the same
+check. The search is recorded on the way, which is what the pages play back.
+
+### Architecture
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.webp">
+    <img alt="Four ways in: the pages in the browser and scripts, which post requests to /api, the commands, and a planner of your own, which speaks JSON over its standard input and output. All lead to the program, crates/cli, which is one file with a server, comparisons over many seeds on all cores, and the pages, fonts, example maps and notices built in. It hands one request, with the map, the planner and the seed, to the engine, crates/engine, and gets one answer with the record of the search. In the engine a map becomes convex parts, these a world with exact tests in space and time, one of sixteen planners searches it, other code checks the path against the drawn shapes, and a body with rotors and drag flies it in wind." src="docs/assets/architecture-dark.webp" width="100%">
+  </picture>
+</p>
+
+- **One engine, in Rust.** Pages, commands and API ask it the same way and get the same results. It opens no file and no
+  connection, and reads no clock of its own.
+- **Exact collisions.** A line and an obstacle are tested as a whole, also while both move, and never at points along the
+  way. There is no resolution to choose, and no wall too thin to be seen.
+- **Threads do not change a result.** Every restart has a seed of its own, and results are taken in the order of these.
+- **It stays on your machine.** The server answers this machine only, unless you [tell it
+  otherwise](docs/install.md#on-another-machine), and the program makes no connections.
+
+[Architecture](docs/architecture.md) goes deeper: how a request travels, how the world and the tests work, where the code
+is, and how to add a planner.
 
 ## How it compares
 

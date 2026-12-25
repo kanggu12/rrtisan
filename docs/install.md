@@ -4,28 +4,46 @@ rrtisan is one file with the pages in it. It needs nothing else and writes nothi
 of what it is built from are in it too: **Help** links to them, and `docs/THIRD_PARTY_NOTICES.md` is in each archive.
 
 - [With the script](#with-the-script)
+- [With Docker](#with-docker)
 - [By hand](#by-hand)
+- [On another machine](#on-another-machine)
 - [Checking a download](#checking-a-download)
 - [From the source](#from-the-source)
 - [Upgrading and removing](#upgrading-and-removing)
 
 ## With the script
 
-The commands in the [README](../README.md#quick-start) download the release for your system, compare its checksum, and
-put the program into `~/.local/bin`, on Windows into `%LOCALAPPDATA%\Programs\rrtisan`.
+The line in the [README](../README.md#quick-start) downloads the release for your system, compares its checksum, puts the
+program into `~/.local/bin`, on Windows into `%LOCALAPPDATA%\Programs\rrtisan`, and starts it. If that folder is not in your
+`PATH` yet, the script adds it, on Linux and macOS with one line in the file that your shell reads, such as `~/.bashrc` or
+`~/.zshrc`. New terminals then know `rrtisan`.
 
 | Setting | Meaning |
 | :--- | :--- |
 | `RRTISAN_VERSION` | Another release, such as `0.1.0`. |
 | `RRTISAN_BIN_DIR` | Another folder. |
 | `RRTISAN_BASE_URL` | Another place with the files, such as a mirror. |
+| `RRTISAN_NO_START` | Anything here: it is installed and not started, as also in a script, where no terminal is. |
 
 ```bash
-curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.2.0/rrtisan-0.2.0-installer.sh | RRTISAN_BIN_DIR="$HOME/bin" sh
+curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.3.0/rrtisan-0.3.0-installer.sh | RRTISAN_BIN_DIR="$HOME/bin" sh
 ```
 
-The `export` line of the README is for the terminal that is open. To keep it, add it to `~/.profile`, or to `~/.zshrc` on
-macOS. On Windows the script adds the folder to your user path, which every new terminal gets.
+A folder that you name yourself is not added to the `PATH`.
+
+## With Docker
+
+The image `ghcr.io/kanggu12/rrtisan` has the Linux program of the release and nothing else, for x64 and arm64. Without a
+command it serves the pages, and it takes every other command as well:
+
+```bash
+docker run --rm -p 8797:8797 ghcr.io/kanggu12/rrtisan                      # the pages, at http://localhost:8797
+docker run --rm ghcr.io/kanggu12/rrtisan bench city                        # a command
+docker run --rm -v "$PWD:/maps" ghcr.io/kanggu12/rrtisan run my.rrtmap     # with a map from this folder
+```
+
+Commands that write files need your user, as in `docker run --user "$(id -u)" ...`. `ghcr.io/kanggu12/rrtisan:X.Y.Z` is
+one release, and the name alone the newest.
 
 ## By hand
 
@@ -45,12 +63,31 @@ The Linux files are linked statically and run on every distribution. The example
 The programs are not signed. macOS blocks one that was downloaded with a browser until you run `xattr -d
 com.apple.quarantine rrtisan`, and Windows may ask before it starts one for the first time.
 
+## On another machine
+
+A large comparison may run on a computer with more cores while you look at it on yours. Through SSH it needs nothing more:
+
+```bash
+ssh -L 8797:localhost:8797 server rrtisan serve --no-open        # and open http://localhost:8797 here
+```
+
+With `--listen` the pages answer other machines directly. Whoever reaches the port can then use them, as there are no
+accounts:
+
+```bash
+rrtisan serve --no-open --listen 0.0.0.0                         # at http://ADDRESS:8797
+rrtisan serve --no-open --listen 0.0.0.0 --name lab.example.org  # and at http://lab.example.org:8797
+```
+
+The server refuses names that it was not told, so that no page from elsewhere can use it through your browser.
+
 ## Checking a download
 
 `rrtisan-X.Y.Z-checksums.txt` has the SHA-256 of every file. GitHub also keeps a signed record of where each was built:
 
 ```bash
 gh attestation verify rrtisan-X.Y.Z-linux-x64.tar.gz --repo kanggu12/rrtisan
+gh attestation verify oci://ghcr.io/kanggu12/rrtisan:X.Y.Z --repo kanggu12/rrtisan
 ```
 
 ## From the source
@@ -67,8 +104,8 @@ target/release/rrtisan
 
 ## Upgrading and removing
 
-The script of a newer release replaces the program. To remove it, delete the file, and on Windows also the folder
-`%LOCALAPPDATA%\Programs\rrtisan` and its entry in your user path:
+The script of a newer release replaces the program. To remove it, delete the file, and the two lines that the script added
+to the file of your shell. On Windows delete the folder `%LOCALAPPDATA%\Programs\rrtisan` and its entry in your user path.
 
 ```bash
 rm ~/.local/bin/rrtisan
