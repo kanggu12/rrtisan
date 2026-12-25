@@ -1,0 +1,23 @@
+[workspace]
+resolver = "3"
+members = ["crates/engine"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+authors = ["J.-G. Kang"]
+
+# Planning times are what this program measures: it is built for speed, and for the same speed on every build.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+# Tests run whole planners; without optimization they take minutes.
+[profile.dev]
+opt-level = 2
+
+[profile.test]
+opt-level = 2

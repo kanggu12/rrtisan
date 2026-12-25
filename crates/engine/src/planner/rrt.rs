@@ -1,0 +1,298 @@
+//! The RRT family: one or two trees, with or without the best parent, with or without ancestors.
+//!
+//! The nine members differ in three switches only, so they share every other line, and a difference in a
+//! comparison comes from the idea and not from the code. In maps with moving obstacles the nodes are events, a
+//! branch must lead forward in time within the speed limit, and the cost is the kinetic action.
+
+use super::{Ctx, NONE, Tree};
+use crate::math::Event;
+
+#[derive(Clone, Copy)]
+pub struct Kind {
+    /// Two trees that run toward each other.
+    pair: bool,
+    /// Best parent and rewiring among the neighbours.
+    star: bool,
+    /// Generations of ancestors that are tried as parents.
+    up: usize,
+}
+
+pub fn plan(c: &mut Ctx, id: &str) {
+    let all = usize::MAX;
+    let depth = if c.set.depth == 0 { all } else { c.set.depth };
+    let k = match id {
+        "rrt" => Kind { pair: false, star: false, up: 0 },
+        "rrt-connect" => Kind { pair: true, star: false, up: 0 },
+        "tri-rrt" => Kind { pair: false, star: false, up: all },
+        "tri-rrt-connect" => Kind { pair: true, star: false, up: all },
+        "rrt-star-connect" => Kind { pair: true, star: true, up: 0 },
+        "quick-rrt-star" => Kind { pair: false, star: true, up: depth },
+        "quick-rrt-star-connect" => Kind { pair: true, star: true, up: depth },
+        "informed-rrt-star" => {
+            c.set.informed = true;
+            Kind { pair: false, star: true, up: 0 }
+        }
+        _ => Kind { pair: false, star: true, up: 0 },
+    };
+    if k.pair { two(c, k) } else { one(c, k) }
+}
+
+/// Radius in which a tree of this size looks for neighbours. It shrinks as the tree becomes dense.
+fn radius(c: &Ctx, t: &Tree) -> f64 {
+    let n = t.e.len() as f64;
+    let dim = (c.w.dim + c.w.moving as usize) as f64;
+    let share = libm::log(n.max(2.0)) / n.max(2.0);
+    let root = match dim as usize {
+        2 => share.sqrt(),
+        3 => libm::cbrt(share),
+        _ => share.sqrt().sqrt(),
+    };
+    (c.val.gamma * root).min(c.val.reach)
+}
+
+/// The end of a branch of at most one step from `a` toward `b`, and whether it reaches `b`.
+fn steer(c: &Ctx, a: Event, b: Event) -> (Event, bool) {
+    // In time a step takes as long as its length does at a fifth of the greatest speed.
+    let far = (b.q - a.q).len().max(if c.w.moving { (b.t - a.t).abs() * c.w.vmax * 0.2 } else { 0.0 });
+    if far <= c.val.step { (b, true) } else { (a.lerp(b, c.val.step / far), false) }
+}
+
+/// Adds the way from a node toward `to`, if it is free. Returns the new node and whether it is `to`.
+fn extend(c: &mut Ctx, t: &mut Tree, k: Kind, to: Event) -> Option<(u32, bool)> {
+    let near = t.nearest(c, to)?;
+    let from = t.e[near as usize];
+    let (new, there) = steer(c, from, to);
+    if new.gap2(from) < 1e-24 {
+        // The target is a node already.
+        return Some((near, there));
+    }
+    if !t.free(c, from, new) {
+        return None;
+    }
+    if !k.star {
+        let mut parent = near;
+        for _ in 0..k.up {
+            let up = t.parent[parent as usize];
+            // The first ancestor out of sight ends the climb, as in the original method.
+            if up == NONE || !t.causal(c.w, t.e[up as usize], new) || !t.free(c, t.e[up as usize], new) {
+                break;
+            }
+            parent = up;
+        }
+        let cost = t.cost[parent as usize] + t.step_cost(c.w, t.e[parent as usize], new);
+        return Some((t.add(c, new, parent, cost), there));
+    }
+
+    let r = radius(c, t);
+    let mut around = Vec::new();
+    t.kd.within(&c.point(new), r, &mut around);
+    if let Some(tr) = &mut c.trace {
+        tr.ring(new, r);
+    }
+    // Candidates for the parent, cheapest first: the first free one is the best, and the rest need no check.
+    let mut from: Vec<(f64, u32)> = Vec::with_capacity(around.len() + 1);
+    let consider = |i: u32, from: &mut Vec<(f64, u32)>| {
+        let e = t.e[i as usize];
+        if t.causal(c.w, e, new) {
+            from.push((t.cost[i as usize] + t.step_cost(c.w, e, new), i));
+        }
+    };
+    consider(near, &mut from);
+    for &i in &around {
+        let mut j = i;
+        for _ in 0..=k.up {
+            consider(j, &mut from);
+            j = t.parent[j as usize];
+            if j == NONE {
+                break;
+            }
+        }
+    }
+    from.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    from.dedup_by_key(|x| x.1);
+    let &(cost, parent) = from.iter().find(|&&(_, i)| i == near || t.free(c, t.e[i as usize], new))?;
+    let id = t.add(c, new, parent, cost);
+
+    // The new node, and in Quick-RRT* its ancestors, may be better parents for the neighbours.
+    let mut roots = vec![id];
+    let mut j = parent;
+    for _ in 0..k.up {
+        if j == NONE {
+            break;
+        }
+        roots.push(j);
+        j = t.parent[j as usize];
+    }
+    for &i in &around {
+        if i == parent {
+            continue;
+        }
+        let e = t.e[i as usize];
+        for &q in &roots {
+            let f = t.e[q as usize];
+            if q == i || !t.causal(c.w, f, e) {
+                continue;
+            }
+            let cost = t.cost[q as usize] + t.step_cost(c.w, f, e);
+            // The margin keeps rounding from turning a branch in circles.
+            if cost < t.cost[i as usize] * (1.0 - 1e-12) && t.free(c, f, e) {
+                t.rehang(c, i, q, cost);
+            }
+        }
+    }
+    Some((id, there))
+}
+
+fn one(c: &mut Ctx, k: Kind) {
+    let goal = c.w.goal;
+    let mut t = Tree::new(c, c.w.start, false);
+    let mut end = NONE;
+    while c.next() {
+        // Once the goal is a node, going there again would only add copies of it.
+        let to = if end == NONE && c.set.goal_bias > 0.0 && c.rng.unit() < c.set.goal_bias { goal } else { c.sample() };
+        let Some((new, _)) = extend(c, &mut t, k, to) else { continue };
+        let e = t.e[new as usize];
+        if end == NONE {
+            if e == goal {
+                end = new;
+            } else if steer(c, e, goal).1 && t.causal(c.w, e, goal) && t.free(c, e, goal) {
+                let up = climb(c, &t, k, new, goal);
+                let cost = t.cost[up as usize] + t.step_cost(c.w, t.e[up as usize], goal);
+                end = t.add(c, goal, up, cost);
+            }
+        } else if new != end && steer(c, e, goal).1 && t.causal(c.w, e, goal) {
+            // The goal is a node like any other; one that is out of the radius still gets its chance.
+            let cost = t.cost[new as usize] + t.step_cost(c.w, e, goal);
+            if cost < t.cost[end as usize] * (1.0 - 1e-12) && t.free(c, e, goal) {
+                let up = climb(c, &t, k, new, goal);
+                let cost = t.cost[up as usize] + t.step_cost(c.w, t.e[up as usize], goal);
+                t.rehang(c, end, up, cost);
+            }
+        }
+        if end != NONE && t.cost[end as usize] < c.best_cost {
+            let mut p = t.trail(end);
+            p.reverse();
+            let cost = c.w.path_cost(&p);
+            c.offer(p, cost);
+        }
+        if c.done() {
+            break;
+        }
+    }
+}
+
+/// The farthest ancestor in sight of `to`, for the triangular methods.
+fn climb(c: &Ctx, t: &Tree, k: Kind, mut i: u32, to: Event) -> u32 {
+    if k.star {
+        return i;
+    }
+    for _ in 0..k.up {
+        let up = t.parent[i as usize];
+        if up == NONE || !t.causal(c.w, t.e[up as usize], to) || !t.free(c, t.e[up as usize], to) {
+            break;
+        }
+        i = up;
+    }
+    i
+}
+
+fn two(c: &mut Ctx, k: Kind) {
+    let mut a = Tree::new(c, c.w.start, false);
+    let mut b = Tree::new(c, c.w.goal, true);
+    grow(c, k, &mut a, &mut b);
+}
+
+/// Grows two trees until they meet, or longer if the run goes on.
+pub fn grow(c: &mut Ctx, k: Kind, a: &mut Tree, b: &mut Tree) {
+    // Pairs of nodes at the same event, one of each tree. Rewiring can make an old pair the best one.
+    let mut joins: Vec<(u32, u32)> = Vec::new();
+    let mut forward = true;
+    while c.next() {
+        let to = c.sample();
+        let (t, o) = if forward { (&mut *a, &mut *b) } else { (&mut *b, &mut *a) };
+        if let Some((new, _)) = extend(c, t, k, to) {
+            let e = t.e[new as usize];
+            // The other tree runs toward the new node until it arrives or something is in the way.
+            let mut last = NONE;
+            while let Some((m, there)) = extend(c, o, k, e) {
+                if there {
+                    joins.push(if forward { (new, m) } else { (m, new) });
+                    break;
+                }
+                if m == last || c.stopped() {
+                    break;
+                }
+                last = m;
+            }
+        }
+        // The best pair now, not only the newest.
+        let sum = |j: &(u32, u32)| a.cost[j.0 as usize] + b.cost[j.1 as usize];
+        if let Some(j) = joins.iter().copied().min_by(|x, y| sum(x).total_cmp(&sum(y)))
+            && sum(&j) < c.best_cost * (1.0 - 1e-12)
+        {
+            let mut p = a.trail(j.0);
+            p.reverse();
+            p.extend(b.trail(j.1).into_iter().skip(1));
+            if k.up > 0 && !k.star {
+                p = merged(c, p);
+            }
+            let cost = c.w.path_cost(&p);
+            c.offer(p, cost);
+        }
+        if joins.len() > 512 {
+            joins.sort_by(|x, y| sum(x).total_cmp(&sum(y)));
+            joins.truncate(64);
+        }
+        if c.done() {
+            return;
+        }
+        forward = !forward;
+    }
+}
+
+/// Triangular RRT-Connect appends the second tree to the first node by node, and every appended node climbs too.
+fn merged(c: &Ctx, p: Vec<Event>) -> Vec<Event> {
+    let mut out: Vec<Event> = Vec::new();
+    for e in p {
+        while out.len() >= 2 && c.probe.free(out[out.len() - 2], e) {
+            out.pop();
+        }
+        out.push(e);
+    }
+    out
+}
+
+pub const CONNECT: Kind = Kind { pair: true, star: false, up: 0 };
+
+/// One fresh pair of trees, grown until they meet. The path is returned and not offered.
+pub fn restart(c: &mut Ctx) -> Option<Vec<Event>> {
+    if let Some(t) = &mut c.trace {
+        t.clear();
+    }
+    let mut a = Tree::new(c, c.w.start, false);
+    let mut b = Tree::new(c, c.w.goal, true);
+    let mut forward = true;
+    while c.next() {
+        let to = c.sample();
+        let (t, o) = if forward { (&mut a, &mut b) } else { (&mut b, &mut a) };
+        if let Some((new, _)) = extend(c, t, CONNECT, to) {
+            let e = t.e[new as usize];
+            let mut last = NONE;
+            while let Some((m, there)) = extend(c, o, CONNECT, e) {
+                if there {
+                    let (i, j) = if forward { (new, m) } else { (m, new) };
+                    let mut p = a.trail(i);
+                    p.reverse();
+                    p.extend(b.trail(j).into_iter().skip(1));
+                    return Some(p);
+                }
+                if m == last {
+                    break;
+                }
+                last = m;
+            }
+        }
+        forward = !forward;
+    }
+    None
+}

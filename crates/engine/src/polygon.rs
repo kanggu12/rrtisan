@@ -1,0 +1,475 @@
+//! Flat polygons: union, growth by a radius, and the cut into convex parts.
+//!
+//! Everywhere in this file the solid lies to the left of a ring's edges: outer rings run counterclockwise and
+//! the rings of holes clockwise.
+
+use i_overlay::core::fill_rule::FillRule;
+use i_overlay::core::overlay_rule::OverlayRule;
+use i_overlay::float::overlay::FloatOverlay;
+
+pub type P2 = [f64; 2];
+
+/// How far a convex part reaches across the seam to the next one, so that no path slips through between them.
+pub const SEAM: f64 = 1e-7;
+
+/// An outer ring and the holes in it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Region {
+    pub outer: Vec<P2>,
+    pub holes: Vec<Vec<P2>>,
+}
+
+/// Half-plane `n · x <= d`; `seam` marks the cut to a neighbouring part, which is no border of the solid.
+#[derive(Clone, Copy, Debug)]
+pub struct Line {
+    pub n: P2,
+    pub d: f64,
+    pub seam: bool,
+}
+
+#[inline]
+fn sub(a: P2, b: P2) -> P2 {
+    [a[0] - b[0], a[1] - b[1]]
+}
+
+#[inline]
+fn dot(a: P2, b: P2) -> f64 {
+    a[0] * b[0] + a[1] * b[1]
+}
+
+/// Positive if `c` lies to the left of the line from `a` to `b`.
+#[inline]
+pub fn turn(a: P2, b: P2, c: P2) -> f64 {
+    let (u, v) = (sub(b, a), sub(c, a));
+    u[0] * v[1] - u[1] * v[0]
+}
+
+fn unit(a: P2) -> P2 {
+    let l = dot(a, a).sqrt();
+    if l > 0.0 { [a[0] / l, a[1] / l] } else { [0.0, 0.0] }
+}
+
+pub fn area(r: &[P2]) -> f64 {
+    let n = r.len();
+    (0..n).map(|i| r[i][0] * r[(i + 1) % n][1] - r[(i + 1) % n][0] * r[i][1]).sum::<f64>() / 2.0
+}
+
+/// Outward normal of the edge from `a` to `b`.
+fn normal(a: P2, b: P2) -> P2 {
+    let d = unit(sub(b, a));
+    [d[1], -d[0]]
+}
+
+/// The ring without repeated corners and without corners that do not turn, in the given sense of rotation.
+fn tidy(r: &[P2], left: bool) -> Vec<P2> {
+    let mut p: Vec<P2> = r.to_vec();
+    loop {
+        let n = p.len();
+        if n < 3 {
+            return Vec::new();
+        }
+        // One at a time: taking one out may make its neighbour straight.
+        let flat = (0..n).find(|&i| {
+            let (a, b, c) = (p[(i + n - 1) % n], p[i], p[(i + 1) % n]);
+            let long = dot(sub(c, a), sub(c, a)).sqrt();
+            sub(a, b) == [0.0, 0.0] || turn(a, b, c).abs() <= 1e-12 * long.max(1e-9) * dot(sub(b, a), sub(b, a)).sqrt()
+        });
+        match flat {
+            Some(i) => p.remove(i),
+            None => break,
+        };
+    }
+    if (area(&p) > 0.0) != left {
+        p.reverse();
+    }
+    p
+}
+
+impl Region {
+    /// A region from rings as people write them: any sense of rotation, with superfluous corners.
+    pub fn new(outer: &[P2], holes: &[Vec<P2>]) -> Option<Region> {
+        let outer = tidy(outer, true);
+        let holes = holes.iter().map(|h| tidy(h, false)).filter(|h| h.len() > 2).collect();
+        (outer.len() > 2).then_some(Region { outer, holes })
+    }
+
+    pub fn rings(&self) -> impl Iterator<Item = &Vec<P2>> {
+        std::iter::once(&self.outer).chain(&self.holes)
+    }
+
+    /// Whether the point is in the solid; on the border either answer is possible.
+    pub fn contains(&self, p: P2) -> bool {
+        let mut odd = false;
+        for r in self.rings() {
+            for i in 0..r.len() {
+                let (a, b) = (r[i], r[(i + 1) % r.len()]);
+                // The half-open test counts a corner on the ray once.
+                if (a[1] > p[1]) != (b[1] > p[1]) && (turn(a, b, p) > 0.0) == (b[1] > a[1]) {
+                    odd = !odd;
+                }
+            }
+        }
+        odd
+    }
+
+    /// Whether two edges of the same outline cross: such a drawing has no clear inside.
+    pub fn crosses_itself(&self) -> bool {
+        let e: Vec<(usize, usize, P2, P2)> = self
+            .rings()
+            .enumerate()
+            .flat_map(|(k, r)| (0..r.len()).map(move |i| (k, i, r[i], r[(i + 1) % r.len()])))
+            .collect();
+        for (x, &(k, i, a, b)) in e.iter().enumerate() {
+            for &(l, j, c, d) in &e[x + 1..] {
+                let n = if k == 0 { self.outer.len() } else { self.holes[k - 1].len() };
+                // Edges that follow each other share a corner.
+                if k == l && (j == i + 1 || (i == 0 && j == n - 1)) {
+                    continue;
+                }
+                if turn(a, b, c) * turn(a, b, d) <= 0.0 && turn(c, d, a) * turn(c, d, b) <= 0.0 {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    pub fn is_convex(&self) -> bool {
+        let r = &self.outer;
+        let n = r.len();
+        self.holes.is_empty() && (0..n).all(|i| turn(r[i], r[(i + 1) % n], r[(i + 2) % n]) >= 0.0)
+    }
+
+    /// All corners at which the solid is convex, with the normals of the edge before and after.
+    pub fn corners(&self) -> Vec<(P2, P2, P2)> {
+        let mut out = Vec::new();
+        for r in self.rings() {
+            let n = r.len();
+            for i in 0..n {
+                let (a, b, c) = (r[(i + n - 1) % n], r[i], r[(i + 1) % n]);
+                if turn(a, b, c) > 0.0 {
+                    out.push((b, normal(a, b), normal(b, c)));
+                }
+            }
+        }
+        out
+    }
+
+    /// Convex parts that together cover the solid exactly, apart from the small overlap at the seams.
+    pub fn parts(&self) -> Vec<Vec<Line>> {
+        let (pts, next, prev) = self.linked();
+        let mut polys = clip_ears(&pts, self.bridged(&pts));
+        join_convex(&pts, &mut polys);
+        polys
+            .iter()
+            .map(|f| {
+                let n = f.len();
+                let mut lines: Vec<Line> = Vec::new();
+                let line = |a: usize, b: usize, seam: bool| {
+                    let m = normal(pts[a], pts[b]);
+                    Line { n: m, d: dot(m, pts[a]), seam }
+                };
+                for i in 0..n {
+                    let (a, b) = (f[i], f[(i + 1) % n]);
+                    lines.push(line(a, b, next[a] != b));
+                }
+                for i in 0..n {
+                    let (a, v, b) = (f[(i + n - 1) % n], f[i], f[(i + 1) % n]);
+                    let seam = next[a] != v || next[v] != b;
+                    // Where a seam ends at a convex corner, the overlap would poke out of the solid. The two
+                    // borders that meet there hold it back; the part lies on their inner side anyway.
+                    if seam && turn(pts[prev[v]], pts[v], pts[next[v]]) > 0.0 {
+                        for (x, y) in [(prev[v], v), (v, next[v])] {
+                            if !(0..n).any(|k| f[k] == x && f[(k + 1) % n] == y) {
+                                lines.push(line(x, y, false));
+                            }
+                        }
+                    }
+                }
+                lines
+            })
+            .collect()
+    }
+
+    /// All corners in one list, each with the one after and before it on its ring.
+    fn linked(&self) -> (Vec<P2>, Vec<usize>, Vec<usize>) {
+        let (mut pts, mut next, mut prev) = (Vec::new(), Vec::new(), Vec::new());
+        for r in self.rings() {
+            let (o, n) = (pts.len(), r.len());
+            pts.extend(r);
+            next.extend((0..n).map(|i| o + (i + 1) % n));
+            prev.extend((0..n).map(|i| o + (i + n - 1) % n));
+        }
+        (pts, next, prev)
+    }
+
+    /// One ring through all corners: every hole is tied to the outside by a cut that is walked twice.
+    fn bridged(&self, pts: &[P2]) -> Vec<usize> {
+        let mut ring: Vec<usize> = (0..self.outer.len()).collect();
+        let mut o = self.outer.len();
+        let mut holes: Vec<Vec<usize>> = Vec::new();
+        for h in &self.holes {
+            holes.push((o..o + h.len()).collect());
+            o += h.len();
+        }
+        let right = |h: &Vec<usize>| h.iter().copied().max_by(|&a, &b| pts[a][0].total_cmp(&pts[b][0])).unwrap();
+        // From right to left, so that a cut never has to pass a hole that is not tied yet.
+        holes.sort_by(|a, b| pts[right(b)][0].total_cmp(&pts[right(a)][0]));
+        for h in holes {
+            let m = right(&h);
+            // The nearest corner of the ring that is seen from the hole's rightmost one.
+            let mut order: Vec<usize> = (0..ring.len()).collect();
+            let far = |i: usize| dot(sub(pts[ring[i]], pts[m]), sub(pts[ring[i]], pts[m]));
+            order.sort_by(|&a, &b| far(a).total_cmp(&far(b)));
+            let clear = |i: usize| {
+                let (a, b) = (pts[m], pts[ring[i]]);
+                let n = ring.len();
+                // Into the solid at the ring's corner, which decides between the two copies of a cut's end.
+                let (p, q) = (pts[ring[(i + n - 1) % n]], pts[ring[(i + 1) % n]]);
+                let wide = turn(p, b, q) <= 0.0;
+                let into = if wide { turn(p, b, a) > 0.0 || turn(b, q, a) > 0.0 } else { turn(p, b, a) > 0.0 && turn(b, q, a) > 0.0 };
+                let blocks = |c: P2, d: P2| {
+                    c != b && d != b && c != a && d != a && turn(a, b, c) * turn(a, b, d) <= 0.0 && turn(c, d, a) * turn(c, d, b) <= 0.0
+                };
+                into && (0..n).all(|k| !blocks(pts[ring[k]], pts[ring[(k + 1) % n]]))
+                    && (0..h.len()).all(|k| !blocks(pts[h[k]], pts[h[(k + 1) % h.len()]]))
+            };
+            let i = order.iter().copied().find(|&i| clear(i)).unwrap_or(order[0]);
+            let at = h.iter().position(|&x| x == m).unwrap();
+            let mut tie: Vec<usize> = (0..=h.len()).map(|k| h[(at + k) % h.len()]).collect();
+            tie.push(ring[i]);
+            ring.splice(i + 1..i + 1, tie);
+        }
+        ring
+    }
+
+    /// The region grown by `r` on all sides, as straight edges around the exact rounded one. Growing may join
+    /// arms of one region or close a gap, so the result can have other holes than the original.
+    pub fn grown(&self, r: f64) -> Vec<Region> {
+        if r <= 0.0 {
+            return vec![self.clone()];
+        }
+        let mut rings: Vec<Vec<P2>> = Vec::new();
+        for g in self.rings() {
+            let n = g.len();
+            let mut out = Vec::new();
+            for i in 0..n {
+                let (a, b, c) = (g[(i + n - 1) % n], g[i], g[(i + 1) % n]);
+                let (n0, n1) = (normal(a, b), normal(b, c));
+                if turn(a, b, c) > 0.0 {
+                    round(b, n0, n1, r, &mut out);
+                } else {
+                    // Back through the corner: the small loop that this makes has the wrong sense and is dropped.
+                    out.extend([[b[0] + n0[0] * r, b[1] + n0[1] * r], b, [b[0] + n1[0] * r, b[1] + n1[1] * r]]);
+                }
+            }
+            rings.push(out);
+        }
+        combine(&rings, &[], OverlayRule::Subject, FillRule::Positive)
+    }
+}
+
+/// Corners of straight edges around the arc from normal `n0` to `n1`: one if the turn is mild, more if a single
+/// corner would stick out by more than half the radius.
+fn round(b: P2, n0: P2, n1: P2, r: f64, out: &mut Vec<P2>) {
+    let mut m = unit([n0[0] + n1[0], n0[1] + n1[1]]);
+    if m == [0.0, 0.0] {
+        // A full turn: straight on.
+        m = [-n0[1], n0[0]];
+    }
+    let c = dot(m, n0);
+    if c * 1.5 > 1.0 {
+        out.push([b[0] + m[0] * r / c, b[1] + m[1] * r / c]);
+    } else {
+        round(b, n0, m, r, out);
+        round(b, m, n1, r, out);
+    }
+}
+
+fn combine(a: &[Vec<P2>], b: &[Vec<P2>], how: OverlayRule, fill: FillRule) -> Vec<Region> {
+    let mut o = FloatOverlay::<P2, i64>::from_subj_and_clip(&a.to_vec(), &b.to_vec());
+    o.overlay(how, fill)
+        .into_iter()
+        .filter_map(|s| {
+            let mut c = s.into_iter();
+            Region::new(&c.next()?, &c.collect::<Vec<_>>())
+        })
+        .collect()
+}
+
+/// All regions as one drawing, without overlaps.
+pub fn union(all: &[Region]) -> Vec<Region> {
+    let rings: Vec<Vec<P2>> = all.iter().flat_map(|r| r.rings().cloned()).collect();
+    combine(&rings, &[], OverlayRule::Subject, FillRule::Positive)
+}
+
+/// What is left of `a` when `b` is taken away.
+pub fn minus(a: &[Region], b: &[Region]) -> Vec<Region> {
+    let rings = |v: &[Region]| v.iter().flat_map(|r| r.rings().cloned()).collect::<Vec<_>>();
+    combine(&rings(a), &rings(b), OverlayRule::Difference, FillRule::Positive)
+}
+
+/// Cuts a simple ring into triangles by taking off one corner after the other.
+fn clip_ears(pts: &[P2], mut ring: Vec<usize>) -> Vec<Vec<usize>> {
+    let mut out = Vec::new();
+    while ring.len() > 3 {
+        let n = ring.len();
+        let ear = |i: usize| -> Option<f64> {
+            let (a, b, c) = (pts[ring[(i + n - 1) % n]], pts[ring[i]], pts[ring[(i + 1) % n]]);
+            let size = turn(a, b, c);
+            if size <= 0.0 {
+                return None;
+            }
+            // No other corner in the triangle; copies of its own corners do not count.
+            let held = |p: P2| p != a && p != b && p != c && turn(a, b, p) >= 0.0 && turn(b, c, p) >= 0.0 && turn(c, a, p) >= 0.0;
+            if ring.iter().any(|&k| held(pts[k])) {
+                return None;
+            }
+            // Prefer well-shaped triangles: the area against the longest side.
+            let side = [sub(b, a), sub(c, b), sub(a, c)].iter().map(|&v| dot(v, v)).fold(0.0, f64::max);
+            Some(size / side)
+        };
+        let mut best: Option<(usize, f64)> = None;
+        for i in 0..n {
+            if let Some(q) = ear(i)
+                && best.is_none_or(|b| q > b.1)
+            {
+                best = Some((i, q));
+            }
+        }
+        match best {
+            Some((i, _)) => {
+                out.push(vec![ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]]);
+                ring.remove(i);
+            }
+            None => {
+                // Only corners without area are left: take off the flattest.
+                let i = (0..n)
+                    .min_by(|&i, &j| {
+                        let t = |i: usize| turn(pts[ring[(i + n - 1) % n]], pts[ring[i]], pts[ring[(i + 1) % n]]).abs();
+                        t(i).total_cmp(&t(j))
+                    })
+                    .unwrap();
+                ring.remove(i);
+            }
+        }
+    }
+    if ring.len() == 3 && turn(pts[ring[0]], pts[ring[1]], pts[ring[2]]) > 0.0 {
+        out.push(ring);
+    }
+    out
+}
+
+/// Joins neighbours as long as the result is convex (Hertel and Mehlhorn). At most four times the least number
+/// of parts remain.
+fn join_convex(pts: &[P2], polys: &mut Vec<Vec<usize>>) {
+    'again: loop {
+        for i in 0..polys.len() {
+            for k in 0..polys[i].len() {
+                let (a, b) = (polys[i][k], polys[i][(k + 1) % polys[i].len()]);
+                let twin = |g: &Vec<usize>| (0..g.len()).position(|m| g[m] == b && g[(m + 1) % g.len()] == a);
+                let Some((j, m)) = polys.iter().enumerate().skip(i + 1).find_map(|(j, g)| twin(g).map(|m| (j, m))) else { continue };
+                let (f, g) = (&polys[i], &polys[j]);
+                // Around f from b to a, then around g from a to b.
+                let mut u: Vec<usize> = (0..f.len()).map(|x| f[(k + 1 + x) % f.len()]).collect();
+                u.extend((2..g.len()).map(|x| g[(m + x) % g.len()]));
+                let n = u.len();
+                if (0..n).all(|x| turn(pts[u[x]], pts[u[(x + 1) % n]], pts[u[(x + 2) % n]]) > 0.0) {
+                    polys[i] = u;
+                    polys.remove(j);
+                    continue 'again;
+                }
+            }
+        }
+        return;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::math::Rng;
+
+    /// Whether the parts say the same about a point as the ring itself.
+    fn agree(r: &Region, seed: u64) {
+        let parts = r.parts();
+        assert!(!parts.is_empty());
+        let mut g = Rng::new(seed);
+        let (lo, hi) = r.outer.iter().fold(([f64::MAX; 2], [f64::MIN; 2]), |(l, h), p| {
+            ([l[0].min(p[0]), l[1].min(p[1])], [h[0].max(p[0]), h[1].max(p[1])])
+        });
+        for _ in 0..4000 {
+            let p = [g.range(lo[0] - 1.0, hi[0] + 1.0), g.range(lo[1] - 1.0, hi[1] + 1.0)];
+            let slack = |l: &Line| if l.seam { SEAM } else { 0.0 };
+            let inside = parts.iter().any(|f| f.iter().all(|l| dot(l.n, p) - l.d <= slack(l)));
+            assert_eq!(inside, r.contains(p), "{p:?}");
+        }
+    }
+
+    /// A star-shaped outline with corners in and out.
+    fn star(g: &mut Rng, n: usize, c: P2, s: f64) -> Vec<P2> {
+        (0..n)
+            .map(|i| {
+                let a = 6.283185307179586 * i as f64 / n as f64;
+                let r = s * g.range(0.3, 1.0);
+                [c[0] + r * libm::cos(a), c[1] + r * libm::sin(a)]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn parts_cover_the_solid_and_nothing_else() {
+        let mut g = Rng::new(2);
+        for k in 0..60 {
+            let r = Region::new(&star(&mut g, 5 + k, [40.0, -10.0], 30.0), &[]).unwrap();
+            agree(&r, k as u64);
+        }
+        // A frame with two holes, one behind the other.
+        let sq = |x: f64, y: f64, s: f64| vec![[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
+        agree(&Region::new(&sq(0.0, 0.0, 20.0), &[sq(2.0, 4.0, 5.0), sq(11.0, 5.0, 6.0)]).unwrap(), 7);
+    }
+
+    #[test]
+    fn a_convex_outline_stays_in_one_piece() {
+        let r = Region::new(&[[0.0, 0.0], [4.0, 0.0], [5.0, 3.0], [2.0, 5.0], [-1.0, 2.0]], &[]).unwrap();
+        assert_eq!(r.parts().len(), 1);
+        assert!(r.is_convex() && r.parts()[0].iter().all(|l| !l.seam));
+    }
+
+    #[test]
+    fn growth_holds_every_disc_around_the_solid() {
+        let mut g = Rng::new(4);
+        for k in 0..30 {
+            let r = Region::new(&star(&mut g, 7 + k, [0.0, 0.0], 20.0), &[]).unwrap();
+            let big = r.grown(1.3);
+            for i in 0..r.outer.len() {
+                let (a, b) = (r.outer[i], r.outer[(i + 1) % r.outer.len()]);
+                for _ in 0..40 {
+                    let (s, d) = (g.unit(), g.ball(2).unit());
+                    let p = [a[0] + (b[0] - a[0]) * s + d.x * 1.2999, a[1] + (b[1] - a[1]) * s + d.y * 1.2999];
+                    assert!(big.iter().any(|q| q.contains(p)));
+                }
+            }
+            // And not much more than that.
+            assert!(big.iter().map(|q| area(&q.outer)).sum::<f64>() < area(&r.outer) + 1.3 * 1.5 * 40.0 * (7 + k) as f64);
+        }
+    }
+
+    #[test]
+    fn a_union_can_enclose_a_hole() {
+        let bar = |x: f64, y: f64, w: f64, h: f64| Region::new(&[[x, y], [x + w, y], [x + w, y + h], [x, y + h]], &[]).unwrap();
+        let u = union(&[bar(0., 0., 10., 2.), bar(0., 8., 10., 2.), bar(0., 0., 2., 10.), bar(8., 0., 2., 10.)]);
+        assert_eq!((u.len(), u[0].holes.len()), (1, 1));
+        assert!(!u[0].contains([5.0, 5.0]) && u[0].contains([1.0, 5.0]));
+        agree(&u[0], 3);
+        let cut = minus(&[bar(0., 0., 10., 10.)], &[bar(4., -1., 2., 12.)]);
+        assert_eq!(cut.len(), 2);
+    }
+
+    #[test]
+    fn a_bow_tie_is_noticed() {
+        let r = Region { outer: vec![[0., 0.], [4., 4.], [4., 0.], [0., 4.]], holes: vec![] };
+        assert!(r.crosses_itself());
+        assert!(!Region::new(&[[0., 0.], [4., 0.], [4., 4.], [0., 4.]], &[]).unwrap().crosses_itself());
+    }
+}

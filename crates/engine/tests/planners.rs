@@ -1,0 +1,105 @@
+//! Whole runs on whole maps.
+
+use rrtisan_engine::math::v3;
+use rrtisan_engine::planner::{PLANNERS, Run, Settings, refuses, run};
+use rrtisan_engine::scene::{Motion, Obstacle, Pt, Scene};
+use rrtisan_engine::world::World;
+
+fn go(s: &Scene, set: &Settings) -> Run {
+    let w = World::new(s).unwrap();
+    let t = std::time::Instant::now();
+    let clock = move || t.elapsed().as_secs_f64() * 1e3;
+    run(s, &w, set, false, &clock, &|_| true).unwrap().0
+}
+
+/// Three walls with gaps and a block between them.
+fn walls() -> Scene {
+    let mut s = Scene::empty(2, v3(600.0, 600.0, 0.0));
+    let bar = |x: f64, y: f64, w: f64, h: f64| Obstacle { outline: vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]], ..Default::default() };
+    s.obstacles = vec![bar(150., 0., 30., 420.), bar(300., 180., 30., 420.), bar(450., 0., 30., 400.), bar(200., 450., 60., 60.)];
+    // An L that is not convex.
+    s.obstacles.push(Obstacle { outline: vec![[350., 60.], [430., 60.], [430., 90.], [380., 90.], [380., 160.], [350., 160.]], ..Default::default() });
+    (s.start, s.goal) = (Pt(v3(50., 50., 0.)), Pt(v3(560., 80., 0.)));
+    s
+}
+
+fn town() -> Scene {
+    Scene::read(include_str!("../../../examples/low-altitude-traffic.rrtmap")).unwrap()
+}
+
+#[test]
+fn every_planner_solves_the_walls_and_none_beats_the_exact_one() {
+    let s = walls();
+    let best = go(&s, &Settings { planner: "visibility-graph".into(), ..Default::default() });
+    assert!(best.verdict.ok, "{:?}", best.verdict);
+    let best = best.cost.unwrap();
+    for p in PLANNERS {
+        if refuses(p, &World::new(&s).unwrap()).is_some() {
+            continue;
+        }
+        for seed in 1..=5 {
+            for stop in [true, false] {
+                let r = go(&s, &Settings { planner: p.id.into(), seed, samples: if stop { 100_000 } else { 4000 }, stop_at_goal: stop, ..Default::default() });
+                let c = r.cost.unwrap_or(f64::NAN);
+                assert!(r.verdict.ok, "{} seed {seed}: {:?}", p.id, r.verdict);
+                assert!(c >= best * (1.0 - 1e-9), "{} seed {seed}: {c} below {best}", p.id);
+                if seed == 1 && !stop {
+                    println!("{:24} {:8.2} of {:8.2}  nodes {:6} checks {:7} {:7.2} ms", p.id, c, best, r.counts.nodes, r.counts.checks, r.counts.plan_ms);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn contact_rewiring_finds_the_exact_shortest_way() {
+    let s = walls();
+    let best = go(&s, &Settings { planner: "visibility-graph".into(), ..Default::default() }).cost.unwrap();
+    for seed in 1..=10 {
+        let r = go(&s, &Settings { planner: "contact".into(), seed, samples: 20_000, stop_at_goal: false, ..Default::default() });
+        assert!((r.cost.unwrap() - best).abs() < 1e-6 * best, "seed {seed}: {:?} {best}", r.cost);
+    }
+}
+
+#[test]
+fn every_planner_runs_among_moving_obstacles() {
+    let s = town();
+    for p in PLANNERS.iter().filter(|p| p.moving && p.space) {
+        let mut found = 0;
+        for seed in 1..=4 {
+            let r = go(&s, &Settings { planner: p.id.into(), seed, samples: 6000, stop_at_goal: false, ..Default::default() });
+            if r.cost.is_some() {
+                found += 1;
+                assert!(r.verdict.ok, "{} seed {seed}: {:?}", p.id, r.verdict);
+                assert!(r.cost.unwrap() > 456.4305, "{} {:?}", p.id, r.cost);
+            }
+            if seed == 1 {
+                println!("{:24} {:?} nodes {:6} checks {:7} {:7.2} ms", p.id, r.cost, r.counts.nodes, r.counts.checks, r.counts.plan_ms);
+            }
+        }
+        assert!(found >= 3, "{} found {found}", p.id);
+    }
+}
+
+#[test]
+fn equal_seeds_give_equal_runs() {
+    for s in [walls(), town()] {
+        for p in ["rrt-star", "quick-rrt-star-connect", "contact"] {
+            let set = Settings { planner: p.into(), samples: 1500, stop_at_goal: false, ..Default::default() };
+            assert_eq!(go(&s, &set).hash, go(&s, &set).hash);
+        }
+    }
+}
+
+#[test]
+fn a_flat_map_can_move_too() {
+    let mut s = walls();
+    s.duration = Some(10.0);
+    s.vehicle.speed = 400.0;
+    s.obstacles[3].motion = Some(Motion::Velocity(Pt(v3(10.0, -8.0, 0.0))));
+    for p in PLANNERS.iter().filter(|p| p.moving && p.flat) {
+        let r = go(&s, &Settings { planner: p.id.into(), samples: 30_000, stop_at_goal: false, ..Default::default() });
+        println!("{:24} {:?} {:7.2} ms", p.id, r.cost, r.counts.plan_ms);
+        assert!(r.verdict.ok, "{}: {:?}", p.id, r.verdict);
+    }
+}

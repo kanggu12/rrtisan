@@ -1,0 +1,5 @@
+* text=auto eol=lf
+# Maps are JSON: GitHub colours them and shows readable diffs.
+*.rrtmap linguist-language=JSON
+*.webp binary
+*.woff2 binary

@@ -1,0 +1,657 @@
+//! What all planners share: settings, samples, trees, the record of a run, and the list of planners.
+
+pub mod contact;
+pub mod graph;
+pub mod post;
+pub mod rrt;
+
+use crate::check::{Verdict, judge};
+use crate::kd::{Kd, P4};
+use crate::math::{Event, Rng, V3, ev, v3};
+use crate::scene::Scene;
+use crate::trace::Trace;
+use crate::world::{Probe, World};
+use serde::{Deserialize, Serialize};
+
+pub const NONE: u32 = u32::MAX;
+
+/// Settings of a run as the user gives them. What is left out is chosen from the map.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Settings {
+    pub planner: String,
+    pub seed: u64,
+    /// Greatest number of samples.
+    pub samples: usize,
+    /// Greatest planning time in milliseconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time_ms: Option<f64>,
+    /// Stop at the first path instead of using all samples.
+    pub stop_at_goal: bool,
+    /// Greatest length of a new branch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step: Option<f64>,
+    /// Factor of the shrinking radius in which a new node looks for neighbours.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gamma: Option<f64>,
+    /// Upper limit of that radius.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reach: Option<f64>,
+    /// How many generations of ancestors Quick-RRT* tries; 0 stands for all.
+    pub depth: usize,
+    /// Share of samples that are the goal itself.
+    pub goal_bias: f64,
+    /// Draw again if a sample falls into an obstacle.
+    pub skip_blocked: bool,
+    /// Draw only samples that can shorten the best path.
+    pub informed: bool,
+    /// Improvement of the finished path: `none`, `shortcut`, `midpoint`, `bisect` or `contact`.
+    pub post: String,
+    /// `once`, `repeat`, or `fine` to repeat also after every new corner.
+    pub post_mode: String,
+    /// Triangles lower than this are left alone by `midpoint` and `bisect`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub epsilon: Option<f64>,
+    /// Cell size of the grid planners.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cell: Option<f64>,
+    /// Candidates per round of the contact planner.
+    pub batch: usize,
+    /// How the contact planner picks the candidate to rewire: `network`, `cost` or `random`.
+    pub ranking: String,
+}
+
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings {
+            planner: "rrt-connect".into(),
+            seed: 1,
+            samples: 2000,
+            time_ms: None,
+            stop_at_goal: true,
+            step: None,
+            gamma: None,
+            reach: None,
+            depth: 1,
+            goal_bias: 0.05,
+            skip_blocked: false,
+            informed: false,
+            post: "none".into(),
+            post_mode: "once".into(),
+            epsilon: None,
+            cell: None,
+            batch: 8,
+            ranking: "network".into(),
+        }
+    }
+}
+
+/// The settings with every gap filled.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Values {
+    pub step: f64,
+    pub gamma: f64,
+    pub reach: f64,
+    pub epsilon: f64,
+    pub cell: f64,
+    /// Length that counts as much as one second when distances between events are compared.
+    pub pace: f64,
+}
+
+impl Values {
+    pub fn of(w: &World, s: &Settings) -> Result<Values, String> {
+        let d = w.hi - w.lo;
+        let side = d.x.max(d.y);
+        let positive = |v: Option<f64>, name: &str| match v {
+            Some(x) if !(x > 0.0 && x.is_finite()) => Err(format!("{name} must be positive")),
+            v => Ok(v),
+        };
+        let step = positive(s.step, "step")?.unwrap_or(round(side * 0.05));
+        // A second counts as a small part of the way that the vehicle makes in it: events that are near in space
+        // are good parents even if they are some time apart.
+        let pace = if w.moving { w.vmax * 0.1 } else { 0.0 };
+        let dim = (w.dim + w.moving as usize) as f64;
+        // The bound for asymptotic optimality of RRT* with the volume of the whole map, and a tenth more.
+        let ball = [0.0, 2.0, std::f64::consts::PI, 4.18879020478639, 4.93480220054468][dim as usize];
+        let volume = w.volume * if w.moving { pace } else { 1.0 };
+        let gamma = 1.1 * libm::pow(2.0 * (1.0 + 1.0 / dim) * volume / ball, 1.0 / dim);
+        Ok(Values {
+            step,
+            gamma: positive(s.gamma, "gamma")?.unwrap_or(round(gamma)),
+            reach: positive(s.reach, "reach")?.unwrap_or(2.0 * step),
+            epsilon: positive(s.epsilon, "epsilon")?.unwrap_or(round(step / 3.0)),
+            cell: positive(s.cell, "cell")?.unwrap_or(round(side / if w.dim == 3 { 40.0 } else { 80.0 })),
+            pace,
+        })
+    }
+}
+
+/// Three significant digits: a proposal that people can read.
+fn round(x: f64) -> f64 {
+    let k = libm::pow(10.0, libm::floor(libm::log10(x)) - 2.0);
+    (x / k).round() * k
+}
+
+/// What a planner is, for menus, tables and documents.
+#[derive(Clone, Debug, Serialize)]
+pub struct Info {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// Where it comes from.
+    pub source: &'static str,
+    /// One sentence about how it works.
+    pub idea: &'static str,
+    /// Works with flat maps, with space, without and with moving obstacles.
+    pub flat: bool,
+    pub space: bool,
+    pub still: bool,
+    pub moving: bool,
+    /// Settings that it uses.
+    pub uses: &'static [&'static str],
+}
+
+const TREE: &[&str] = &["seed", "samples", "stop_at_goal", "step", "goal_bias", "skip_blocked", "informed"];
+const PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "skip_blocked", "informed"];
+const STAR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "goal_bias", "skip_blocked", "informed"];
+const STAR_PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "skip_blocked", "informed"];
+const QUICK: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "depth", "goal_bias", "skip_blocked", "informed"];
+const QUICK_PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "depth", "skip_blocked", "informed"];
+
+macro_rules! info {
+    ($id:literal, $name:literal, $source:literal, $idea:literal, $flat:literal $space:literal $still:literal $moving:literal, $uses:expr) => {
+        Info { id: $id, name: $name, source: $source, idea: $idea, flat: $flat == 1, space: $space == 1, still: $still == 1, moving: $moving == 1, uses: $uses }
+    };
+}
+
+pub const PLANNERS: &[Info] = &[
+    info!("rrt", "RRT", "LaValle 1998", "Grows a tree from the start toward random samples.", 1 1 1 1, TREE),
+    info!("rrt-connect", "RRT-Connect", "Kuffner and LaValle 2000", "Grows two trees, from start and goal, that run toward each other.", 1 1 1 1, PAIR),
+    info!("tri-rrt", "Triangular RRT", "Kang et al. 2021", "RRT whose new nodes hang from the farthest ancestor they can see.", 1 1 1 1, TREE),
+    info!("tri-rrt-connect", "Triangular RRT-Connect", "Kang et al. 2021", "RRT-Connect whose new nodes hang from the farthest ancestor they can see.", 1 1 1 1, PAIR),
+    info!("rrt-star", "RRT*", "Karaman and Frazzoli 2011", "RRT that picks the best parent nearby and rewires its neighbours.", 1 1 1 1, STAR),
+    info!("rrt-star-connect", "RRT*-Connect", "Klemm et al. 2015", "Two RRT* trees that run toward each other.", 1 1 1 1, STAR_PAIR),
+    info!("quick-rrt-star", "Quick-RRT*", "Jeong, Lee and Kim 2019", "RRT* that also tries the ancestors of its neighbours as parents.", 1 1 1 1, QUICK),
+    info!("quick-rrt-star-connect", "Quick-RRT*-Connect", "Jeong, Lee and Kim 2019; Klemm et al. 2015", "Two Quick-RRT* trees that run toward each other.", 1 1 1 1, QUICK_PAIR),
+    info!("informed-rrt-star", "Informed RRT*", "Gammell et al. 2014", "RRT* that samples only where a better path can pass.", 1 1 1 1, STAR),
+    info!("visibility-graph", "Visibility Graph", "Lozano-Pérez and Wesley 1979", "Searches the lines between corners that see each other. Exact on flat maps.", 1 0 1 0, &[]),
+    info!("a-star", "A*", "Hart et al. 1968", "Searches a grid with straight and diagonal steps.", 1 1 1 0, &["cell"]),
+    info!("theta-star", "Theta*", "Nash et al. 2007", "A* whose nodes hang from any ancestor in sight.", 1 1 1 0, &["cell"]),
+    info!("contact", "Contact Rewiring", "Kang 2026", "Pulls paths from RRT-Connect tight until they bend exactly where they touch.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "ranking"]),
+];
+
+pub fn info(id: &str) -> Option<&'static Info> {
+    PLANNERS.iter().find(|p| p.id == id)
+}
+
+/// Why a planner cannot take a map, or `None`.
+pub fn refuses(p: &Info, w: &World) -> Option<String> {
+    let name = p.name;
+    if w.dim == 3 && !p.space {
+        return Some(format!("{name} works on flat maps only"));
+    }
+    if w.dim == 2 && !p.flat {
+        return Some(format!("{name} needs a map with height"));
+    }
+    if w.moving && !p.moving {
+        return Some(format!("{name} cannot plan around moving obstacles"));
+    }
+    if !w.moving && !p.still {
+        return Some(format!("{name} needs moving obstacles"));
+    }
+    None
+}
+
+/// One point of the curve of cost over effort.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Gain {
+    pub samples: usize,
+    pub ms: f64,
+    pub cost: f64,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Counts {
+    pub samples: usize,
+    pub nodes: usize,
+    /// Lines and points that were tested against the obstacles.
+    pub checks: u64,
+    /// Until the first path.
+    pub first_samples: Option<usize>,
+    pub first_ms: Option<f64>,
+    pub plan_ms: f64,
+    pub post_ms: f64,
+}
+
+/// A finished run.
+#[derive(Clone, Debug, Serialize)]
+pub struct Run {
+    pub settings: Settings,
+    pub values: Values,
+    /// Hash of the map, so that a result can be matched with its map.
+    pub map: String,
+    /// `x, y, z, t` per point; the time is absent on maps without motion.
+    #[serde(serialize_with = "points")]
+    pub path: Vec<Event>,
+    /// The path before its improvement, if there was one.
+    #[serde(serialize_with = "points")]
+    pub raw: Vec<Event>,
+    pub cost: Option<f64>,
+    /// No path of the map can cost less than this.
+    pub bound: f64,
+    pub gains: Vec<Gain>,
+    pub counts: Counts,
+    pub verdict: Verdict,
+    /// Remark of the planner, such as a certificate or why it stopped.
+    pub note: String,
+    /// Hash of path and counts: equal on every machine for equal settings.
+    pub hash: String,
+}
+
+fn points<S: serde::Serializer>(p: &[Event], s: S) -> Result<S::Ok, S::Error> {
+    s.collect_seq(p.iter().map(|e| [e.q.x, e.q.y, e.q.z, e.t]))
+}
+
+/// FNV-1a over 64 bits.
+pub fn hash(words: impl IntoIterator<Item = u64>) -> String {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for w in words {
+        for b in w.to_le_bytes() {
+            h = (h ^ b as u64).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+    format!("{h:016x}")
+}
+
+pub fn map_hash(s: &Scene) -> String {
+    // The name and the note do not change what is planned.
+    let mut t = s.clone();
+    (t.name, t.note) = (String::new(), String::new());
+    hash(t.write().bytes().map(u64::from))
+}
+
+/// Everything around a planner while it runs.
+pub struct Ctx<'a> {
+    pub w: &'a World,
+    pub probe: Probe<'a>,
+    pub set: Settings,
+    pub val: Values,
+    pub rng: Rng,
+    /// Samples so far.
+    pub samples: usize,
+    pub nodes: usize,
+    pub best: Vec<Event>,
+    pub best_cost: f64,
+    pub bound: f64,
+    pub gains: Vec<Gain>,
+    pub trace: Option<Trace>,
+    pub note: String,
+    clock: &'a dyn Fn() -> f64,
+    born: f64,
+    /// Asked now and then; a planner stops when it answers false.
+    go: &'a dyn Fn(&Ctx) -> bool,
+    stopped: bool,
+    frame: Frame,
+}
+
+/// Axes of the ellipsoid in which a shorter path can pass.
+struct Frame {
+    mid: V3,
+    axes: [V3; 3],
+}
+
+impl<'a> Ctx<'a> {
+    pub fn clock_ms(&self) -> f64 {
+        (self.clock)() - self.born
+    }
+
+    /// Counts a sample; false if the run is over.
+    pub fn next(&mut self) -> bool {
+        if self.samples >= self.set.samples || self.stopped {
+            return false;
+        }
+        // Looking at the clock costs more than a small step of a planner.
+        if self.samples % 64 == 0 && self.samples > 0 && !self.pause() {
+            return false;
+        }
+        self.samples += 1;
+        if let Some(t) = &mut self.trace {
+            t.now += 1;
+        }
+        true
+    }
+
+    /// Lets the outside look in and checks the time limit.
+    pub fn pause(&mut self) -> bool {
+        if self.set.time_ms.is_some_and(|m| self.clock_ms() >= m) || !(self.go)(self) {
+            self.stopped = true;
+        }
+        !self.stopped
+    }
+
+    pub fn stopped(&self) -> bool {
+        self.stopped
+    }
+
+    pub fn point(&self, e: Event) -> P4 {
+        [e.q.x, e.q.y, e.q.z, e.t * self.val.pace]
+    }
+
+    /// A random event of the map, or of the part of it that can still improve the best path.
+    pub fn sample(&mut self) -> Event {
+        let mut e = self.draw();
+        if self.set.skip_blocked {
+            for _ in 0..1000 {
+                if self.probe.free_at(e) {
+                    break;
+                }
+                e = self.draw();
+            }
+        }
+        if let Some(t) = &mut self.trace {
+            t.sample(e);
+        }
+        e
+    }
+
+    fn draw(&mut self) -> Event {
+        let w = self.w;
+        if self.set.informed && self.best_cost.is_finite() {
+            for _ in 0..200 {
+                let e = self.draw_informed();
+                if w.inside(e.q, 0.0) {
+                    return e;
+                }
+            }
+        }
+        let r = &mut self.rng;
+        let q = v3(r.range(w.lo.x, w.hi.x), r.range(w.lo.y, w.hi.y), if w.dim == 3 { r.range(w.lo.z, w.hi.z) } else { 0.0 });
+        ev(q, if w.moving { r.range(0.0, w.goal.t) } else { 0.0 })
+    }
+
+    fn draw_informed(&mut self) -> Event {
+        let w = self.w;
+        let ball = self.rng.ball(w.dim);
+        if w.moving {
+            // At time t the path can be off the straight motion by no more than this radius.
+            let t = loop {
+                let t = self.rng.unit();
+                let f = 4.0 * t * (1.0 - t);
+                let weight = if w.dim == 3 { f * f.sqrt() } else { f };
+                if self.rng.unit() < weight {
+                    break t * w.goal.t;
+                }
+            };
+            let r = (2.0 * t * (w.goal.t - t) / w.goal.t * (self.best_cost - w.floor()).max(0.0)).sqrt();
+            return ev(w.start.q.lerp(w.goal.q, t / w.goal.t) + ball * r, t);
+        }
+        // Points whose distances from start and goal add up to no more than the length of the best path.
+        let c = self.best_cost;
+        let f = w.floor();
+        let (a, b) = (0.5 * c, 0.5 * (c * c - f * f).max(0.0).sqrt());
+        let x = &self.frame;
+        ev(x.mid + x.axes[0] * (ball.x * a) + x.axes[1] * (ball.y * b) + x.axes[2] * (ball.z * b), 0.0)
+    }
+
+    /// Takes a path if it is better than the best one.
+    pub fn offer(&mut self, p: Vec<Event>, cost: f64) -> bool {
+        // Improvements below the rounding of the sum are none.
+        if cost.is_nan() || cost >= self.best_cost * (1.0 - 1e-12) {
+            return false;
+        }
+        self.best_cost = cost;
+        self.gains.push(Gain { samples: self.samples, ms: self.clock_ms(), cost });
+        if let Some(t) = &mut self.trace {
+            t.path(&p, cost, crate::trace::BEST);
+        }
+        self.best = p;
+        true
+    }
+
+    /// Whether a planner that has found a path should end.
+    pub fn done(&self) -> bool {
+        self.set.stop_at_goal && self.best_cost.is_finite()
+    }
+}
+
+/// A tree of events with costs. The tree of the goal is `back`: it leads backward in time.
+pub struct Tree {
+    pub e: Vec<Event>,
+    pub parent: Vec<u32>,
+    pub cost: Vec<f64>,
+    child: Vec<u32>,
+    next: Vec<u32>,
+    prev: Vec<u32>,
+    link: Vec<u32>,
+    pub kd: Kd,
+    pub back: bool,
+    pub id: u8,
+}
+
+impl Tree {
+    pub fn new(c: &mut Ctx, root: Event, back: bool) -> Tree {
+        let axes: &[u8] = match (c.w.dim, c.w.moving) {
+            (2, false) => &[0, 1],
+            (2, true) => &[0, 1, 3],
+            (_, false) => &[0, 1, 2],
+            _ => &[0, 1, 2, 3],
+        };
+        let mut t = Tree {
+            e: Vec::new(),
+            parent: Vec::new(),
+            cost: Vec::new(),
+            child: Vec::new(),
+            next: Vec::new(),
+            prev: Vec::new(),
+            link: Vec::new(),
+            kd: Kd::new(axes),
+            back,
+            id: back as u8,
+        };
+        t.add(c, root, NONE, 0.0);
+        t
+    }
+
+    pub fn add(&mut self, c: &mut Ctx, e: Event, parent: u32, cost: f64) -> u32 {
+        let id = self.e.len() as u32;
+        self.e.push(e);
+        self.parent.push(NONE);
+        self.cost.push(cost);
+        self.child.push(NONE);
+        self.next.push(NONE);
+        self.prev.push(NONE);
+        self.link.push(NONE);
+        self.kd.push(c.point(e));
+        c.nodes += 1;
+        if parent != NONE {
+            self.attach(c, id, parent);
+        }
+        id
+    }
+
+    fn attach(&mut self, c: &mut Ctx, i: u32, p: u32) {
+        let (k, q) = (i as usize, p as usize);
+        self.parent[k] = p;
+        self.prev[k] = NONE;
+        self.next[k] = self.child[q];
+        if self.child[q] != NONE {
+            self.prev[self.child[q] as usize] = i;
+        }
+        self.child[q] = i;
+        if let Some(t) = &mut c.trace {
+            self.link[k] = t.link(self.e[q], self.e[k], self.id);
+        }
+    }
+
+    /// Hangs a node with all that depends on it from another parent.
+    pub fn rehang(&mut self, c: &mut Ctx, i: u32, p: u32, cost: f64) {
+        let k = i as usize;
+        let (a, b) = (self.prev[k], self.next[k]);
+        if a != NONE {
+            self.next[a as usize] = b;
+        } else if self.parent[k] != NONE {
+            self.child[self.parent[k] as usize] = b;
+        }
+        if b != NONE {
+            self.prev[b as usize] = a;
+        }
+        if let Some(t) = &mut c.trace {
+            t.cut(self.link[k]);
+        }
+        self.attach(c, i, p);
+        let gain = cost - self.cost[k];
+        let mut todo = vec![i];
+        while let Some(j) = todo.pop() {
+            self.cost[j as usize] += gain;
+            let mut d = self.child[j as usize];
+            while d != NONE {
+                todo.push(d);
+                d = self.next[d as usize];
+            }
+        }
+        // The sum of many gains drifts; the node itself is exact.
+        self.cost[k] = cost;
+    }
+
+    /// Cost from a node toward one that is farther from the root.
+    #[inline]
+    pub fn step_cost(&self, w: &World, from: Event, to: Event) -> f64 {
+        if self.back { w.cost(to, from) } else { w.cost(from, to) }
+    }
+
+    #[inline]
+    pub fn free(&self, c: &Ctx, from: Event, to: Event) -> bool {
+        let r = if self.back { c.probe.free(to, from) } else { c.probe.free(from, to) };
+        if let Some(t) = &c.trace {
+            t.check(from, to, r);
+        }
+        r
+    }
+
+    /// Whether the vehicle can go from one event to the other at all.
+    #[inline]
+    pub fn causal(&self, w: &World, from: Event, to: Event) -> bool {
+        !w.moving || if self.back { w.reachable(to, from) } else { w.reachable(from, to) }
+    }
+
+    pub fn nearest(&self, c: &Ctx, to: Event) -> Option<u32> {
+        let p = c.point(to);
+        let found = if c.w.moving {
+            self.kd.nearest_in_cone(&p, if self.back { -1.0 } else { 1.0 }, c.w.vmax / c.val.pace)
+        } else {
+            self.kd.nearest(&p, |_| true)
+        };
+        found.map(|x| x.0)
+    }
+
+    /// Events from a node to the root.
+    pub fn trail(&self, mut i: u32) -> Vec<Event> {
+        let mut out = Vec::new();
+        while i != NONE {
+            out.push(self.e[i as usize]);
+            i = self.parent[i as usize];
+        }
+        out
+    }
+}
+
+/// Plans on a map. `clock` gives milliseconds; `go` is asked now and then and can end the run.
+pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx) -> bool) -> Result<(Run, Option<Trace>), String> {
+    let p = info(&set.planner).ok_or_else(|| format!("there is no planner \"{}\"", set.planner))?;
+    if let Some(why) = refuses(p, w) {
+        return Err(why);
+    }
+    if set.samples == 0 || set.samples > 20_000_000 {
+        return Err("samples must lie between 1 and 20000000".into());
+    }
+    if !(0.0..=1.0).contains(&set.goal_bias) {
+        return Err("goal_bias must lie between 0 and 1".into());
+    }
+    if !["none", "shortcut", "midpoint", "bisect", "contact"].contains(&set.post.as_str()) {
+        return Err(format!("there is no improvement \"{}\"", set.post));
+    }
+    if !["once", "repeat", "fine"].contains(&set.post_mode.as_str()) {
+        return Err(format!("there is no post_mode \"{}\"", set.post_mode));
+    }
+    if !["network", "cost", "random"].contains(&set.ranking.as_str()) {
+        return Err(format!("there is no ranking \"{}\"", set.ranking));
+    }
+    for (what, e) in [("start", w.start), ("goal", w.goal)] {
+        if !w.free_at(e, -1e-6) {
+            return Err(format!("the {what} lies inside an obstacle or closer to one than the radius of the vehicle"));
+        }
+    }
+    let val = Values::of(w, set)?;
+    let d = (w.goal.q - w.start.q).unit();
+    // Any two directions that are square to the line from start to goal.
+    let side = if w.dim == 2 { v3(-d.y, d.x, 0.0) } else { d.cross(if d.x.abs() < 0.6 { v3(1., 0., 0.) } else { v3(0., 1., 0.) }).unit() };
+    let mut c = Ctx {
+        w,
+        probe: Probe::new(w),
+        set: set.clone(),
+        val,
+        rng: Rng::new(set.seed),
+        samples: 0,
+        nodes: 0,
+        best: Vec::new(),
+        best_cost: f64::INFINITY,
+        bound: w.floor(),
+        gains: Vec::new(),
+        trace: trace.then(Trace::default),
+        note: String::new(),
+        clock,
+        born: clock(),
+        go,
+        stopped: false,
+        frame: Frame { mid: (w.start.q + w.goal.q) * 0.5, axes: [d, side, d.cross(side)] },
+    };
+    match p.id {
+        "visibility-graph" => graph::visibility(&mut c),
+        "a-star" => graph::grid(&mut c, false),
+        "theta-star" => graph::grid(&mut c, true),
+        "contact" => contact::plan(&mut c),
+        _ => rrt::plan(&mut c, p.id),
+    }
+    let plan_ms = c.clock_ms();
+    let mut raw = Vec::new();
+    if set.post != "none" && c.best.len() > 1 {
+        raw = c.best.clone();
+        let q = post::improve(&mut c, &raw);
+        let cost = w.path_cost(&q);
+        if cost < c.best_cost {
+            c.offer(q, cost);
+        }
+    }
+    let post_ms = c.clock_ms() - plan_ms;
+    let first = c.gains.first().copied();
+    let mut path = c.best.clone();
+    // What a user copies from here must not carry a time that means nothing.
+    if !w.moving {
+        path.iter_mut().chain(raw.iter_mut()).for_each(|e| e.t = 0.0);
+    }
+    let verdict = judge(s, &path);
+    let counts = Counts {
+        samples: c.samples,
+        nodes: c.nodes,
+        checks: c.probe.checks.get(),
+        first_samples: first.map(|g| g.samples),
+        first_ms: first.map(|g| g.ms),
+        plan_ms,
+        post_ms,
+    };
+    let words = path.iter().flat_map(|e| [e.q.x, e.q.y, e.q.z, e.t].map(f64::to_bits)).chain([counts.samples as u64, counts.nodes as u64, counts.checks]);
+    let run = Run {
+        settings: c.set.clone(),
+        values: val,
+        map: map_hash(s),
+        hash: hash(words),
+        cost: (!path.is_empty()).then_some(c.best_cost),
+        path,
+        raw,
+        bound: c.bound,
+        gains: c.gains.clone(),
+        counts,
+        verdict,
+        note: c.note.clone(),
+    };
+    Ok((run, c.trace.take()))
+}

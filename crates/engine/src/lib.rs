@@ -1,0 +1,12 @@
+//! Scenes, exact collision checks and path planners in the plane, in space, and among moving obstacles.
+
+pub mod check;
+pub mod hull;
+pub mod kd;
+pub mod math;
+pub mod planner;
+pub mod polygon;
+pub mod scene;
+pub mod taut;
+pub mod trace;
+pub mod world;
