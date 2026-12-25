@@ -163,7 +163,13 @@ fn planners_from_outside_leave_nothing_running() {
         let pid = std::fs::read_to_string(&note).unwrap();
         std::fs::remove_file(&note).unwrap();
         // One that has ended and that nobody has asked about yet is there by name only.
-        std::fs::read_to_string(format!("/proc/{}/stat", pid.trim())).is_ok_and(|s| !s.contains(") Z "))
+        let there = || std::fs::read_to_string(format!("/proc/{}/stat", pid.trim())).is_ok_and(|s| !s.contains(") Z "));
+        // The system ends it a moment after it was told to, up to 0.1 s on a busy machine.
+        let t = Instant::now();
+        while there() && t.elapsed().as_secs() < 5 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        there()
     };
     // One that holds the pipe open, so that no end of the answer comes, and one that does not.
     assert!(!left("sleep 300 & echo $! > NOTE; echo '{\"path\": []}'"));
