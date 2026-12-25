@@ -3,6 +3,7 @@
 //! The vehicle is a point here. The obstacles are grown by its radius instead, as polytopes around the exact
 //! rounded shape, so a path that is free here keeps at least the radius from every obstacle.
 
+use crate::exact::each;
 use crate::hull::{self, Plane, Poly};
 use crate::math::{Box4, Event, V3, action, ev, v3};
 use crate::polygon::{Region, SEAM};
@@ -108,34 +109,44 @@ pub struct Shapes(Vec<Vec<Solid>>);
 impl Shapes {
     /// `room` tells by how much each obstacle grows.
     pub fn new(s: &Scene, room: &[f64]) -> Result<Shapes, String> {
-        let mut all = Shapes(Vec::new());
-        for (i, &r) in room.iter().enumerate() {
-            all.0.push(Vec::new());
-            all.set(s, i, r)?;
-        }
-        Ok(all)
+        // No obstacle needs to know of another one. Threads cost more than they bring where there is little to do.
+        let work: usize = s.obstacles.iter().map(|o| 20 * o.points.len() + o.outline.len()).sum();
+        let threads = if work < 20_000 { 1 } else { cores() };
+        let all: Vec<(usize, f64)> = room.iter().copied().enumerate().collect();
+        // The mistake that is told is always that of the first obstacle that has one.
+        each(&all, threads, |&(i, r)| solids(s, i, r)).into_iter().collect::<Result<_, _>>().map(Shapes)
     }
 
     pub fn set(&mut self, s: &Scene, i: usize, r: f64) -> Result<(), String> {
-        let o = &s.obstacles[i];
-        self.0[i] = if o.points.is_empty() {
-            let (mut lo, mut hi) = (s.area[0].0, s.area[1].0);
-            if s.dim == 2 {
-                (lo.z, hi.z) = (0.0, 0.0);
-            }
-            let g = o.region().ok_or("the outline encloses no area")?;
-            let z = o.z.filter(|_| s.dim == 3).map(|[a, b]| [a - r, b + r]);
-            if s.dim == 3 && z.is_none() {
-                let far = o.climb(s.duration.unwrap_or(0.0));
-                (lo.z, hi.z) = (lo.z - far, hi.z + far);
-            }
-            g.grown(r).iter().map(|g| prism(g, z, s.dim, lo, hi)).collect()
-        } else {
-            let p = hull::hull(&o.points).ok_or("the points enclose no volume")?;
-            vec![polytope(&p.grown(r).ok_or("the body cannot be grown by the radius")?)]
-        };
+        self.0[i] = solids(s, i, r)?;
         Ok(())
     }
+}
+
+/// How many threads a large map is prepared on.
+fn cores() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get().min(16))
+}
+
+/// What one obstacle is for a vehicle that needs room `r` on all sides.
+fn solids(s: &Scene, i: usize, r: f64) -> Result<Vec<Solid>, String> {
+    let o = &s.obstacles[i];
+    Ok(if o.points.is_empty() {
+        let (mut lo, mut hi) = (s.area[0].0, s.area[1].0);
+        if s.dim == 2 {
+            (lo.z, hi.z) = (0.0, 0.0);
+        }
+        let g = o.region().ok_or("the outline encloses no area")?;
+        let z = o.z.filter(|_| s.dim == 3).map(|[a, b]| [a - r, b + r]);
+        if s.dim == 3 && z.is_none() {
+            let far = o.climb(s.duration.unwrap_or(0.0));
+            (lo.z, hi.z) = (lo.z - far, hi.z + far);
+        }
+        g.grown(r).iter().map(|g| prism(g, z, s.dim, lo, hi)).collect()
+    } else {
+        let p = hull::hull(&o.points).ok_or("the points enclose no volume")?;
+        vec![polytope(&p.grown(r).ok_or("the body cannot be grown by the radius")?)]
+    })
 }
 
 impl World {
@@ -196,8 +207,9 @@ impl World {
         let n = self.parts.len();
         let mut order: Vec<usize> = (0..n).collect();
         order.sort_by(|&a, &b| (self.parts[a].c.x - self.parts[a].r).total_cmp(&(self.parts[b].c.x - self.parts[b].r)));
-        let mut found: Vec<Seam> = Vec::new();
-        for (k, &i) in order.iter().enumerate() {
+        // Each part with those that begin after it, in the order of the list on any number of threads.
+        let gaps = |&(k, i): &(usize, usize)| {
+            let mut found: Vec<Seam> = Vec::new();
             let p = &self.parts[i];
             for &j in &order[k + 1..] {
                 let q = &self.parts[j];
@@ -229,8 +241,11 @@ impl World {
                     }
                 }
             }
-        }
-        for (planes, pts, i, seam) in found {
+            found
+        };
+        let all: Vec<(usize, usize)> = order.iter().copied().enumerate().collect();
+        let found = each(&all, if n < 2_000 { 1 } else { cores() }, gaps);
+        for (planes, pts, i, seam) in found.into_iter().flatten() {
             let (u, body, first) = (self.parts[i].u, self.bodies.len(), self.parts.len());
             let (t0, t1) = seam.iter().fold((f64::NEG_INFINITY, f64::INFINITY), |t, &b| (t.0.max(self.bodies[b].t0), t.1.min(self.bodies[b].t1)));
             // Its faces are no faces of an obstacle: they stay where they are when bodies shrink.
