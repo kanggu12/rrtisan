@@ -19,6 +19,7 @@ pub const NONE: u32 = u32::MAX;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
+    /// Name from the list of planners.
     pub planner: String,
     pub seed: u64,
     /// Greatest number of samples.
@@ -55,8 +56,15 @@ pub struct Settings {
     /// Cell size of the grid planners.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cell: Option<f64>,
+    /// Speed of the vehicle on the grid of SIPP.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speed: Option<f64>,
+    /// Search for a proof that no better path exists, after the contact planner is done.
+    pub prove: bool,
     /// Candidates per round of the contact planner.
     pub batch: usize,
+    /// Threads for one run; 0 takes all. The result does not depend on it, the time does.
+    pub threads: usize,
     /// How the contact planner picks the candidate to rewire: `network`, `cost` or `random`.
     pub ranking: String,
 }
@@ -80,7 +88,10 @@ impl Default for Settings {
             post_mode: "once".into(),
             epsilon: None,
             cell: None,
+            speed: None,
+            prove: false,
             batch: 8,
+            threads: 0,
             ranking: "network".into(),
         }
     }
@@ -94,6 +105,7 @@ pub struct Values {
     pub reach: f64,
     pub epsilon: f64,
     pub cell: f64,
+    pub speed: f64,
     /// Length that counts as much as one second when distances between events are compared.
     pub pace: f64,
 }
@@ -121,6 +133,8 @@ impl Values {
             reach: positive(s.reach, "reach")?.unwrap_or(2.0 * step),
             epsilon: positive(s.epsilon, "epsilon")?.unwrap_or(round(step / 3.0)),
             cell: positive(s.cell, "cell")?.unwrap_or(round(side / if w.dim == 3 { 40.0 } else { 80.0 })),
+            // Fast enough for a detour of a third of the way.
+            speed: positive(s.speed, "speed")?.unwrap_or(if w.moving { round(1.35 * w.floor_length() / w.goal.t).min(w.vmax) } else { 1.0 }).min(w.vmax),
             pace,
         })
     }
@@ -176,7 +190,9 @@ pub const PLANNERS: &[Info] = &[
     info!("visibility-graph", "Visibility Graph", "Lozano-Pérez and Wesley 1979", "Searches the lines between corners that see each other. Exact on flat maps.", 1 0 1 0, &[]),
     info!("a-star", "A*", "Hart et al. 1968", "Searches a grid with straight and diagonal steps.", 1 1 1 0, &["cell"]),
     info!("theta-star", "Theta*", "Nash et al. 2007", "A* whose nodes hang from any ancestor in sight.", 1 1 1 0, &["cell"]),
-    info!("contact", "Contact Rewiring", "Kang 2026", "Pulls paths from RRT-Connect tight until they bend exactly where they touch.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "ranking"]),
+    info!("st-rrt-star", "ST-RRT*", "Grothe et al. 2022", "Two trees in space-time that look for the earliest arrival.", 1 1 0 1, &["seed", "samples", "stop_at_goal", "step", "gamma", "reach"]),
+    info!("sipp", "SIPP", "Phillips and Likhachev 2011", "A* over the periods in which the cells of a grid stay free.", 1 1 0 1, &["cell", "speed"]),
+    info!("contact", "Contact Rewiring", "Kang 2026", "Pulls paths from RRT-Connect tight until they bend exactly where they touch.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "ranking", "prove"]),
 ];
 
 pub fn info(id: &str) -> Option<&'static Info> {
@@ -285,12 +301,19 @@ pub struct Ctx<'a> {
     pub gains: Vec<Gain>,
     pub trace: Option<Trace>,
     pub note: String,
+    /// Threads that a planner may use; the result does not depend on them.
+    pub threads: usize,
     clock: &'a dyn Fn() -> f64,
     born: f64,
     /// Asked now and then; a planner stops when it answers false.
     go: &'a dyn Fn(&Ctx) -> bool,
     stopped: bool,
     frame: Frame,
+}
+
+/// Threads of this machine; the browser gives one per worker.
+pub fn threads() -> usize {
+    if cfg!(target_arch = "wasm32") { 1 } else { std::thread::available_parallelism().map_or(1, |n| n.get()) }
 }
 
 /// Axes of the ellipsoid in which a shorter path can pass.
@@ -300,6 +323,33 @@ struct Frame {
 }
 
 impl<'a> Ctx<'a> {
+    pub fn new(w: &'a World, set: Settings, val: Values, seed: u64, trace: bool, clock: &'a dyn Fn() -> f64, go: &'a dyn Fn(&Ctx) -> bool) -> Ctx<'a> {
+        let d = (w.goal.q - w.start.q).unit();
+        // Any two directions that are square to the line from start to goal.
+        let side = if w.dim == 2 { v3(-d.y, d.x, 0.0) } else { d.cross(if d.x.abs() < 0.6 { v3(1., 0., 0.) } else { v3(0., 1., 0.) }).unit() };
+        Ctx {
+            w,
+            probe: Probe::new(w),
+            threads: if set.threads == 0 { threads() } else { set.threads.min(256) },
+            set,
+            val,
+            rng: Rng::new(seed),
+            samples: 0,
+            nodes: 0,
+            best: Vec::new(),
+            best_cost: f64::INFINITY,
+            bound: w.floor(),
+            gains: Vec::new(),
+            trace: trace.then(Trace::default),
+            note: String::new(),
+            clock,
+            born: clock(),
+            go,
+            stopped: false,
+            frame: Frame { mid: (w.start.q + w.goal.q) * 0.5, axes: [d, side, d.cross(side)] },
+        }
+    }
+
     pub fn clock_ms(&self) -> f64 {
         (self.clock)() - self.born
     }
@@ -326,6 +376,11 @@ impl<'a> Ctx<'a> {
             self.stopped = true;
         }
         !self.stopped
+    }
+
+    /// Like `pause`, for work that cannot change the run while it goes on.
+    pub fn keep_going(&self) -> bool {
+        self.set.time_ms.is_none_or(|m| self.clock_ms() < m) && (self.go)(self)
     }
 
     pub fn stopped(&self) -> bool {
@@ -581,33 +636,20 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &dyn Fn() -
         }
     }
     let val = Values::of(w, set)?;
-    let d = (w.goal.q - w.start.q).unit();
-    // Any two directions that are square to the line from start to goal.
-    let side = if w.dim == 2 { v3(-d.y, d.x, 0.0) } else { d.cross(if d.x.abs() < 0.6 { v3(1., 0., 0.) } else { v3(0., 1., 0.) }).unit() };
-    let mut c = Ctx {
-        w,
-        probe: Probe::new(w),
-        set: set.clone(),
-        val,
-        rng: Rng::new(set.seed),
-        samples: 0,
-        nodes: 0,
-        best: Vec::new(),
-        best_cost: f64::INFINITY,
-        bound: w.floor(),
-        gains: Vec::new(),
-        trace: trace.then(Trace::default),
-        note: String::new(),
-        clock,
-        born: clock(),
-        go,
-        stopped: false,
-        frame: Frame { mid: (w.start.q + w.goal.q) * 0.5, axes: [d, side, d.cross(side)] },
-    };
+    let mut c = Ctx::new(w, set.clone(), val, set.seed, trace, clock, go);
     match p.id {
         "visibility-graph" => graph::visibility(&mut c),
         "a-star" => graph::grid(&mut c, false),
         "theta-star" => graph::grid(&mut c, true),
+        "sipp" => {
+            graph::sipp(&mut c);
+            // A slow vehicle may be late on a map with long detours. A speed that the user has chosen stays.
+            while c.best.is_empty() && set.speed.is_none() && c.val.speed < w.vmax && !c.stopped() {
+                c.val.speed = (c.val.speed * 1.5).min(w.vmax);
+                graph::sipp(&mut c);
+            }
+        }
+        "st-rrt-star" => rrt::earliest(&mut c),
         "contact" => contact::plan(&mut c),
         _ => rrt::plan(&mut c, p.id),
     }
@@ -641,7 +683,7 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &dyn Fn() -
     let words = path.iter().flat_map(|e| [e.q.x, e.q.y, e.q.z, e.t].map(f64::to_bits)).chain([counts.samples as u64, counts.nodes as u64, counts.checks]);
     let run = Run {
         settings: c.set.clone(),
-        values: val,
+        values: c.val,
         map: map_hash(s),
         hash: hash(words),
         cost: (!path.is_empty()).then_some(c.best_cost),

@@ -7,7 +7,7 @@
 use crate::hull::{self, Poly};
 use crate::math::{Event, V3, action, v3};
 use crate::polygon::{P2, Region};
-use crate::scene::Scene;
+use crate::scene::{Obstacle, Scene};
 use serde::Serialize;
 
 /// Rounding that is forgiven, in units of the map.
@@ -81,13 +81,7 @@ pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
     let r = s.vehicle.radius;
     let mut worst = f64::INFINITY;
     for (k, o) in s.obstacles.iter().enumerate() {
-        let shape = if o.points.is_empty() {
-            let far = 1e9;
-            o.region().map(|g| Shape::Upright(g, o.z.filter(|_| s.dim == 3).unwrap_or([-far, far])))
-        } else {
-            hull::hull(&o.points).map(Shape::Hull)
-        };
-        let Some(shape) = shape else { return fail(v, format!("obstacle {} has no volume", k + 1)) };
+        let Some(shape) = Shape::of(s, o) else { return fail(v, format!("obstacle {} has no volume", k + 1)) };
         for (t0, t1, by, u) in o.legs() {
             for (i, w) in path.windows(2).enumerate() {
                 let (mut x, mut y) = (0.0, 1.0);
@@ -124,7 +118,29 @@ pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
     v
 }
 
+/// Distance between a point at a time and the nearest obstacle as drawn; negative inside.
+pub fn distance_at(s: &Scene, e: Event) -> Option<f64> {
+    let mut best: Option<f64> = None;
+    for o in &s.obstacles {
+        let Some(shape) = Shape::of(s, o) else { continue };
+        let d = shape.point(e.q - o.offset(if s.moving() { e.t } else { 0.0 }));
+        if best.is_none_or(|b| d < b) {
+            best = Some(d);
+        }
+    }
+    best
+}
+
 impl Shape {
+    fn of(s: &Scene, o: &Obstacle) -> Option<Shape> {
+        if o.points.is_empty() {
+            let far = 1e9;
+            o.region().map(|g| Shape::Upright(g, o.z.filter(|_| s.dim == 3).unwrap_or([-far, far])))
+        } else {
+            hull::hull(&o.points).map(Shape::Hull)
+        }
+    }
+
     /// Least signed distance from the segment to the solid and where on the segment it is.
     fn distance(&self, a: V3, b: V3) -> (f64, f64) {
         // The distance along the segment is least at an end, or at an edge of the surface, or the segment enters.
@@ -300,7 +316,7 @@ fn on_triangle(p: V3, a: V3, b: V3, c: V3) -> V3 {
 mod tests {
     use super::*;
     use crate::math::{Rng, ev};
-    use crate::scene::{Motion, Obstacle, Pt};
+    use crate::scene::{Motion, Pt};
     use crate::world::World;
 
     /// A crowded map with every kind of obstacle.

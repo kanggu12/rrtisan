@@ -1,0 +1,126 @@
+//! Many runs of several planners, and what they have in common.
+
+use crate::{Tune, read_map, say};
+use clap::Args;
+use rrtisan_engine::exact::each;
+use rrtisan_engine::planner::{Run, info, refuses, run};
+use rrtisan_engine::world::World;
+use std::path::PathBuf;
+use std::time::Instant;
+
+#[derive(Args)]
+pub struct Bench {
+    /// Map files
+    #[arg(required = true)]
+    maps: Vec<PathBuf>,
+    /// Planners, separated by commas; `all` for every one that suits the map
+    #[arg(short, long, default_value = "all", value_delimiter = ',')]
+    planners: Vec<String>,
+    /// Seeds per planner and map
+    #[arg(short, long, default_value_t = 50)]
+    runs: u64,
+    /// First seed
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
+    #[command(flatten)]
+    tune: Tune,
+    /// Runs at the same time; more than the machine has cores spoil the times
+    #[arg(short, long)]
+    jobs: Option<usize>,
+    /// Print one line per run as CSV
+    #[arg(long, conflicts_with = "json")]
+    csv: bool,
+    /// Print all runs and the table as JSON
+    #[arg(long)]
+    json: bool,
+}
+
+/// Value below which the share `p` of a sorted list lies.
+fn quantile(v: &[f64], p: f64) -> f64 {
+    if v.is_empty() {
+        return f64::NAN;
+    }
+    let x = p * (v.len() - 1) as f64;
+    let (i, r) = (x.floor() as usize, x.fract());
+    if i + 1 < v.len() { v[i] + (v[i + 1] - v[i]) * r } else { v[i] }
+}
+
+fn sorted(v: impl Iterator<Item = f64>) -> Vec<f64> {
+    let mut v: Vec<f64> = v.collect();
+    v.sort_by(f64::total_cmp);
+    v
+}
+
+pub fn bench(b: &Bench) -> Result<bool, String> {
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    // Half of the logical processors: two runs on one core would slow each other down.
+    let jobs = b.jobs.unwrap_or(cores.div_ceil(2)).clamp(1, cores);
+    let mut tables = Vec::new();
+    let mut all_ok = true;
+    if b.csv {
+        say("map,planner,seed,solved,cost,length,clearance,first_ms,plan_ms,post_ms,samples,nodes,checks,hash\n");
+    }
+    for path in &b.maps {
+        let s = read_map(path)?;
+        let w = World::new(&s)?;
+        let every = b.planners.iter().any(|p| p == "all");
+        let list: Vec<String> = if every {
+            rrtisan_engine::planner::PLANNERS.iter().filter(|p| refuses(p, &w).is_none()).map(|p| p.id.into()).collect()
+        } else {
+            b.planners.clone()
+        };
+        let mut rows = Vec::new();
+        for p in &list {
+            // A planner without a seed gives the same path every time.
+            let seeded = info(p).ok_or_else(|| format!("there is no planner \"{p}\""))?.uses.contains(&"seed");
+            let seeds: Vec<u64> = (b.seed..b.seed + if seeded { b.runs.max(1) } else { 1 }).collect();
+            let mut set = b.tune.settings(p, 1)?;
+            set.threads = 1;
+            let runs: Vec<Result<Run, String>> = each(&seeds, jobs, |&seed| {
+                let t = Instant::now();
+                let set = rrtisan_engine::planner::Settings { seed, ..set.clone() };
+                run(&s, &w, &set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_| true).map(|r| r.0)
+            });
+            rows.push((p.clone(), runs.into_iter().collect::<Result<Vec<_>, _>>()?));
+        }
+        let name = path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+        if b.csv {
+            for r in rows.iter().flat_map(|r| &r.1) {
+                let n = |x: Option<f64>| x.map_or(String::new(), |x| format!("{x}"));
+                let c = &r.counts;
+                say(&format!(
+                    "\"{}\",{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
+                    name.replace('"', "\"\""), r.settings.planner, r.settings.seed, r.verdict.ok, n(r.cost), r.verdict.length, n(r.verdict.clearance), n(c.first_ms), c.plan_ms, c.post_ms, c.samples, c.nodes, c.checks, r.hash
+                ));
+            }
+        } else if !b.json {
+            say(&format!("{name}, {} seeds, {jobs} at a time\n", b.runs));
+            say(&format!("{:26}{:>8}{:>12}{:>12}{:>12}{:>11}{:>11}{:>10}\n", "", "solved", "cost", "quarter", "three q.", "first ms", "time ms", "checks"));
+        }
+        for (p, runs) in &rows {
+            let ok = runs.iter().filter(|r| r.verdict.ok).count();
+            // A path that fails the check is a defect of the planner and must not hide among the others.
+            let wrong = runs.iter().filter(|r| r.cost.is_some() && !r.verdict.ok).count();
+            all_ok &= wrong == 0;
+            let cost = sorted(runs.iter().filter(|r| r.verdict.ok).filter_map(|r| r.cost));
+            let first = sorted(runs.iter().filter_map(|r| r.counts.first_ms));
+            let time = sorted(runs.iter().map(|r| r.counts.plan_ms + r.counts.post_ms));
+            let checks = sorted(runs.iter().map(|r| r.counts.checks as f64));
+            if b.json {
+                let q = |v: &[f64]| serde_json::json!({ "min": quantile(v, 0.0), "q1": quantile(v, 0.25), "median": quantile(v, 0.5), "q3": quantile(v, 0.75), "max": quantile(v, 1.0) });
+                tables.push(serde_json::json!({ "map": name, "planner": p, "runs": runs.len(), "solved": ok, "wrong": wrong, "cost": q(&cost), "first_ms": q(&first), "time_ms": q(&time), "checks": q(&checks), "all": runs }));
+            } else if !b.csv {
+                let n = |x: f64, d: usize| if x.is_nan() { "-".into() } else { format!("{x:.d$}") };
+                say(&format!(
+                    "{:26}{:>8}{:>12}{:>12}{:>12}{:>11}{:>11}{:>10}{}\n",
+                    info(p).map_or(p.as_str(), |i| i.name), format!("{ok}/{}", runs.len()), n(quantile(&cost, 0.5), 3), n(quantile(&cost, 0.25), 3), n(quantile(&cost, 0.75), 3),
+                    n(quantile(&first, 0.5), 3), n(quantile(&time, 0.5), 3), n(quantile(&checks, 0.5), 0), if wrong > 0 { format!("  {wrong} wrong") } else { String::new() }
+                ));
+            }
+        }
+    }
+    if b.json {
+        say(&format!("{}\n", serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "jobs": jobs, "rows": tables })));
+    }
+    Ok(all_ok)
+}

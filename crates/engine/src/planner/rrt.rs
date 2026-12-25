@@ -266,9 +266,6 @@ pub const CONNECT: Kind = Kind { pair: true, star: false, up: 0 };
 
 /// One fresh pair of trees, grown until they meet. The path is returned and not offered.
 pub fn restart(c: &mut Ctx) -> Option<Vec<Event>> {
-    if let Some(t) = &mut c.trace {
-        t.clear();
-    }
     let mut a = Tree::new(c, c.w.start, false);
     let mut b = Tree::new(c, c.w.goal, true);
     let mut forward = true;
@@ -295,4 +292,105 @@ pub fn restart(c: &mut Ctx) -> Option<Vec<Event>> {
         forward = !forward;
     }
     None
+}
+
+/// ST-RRT*: the goal tree has a root for every arrival time that was tried, and its nodes hang from the earliest
+/// root they can reach. The cost of a path is its arrival, so the tree of the start needs no rewiring.
+pub fn earliest(c: &mut Ctx) {
+    let w = c.w;
+    let (s, g, end, vmax) = (w.start, w.goal, w.goal.t, w.vmax);
+    let least = (g.q - s.q).len() / vmax;
+    let mut a = Tree::new(c, s, false);
+    let mut b = Tree::new(c, g, true);
+    b.cost[0] = end;
+    // Arrival that has to be beaten.
+    let mut last = end * (1.0 + 1e-9);
+    let mut forward = true;
+    while c.next() {
+        // A new root now and then, somewhere between the earliest possible arrival and the best one.
+        if c.samples % 8 == 0 {
+            let t = c.rng.range(least, last.min(end));
+            let e = Event { q: g.q, t };
+            if c.probe.free_at(e) {
+                b.add(c, e, NONE, t);
+            }
+        }
+        // Only events that can lie on a way from the start to a root that is good enough.
+        let mut to = c.sample();
+        let (t0, t1) = (s.t + (to.q - s.q).len() / vmax, last.min(end) - (g.q - to.q).len() / vmax);
+        if t0 >= t1 {
+            continue;
+        }
+        to.t = t0 + (t1 - t0) * (to.t / end);
+        let hit = if forward {
+            extend(c, &mut a, CONNECT, to).and_then(|(i, _)| reach(c, &mut b, a.e[i as usize], true, last).map(|j| (i, j)))
+        } else {
+            extend_early(c, &mut b, to, last).and_then(|(j, _)| reach(c, &mut a, b.e[j as usize], false, last).map(|i| (i, j)))
+        };
+        if let Some((i, j)) = hit
+            && b.cost[j as usize] < last
+        {
+            last = b.cost[j as usize];
+            let mut p = a.trail(i);
+            p.reverse();
+            p.extend(b.trail(j).into_iter().skip(1));
+            // The record of best costs is kept in arrival times; the cost of the run is still the action.
+            c.best_cost = f64::INFINITY;
+            let cost = w.path_cost(&p);
+            c.offer(p, cost);
+            if c.set.stop_at_goal {
+                break;
+            }
+        }
+        forward = !forward;
+    }
+    if last <= end {
+        c.note = format!("arrives after {last:.3} s; no way takes less than {least:.3} s");
+    }
+}
+
+/// Runs a tree toward an event until it is there.
+fn reach(c: &mut Ctx, t: &mut Tree, e: Event, early: bool, last: f64) -> Option<u32> {
+    let mut old = NONE;
+    loop {
+        let (m, there) = if early { extend_early(c, t, e, last)? } else { extend(c, t, CONNECT, e)? };
+        if there {
+            return Some(m);
+        }
+        if m == old {
+            return None;
+        }
+        old = m;
+    }
+}
+
+/// Adds a node to the tree of the goal under the neighbour with the earliest arrival, and rewires by it.
+fn extend_early(c: &mut Ctx, t: &mut Tree, to: Event, last: f64) -> Option<(u32, bool)> {
+    let near = t.nearest(c, to)?;
+    let from = t.e[near as usize];
+    let (new, there) = steer(c, from, to);
+    if new.gap2(from) < 1e-24 {
+        return Some((near, there));
+    }
+    if !t.free(c, from, new) {
+        return None;
+    }
+    let mut around = Vec::new();
+    let r = radius(c, t);
+    t.kd.within(&c.point(new), r, &mut around);
+    let mut parent = near;
+    for &i in &around {
+        if t.cost[i as usize] < t.cost[parent as usize] && t.causal(c.w, t.e[i as usize], new) && t.free(c, t.e[i as usize], new) {
+            parent = i;
+        }
+    }
+    let cost = t.cost[parent as usize];
+    let id = t.add(c, new, parent, cost);
+    for &i in &around {
+        // Roots stay roots.
+        if i != parent && t.parent[i as usize] != NONE && cost < t.cost[i as usize].min(last) && t.causal(c.w, new, t.e[i as usize]) && t.free(c, new, t.e[i as usize]) {
+            t.rehang(c, i, id, cost);
+        }
+    }
+    Some((id, there))
 }

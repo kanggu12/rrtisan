@@ -1,0 +1,227 @@
+//! One entry for everything that a program can ask, used by the browser, the server and the command line alike.
+//!
+//! A request is a JSON object with the name of the operation in `op`. The answer is JSON too, and the record of a
+//! run follows as plain numbers, because it can have millions of them.
+
+use crate::check::judge;
+use crate::math::{Event, ev, v3};
+use crate::planner::{Ctx, PLANNERS, Settings, Values, refuses, run};
+use crate::polygon::{Region, minus, union};
+use crate::scene::{Obstacle, Scene};
+use crate::world::World;
+use crate::{fly, hull, image, taut};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Default)]
+pub struct Reply {
+    pub json: Value,
+    /// Arrays in the order in which `json.arrays` names them.
+    pub arrays: Vec<Vec<f32>>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum Ask {
+    /// The list of planners.
+    Planners {},
+    /// Text of a map file, of either kind, to a map.
+    Read { text: String },
+    /// A map to the text of its file.
+    Write { map: Scene },
+    /// Mistakes of a map, the settings that suit it, and why some planners cannot take it.
+    Inspect {
+        map: Scene,
+        #[serde(default)]
+        settings: Settings,
+    },
+    Run {
+        map: Scene,
+        #[serde(default)]
+        settings: Settings,
+        #[serde(default)]
+        trace: bool,
+    },
+    /// Checks a path from anywhere.
+    Judge { map: Scene, path: Vec<Vec<f64>> },
+    /// Pulls a path from anywhere tight.
+    Tighten { map: Scene, path: Vec<Vec<f64>> },
+    Fly { map: Scene, path: Vec<Vec<f64>> },
+    Union { obstacles: Vec<Obstacle> },
+    /// The first obstacles without the area of the others.
+    Subtract { from: Vec<Obstacle>, cut: Vec<Obstacle> },
+    /// Corners and faces of the hull of points.
+    Hull { points: Vec<[f64; 3]> },
+    /// Outlines of the dark areas of a picture whose gray values follow the request.
+    Picture {
+        width: usize,
+        height: usize,
+        #[serde(default = "half")]
+        level: u8,
+        #[serde(default = "pixel")]
+        tolerance: f64,
+    },
+}
+
+fn half() -> u8 {
+    128
+}
+
+fn pixel() -> f64 {
+    1.0
+}
+
+fn path(p: &[Vec<f64>]) -> Result<Vec<Event>, String> {
+    p.iter()
+        .map(|q| match q[..] {
+            [x, y] => Ok(ev(v3(x, y, 0.0), 0.0)),
+            [x, y, z] => Ok(ev(v3(x, y, z), 0.0)),
+            [x, y, z, t] => Ok(ev(v3(x, y, z), t)),
+            _ => Err("a point of a path has two to four numbers".to_string()),
+        })
+        .collect()
+}
+
+fn out(p: &[Event]) -> Value {
+    json!(p.iter().map(|e| [e.q.x, e.q.y, e.q.z, e.t]).collect::<Vec<_>>())
+}
+
+/// Flat outlines and upright bodies as regions; bodies from points have none.
+fn regions(o: &[Obstacle]) -> Result<Vec<Region>, String> {
+    o.iter().map(|o| o.region().ok_or_else(|| "only obstacles with an outline can be joined".to_string())).collect()
+}
+
+fn shapes(r: Vec<Region>) -> Value {
+    json!(r.into_iter().map(|r| if r.holes.is_empty() { json!({ "outline": r.outer }) } else { json!({ "outline": r.outer, "holes": r.holes }) }).collect::<Vec<_>>())
+}
+
+/// Answers a request. `bytes` follow the request where an operation takes them.
+pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx) -> bool) -> Result<Reply, String> {
+    let ask: Ask = serde_json::from_str(text).map_err(|e| format!("not a request: {e}"))?;
+    let plain = |json: Value| Ok(Reply { json, arrays: Vec::new() });
+    match ask {
+        Ask::Planners {} => plain(json!({ "planners": PLANNERS })),
+        Ask::Read { text } => plain(json!({ "map": Scene::read(&text)? })),
+        Ask::Write { map } => {
+            map.check()?;
+            plain(json!({ "text": map.write() }))
+        }
+        Ask::Inspect { map, settings } => {
+            let w = World::new(&map)?;
+            let ends = [("start", w.start), ("goal", w.goal)];
+            let blocked: Vec<&str> = ends.iter().filter(|e| !w.free_at(e.1, -1e-6)).map(|e| e.0).collect();
+            let refused: serde_json::Map<String, Value> = PLANNERS.iter().filter_map(|p| refuses(p, &w).map(|r| (p.id.to_string(), json!(r)))).collect();
+            plain(json!({
+                "values": Values::of(&w, &settings)?,
+                "blocked": blocked,
+                "refused": refused,
+                "moving": w.moving,
+                "bodies": w.bodies.len(),
+                "parts": w.parts.len(),
+                "edges": w.bodies.iter().map(|b| b.edges.len()).sum::<usize>(),
+                "floor": w.floor(),
+            }))
+        }
+        Ask::Run { map, settings, trace } => {
+            let w = World::new(&map)?;
+            let (r, t) = run(&map, &w, &settings, trace, clock, go)?;
+            let mut json = json!({ "run": r });
+            let mut arrays = Vec::new();
+            if let Some(t) = t {
+                json["moments"] = json!(t.now);
+                // Paths of the record: where each begins, its moment, cost and kind.
+                let mut points = Vec::new();
+                let mut list = Vec::new();
+                for p in &t.paths {
+                    list.push(json!([points.len() / 4, p.p.len(), p.at, p.cost, p.kind]));
+                    points.extend(p.p.iter().flat_map(|e| [e.q.x as f32, e.q.y as f32, e.q.z as f32, e.t as f32]));
+                }
+                json["paths"] = json!(list);
+                json["arrays"] = json!(["ends", "life", "samples", "sampled", "checks", "checked", "rings", "ringed", "points"]);
+                arrays = vec![t.ends, t.life, t.samples, t.sampled, t.checks.into_inner(), t.checked.into_inner(), t.rings, t.ringed, points];
+            }
+            Ok(Reply { json, arrays })
+        }
+        Ask::Judge { map, path: p } => plain(json!({ "verdict": judge(&map, &path(&p)?) })),
+        Ask::Tighten { map, path: p } => {
+            let w = World::new(&map)?;
+            let p = path(&p)?;
+            if !w.path_free(&p, -crate::world::TOUCH) {
+                return Err("the path is not free, so it cannot be pulled tight".into());
+            }
+            let probe = crate::world::Probe::new(&w);
+            let (q, o) = taut::Rewirer::new(&probe).path(&p);
+            plain(json!({ "path": out(&q), "cost": w.path_cost(&q), "taut": o.taut, "gradient": if o.gradient.is_finite() { json!(o.gradient) } else { Value::Null }, "verdict": judge(&map, &q) }))
+        }
+        Ask::Fly { map, path: p } => {
+            map.check()?;
+            plain(json!({ "flight": fly::fly(&map, &path(&p)?) }))
+        }
+        Ask::Union { obstacles } => plain(json!({ "obstacles": shapes(union(&regions(&obstacles)?)) })),
+        Ask::Subtract { from, cut } => plain(json!({ "obstacles": shapes(minus(&regions(&from)?, &regions(&cut)?)) })),
+        Ask::Hull { points } => {
+            let h = hull::hull(&points.iter().map(|p| v3(p[0], p[1], p[2])).collect::<Vec<_>>()).ok_or("the points enclose no volume")?;
+            plain(json!({ "corners": h.verts, "faces": h.faces }))
+        }
+        Ask::Picture { width, height, level, tolerance } => {
+            if width.checked_mul(height).is_none_or(|n| n != bytes.len() || n > 1 << 26) {
+                return Err("the picture does not have the size that was given".into());
+            }
+            plain(json!({ "obstacles": shapes(image::trace(width, height, bytes, level, tolerance.max(0.1))) }))
+        }
+    }
+}
+
+/// Request and answer as bytes: the length of the JSON, the JSON, and what follows it. The answer pads the JSON to
+/// a multiple of four, then gives every array with its length in front. Errors are `{"error": ...}`.
+pub fn call_bytes(input: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx) -> bool) -> Vec<u8> {
+    let parse = || -> Result<Reply, String> {
+        let n = input.get(..4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize).ok_or("an empty request")?;
+        let text = input.get(4..4 + n).and_then(|b| std::str::from_utf8(b).ok()).ok_or("a broken request")?;
+        call(text, &input[4 + n..], clock, go)
+    };
+    let r = parse().unwrap_or_else(|e| Reply { json: json!({ "error": e }), arrays: Vec::new() });
+    let mut text = r.json.to_string().into_bytes();
+    while text.len() % 4 != 0 {
+        text.push(b' ');
+    }
+    let mut out = Vec::with_capacity(8 + text.len() + r.arrays.iter().map(|a| 4 + a.len() * 4).sum::<usize>());
+    out.extend((text.len() as u32).to_le_bytes());
+    out.extend(text);
+    for a in &r.arrays {
+        out.extend((a.len() as u32).to_le_bytes());
+        out.extend(a.iter().flat_map(|x| x.to_le_bytes()));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ask(v: Value) -> Result<Reply, String> {
+        call(&v.to_string(), &[], &|| 0.0, &|_| true)
+    }
+
+    #[test]
+    fn a_run_through_the_api() {
+        let map = json!({ "format": "rrtmap", "version": 1, "dim": 2, "area": [[0, 0], [10, 10]], "start": [1, 1], "goal": [9, 9],
+            "obstacles": [{ "outline": [[4, 0], [6, 0], [6, 7], [4, 7]] }] });
+        let r = ask(json!({ "op": "run", "map": map, "settings": { "planner": "rrt-star", "samples": 500, "stop_at_goal": false }, "trace": true })).unwrap();
+        assert_eq!(r.json["run"]["verdict"]["ok"], true);
+        assert_eq!(r.arrays.len(), r.json["arrays"].as_array().unwrap().len());
+        assert_eq!(r.arrays[0].len() / 8, r.arrays[1].len() / 3);
+        let i = ask(json!({ "op": "inspect", "map": map })).unwrap().json;
+        assert_eq!(i["refused"]["sipp"], "SIPP needs moving obstacles");
+        assert_eq!(i["values"]["step"], 0.5);
+        assert!(ask(json!({ "op": "run", "map": map, "settings": { "planer": "rrt" } })).err().unwrap().contains("planer"));
+        assert!(ask(json!({ "op": "fly", "map": map, "path": r.json["run"]["path"] })).unwrap().json["flight"]["seconds"].as_f64().unwrap() > 0.5);
+    }
+
+    #[test]
+    fn outlines_join_and_part() {
+        let bar = |x: f64| json!({ "outline": [[x, 0], [x + 4.0, 0], [x + 4.0, 2], [x, 2]] });
+        assert_eq!(ask(json!({ "op": "union", "obstacles": [bar(0.0), bar(3.0)] })).unwrap().json["obstacles"].as_array().unwrap().len(), 1);
+        assert_eq!(ask(json!({ "op": "subtract", "from": [bar(0.0)], "cut": [{ "outline": [[1, -1], [2, -1], [2, 3], [1, 3]] }] })).unwrap().json["obstacles"].as_array().unwrap().len(), 2);
+    }
+}

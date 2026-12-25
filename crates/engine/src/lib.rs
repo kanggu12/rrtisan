@@ -1,7 +1,11 @@
 //! Scenes, exact collision checks and path planners in the plane, in space, and among moving obstacles.
 
+pub mod api;
 pub mod check;
+pub mod exact;
+pub mod fly;
 pub mod hull;
+pub mod image;
 pub mod kd;
 pub mod math;
 pub mod planner;

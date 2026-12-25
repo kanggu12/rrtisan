@@ -103,3 +103,17 @@ fn a_flat_map_can_move_too() {
         assert!(r.verdict.ok, "{}: {:?}", p.id, r.verdict);
     }
 }
+
+#[test]
+fn the_proof_confirms_the_best_path() {
+    let mut s = walls();
+    let set = Settings { planner: "contact".into(), prove: true, stop_at_goal: false, samples: 8000, ..Default::default() };
+    let r = go(&s, &set);
+    assert!(r.note.contains("exact") && (r.bound - r.cost.unwrap()).abs() < 3e-6 * r.bound, "{} {:?} {}", r.note, r.cost, r.bound);
+    // And among two moving obstacles.
+    s = town();
+    s.obstacles.retain(|o| ["hill", "tower", "uav2"].contains(&o.name.as_str()));
+    let r = go(&s, &set);
+    println!("{} {:?} {} {} ms", r.note, r.cost, r.bound, r.counts.plan_ms);
+    assert!(r.note.contains("exact") && (r.bound - r.cost.unwrap()).abs() < 5e-3, "{} {:?} {}", r.note, r.cost, r.bound);
+}

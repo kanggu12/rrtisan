@@ -72,6 +72,21 @@ impl Trace {
         self.life.chunks_mut(3).filter(|l| l[1] == EVER).for_each(|l| l[1] = now);
     }
 
+    /// Appends the record of a part of the run that was computed apart, after the last moment of this one.
+    pub fn append(&mut self, o: Trace) {
+        let at = self.now as f32;
+        self.now += o.now;
+        self.ends.extend(o.ends);
+        self.life.extend(o.life.chunks(3).flat_map(|l| [l[0] + at, if l[1] == EVER { EVER } else { l[1] + at }, l[2]]));
+        self.samples.extend(o.samples);
+        self.sampled.extend(o.sampled.iter().map(|t| t + at));
+        self.checks.get_mut().extend(o.checks.into_inner());
+        self.checked.get_mut().extend(o.checked.into_inner().chunks(2).flat_map(|c| [c[0] + at, c[1]]));
+        self.rings.extend(o.rings);
+        self.ringed.extend(o.ringed.chunks(2).flat_map(|c| [c[0] + at, c[1]]));
+        self.paths.extend(o.paths.into_iter().map(|p| PathAt { at: p.at + at as u32, ..p }));
+    }
+
     pub fn sample(&mut self, e: Event) {
         put(&mut self.samples, e);
         self.sampled.push(self.now as f32);

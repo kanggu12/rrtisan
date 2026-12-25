@@ -1,0 +1,636 @@
+//! Proof of the global optimum by a search over the order in which a path touches the edges.
+//!
+//! For a fixed order the least action is a convex problem. Two neighbouring contacts must see each other's edge
+//! as part of the outline of the obstacle, which adds linear conditions. An interior-point method solves the
+//! problem, and its multipliers give a lower bound that holds at any accuracy. An order whose bound is not below
+//! the best known path is closed, together with every longer order that contains it.
+//!
+//! The search starts without obstacles and adds those that the best path so far runs through. Every intermediate
+//! optimum bounds the final one from below.
+
+use crate::math::{Event, V3, ev};
+use crate::world::{TOUCH, World};
+use std::collections::HashSet;
+
+/// Longest order that the solver takes.
+const KM: usize = 40;
+/// Price of violating a condition between neighbours; it keeps every problem solvable.
+const M: f64 = 60.0;
+
+/// An edge together with the face over which the path arrives and the one over which it leaves.
+#[derive(Clone, Copy, Debug)]
+struct Oriented {
+    edge: u32,
+    body: u32,
+    /// Names of the faces, unique in the map.
+    from: u32,
+    to: u32,
+    nf: V3,
+    nt: V3,
+    first: bool,
+    last: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Line {
+    w: V3,
+    e: V3,
+    u: V3,
+    len: f64,
+}
+
+/// The convex problems of one set of obstacles, in units in which start and goal are 85 apart and 8 seconds.
+struct Problem {
+    lines: Vec<Line>,
+    o: Vec<Oriented>,
+    convex: Vec<bool>,
+    a: V3,
+    z: V3,
+    t: f64,
+}
+
+/// Condition `c0 + c1 s + c2 t >= 0` on place and time of a contact.
+type Cond = [f64; 3];
+
+struct Order<'a> {
+    l: Vec<Line>,
+    c: Vec<Vec<Cond>>,
+    p: &'a Problem,
+}
+
+#[derive(Default)]
+struct Eval {
+    action: f64,
+    f: f64,
+    /// Sum of multipliers times conditions, and total violation.
+    lh: f64,
+    vi: f64,
+    v: Vec<V3>,
+    dt: Vec<f64>,
+    gs: Vec<f64>,
+    gt: Vec<f64>,
+    gsc: Vec<f64>,
+    gtc: Vec<f64>,
+    g: Vec<f64>,
+    h: Vec<[f64; 3]>,
+}
+
+impl<'a> Order<'a> {
+    fn new(p: &'a Problem, s: &[u32]) -> Order<'a> {
+        let o: Vec<&Oriented> = s.iter().map(|&i| &p.o[i as usize]).collect();
+        let l: Vec<Line> = o.iter().map(|o| p.lines[o.edge as usize]).collect();
+        let mut c = vec![Vec::with_capacity(4); s.len()];
+        // Height of a contact on line m over a face at line k.
+        let height = |n: V3, k: usize, m: usize| -> Cond { [n.dot(l[m].w - l[k].w), n.dot(l[m].e), n.dot(l[m].u - l[k].u)] };
+        for m in 0..s.len().saturating_sub(1) {
+            // Within one face both contacts lie on it and the conditions hold as equalities.
+            if o[m].to == o[m + 1].from {
+                continue;
+            }
+            c[m + 1].push(height(o[m].nt, m, m + 1));
+            c[m + 1].push(height(o[m].nf, m, m + 1).map(|x| -x));
+            c[m].push(height(o[m + 1].nf, m + 1, m));
+            c[m].push(height(o[m + 1].nt, m + 1, m).map(|x| -x));
+        }
+        Order { l, c, p }
+    }
+
+    /// Value of the barrier function, with derivatives if `out` is given.
+    fn eval(&self, x: &[f64], mu: f64, out: Option<&mut Eval>) -> f64 {
+        let k = self.l.len();
+        let full = out.is_some();
+        let mut spare = Eval::default();
+        let e = out.unwrap_or(&mut spare);
+        let (mut q, mut tp, mut action, mut f) = (self.p.a, 0.0, 0.0, 0.0);
+        if full {
+            for v in [&mut e.gs, &mut e.gt, &mut e.gsc, &mut e.gtc] {
+                v.clear();
+                v.resize(k, 0.0);
+            }
+            e.g.clear();
+            e.g.resize(2 * k, 0.0);
+            e.h.clear();
+            e.h.resize(k, [0.0; 3]);
+            e.v.clear();
+            e.dt.clear();
+        }
+        for n in 0..=k {
+            let (r, t) = if n < k {
+                let l = &self.l[n];
+                (l.w + l.e * x[2 * n] + l.u * x[2 * n + 1], x[2 * n + 1])
+            } else {
+                (self.p.z, self.p.t)
+            };
+            let s = t - tp;
+            if s.is_nan() || s <= 0.0 {
+                return f64::INFINITY;
+            }
+            let d = r - q;
+            action += d.len2() / (2.0 * s);
+            f -= mu * libm::log(s);
+            if full {
+                e.v.push(d / s);
+                e.dt.push(s);
+            }
+            (q, tp) = (r, t);
+        }
+        let (mut lh, mut vi) = (0.0, 0.0);
+        for m in 0..k {
+            let (z, len, t) = (x[2 * m], self.l[m].len, x[2 * m + 1]);
+            if z.is_nan() || z <= 0.0 || z >= len {
+                return f64::INFINITY;
+            }
+            f -= mu * (libm::log(z) + libm::log(len - z));
+            for c in &self.c[m] {
+                let h = c[0] + c[1] * z + c[2] * t;
+                let root = (M * M * h * h + 4.0 * mu * mu).sqrt();
+                // Slack and violation that are best for this height; written so that no digits cancel.
+                let (viol, slack) = if h > 0.0 {
+                    ((2.0 * mu + 4.0 * mu * mu / (root + M * h)) / (2.0 * M), (2.0 * mu + M * h + root) / (2.0 * M))
+                } else {
+                    ((2.0 * mu - M * h + root) / (2.0 * M), (2.0 * mu + 4.0 * mu * mu / (root - M * h)) / (2.0 * M))
+                };
+                f += M * viol - mu * libm::log(slack) - mu * libm::log(viol);
+                if full {
+                    let la = mu / slack;
+                    let ph = mu / (slack * slack + viol * viol);
+                    lh += la * h;
+                    vi += (-h).max(0.0);
+                    e.gsc[m] += la * c[1];
+                    e.gtc[m] += la * c[2];
+                    e.h[m][0] += ph * c[1] * c[1];
+                    e.h[m][1] += ph * c[1] * c[2];
+                    e.h[m][2] += ph * c[2] * c[2];
+                }
+            }
+        }
+        f += action;
+        if !full {
+            return f;
+        }
+        (e.action, e.f, e.lh, e.vi) = (action, f, lh, vi);
+        for m in 0..k {
+            let l = &self.l[m];
+            e.gs[m] = (e.v[m] - e.v[m + 1]).dot(l.e);
+            e.gt[m] = 0.5 * ((e.v[m + 1] - l.u).len2() - (e.v[m] - l.u).len2());
+            e.gsc[m] = e.gs[m] - e.gsc[m];
+            e.gtc[m] = e.gt[m] - e.gtc[m];
+            e.g[2 * m] = e.gsc[m] - mu / x[2 * m] + mu / (l.len - x[2 * m]);
+            e.g[2 * m + 1] = e.gtc[m] - mu / e.dt[m] + mu / e.dt[m + 1];
+        }
+        f
+    }
+
+    /// Lower bound of the convex problem from its tangent plane, whatever the accuracy of the solution.
+    fn bound(&self, e: &Eval, x: &[f64]) -> f64 {
+        let mut b = e.action - e.lh;
+        for m in 0..self.l.len() {
+            b += (e.gsc[m] * self.l[m].len).min(0.0) - e.gsc[m] * x[2 * m] - e.gtc[m] * x[2 * m + 1];
+        }
+        // The times increase from zero to the end: the worst choice moves a tail of them to the end.
+        let (mut c, mut least) = (0.0, 0.0f64);
+        for g in e.gtc.iter().rev() {
+            c += g * self.p.t;
+            least = least.min(c);
+        }
+        b + least
+    }
+
+    fn direction(&self, e: &Eval, x: &[f64], mu: f64) -> Vec<f64> {
+        let k = self.l.len();
+        let (mut d, mut o) = (vec![[0.0; 4]; k], vec![[0.0; 4]; k]);
+        let mut y: Vec<f64> = e.g.iter().map(|g| -g).collect();
+        for m in 0..k {
+            let l = &self.l[m];
+            let (w0, w1) = (l.u - e.v[m], l.u - e.v[m + 1]);
+            let (i0, i1) = (1.0 / e.dt[m], 1.0 / e.dt[m + 1]);
+            let ee = l.e.len2();
+            let (z, r) = (x[2 * m], l.len - x[2 * m]);
+            d[m][0] = ee * (i0 + i1) + mu / (z * z) + mu / (r * r) + e.h[m][0] + 1e-12;
+            d[m][1] = l.e.dot(w0) * i0 + l.e.dot(w1) * i1 + e.h[m][1];
+            d[m][2] = d[m][1];
+            d[m][3] = w0.len2() * i0 + w1.len2() * i1 + mu * (i0 * i0 + i1 * i1) + e.h[m][2] + 1e-12;
+            if m + 1 < k {
+                let n = &self.l[m + 1];
+                let x = n.u - e.v[m + 1];
+                o[m] = [-l.e.dot(n.e) * i1, -l.e.dot(x) * i1, -w1.dot(n.e) * i1, -w1.dot(x) * i1 - mu * i1 * i1];
+            }
+        }
+        for m in 1..k {
+            let (p, q) = (d[m - 1], o[m - 1]);
+            let t = p[0] * p[3] - p[1] * p[2];
+            let i = [p[3] / t, -p[1] / t, -p[2] / t, p[0] / t];
+            let w = [q[0] * i[0] + q[2] * i[2], q[0] * i[1] + q[2] * i[3], q[1] * i[0] + q[3] * i[2], q[1] * i[1] + q[3] * i[3]];
+            d[m][0] -= w[0] * q[0] + w[1] * q[2];
+            d[m][1] -= w[0] * q[1] + w[1] * q[3];
+            d[m][2] -= w[2] * q[0] + w[3] * q[2];
+            d[m][3] -= w[2] * q[1] + w[3] * q[3];
+            y[2 * m] -= w[0] * y[2 * m - 2] + w[1] * y[2 * m - 1];
+            y[2 * m + 1] -= w[2] * y[2 * m - 2] + w[3] * y[2 * m - 1];
+        }
+        for m in (0..k).rev() {
+            let (mut r0, mut r1) = (y[2 * m], y[2 * m + 1]);
+            if m + 1 < k {
+                r0 -= o[m][0] * y[2 * m + 2] + o[m][1] * y[2 * m + 3];
+                r1 -= o[m][2] * y[2 * m + 2] + o[m][3] * y[2 * m + 3];
+            }
+            let p = d[m];
+            let t = p[0] * p[3] - p[1] * p[2];
+            y[2 * m] = (p[3] * r0 - p[1] * r1) / t;
+            y[2 * m + 1] = (p[0] * r1 - p[2] * r0) / t;
+        }
+        y
+    }
+
+    /// Newton steps at a fixed weight of the barrier.
+    fn settle(&self, x: &mut Vec<f64>, mu: f64, steps: usize, tol: f64, e: &mut Eval) {
+        let k = self.l.len();
+        for _ in 0..steps {
+            self.eval(x, mu, Some(e));
+            let d = self.direction(e, x, mu);
+            let gain: f64 = -e.g.iter().zip(&d).map(|(g, d)| g * d).sum::<f64>();
+            let mut far = 9e9f64;
+            for m in 0..k {
+                let s = d[2 * m];
+                if s < 0.0 {
+                    far = far.min(-x[2 * m] / s);
+                } else if s > 0.0 {
+                    far = far.min((self.l[m].len - x[2 * m]) / s);
+                }
+            }
+            for n in 0..=k {
+                let s = if n < k { d[2 * n + 1] } else { 0.0 } - if n > 0 { d[2 * n - 1] } else { 0.0 };
+                if s < 0.0 {
+                    far = far.min(-e.dt[n] / s);
+                }
+            }
+            let mut r = (0.97 * far).min(1.0);
+            let mut next = None;
+            for _ in 0..30 {
+                let y: Vec<f64> = x.iter().zip(&d).map(|(x, d)| x + r * d).collect();
+                if self.eval(&y, mu, None) <= e.f - 1e-4 * r * gain + 1e-10 {
+                    next = Some(y);
+                    break;
+                }
+                r *= 0.5;
+            }
+            let Some(y) = next else { break };
+            *x = y;
+            if gain < tol * mu.max(1e-6) {
+                break;
+            }
+        }
+        self.eval(x, mu, Some(e));
+    }
+
+    fn middle(&self) -> Vec<f64> {
+        let k = self.l.len();
+        (0..k).flat_map(|m| [self.l[m].len / 2.0, self.p.t * (m + 1) as f64 / (k + 1) as f64]).collect()
+    }
+
+    /// Whether every path with this order costs at least `u`.
+    fn closed(&self, u: f64) -> bool {
+        let mut x = self.middle();
+        let mut e = Eval::default();
+        let mut mu = 30.0;
+        for _ in 0..13 {
+            self.settle(&mut x, mu, if mu > 1e-5 { 4 } else { 12 }, 1e-7, &mut e);
+            if self.bound(&e, &x) >= u {
+                return true;
+            }
+            // A point below the limit that violates nothing: no bound can reach the limit.
+            if e.action + M * e.vi < u {
+                return false;
+            }
+            mu *= 0.18;
+        }
+        false
+    }
+
+    /// Minimizer, its action, and the violation of the contact law there.
+    fn solve(&self) -> (Vec<f64>, f64, f64) {
+        let mut x = self.middle();
+        let mut e = Eval::default();
+        let mut mu = 30.0;
+        for _ in 0..17 {
+            self.settle(&mut x, mu, 30, 1e-9, &mut e);
+            mu *= 0.2;
+        }
+        let g = e.gs.iter().chain(&e.gt).fold(0.0f64, |m, g| m.max(g.abs()));
+        (x, e.action, g)
+    }
+}
+
+/// Outcome of the search.
+#[derive(Clone, Debug, Default)]
+pub struct Proof {
+    /// Best path that was found, if it is better than the given one.
+    pub path: Option<Vec<Event>>,
+    /// Cost below which no path exists.
+    pub bound: f64,
+    pub exact: bool,
+    /// Convex problems that were solved.
+    pub problems: u64,
+    /// Obstacles that had to be considered.
+    pub bodies: usize,
+    pub note: String,
+}
+
+/// Runs `f` on all items, on several threads where there are any, and keeps the order.
+pub fn each<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let threads = threads.min(items.len());
+    if threads < 2 || cfg!(target_arch = "wasm32") {
+        return items.iter().map(f).collect();
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let block = (items.len() / (threads * 16)).clamp(1, 512);
+    let mut parts: Vec<(usize, Vec<R>)> = std::thread::scope(|s| {
+        let work = || {
+            let mut out = Vec::new();
+            loop {
+                let a = next.fetch_add(block, std::sync::atomic::Ordering::Relaxed);
+                if a >= items.len() {
+                    return out;
+                }
+                out.push((a, items[a..(a + block).min(items.len())].iter().map(&f).collect()));
+            }
+        };
+        let all: Vec<_> = (0..threads).map(|_| s.spawn(work)).collect();
+        all.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
+    });
+    parts.sort_by_key(|p| p.0);
+    parts.into_iter().flat_map(|p| p.1).collect()
+}
+
+/// Proves that `best` is the cheapest path, or finds a cheaper one. `go` can end the search.
+pub fn certify(w: &World, best: &[Event], threads: usize, go: &dyn Fn(u64) -> bool) -> Proof {
+    let mut out = Proof { bound: w.floor(), ..Default::default() };
+    if w.bodies.iter().any(|b| b.t0.is_finite() || b.t1.is_finite()) {
+        out.note = "the proof needs obstacles that move uniformly".into();
+        return out;
+    }
+    let far = (w.goal.q - w.start.q).len();
+    let time = if w.moving { w.goal.t } else { far };
+    let (ks, kt) = (85.0 / far, 8.0 / time);
+    // Actions in the units of the problem, and back to the cost of the map.
+    let inner = |c: f64| if w.moving { c * ks * ks / kt } else { c * c / (2.0 * time) * ks * ks / kt };
+    let outer = |a: f64| if w.moving { a * kt / (ks * ks) } else { (a * kt / (ks * ks) * 2.0 * time).sqrt() };
+    let mut u = inner(w.path_cost(best));
+    let eta = 2e-6 * u;
+    let mut chosen: Vec<usize> = Vec::new();
+    // The path that is optimal for the chosen obstacles; at first the straight one.
+    let mut now = vec![ev(w.start.q, 0.0), ev(w.goal.q, time)];
+    loop {
+        // Obstacles that the path runs through.
+        let mut new: Vec<usize> = Vec::new();
+        for s in now.windows(2) {
+            w.near(s[0], s[1], |i| {
+                let b = w.parts[i].body;
+                if w.parts[i].cut(s[0], s[1], -TOUCH).is_some() && !chosen.contains(&b) && !new.contains(&b) {
+                    new.push(b);
+                }
+                false
+            });
+        }
+        let cost = |p: &[Event]| -> f64 { p.windows(2).map(|s| (s[1].q - s[0].q).len2() / (2.0 * (s[1].t - s[0].t))).sum::<f64>() * ks * ks / kt };
+        let a = cost(&now);
+        out.bound = out.bound.max(outer(a.min(u)));
+        if new.is_empty() {
+            let mut p = now;
+            if !w.moving {
+                p.iter_mut().for_each(|e| e.t = 0.0);
+            }
+            if p.windows(2).any(|s| !w.reachable(s[0], s[1]) || w.hits(s[0], s[1], -TOUCH)) {
+                out.note = "the best way needs more speed or room than there is".into();
+                return out;
+            }
+            out.exact = true;
+            out.bodies = chosen.len();
+            if w.path_cost(&p) < w.path_cost(best) * (1.0 - 1e-12) {
+                out.path = Some(p);
+            }
+            out.note = format!("exact: {} problems over {} obstacles", out.problems, chosen.len());
+            return out;
+        }
+        // One at a time where possible: the problems grow quickly with the number of edges.
+        new.sort_unstable();
+        chosen.extend(new);
+        let p = Problem::new(w, &chosen, ks, kt);
+        let limit = u;
+        let path = |order: &[u32], x: &[f64]| -> Vec<Event> {
+            let mut q = vec![ev(w.start.q, 0.0)];
+            for (m, &i) in order.iter().enumerate() {
+                let l = &p.lines[p.o[i as usize].edge as usize];
+                let t = x[2 * m + 1];
+                q.push(ev((l.w + l.e * x[2 * m] + l.u * t) / ks, t / kt));
+            }
+            q.push(ev(w.goal.q, time));
+            q
+        };
+        // Free of the chosen obstacles; the others come into play when the path runs through them.
+        let free = |order: &[u32], x: &[f64]| -> bool {
+            let q = path(order, x);
+            q.windows(2).all(|s| s[1].t > s[0].t && !chosen.iter().any(|&b| w.parts[w.bodies[b].parts.clone()].iter().any(|k| k.cut(s[0], s[1], -TOUCH).is_some())))
+        };
+        match p.search(&mut u, eta, threads, &mut out.problems, &free, go) {
+            Some(Some((order, x))) => {
+                now = path(&order, &x);
+                // Limits for later rounds must hold for all obstacles, so the value found here is not one.
+                u = limit;
+            }
+            Some(None) => {
+                // Nothing below the given path even with these obstacles alone: it is optimal.
+                out.bound = outer(limit - eta);
+                out.exact = true;
+                out.bodies = chosen.len();
+                out.note = format!("exact: {} problems over {} obstacles", out.problems, chosen.len());
+                return out;
+            }
+            None => {
+                out.bodies = chosen.len();
+                out.note = format!("the proof was not finished after {} problems", out.problems);
+                return out;
+            }
+        }
+    }
+}
+
+impl Problem {
+    fn new(w: &World, bodies: &[usize], ks: f64, kt: f64) -> Problem {
+        let mut p = Problem {
+            lines: Vec::new(),
+            o: Vec::new(),
+            convex: w.bodies.iter().map(|b| b.parts.len() == 1).collect(),
+            a: w.start.q * ks,
+            z: w.goal.q * ks,
+            t: 8.0,
+        };
+        let mut face = 0u32;
+        for &b in bodies {
+            let o = &w.bodies[b];
+            for e in &o.edges {
+                let l = Line { w: e.w * ks, e: e.e, u: o.u * (ks / kt), len: e.len * ks };
+                // Heights of start and goal over both faces, as seen from the moving obstacle.
+                let high = |n: V3, q: V3, t: f64| n.dot(q - l.u * t - l.w);
+                for (i, j) in [(0, 1), (1, 0)] {
+                    let (nf, nt) = (e.n[i], e.n[j]);
+                    p.o.push(Oriented {
+                        edge: p.lines.len() as u32,
+                        body: b as u32,
+                        from: face + e.f[i] as u32,
+                        to: face + e.f[j] as u32,
+                        nf,
+                        nt,
+                        first: high(nf, p.a, 0.0) >= -1e-9 && high(nt, p.a, 0.0) <= 1e-9,
+                        last: high(nt, p.z, p.t) >= -1e-9 && high(nf, p.z, p.t) <= 1e-9,
+                    });
+                }
+                p.lines.push(l);
+            }
+            face += o.faces as u32;
+        }
+        p
+    }
+
+    /// Whether contact `k` may follow the order `s`.
+    fn allowed(&self, s: &[u32], k: u32) -> bool {
+        let n = &self.o[k as usize];
+        let l = &self.o[s[s.len() - 1] as usize];
+        if l.edge == n.edge {
+            return false;
+        }
+        // On a convex body the way between two contacts stays in one face.
+        if l.body == n.body && self.convex[n.body as usize] && l.to != n.from {
+            return false;
+        }
+        // A face that was left is not touched again.
+        s[..s.len() - 1].iter().all(|&i| {
+            let q = &self.o[i as usize];
+            q.from != n.from && q.from != n.to && q.to != n.from && q.to != n.to
+        })
+    }
+
+    /// The best order and its solution with an action below `u`: `Some(None)` if there is none, `None` if the
+    /// search was ended.
+    #[allow(clippy::type_complexity)]
+    fn search(
+        &self,
+        u: &mut f64,
+        eta: f64,
+        threads: usize,
+        count: &mut u64,
+        free: &dyn Fn(&[u32], &[f64]) -> bool,
+        go: &dyn Fn(u64) -> bool,
+    ) -> Option<Option<(Vec<u32>, Vec<f64>)>> {
+        let mut best: Option<(Vec<u32>, Vec<f64>)> = None;
+        // Keeps the orders that are not closed. In blocks, so that a stop is noticed.
+        let mut keep = |list: Vec<Vec<u32>>, u: f64| -> Option<Vec<Vec<u32>>> {
+            let mut out = Vec::new();
+            for block in list.chunks(4096 * threads.max(1)) {
+                // A problem takes some microseconds; a few of them are not worth a thread.
+                let open = each(block, threads.min(block.len() / 32 + 1), |s| !Order::new(self, s).closed(u - eta));
+                *count += block.len() as u64;
+                out.extend(block.iter().zip(open).filter(|x| x.1).map(|x| x.0.clone()));
+                if !go(*count) {
+                    return None;
+                }
+            }
+            Some(out)
+        };
+        let ones = keep((0..self.o.len() as u32).map(|i| vec![i]).collect(), *u)?;
+        let mut pairs = Vec::new();
+        for a in &ones {
+            for b in &ones {
+                if self.allowed(a, b[0]) {
+                    pairs.push(vec![a[0], b[0]]);
+                }
+            }
+        }
+        // Which contacts can follow the last one, the last two and the last three: tables of what is not closed.
+        let pairs = keep(pairs, *u)?;
+        let mut after: Vec<Vec<u32>> = vec![Vec::new(); self.o.len()];
+        pairs.iter().for_each(|p| after[p[0] as usize].push(p[1]));
+        let longer = |list: &[Vec<u32>]| -> Vec<Vec<u32>> {
+            let mut out = Vec::new();
+            for s in list {
+                for &k in &after[s[s.len() - 1] as usize] {
+                    if self.allowed(s, k) {
+                        let mut t = s.clone();
+                        t.push(k);
+                        out.push(t);
+                    }
+                }
+            }
+            out
+        };
+        let triples = keep(longer(&pairs), *u)?;
+        let known: HashSet<[u32; 3]> = triples.iter().map(|t| [t[0], t[1], t[2]]).collect();
+        let mut list: Vec<Vec<u32>> = ones.into_iter().filter(|s| self.o[s[0] as usize].first).collect();
+        while !list.is_empty() && list[0].len() < KM {
+            let ends: Vec<Vec<u32>> = list.iter().filter(|s| self.o[s[s.len() - 1] as usize].last).cloned().collect();
+            for (s, (x, a, g)) in ends.iter().zip(each(&ends, threads, |s| Order::new(self, s).solve())) {
+                // Only a path that obeys the contact law at every contact is a path of this order.
+                if g < 3e-3 && a < *u - 1e-9 && free(s, &x) {
+                    *u = a;
+                    best = Some((s.clone(), x));
+                }
+            }
+            let mut next = longer(&list);
+            next.retain(|s| {
+                let n = s.len();
+                n < 3 || known.contains(&[s[n - 3], s[n - 2], s[n - 1]])
+            });
+            list = keep(next, *u)?;
+        }
+        Some(best)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::Scene;
+
+    fn town(names: &[&str]) -> World {
+        let mut s = Scene::read(include_str!("../../../examples/low-altitude-traffic.rrtmap")).unwrap();
+        s.obstacles.retain(|o| names.contains(&o.name.as_str()));
+        // Without a moving body the map would be planned as a still one.
+        s.obstacles[0].motion = Some(crate::scene::Motion::Velocity(crate::scene::Pt(V3::ZERO)));
+        World::new(&s).unwrap()
+    }
+
+    #[test]
+    fn known_optima_of_the_paper() {
+        for (names, value) in [(&["hill", "tower"][..], 435.740), (&["hill", "tower", "hall"], 451.062)] {
+            let w = town(names);
+            // A poor first path: over everything, in two straight pieces.
+            let mut m = ev((w.start.q + w.goal.q) * 0.5, 4.0);
+            m.q.z = 26.0;
+            let p = certify(&w, &[w.start, m, w.goal], 8, &|_| true);
+            assert!(p.exact, "{p:?}");
+            let c = w.path_cost(p.path.as_ref().unwrap());
+            assert!((c - value).abs() < 1.5e-3 && (p.bound - c).abs() < 2e-3, "{names:?}: {c} {p:?}");
+            println!("{names:?} {c} {} problems", p.problems);
+        }
+    }
+
+    #[test]
+    fn a_flat_map_agrees_with_the_visibility_graph() {
+        use crate::planner::{Settings, run};
+        use crate::scene::Obstacle;
+        let mut g = crate::math::Rng::new(21);
+        for _ in 0..6 {
+            let mut s = Scene::empty(2, crate::math::v3(100.0, 100.0, 0.0));
+            for _ in 0..7 {
+                let (x, y, a, b) = (g.range(12.0, 70.0), g.range(12.0, 70.0), g.range(4.0, 22.0), g.range(4.0, 22.0));
+                s.obstacles.push(Obstacle { outline: vec![[x, y], [x + a, y], [x + a, y + b], [x + a * 0.4, y + b * 0.5], [x, y + b]], ..Default::default() });
+            }
+            let w = World::new(&s).unwrap();
+            let go = |p: &str| run(&s, &w, &Settings { planner: p.into(), samples: 3000, ..Default::default() }, false, &|| 0.0, &|_| true).unwrap().0;
+            let (exact, first) = (go("visibility-graph"), go("rrt-connect"));
+            let p = certify(&w, &first.path, 8, &|_| true);
+            let c = p.path.as_ref().map_or(first.cost.unwrap(), |q| w.path_cost(q));
+            assert!(p.exact && (c - exact.cost.unwrap()).abs() < 1e-5, "{c} {:?} {p:?}", exact.cost);
+        }
+    }
+}

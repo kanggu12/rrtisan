@@ -2,6 +2,7 @@
 
 use super::Ctx;
 use crate::math::{Event, V3, ev, v3};
+use crate::world::MARGIN;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
@@ -220,4 +221,194 @@ pub fn grid(c: &mut Ctx, any_angle: bool) {
         let cost = w.path_cost(&q);
         c.offer(q, cost);
     }
+}
+
+/// Safe-interval path planning: A* over cells and the periods in which a cell stays free.
+///
+/// The vehicle flies from cell to cell at one speed or waits. A period of a cell needs one state only, because
+/// whoever arrives earlier can wait until later. The departure times at which a step meets an obstacle form an
+/// interval for every convex part, so the first safe departure is computed and not searched.
+pub fn sipp(c: &mut Ctx) {
+    let w = c.w;
+    let h = c.val.cell;
+    let s = w.start.q;
+    let end = w.goal.t;
+    let v = c.val.speed;
+    let (mut lo, mut size) = ([0i64; 3], [1i64; 3]);
+    for k in 0..w.dim {
+        lo[k] = libm::floor((s[k] - w.lo[k]) / h + 1e-9) as i64;
+        size[k] = lo[k] + libm::floor((w.hi[k] - s[k]) / h + 1e-9) as i64 + 1;
+    }
+    let total = size[0] as i128 * size[1] as i128 * size[2] as i128;
+    if total > 4_000_000 {
+        c.note = format!("the grid would have {total} cells; choose a larger cell");
+        return;
+    }
+    let goal = total as usize;
+    let place = |i: usize| -> V3 {
+        if i == goal {
+            return w.goal.q;
+        }
+        let i = i as i64;
+        let (x, y, z) = (i % size[0], i / size[0] % size[1], i / size[0] / size[1]);
+        s + v3((x - lo[0]) as f64 * h, (y - lo[1]) as f64 * h, (z - lo[2]) as f64 * h)
+    };
+    // Periods in which a place is free, computed when the search first gets there.
+    let free = |c: &Ctx, q: V3| -> Vec<(f64, f64)> {
+        let (a, b) = (ev(q, 0.0), ev(q, end));
+        c.probe.checks.set(c.probe.checks.get() + 1);
+        let mut busy: Vec<(f64, f64)> = Vec::new();
+        w.near(a, b, |i| {
+            if let Some((x, y)) = w.parts[i].cut(a, b, MARGIN) {
+                busy.push((x * end, y * end));
+            }
+            false
+        });
+        busy.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (mut out, mut t) = (Vec::new(), 0.0);
+        for (x, y) in busy {
+            if x > t + 1e-9 {
+                out.push((t, x));
+            }
+            t = f64::max(t, y);
+        }
+        if t < end || (out.is_empty() && t == 0.0) {
+            out.push((t, end));
+        }
+        out
+    };
+    // First departure in [t0, t1] at which the step from a to b takes no obstacle along.
+    let depart = |c: &Ctx, a: V3, b: V3, dur: f64, t0: f64, t1: f64| -> Option<f64> {
+        c.probe.checks.set(c.probe.checks.get() + 1);
+        let mut busy: Vec<(f64, f64)> = Vec::new();
+        w.near_three([ev(a, t0), ev(b, t1 + dur), ev(b, t0)], |i| {
+            if let Some(x) = w.parts[i].blocked_departures(a, b, dur, t0, t1, MARGIN) {
+                busy.push(x);
+            }
+        });
+        busy.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut t = t0;
+        for (x, y) in busy {
+            if x > t {
+                break;
+            }
+            t = f64::max(t, y + 1e-9);
+        }
+        (t <= t1).then_some(t)
+    };
+    struct State {
+        cell: usize,
+        until: f64,
+        t: f64,
+        /// Departure from the state before, and its number.
+        left: f64,
+        up: u32,
+        done: bool,
+    }
+    let mut spans: std::collections::HashMap<usize, Vec<(f64, f64, u32)>> = Default::default();
+    let mut st: Vec<State> = Vec::new();
+    let start = ((lo[2] * size[1] + lo[1]) * size[0] + lo[0]) as usize;
+    let Some(&(_, until)) = free(c, s).first() else { return };
+    st.push(State { cell: start, until, t: 0.0, left: 0.0, up: 0, done: false });
+    let mut open = BinaryHeap::from([Open((w.goal.q - s).len() / v, 0)]);
+    let near_goal = h * (w.dim as f64).sqrt() * 1.0001;
+    let mut found = None;
+    let mut count = 0usize;
+    while let Some(Open(_, i)) = open.pop() {
+        let k = i as usize;
+        if st[k].done {
+            continue;
+        }
+        st[k].done = true;
+        c.nodes += 1;
+        count += 1;
+        let (cell, t, until) = (st[k].cell, st[k].t, st[k].until);
+        let q = place(cell);
+        if let Some(tr) = &mut c.trace {
+            tr.now += 1;
+            if k > 0 {
+                let u = &st[st[k].up as usize];
+                tr.link(ev(place(u.cell), st[k].left), ev(q, t), 0);
+            }
+        }
+        // The goal counts if the vehicle can stay there until the end.
+        if cell == goal && until >= end - 1e-9 {
+            found = Some(k);
+            break;
+        }
+        if count % 256 == 0 && !c.pause() {
+            break;
+        }
+        let g = cell as i64;
+        let (x, y, z) = (g % size[0], g / size[0] % size[1], g / size[0] / size[1]);
+        let mut next: Vec<usize> = Vec::with_capacity(28);
+        if cell != goal {
+            for dz in if w.dim == 3 { -1..=1 } else { 0..=0 } {
+                for dy in -1..=1 {
+                    for dx in -1..=1i64 {
+                        let (a, b, d) = (x + dx, y + dy, z + dz);
+                        if (dx, dy, dz) != (0, 0, 0) && a >= 0 && b >= 0 && d >= 0 && a < size[0] && b < size[1] && d < size[2] {
+                            next.push(((d * size[1] + b) * size[0] + a) as usize);
+                        }
+                    }
+                }
+            }
+            if (w.goal.q - q).len() <= near_goal {
+                next.push(goal);
+            }
+        }
+        for n in next {
+            let p = place(n);
+            let dur = (p - q).len() / v;
+            // The place of the goal can be the current one.
+            if t + dur > end {
+                continue;
+            }
+            let list = spans.entry(n).or_insert_with(|| free(c, p).into_iter().map(|(a, b)| (a, b, u32::MAX)).collect());
+            for span in list.iter_mut() {
+                let (a, b) = (f64::max(t, span.0 - dur), f64::min(until, span.1 - dur));
+                if a > b {
+                    continue;
+                }
+                let known = span.2 != u32::MAX;
+                if known && (st[span.2 as usize].done || st[span.2 as usize].t <= a + dur) {
+                    continue;
+                }
+                let Some(left) = depart(c, q, p, dur, a, b) else { continue };
+                let there = left + dur;
+                if known {
+                    let o = &mut st[span.2 as usize];
+                    if there >= o.t {
+                        continue;
+                    }
+                    (o.t, o.left, o.up) = (there, left, i);
+                } else {
+                    span.2 = st.len() as u32;
+                    st.push(State { cell: n, until: span.1, t: there, left, up: i, done: false });
+                }
+                open.push(Open(there + (w.goal.q - p).len() / v, span.2));
+            }
+        }
+    }
+    let Some(mut k) = found else { return };
+    let mut p = Vec::new();
+    if end - st[k].t > 1e-9 {
+        p.push(ev(w.goal.q, end));
+    }
+    loop {
+        p.push(ev(place(st[k].cell), if p.is_empty() { end } else { st[k].t }));
+        if k == 0 {
+            break;
+        }
+        let u = st[k].up as usize;
+        // Waiting is a line that stands still in space.
+        if st[k].left - st[u].t > 1e-9 {
+            p.push(ev(place(st[u].cell), st[k].left));
+        }
+        k = u;
+    }
+    p.reverse();
+    let cost = w.path_cost(&p);
+    c.offer(p, cost);
+    c.note = format!("cells of {h:.3} at a speed of {v:.3}");
 }

@@ -137,15 +137,8 @@ impl World {
                 }
             }
         }
-        if w.moving && !w.moves() {
-            return Err("the map has a motion that never happens within its duration".into());
-        }
         w.index(t);
         Ok(w)
-    }
-
-    fn moves(&self) -> bool {
-        self.bodies.iter().any(|b| b.t0.is_finite() || b.t1.is_finite() || b.u != V3::ZERO) || self.bodies.is_empty()
     }
 
     fn add(&mut self, g: &Solid, obstacle: usize, t0: f64, t1: f64, by: V3, u: V3) {
@@ -379,6 +372,10 @@ impl World {
         self.cost(self.start, self.goal)
     }
 
+    pub fn floor_length(&self) -> f64 {
+        (self.goal.q - self.start.q).len()
+    }
+
     /// Whether the vehicle can go from `a` to `b` in the time between them.
     #[inline]
     pub fn reachable(&self, a: Event, b: Event) -> bool {
@@ -478,6 +475,42 @@ impl Part {
             hi = hi.min((self.t1 - a.t) / dt);
         }
         (lo < hi).then_some((lo, hi))
+    }
+
+    /// Interval of the departure times in [t0, t1] at which a step from `a` to `b` in `dur` seconds enters the part.
+    pub fn blocked_departures(&self, a: V3, b: V3, dur: f64, t0: f64, t1: f64, grow: f64) -> Option<(f64, f64)> {
+        // Departure and share of the step span a rectangle; the pairs inside the part are a convex piece of it.
+        let mut p = vec![[t0, 0.0], [t1.max(t0 + 1e-9), 0.0], [t1.max(t0 + 1e-9), 1.0], [t0, 1.0]];
+        let mut clip = |ft: f64, fs: f64, f: f64| -> bool {
+            let n = p.len();
+            let mut q = Vec::with_capacity(n + 1);
+            for i in 0..n {
+                let (x, y): ([f64; 2], [f64; 2]) = (p[(i + n - 1) % n], p[i]);
+                let (f0, f1) = (ft * x[0] + fs * x[1] + f, ft * y[0] + fs * y[1] + f);
+                if (f0 < 0.0) != (f1 < 0.0) {
+                    let r = f0 / (f0 - f1);
+                    q.push([x[0] + r * (y[0] - x[0]), x[1] + r * (y[1] - x[1])]);
+                }
+                if f1 < 0.0 {
+                    q.push(y);
+                }
+            }
+            p = q;
+            !p.is_empty()
+        };
+        let d = b - a - self.u * dur;
+        for (h, hard) in self.planes.iter().zip(&self.hard) {
+            if !clip(-h.n.dot(self.u), h.n.dot(d), h.n.dot(a) - h.d - grow * hard) {
+                return None;
+            }
+        }
+        if self.t0.is_finite() && !clip(-1.0, -dur, self.t0) {
+            return None;
+        }
+        if self.t1.is_finite() && !clip(1.0, dur, -self.t1) {
+            return None;
+        }
+        Some(p.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |m, x| (m.0.min(x[0]), m.1.max(x[0]))))
     }
 
     #[inline]
