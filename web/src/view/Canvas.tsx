@@ -1,6 +1,6 @@
 // The one picture of the map behind every page, and what it shows of the state.
 import { useEffect, useRef, useState } from "react";
-import { cell, clock, compared, layers, map, mode, moment, picked, runs, seen, shown, sortiesOf, tables, theme, type Done } from "../store";
+import { cell, clock, compared, layers, map, mode, moment, picked, gale, held, runs, seen, shown, sortiesOf, tables, theme, trial, trialOf, gust, lone, type Done } from "../store";
 import { Stage, type Way } from "./stage";
 import { t } from "../words";
 
@@ -50,7 +50,8 @@ export function Canvas() {
     stage.set(s);
     (window as { stage?: Stage }).stage = s;
     // The flight that is looked at, on the map as it is.
-    const sortie = () => (mode.get() === "flight" && sortiesOf.get() === map.get() ? seen.get() : null);
+    const sortie = () => (mode.get() === "flight" && trialOf(map.get()) === "again" && sortiesOf.get() === map.get() ? seen.get() : null);
+    const blown = () => (mode.get() === "flight" && trialOf(map.get()) === "wind" && gale.get()?.of === map.get() ? held.get() : null);
     let cycle = -1;
     // The way flown so far and the plan of the cycle; behind it what the cycle before had planned.
     const drawCycle = (again: boolean) => {
@@ -62,19 +63,28 @@ export function Canvas() {
       const now = f.steps[k]!;
       s.setPath([...f.path.filter((e) => e[3] < now.t - 1e-6), ...now.path], k ? f.steps[k - 1]!.path : []);
     };
+    // Where the flights at the chosen wind ended, of all planners or of the one that is pointed at.
+    const drawWrecks = () => {
+      const g = mode.get() === "flight" && trialOf(map.get()) === "wind" && gale.get()?.of === map.get() ? gale.get() : null;
+      const of = g?.rows.filter((r) => !lone.get() || r.planner === lone.get()).flatMap((r) => r.runs.filter((b) => b.wind.speed === gust.get() && b.flight.broken !== null)) ?? [];
+      s.setWrecks(of.flatMap((b) => b.flight.contacts.filter((c) => c.t === b.flight.broken).map((c) => c.at)));
+    };
     const drawRun = () => {
       if (mode.get() === "flight") {
-        const f = sortie();
+        const [f, b] = [sortie(), blown()];
+        drawWrecks();
         s.setMap(f?.flown.map ?? map.get());
         s.setTrace(null);
         s.setMany([]);
-        s.setPath([]);
+        s.setPath(b?.path ?? []);
         s.setLayers(layers.get());
         drawCycle(true);
-        s.setTrack(f?.flight?.track ?? null);
+        // A flight that has only been summed up has no course yet.
+        s.setFlight((f ?? b)?.flight ?? null);
         return;
       }
       s.setMap(map.get());
+      drawWrecks();
       const compare = mode.get() === "compare";
       const d = compare ? null : shown.get();
       const same = d ? runs.get().filter((r) => r.group === d.group) : [];
@@ -107,7 +117,7 @@ export function Canvas() {
     };
     const drawFlight = () => {
       const d = shown.get();
-      s.setTrack(bar.get() === "flight" && mode.get() === "plan" ? (d?.flight?.track ?? null) : null);
+      s.setFlight(bar.get() === "flight" && mode.get() === "plan" ? (d?.flight ?? null) : null);
     };
     s.theme(theme.get());
     drawRun();
@@ -120,7 +130,8 @@ export function Canvas() {
       mode.on(drawRun),
       tables.on(() => mode.get() === "compare" && drawRun()),
       singled.on(() => mode.get() === "compare" && drawRun()),
-      seen.on(() => mode.get() === "flight" && drawRun()),
+      ...[seen, held, trial].map((c) => c.on(() => mode.get() === "flight" && drawRun())),
+      ...[gale, gust, lone].map((c) => c.on(() => mode.get() === "flight" && drawWrecks())),
       moment.on(drawMoment),
       bar.on(drawFlight),
       clock.on(() => (s.setClock(clock.get()), drawCycle(false))),

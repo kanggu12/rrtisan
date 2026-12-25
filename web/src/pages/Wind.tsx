@@ -1,0 +1,208 @@
+// Paths in stronger and stronger wind: how many of the flights arrive, how close they come, and where they end.
+import { Play, Square, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Curves, Figure, Split, type Curve } from "../parts/Chart";
+import { NumberField, Segments, Select, Tick } from "../parts/controls";
+import { Rows, type Line, type Measure } from "../parts/Rows";
+import { quantile } from "../stats";
+import { blow, blowing, choose, chosen, clock, colour, endGale, gale, gust, held, hold, lone, map, order, planners, slots, state, storm, strongest, trial, trialOf, use, type Blown } from "../store";
+import { int, num, t } from "../words";
+
+// Which of the two trials the page is about; without moving obstacles there is only one.
+export function Trials() {
+  const m = use(map);
+  use(trial);
+  return (
+    <div className="pane-head !pr-4">
+      {(m.duration ?? 0) > 0 ? (
+        <div className="flex-1">
+          <Segments
+            label={t("Trial")}
+            value={trialOf(m)}
+            onChange={(what) => trial.set({ what })}
+            options={[
+              { value: "again", label: t("Planning again"), tip: t("Obstacles change their course while the vehicle is on its way.") },
+              { value: "wind", label: t("Wind"), tip: t("The planned paths are flown in stronger and stronger wind.") },
+            ]}
+          />
+        </div>
+      ) : (
+        <h2>{t("Flights in wind")}</h2>
+      )}
+    </div>
+  );
+}
+
+export function WindSetup() {
+  const c = use(storm);
+  const m = use(map);
+  const st = use(state);
+  const now = use(blowing);
+  const list = use(planners);
+  const on = use(chosen).list;
+  use(slots);
+  const refused = st?.ok ? st.is.refused : {};
+  const set = (x: Partial<typeof c>) => storm.set({ ...storm.get(), ...x });
+  const name = (id: string) => list.find((p) => p.id === id)?.name ?? id;
+  const can = order.filter((id) => list.some((p) => p.id === id) && !refused[id]);
+  const unit = m.dim === 3 ? "m/s" : "/s";
+  return (
+    <section className="pane" aria-label={t("Flights in wind")}>
+      <Trials />
+      <div className="pane-body">
+        <div className="-mx-4">
+          {can.map((id) => (
+            <Tick key={id} on={on.includes(id)} color={colour(id)} onChange={(x) => choose(id, x)}>
+              {name(id)}
+            </Tick>
+          ))}
+        </div>
+        <div className="part grid grid-cols-2 gap-3">
+          <NumberField label={t("Strongest wind")} value={c.most} auto={strongest(m)} onChange={(x) => set({ most: x })} min={0} max={m.vehicle.speed * 3} step={m.dim === 3 ? 1 : m.vehicle.speed / 20} unit={unit} tip={m.dim === 3 ? t("Mean speed ten metres above the ground. It grows with the height.") : t("Mean speed in units of the map.")} />
+          <NumberField label={t("Speeds")} value={c.steps} onChange={(x) => set({ steps: x! })} min={2} max={40} whole tip={t("From still air to the strongest wind in equal steps.")} />
+          <NumberField label={t("Gusts")} value={Math.round(c.gusts * 100)} onChange={(x) => set({ gusts: x! / 100 })} min={0} max={500} step={25} unit="%" tip={t("Strength of the turbulence; 100 % is usual for the speed.")} />
+          <NumberField label={t("Samples")} value={c.samples} onChange={(x) => set({ samples: x! })} min={1} max={1_000_000} whole step={500} />
+          <NumberField label={t("Paths")} value={c.flights} onChange={(x) => set({ flights: x! })} min={1} max={500} whole step={8} tip={t("Every path has another seed and another direction of the wind, the same ones for every planner.")} />
+        </div>
+      </div>
+      <div className="pane-foot">
+        {now ? (
+          <button type="button" className="btn relative flex-1 overflow-hidden" onClick={endGale}>
+            <span className="absolute inset-y-0 left-0 bg-[var(--accent-soft)]" style={{ width: `${(now.done / now.of) * 100}%` }} />
+            <Square className="relative" />
+            <span className="relative">{t("Stop ({0} of {1})", now.done, now.of)}</span>
+          </button>
+        ) : (
+          <button type="button" className="btn btn-main flex-1" disabled={!can.some((id) => on.includes(id)) || !st?.ok || st.is.blocked.length > 0} onClick={() => void blow()}>
+            <Play />
+            {t("Fly")}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+const flew = (b: Blown) => b.flight.arrived;
+const measures: Measure<Blown>[] = [
+  { id: "near", label: () => t("Closest to an obstacle"), of: (b) => b.flight.clearance, more: true, say: (x) => num(x, 3) },
+  { id: "off", label: () => t("Farthest off the path"), of: (b) => (flew(b) ? b.flight.off : null), say: (x) => num(x, 3) },
+  { id: "tilt", label: () => t("Greatest tilt"), of: (b) => (flew(b) ? b.flight.top_tilt : null), say: (x) => `${num(x, 3)}°` },
+  { id: "energy", label: () => t("Energy of the rotors"), of: (b) => (flew(b) && b.flight.energy !== null ? b.flight.energy / 1000 : null), say: (x) => `${num(x, 3)} kJ` },
+  { id: "seconds", label: () => t("Flight time"), of: (b) => (flew(b) ? b.flight.seconds : null), say: (x) => `${num(x, 3)} s` },
+];
+
+export function WindReport() {
+  const g = use(gale)!;
+  const m = use(map);
+  const list = use(planners);
+  const at = use(gust);
+  const on = use(lone);
+  const one = use(held);
+  use(slots);
+  const [what, setWhat] = useState("near");
+  const flat = g.of.dim === 2;
+  // On maps with times every flight takes as long as the path says, and flat vehicles neither lean nor hover.
+  const some = measures.filter((q) => !(flat && (q.id === "tilt" || q.id === "energy")) && !(q.id === "seconds" && (g.of.duration ?? 0) > 0));
+  const by = some.find((q) => q.id === what) ?? some[0]!;
+  const name = (id: string) => list.find((p) => p.id === id)?.name ?? id;
+  const unit = flat ? t("wind per second") : t("wind in m/s");
+  const say = `${num(at, 3)} ${flat ? "/s" : "m/s"}`;
+  const pick = (x: number) => {
+    const near = g.speeds.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a));
+    gust.set(near);
+    const same = one && g.rows.find((r) => r.planner === one.planner)?.runs.find((b) => b.seed === one.seed && b.wind.speed === near);
+    if (same) void hold(same);
+  };
+  const lines: Line<Blown>[] = g.rows.map((r) => ({ key: r.planner, name: name(r.planner), color: colour(r.planner), runs: r.runs.filter((b) => b.wind.speed === at), of: r.tried }));
+  const keys = g.rows.map((r) => ({ key: r.planner, name: name(r.planner), color: colour(r.planner) }));
+  // For every planner and speed: a value of its flights at that speed.
+  const over = (f: (runs: Blown[], tried: number) => [number, number, number]): Curve[] =>
+    g.rows
+      .filter((r) => r.tried)
+      .map((r) => {
+        const p = g.speeds.map((x) => [x, ...f(r.runs.filter((b) => b.wind.speed === x), r.tried)] as [number, number, number, number]).filter((q) => Number.isFinite(q[1]));
+        return { key: r.planner, name: name(r.planner), color: colour(r.planner), dots: true, p: p.map((q) => [q[0], q[1]] as [number, number]), band: p.map((q) => [q[0], q[2], q[3]] as [number, number, number]) };
+      })
+      .filter((c) => c.p.length);
+  const middle = (q: Measure<Blown>) => over((b) => ((v) => (v.length ? [quantile(v, 0.5), quantile(v, 0.25), quantile(v, 0.75)] : [NaN, NaN, NaN]))(b.flatMap((x) => (q.of(x) === null ? [] : [q.of(x)!]))));
+  const share = useMemo(() => over((b, n) => ((x) => [x, x, x])((b.filter(flew).length / n) * 100)).map((c) => ({ ...c, band: undefined })), [g, list]);
+  const near = useMemo(() => middle(measures[0]!), [g, list]);
+  const off = useMemo(() => middle(measures[1]!), [g, list]);
+  const energy = useMemo(() => (flat ? [] : middle(measures[3]!)), [g, list]);
+  const axis = { label: unit, from: 0, to: g.speeds.at(-1)! };
+  const shut = () => (endGale(), gale.set(null), held.set(null), clock.set(0));
+  return (
+    <section className="pane" aria-label={t("Result")}>
+      <div className="pane-head">
+        <h2 className="flex-1 truncate">{g.of !== m ? t("Result for an earlier state of the map") : t("Result")}</h2>
+        <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Remove the result")} data-tip={t("Remove the result")} onClick={shut}>
+          <X />
+        </button>
+      </div>
+      <div className="pane-body @container">
+        <Figure title={t("Flights that arrive")} note={t("Share of all paths that were asked for. A planner that finds no path, a crash and a goal that is missed all count against it. Press on a speed to look at it below.")} keys={keys} on={on} onKey={(k) => lone.set(k)}>
+          <Curves name={t("Flights that arrive")} height={210} curves={share} ax={axis} ay={{ label: "%", from: 0, to: 104, say: (x) => num(x, 3) }} on={on} at={at} onPick={pick} />
+        </Figure>
+        <div className="part">
+          <h3 className="mb-2">{t("In wind of {0}", say)}</h3>
+          <Rows
+            rows={lines}
+            by={by}
+            seed={(b) => b.seed}
+            ok={flew}
+            on={on ?? one?.planner ?? null}
+            onKey={(k) => lone.set(k)}
+            pick={(b) => void hold(b)}
+            solved={t("arrived")}
+            head={<Select label={t("Measure")} value={by.id} onChange={setWhat} options={some.map((q) => ({ value: q.id, label: q.label(), hint: q.more ? t("more is better") : undefined }))} />}
+          />
+          <div className="mt-5">
+            <Ends lines={g.rows.map((r) => ({ key: r.planner, name: name(r.planner), color: colour(r.planner), tried: r.tried, runs: r.runs.filter((b) => b.wind.speed === at) }))} on={on} />
+          </div>
+        </div>
+        <div className="part grid gap-x-7 gap-y-6 @[640px]:grid-cols-2">
+          <Figure title={t("Closest to an obstacle")} note={t("Median of the flights, with the middle half as a band. At zero the vehicle touches.")} keys={keys} on={on} onKey={(k) => lone.set(k)}>
+            <Curves name={t("Closest to an obstacle")} height={190} curves={near} ax={axis} ay={{ label: t("distance") }} lines={[{ y: 0, label: t("contact") }]} on={on} at={at} onPick={pick} />
+          </Figure>
+          <Figure title={t("Farthest off the path")} note={t("Median of the flights that arrive, with the middle half as a band.")} keys={keys} on={on} onKey={(k) => lone.set(k)}>
+            <Curves name={t("Farthest off the path")} height={190} curves={off} ax={axis} ay={{ label: t("distance"), from: 0 }} on={on} at={at} onPick={pick} />
+          </Figure>
+          {!flat && energy.length > 0 && (
+            <Figure title={t("Energy of the rotors")} note={t("Median of the flights that arrive, with the middle half as a band.")} keys={keys} on={on} onKey={(k) => lone.set(k)}>
+              <Curves name={t("Energy of the rotors")} height={190} curves={energy} ax={axis} ay={{ label: "kJ" }} on={on} at={at} onPick={pick} />
+            </Figure>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// How the flights ended, one bar for each planner.
+function Ends({ lines, on }: { lines: { key: string; name: string; color: string; tried: number; runs: Blown[] }[]; on: string | null }) {
+  const kinds: { name: string; color: string; is: (b: Blown) => boolean }[] = [
+    { name: t("arrived without a touch"), color: "var(--ok-dot)", is: (b) => flew(b) && !b.flight.hit },
+    { name: t("touched and went on"), color: "var(--warn-dot)", is: (b) => flew(b) && b.flight.hit },
+    { name: t("missed the goal"), color: "var(--ink-3)", is: (b) => !flew(b) && b.flight.broken === null },
+    { name: t("crashed"), color: "var(--bad-dot)", is: (b) => b.flight.broken !== null },
+  ];
+  return (
+    <Figure
+      title={t("How the flights ended")}
+      keys={[...kinds.map((k) => ({ key: k.name, name: k.name, color: k.color, box: true })), { key: "none", name: t("no path"), color: "var(--track)", box: true }]}
+    >
+      <div className="grid grid-cols-[minmax(130px,190px)_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
+        {lines.map((r) => (
+          <div key={r.key} className="contents" style={{ opacity: on && on !== r.key ? 0.45 : 1 }}>
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="size-2 flex-none" style={{ background: r.color }} />
+              <span className="truncate">{r.name}</span>
+            </span>
+            <Split bare name={r.name} say={int} parts={[...kinds.map((k) => ({ name: k.name, color: k.color, value: r.runs.filter(k.is).length })), { name: t("no path"), color: "var(--track)", quiet: true, value: Math.max(0, r.tried - r.runs.length) }]} />
+          </div>
+        ))}
+      </div>
+    </Figure>
+  );
+}

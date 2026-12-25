@@ -63,7 +63,33 @@ export type Run = {
   hash: string;
 };
 export type Inspect = { values: Values; blocked: ("start" | "goal")[]; refused: Record<string, string>; moving: boolean; bodies: number; parts: number; edges: number; floor: number };
-export type Flight = { track: number[][]; accel: number[]; near: (number | null)[]; seconds: number; off: number; clearance: number | null; closest_at: number; top_speed: number; top_accel: number; hit: boolean };
+// Mean wind ten metres up, where it blows to in degrees counterclockwise from the x axis, and its gusts.
+export type Wind = { speed: number; to: number; gusts: number; seed: number };
+export type Contact = { t: number; at: P3; obstacle: number | null; speed: number };
+// How a vehicle with mass and rotors flew a path; crates/engine/src/fly.rs tells what each part is.
+export type Flight = {
+  wind: Wind;
+  // t, x, y, z, vx, vy, vz, qx, qy, qz, qw
+  track: number[][];
+  accel: number[];
+  near: (number | null)[];
+  apart: number[];
+  thrust: [number, number, number, number][];
+  air: P3[];
+  seconds: number;
+  off: number;
+  clearance: number | null;
+  closest_at: number;
+  top_speed: number;
+  top_accel: number;
+  top_tilt: number | null;
+  energy: number | null;
+  jerk: number;
+  hit: boolean;
+  contacts: Contact[];
+  broken: number | null;
+  arrived: boolean;
+};
 
 // A flight in which the obstacles change their course, as crates/engine/src/planner/cycle.rs defines it.
 export type Drill = { how: "cycle" | "again" | "once"; every: number; change?: number; share: number; seed: number };

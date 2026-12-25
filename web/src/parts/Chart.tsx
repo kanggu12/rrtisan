@@ -65,7 +65,7 @@ function export_(svg: SVGSVGElement, name: string) {
   save(`${name}.svg`, new XMLSerializer().serializeToString(c), "image/svg+xml");
 }
 
-export type Key = { key: string; name: string; color: string; dash?: boolean };
+export type Key = { key: string; name: string; color: string; dash?: boolean; box?: boolean };
 export function Figure({ title, note, keys = [], on, onKey, tools, children }: { title: string; note?: string; keys?: Key[]; on?: string | null; onKey?: (k: string | null) => void; tools?: ReactNode; children: ReactNode }) {
   const box = useRef<HTMLElement>(null);
   return (
@@ -92,9 +92,13 @@ export function Figure({ title, note, keys = [], on, onKey, tools, children }: {
         <div className="mb-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2">
           {keys.map((k) => (
             <span key={k.key} className="flex items-center gap-1.5 transition-opacity" style={{ opacity: on && on !== k.key ? 0.4 : 1 }} onPointerEnter={() => onKey?.(k.key)} onPointerLeave={() => onKey?.(null)}>
-              <svg width="14" height="4" aria-hidden="true">
-                <path d="M0 2H14" stroke={k.color} strokeWidth="2.5" strokeDasharray={k.dash ? "4 3" : undefined} />
-              </svg>
+              {k.box ? (
+                <span className="size-2" style={{ background: k.color }} />
+              ) : (
+                <svg width="14" height="4" aria-hidden="true">
+                  <path d="M0 2H14" stroke={k.color} strokeWidth="2.5" strokeDasharray={k.dash ? "4 3" : undefined} />
+                </svg>
+              )}
               {k.name}
             </span>
           ))}
@@ -152,7 +156,7 @@ function Said({ x, w, head, rows }: { x: number; w: number; head: string; rows: 
 
 // ---- curves
 
-export type Curve = Key & { p: [number, number][]; step?: boolean; band?: [number, number, number][]; fill?: boolean; width?: number };
+export type Curve = Key & { p: [number, number][]; step?: boolean; band?: [number, number, number][]; fill?: boolean; width?: number; dots?: boolean };
 
 // The last point at or before x for steps; between two points for a line.
 function value(c: Curve, x: number): number | null {
@@ -234,6 +238,7 @@ export function Curves({ curves, ax, ay, lines = [], height = 150, at, onAt, onP
                 {c.band && c.band.length > 1 && <path d={`M${c.band.map((q) => `${x(q[0]).toFixed(1)} ${y(q[2]).toFixed(1)}`).join("L")}L${[...c.band].reverse().map((q) => `${x(q[0]).toFixed(1)} ${y(q[1]).toFixed(1)}`).join("L")}Z`} fill={c.color} opacity="0.12" />}
                 {c.fill && c.p.length > 1 && <path d={`${path(c)}V${y(Math.max(ys[0], 0))}H${x(c.p[0]![0])}Z`} fill={c.color} opacity="0.12" />}
                 <path d={`${path(c)}${c.step && c.p.length ? `H${x(Math.min(xs[1], Math.max(c.p[c.p.length - 1]![0], ax.to ?? xs[1])))}` : ""}`} fill="none" stroke={c.color} strokeWidth={c.width ?? 2} strokeLinejoin="round" strokeDasharray={c.dash ? "5 4" : undefined} />
+                {c.dots && c.p.map(([a, v]) => Number.isFinite(v) && <circle key={a} cx={x(a)} cy={y(v)} r="3.2" fill={c.color} />)}
               </g>
             ))}
           </g>
@@ -384,7 +389,8 @@ export function Histogram({ values, ax, height = 120, name, color, mark }: { val
 
 // ---- a whole and its parts
 
-export function Split({ parts, say, name }: { parts: { name: string; value: number; color: string; dark?: boolean }[]; say: (x: number) => string; name: string }) {
+// Bare, it is one bar of several, which share their key and carry numbers instead of shares.
+export function Split({ parts, say, name, bare }: { bare?: boolean; parts: { name: string; value: number; color: string; dark?: boolean; quiet?: boolean }[]; say: (x: number) => string; name: string }) {
   const sum = parts.reduce((s, p) => s + p.value, 0);
   const [box, w] = useWidth();
   let at = 0;
@@ -395,13 +401,13 @@ export function Split({ parts, say, name }: { parts: { name: string; value: numb
           {parts.map((p) => {
             const [from, len] = [at, sum > 0 ? (p.value / sum) * w : 0];
             at += len;
-            const label = `${num((p.value / sum) * 100, 2)} %`;
+            const label = bare ? say(p.value) : `${num((p.value / sum) * 100, 2)} %`;
             return (
               p.value > 0 && (
-                <g key={p.name}>
+                <g key={p.name} data-tip={bare ? `${p.name}: ${say(p.value)}` : undefined}>
                   <rect x={from} y={0} width={Math.max(1, len - 2)} height={24} fill={p.color} />
                   {len > label.length * 7 + 12 && (
-                    <text x={from + 7} y={16} className="text-[11px] font-semibold" fill={p.dark ? "#141414" : "#ffffff"}>
+                    <text x={from + 7} y={16} className="text-[11px] font-semibold" fill={p.quiet ? "var(--ink-2)" : p.dark ? "#141414" : "#ffffff"}>
                       {label}
                     </text>
                   )}
@@ -411,14 +417,14 @@ export function Split({ parts, say, name }: { parts: { name: string; value: numb
           })}
         </svg>
       </div>
-      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2">
+      {!bare && <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2">
         {parts.map((p) => (
           <span key={p.name} className="flex items-center gap-1.5">
             <span className="size-2" style={{ background: p.color }} />
             {p.name} <span className="text-ink-3 tabular-nums">{say(p.value)}</span>
           </span>
         ))}
-      </div>
+      </div>}
     </div>
   );
 }

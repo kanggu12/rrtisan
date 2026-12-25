@@ -1,7 +1,7 @@
 // The picture of the map: bodies, the record of a run, the path and the vehicle. It is drawn only when something
 // has changed.
 import * as THREE from "three";
-import type { Map as Plan, Trace } from "../engine/types";
+import type { Flight, Map as Plan, Trace } from "../engine/types";
 import { drone } from "./drone";
 import { Dots, Lines, shared, since } from "./marks";
 import { along, body, floor, moving, offset, plan, side, span } from "./shape";
@@ -52,6 +52,14 @@ export class Stage {
   private ends = new Dots({ color: "#888", bright: "#888", radius: 6, lift: 7e-5, depth: false });
   private ringed = new Dots({ color: "#888", radius: 10, line: 1.8, lift: 7e-5, depth: false });
   private craft = drone();
+  private blades = this.craft.children.filter((c) => c.name === "blade");
+  // The air as it drifts through the map, and where the vehicle broke.
+  private air = new Lines({ color: "#888", width: 1.4, alpha: 0.55, cap: false });
+  // Where the vehicle is, seen through whatever stands before it.
+  private here = new Dots({ color: "#fff", radius: 11, line: 1.5, alpha: 0.9, lift: 8e-5, depth: false });
+  private reach = Infinity;
+  private wrecks = new Dots({ color: "#a00", radius: 3.6, alpha: 0.8, lift: 8e-5, depth: false });
+  private crash = new Dots({ color: "#a00", radius: 9, line: 2, lift: 8e-5, depth: false });
 
   private map: Plan | null = null;
   private edgeOf = { w: new THREE.Plane(new THREE.Vector3(1, 0, 0)), e: new THREE.Plane(new THREE.Vector3(-1, 0, 0)), s: new THREE.Plane(new THREE.Vector3(0, 1, 0)), n: new THREE.Plane(new THREE.Vector3(0, -1, 0)) };
@@ -65,7 +73,9 @@ export class Stage {
   private w = 1;
   private h = 1;
   private way: Way = [];
-  private track: number[][] | null = null;
+  private flight: Flight | null = null;
+  // The camera goes with the vehicle, turned by so much from the view over its tail.
+  private chase: { turn: number } | null = null;
   private lit = new Set<number>();
   private over: number | null = null;
   private watch: ResizeObserver;
@@ -88,7 +98,7 @@ export class Stage {
     this.sun.shadow.bias = -0.0004;
     this.ground.receiveShadow = true;
     // Gold lies over everything else, and what comes later over what came before.
-    const order = [this.radii, this.steps, this.samples, this.twin, this.tree, this.tested, this.refused, this.tracks, this.many, this.tries, this.raw, this.stems, this.casing, this.ghost, this.path, this.bends, this.rims, this.ends, this.ringed];
+    const order = [this.radii, this.steps, this.samples, this.twin, this.tree, this.tested, this.refused, this.tracks, this.many, this.tries, this.raw, this.stems, this.casing, this.ghost, this.path, this.bends, this.rims, this.ends, this.ringed, this.air, this.wrecks, this.here, this.crash];
     order.forEach((o, i) => ((o.renderOrder = 10 + i), (o.visible = false)));
     this.marks.add(...order, this.craft);
     this.craft.visible = false;
@@ -141,6 +151,10 @@ export class Stage {
       [this.stems, c.gold, c.gold],
       [this.ends, c.gold, c.gold],
       [this.ringed, c.gold, c.gold],
+      [this.air, c.moved, c.moved],
+      [this.here, c.fresh, c.fresh],
+      [this.wrecks, c.bad, c.bad],
+      [this.crash, c.bad, c.bad],
     ] as [Lines | Dots, string, string][]) {
       m.set("color", k);
       m.set("bright", b);
@@ -353,10 +367,36 @@ export class Stage {
     this.draw();
   }
 
-  setTrack(t: number[][] | null) {
-    this.track = t;
+  setFlight(f: Flight | null) {
+    this.flight = f && f.track.length > 1 ? f : null;
+    const c = this.flight?.contacts.find((x) => x.t === f!.broken);
+    this.crash.fill(c ? new Float32Array([...c.at, 0]) : new Float32Array(0));
     this.move();
     this.draw();
+  }
+
+  // Places at which other flights ended.
+  setWrecks(at: ArrayLike<number>[]) {
+    this.wrecks.fill(new Float32Array(at.flatMap((p) => [p[0]!, p[1]!, p[2]!, 0])));
+    this.draw();
+  }
+
+  // Goes with the vehicle, or back to the whole map.
+  setChase(on: boolean) {
+    if (on === !!this.chase) return;
+    this.chase = on ? { turn: 0 } : null;
+    this.goal = null;
+    if (on) {
+      const m = this.map!;
+      if (this.view.free) this.view.tilt = 1.12;
+      this.view.far = Math.max(side(m) * (this.view.free ? 0.16 : 0.3), m.vehicle.radius * 26);
+      this.move();
+      this.draw();
+    } else this.fit();
+  }
+
+  get chasing() {
+    return !!this.chase;
   }
 
   setClock(t: number) {
@@ -409,11 +449,14 @@ export class Stage {
   insets(i: Partial<{ l: number; r: number; t: number; b: number }>) {
     const old = JSON.stringify(this.inset);
     Object.assign(this.inset, i);
-    if (JSON.stringify(this.inset) !== old) this.fit(this.last > 0);
+    if (JSON.stringify(this.inset) === old) return;
+    if (this.chase) this.draw();
+    else this.fit(this.last > 0);
   }
 
   zoom(by: number, x = this.w / 2 + (this.inset.l - this.inset.r) / 2, y = this.h / 2 + (this.inset.t - this.inset.b) / 2) {
     const v = this.goal ?? this.view;
+    if (this.chase) return this.go({ ...v, far: Math.max(this.map!.vehicle.radius * 6, side(this.map!) * 0.01, v.far * by) }, false);
     const a = this.onGround(x, y);
     const far = Math.min(1e7, Math.max(side(this.map!) * 1e-3, v.far * by));
     const k = 1 - far / v.far;
@@ -521,7 +564,7 @@ export class Stage {
     this.renderer.setSize(this.w, this.h, false);
     shared.dpr.value = dpr;
     shared.size.value.set(this.w * dpr, this.h * dpr);
-    if (this.map) this.fit(false);
+    if (this.map && !this.chase) this.fit(false);
     // Without this a resized window shows an empty canvas for one picture.
     this.render(performance.now());
   }
@@ -536,7 +579,17 @@ export class Stage {
       c.near = far * 0.02;
       c.far = far * 6 + 1;
       const s = Math.sin(tilt);
-      c.position.set(x + far * s * Math.sin(turn), y - far * s * Math.cos(turn), z + far * Math.cos(tilt));
+      const back = new THREE.Vector3(s * Math.sin(turn), -s * Math.cos(turn), Math.cos(tilt));
+      let d = far;
+      if (this.chase) {
+        // A wall between the camera and the vehicle: the camera comes closer at once, and goes back slowly.
+        this.caster.set(new THREE.Vector3(x, y, z), back);
+        const wall = this.caster.intersectObjects(this.bodies.children, false)[0]?.distance ?? Infinity;
+        d = this.reach = Math.max(Math.min(far, wall * 0.9, this.reach * 1.03), this.map!.vehicle.radius * 5, far * 0.03);
+        c.near = d * 0.02;
+        if (d < Math.min(far, wall * 0.9) * 0.99) this.draw();
+      } else this.reach = Infinity;
+      c.position.copy(back.multiplyScalar(d)).add(new THREE.Vector3(x, y, z));
       c.lookAt(x, y, z);
       c.setViewOffset(this.w, this.h, dx, dy, this.w, this.h);
     } else {
@@ -613,17 +666,60 @@ export class Stage {
     if (moving(m)) this.solids.forEach((b, i) => b?.position.set(...offset(m.obstacles[i]!.motion, t)));
     else this.solids.forEach((b) => b?.position.set(0, 0, 0));
     this.renderer.shadowMap.needsUpdate = true;
-    const track = this.track;
-    const p = track ?? (this.way as number[][]);
+    this.blowing(t);
+    const f = this.flight;
+    const p = f?.track ?? (this.way as number[][]);
     // Without times a vehicle has no place on a path.
-    this.craft.visible = p.length > 1 && (!!track || moving(m));
+    this.craft.visible = p.length > 1 && (!!f || moving(m));
+    this.here.visible = false;
     if (!this.craft.visible) return;
-    const at = track ? 1 : 0;
-    const [a, b, s] = along(p, t, (q) => (track ? q[0]! : (q[3] ?? 0)));
+    const at = f ? 1 : 0;
+    const when = (q: number[]) => (f ? q[0]! : (q[3] ?? 0));
+    const [a, b, s] = along(p, t, when);
     const q = [0, 1, 2].map((d) => (a[at + d] ?? 0) + s * ((b[at + d] ?? 0) - (a[at + d] ?? 0)));
     this.craft.position.set(q[0]!, q[1]!, q[2]!);
-    const [dx, dy] = [b[at]! - a[at]!, b[at + 1]! - a[at + 1]!];
-    if (dx || dy) this.craft.rotation.z = Math.atan2(dy, dx);
+    if (f && m.dim === 3) {
+      // The attitude that the physics gave it.
+      this.craft.quaternion.set(a[7]!, a[8]!, a[9]!, a[10]!).slerp(new THREE.Quaternion(b[7], b[8], b[9], b[10]), s);
+    } else {
+      const [dx, dy] = [b[at]! - a[at]!, b[at + 1]! - a[at + 1]!];
+      this.craft.rotation.set(0, 0, dx || dy ? Math.atan2(dy, dx) : this.craft.rotation.z);
+    }
+    // Rotors of neighbours turn against each other, and stand still after a crash.
+    const run = Math.min(t, f?.broken ?? Infinity) * 47;
+    this.blades.forEach((c, i) => (c.rotation.z = (i === 0 || i === 3 ? run : -run) + i));
+    this.crash.visible = f?.broken != null && t >= f.broken;
+    if (!this.chase && !this.crash.visible && m.dim === 3) this.here.fill(new Float32Array([q[0]!, q[1]!, q[2]!, t]));
+    if (!this.chase) return;
+    Object.assign(this.view, { x: q[0]!, y: q[1]!, z: m.dim === 3 ? q[2]! : this.view.z });
+    if (!this.view.free) return;
+    // Over the tail, by the direction of the flight over a second and a half: the camera does not twitch.
+    const [e, g] = [along(p, t - 0.75, when), along(p, t + 0.75, when)].map(([a, b, s]) => [0, 1].map((d) => a[at + d]! + s * (b[at + d]! - a[at + d]!)));
+    const [dx, dy] = [g![0]! - e![0]!, g![1]! - e![1]!];
+    if (Math.hypot(dx, dy) > 1e-6) this.view.turn = Math.atan2(-dx, dy) + this.chase.turn;
+  }
+
+  // Short lines that drift with the wind, for as long as a flight is shown.
+  private blowing(t: number) {
+    const [m, w] = [this.map!, this.flight?.wind];
+    if (!w || w.speed <= 0) return void (this.air.visible = false);
+    const [lo, hi] = m.area;
+    const [c, s] = [Math.cos((w.to * Math.PI) / 180), Math.sin((w.to * Math.PI) / 180)];
+    const n = 90;
+    const e = new Float32Array(n * 8);
+    const part = (x: number) => x - Math.floor(x);
+    // Stronger wind has longer lines.
+    const long = side(m) * Math.min(0.09, 0.025 + (0.05 * w.speed) / m.vehicle.speed);
+    for (let i = 0; i < n; i++) {
+      // Places that fill the box evenly, by the powers of the plastic number.
+      const [a, b, h] = [part(0.5 + i * 0.8191725134), part(0.5 + i * 0.6710436067), part(0.5 + i * 0.5497004779)];
+      const z = m.dim === 3 ? lo[2]! + h * (hi[2]! - lo[2]!) : 0;
+      const v = w.speed * (m.dim === 3 ? Math.max(0.1, (z - lo[2]!) / 10) ** (1 / 7) : 1);
+      const [dx, dy] = [hi[0]! - lo[0]!, hi[1]! - lo[1]!];
+      const [x, y] = [lo[0]! + part(a + (c * v * t) / dx) * dx, lo[1]! + part(b + (s * v * t) / dy) * dy];
+      e.set([x - (c * long) / 2, y - (s * long) / 2, z, t, x + (c * long) / 2, y + (s * long) / 2, z, t], i * 8);
+    }
+    this.air.fill(e);
   }
 
   private sizeCraft() {
@@ -643,6 +739,8 @@ export class Stage {
     let [px, py] = [0, 0];
     let spread = 0;
     const pan = (dx: number, dy: number) => {
+      // What is followed stays in the middle.
+      if (this.chase) return turn(dx, dy);
       const v = this.goal ?? this.view;
       const [x, y] = [this.w / 2 + (this.inset.l - this.inset.r) / 2, this.h / 2 + (this.inset.t - this.inset.b) / 2];
       const [a, b] = [this.onGround(x, y), this.onGround(x + dx, y + dy)];
@@ -650,6 +748,7 @@ export class Stage {
     };
     const turn = (dx: number, dy: number) => {
       const v = this.goal ?? this.view;
+      if (this.chase) this.chase.turn -= dx * 0.006;
       this.go({ ...v, turn: v.turn - dx * 0.006, tilt: Math.min(1.5, Math.max(0.02, v.tilt - dy * 0.006)) }, false);
     };
     c.addEventListener("pointerdown", (e) => {

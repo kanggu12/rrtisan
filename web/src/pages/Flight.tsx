@@ -5,11 +5,12 @@ import { Curves, Figure, type Curve } from "../parts/Chart";
 import { NumberField, Select, Tick } from "../parts/controls";
 import { Duels, Rows, type Line, type Measure } from "../parts/Rows";
 import { quantile } from "../stats";
-import { chooseWay, clock, defaultChange, drills, endFlights, flyAll, flying, hue, map, planners, seen, showFlight, sorties, sortiesOf, state, use, ways, type Sortie } from "../store";
+import { chooseWay, clock, defaultChange, drills, endFlights, flyAll, flying, gale, hue, map, planners, seen, showFlight, sorties, sortiesOf, state, trial, trialOf, use, ways, type Sortie } from "../store";
 import { stage } from "../view/Canvas";
 import { fixed, ms, num, t } from "../words";
 import { Playback } from "./Playback";
 import { View } from "./View";
+import { Trials, WindReport, WindSetup } from "./Wind";
 
 export function useName() {
   const list = use(planners);
@@ -32,8 +33,11 @@ const measures: Measure<Sortie>[] = [
 
 export function FlightPage() {
   const s = use(stage);
-  const rows = use(sorties);
-  const has = rows.length > 0;
+  const [rows, winds] = [use(sorties), use(gale)];
+  const m = use(map);
+  use(trial);
+  const what = trialOf(m);
+  const has = what === "again" ? rows.length > 0 : !!winds;
   const [a, b, c] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
   useLayoutEffect(() => {
     if (!s) return;
@@ -46,7 +50,7 @@ export function FlightPage() {
   return (
     <div className="pointer-events-none fixed inset-x-3 top-[60px] bottom-3 flex gap-3 *:pointer-events-auto">
       <div ref={a} className="flex w-[292px] flex-none flex-col">
-        <Setup />
+        {what === "again" ? <Setup /> : <WindSetup />}
       </div>
       <div className="!pointer-events-none flex min-w-0 flex-1 flex-col justify-between *:pointer-events-auto">
         <div className="!pointer-events-none flex justify-end *:pointer-events-auto">
@@ -58,7 +62,7 @@ export function FlightPage() {
       </div>
       {has && (
         <div ref={b} className="flex w-[clamp(400px,40vw,720px)] flex-none flex-col">
-          <Report />
+          {what === "again" ? <Report /> : <WindReport />}
         </div>
       )}
     </div>
@@ -73,18 +77,11 @@ function Setup() {
   const name = useName();
   const refused = st?.ok ? st.is.refused : {};
   const set = (x: Partial<typeof c>) => drills.set({ ...drills.get(), ...x });
-  const still = st?.ok && !st.is.moving;
   const some = ways.some((w) => c.list.includes(w.id) && !refused[w.planner]);
   return (
     <section className="pane" aria-label={t("Planning again in flight")}>
-      <div className="pane-head">
-        <h2>{t("Planning again in flight")}</h2>
-      </div>
+      <Trials />
       <div className="pane-body">
-        {still ? (
-          <p className="text-ink-2">{t("Nothing moves on this map.")}</p>
-        ) : (
-          <>
             <div className="-mx-4">
               {ways
                 .filter((w) => !refused[w.planner])
@@ -102,10 +99,7 @@ function Setup() {
               <NumberField label={t("Flights")} value={c.seeds} onChange={(x) => set({ seeds: x! })} min={1} max={500} whole step={5} tip={t("Every flight has other changes, the same ones for every planner.")} />
               <NumberField label={t("First seed")} value={c.first} onChange={(x) => set({ first: x! })} min={0} whole />
             </div>
-          </>
-        )}
       </div>
-      {!still && (
         <div className="pane-foot">
           {now ? (
             <button type="button" className="btn relative flex-1 overflow-hidden" onClick={endFlights}>
@@ -120,7 +114,6 @@ function Setup() {
             </button>
           )}
         </div>
-      )}
     </section>
   );
 }
@@ -204,8 +197,8 @@ function Report() {
               title={t("Corners that were rewired")}
               note={t("Of all corners that the rest of the path had at a cycle.")}
               keys={[
-                { key: "r", name: t("rewired"), color: "var(--p1)" },
-                { key: "k", name: t("kept"), color: "var(--track)" },
+                { key: "r", name: t("rewired"), color: "var(--p1)", box: true },
+                { key: "k", name: t("kept"), color: "var(--track)", box: true },
               ]}
             >
               <Bars of={mended.q} end={end} at={at} />

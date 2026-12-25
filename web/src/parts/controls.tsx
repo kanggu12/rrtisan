@@ -1,7 +1,7 @@
 // Fields, switches, menus and lists. Nothing here is drawn by the browser.
 import { Check, ChevronDown, X } from "lucide-react";
 import { createPortal } from "react-dom";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject, type PointerEvent as Pointing } from "react";
 import { cell, use } from "../store";
 import { t } from "../words";
 
@@ -344,5 +344,43 @@ export function Tick({ on, onChange, color, tip, hint, disabled, children }: { o
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {hint && <span className="text-xs">{hint}</span>}
     </button>
+  );
+}
+
+// A direction as an arrow in a circle: pulled round, or turned with the arrow keys. Degrees run counterclockwise from
+// the right, as on the map.
+export function Dial({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  const turn = (x: number) => onChange(((Math.round(x) % 360) + 360) % 360);
+  const pull = (e: Pointing<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const a = (Math.atan2(r.top + r.height / 2 - e.clientY, e.clientX - r.left - r.width / 2) * 180) / Math.PI;
+    turn(e.shiftKey ? a : Math.round(a / 5) * 5);
+  };
+  return (
+    <div
+      role="slider"
+      tabIndex={0}
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={359}
+      aria-valuenow={value}
+      aria-valuetext={`${value}°`}
+      className="grid size-[72px] flex-none cursor-grab touch-none place-items-center rounded-full border border-[var(--field-line)] bg-[var(--field)] active:cursor-grabbing"
+      onPointerDown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), pull(e))}
+      onPointerMove={(e) => e.buttons && pull(e)}
+      onKeyDown={(e) => {
+        const by = { ArrowLeft: 5, ArrowUp: 5, ArrowRight: -5, ArrowDown: -5 }[e.key];
+        if (!by) return;
+        e.preventDefault();
+        turn(value + by);
+      }}
+    >
+      <svg width="62" height="62" viewBox="-31 -31 62 62" aria-hidden="true">
+        {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
+          <path key={a} d="M26 0H30" transform={`rotate(${a})`} stroke="var(--ink-3)" />
+        ))}
+        <path d="M-20 0H18M10 -6.5 19 0 10 6.5" transform={`rotate(${-value})`} fill="none" stroke="var(--ink)" strokeWidth="2.25" strokeLinecap="square" />
+      </svg>
+    </div>
   );
 }

@@ -2,7 +2,7 @@
 // dragged or played; only what reads a cell is drawn again.
 import { useSyncExternalStore } from "react";
 import { ask, lanes } from "./engine/client";
-import type { Drill, Flight, Flown, Info, Inspect, Map, Run, Settings, Trace } from "./engine/types";
+import type { Drill, Flight, Flown, Info, Inspect, Map, P4, Run, Settings, Trace, Wind } from "./engine/types";
 import type { Layers } from "./view/stage";
 import { t } from "./words";
 
@@ -174,6 +174,32 @@ let ids = 0;
 let groups = 0;
 export const stop = () => stopper?.abort();
 
+// The wind in which paths are flown. Another one flies the shown paths again.
+export const wind = kept<Wind>("wind", { speed: 0, to: 45, gusts: 1, seed: 1 });
+const fly = async (m: Map, path: P4[], w = wind.get(), brief = false) => (await ask<{ flight: Flight | null }>({ op: "fly", map: m, path, wind: w, brief })).flight ?? undefined;
+let blown = 0;
+wind.on(() => {
+  const mine = ++blown;
+  runs.set(runs.get().map((r) => ({ ...r, flight: undefined })));
+  // While a value is dragged only the last one counts.
+  setTimeout(async () => {
+    if (mine !== blown) return;
+    const [d, s] = [shown.get(), seen.get()];
+    try {
+      if (d && d.run.path.length > 1) {
+        const flight = await fly(d.of, d.run.path);
+        if (mine === blown && shown.get()?.id === d.id) put(d, { flight });
+      }
+      if (s) {
+        const flight = await fly(s.flown.map, s.flown.path);
+        if (mine === blown && seen.get()?.flown === s.flown) seen.set({ ...s, flight });
+      }
+    } catch (e) {
+      say((e as Error).message, true);
+    }
+  }, 60);
+});
+
 // What belongs to another map is gone.
 map.on(() => {
   stopper?.abort();
@@ -226,16 +252,17 @@ export async function plan() {
 export const usesSeed = (id: string) => planners.get().find((p) => p.id === id)?.uses.includes("seed") ?? true;
 
 // Shows a run with its record and its flight, both of which can be had again from its settings.
+function put(d: Done, x: Partial<Done>) {
+  const now = { ...(runs.get().find((r) => r.id === d.id) ?? d), ...x };
+  runs.set(runs.get().map((r) => (r.id === d.id ? now : r)));
+  if (shown.get()?.id === d.id) shown.set(now);
+}
 export async function show(d: Done) {
   shown.set(d);
-  const add = (x: Partial<Done>) => {
-    const now = { ...(runs.get().find((r) => r.id === d.id) ?? d), ...x };
-    runs.set(runs.get().map((r) => (r.id === d.id ? now : r)));
-    if (shown.get()?.id === d.id) shown.set(now);
-  };
+  const add = (x: Partial<Done>) => put(d, x);
   try {
     if (!d.trace) add({ trace: (await ask<{ run: Run }>({ op: "run", map: d.of, settings: d.run.settings, trace: true })).trace });
-    if (!d.flight && d.run.path.length > 1) add({ flight: (await ask<{ flight: Flight }>({ op: "fly", map: d.of, path: d.run.path })).flight });
+    if (!d.flight && d.run.path.length > 1) add({ flight: await fly(d.of, d.run.path) });
   } catch (e) {
     say((e as Error).message, true);
   }
@@ -433,11 +460,110 @@ export async function showFlight(s: Sortie) {
   seen.set(s);
   if (s.flight) return;
   try {
-    s.flight = (await ask<{ flight: Flight }>({ op: "fly", map: s.flown.map, path: s.flown.path })).flight;
+    s.flight = await fly(s.flown.map, s.flown.path);
     if (seen.get()?.flown === s.flown) seen.set({ ...s });
   } catch {
     // The path is drawn without the vehicle.
   }
+}
+
+// ---- paths in stronger and stronger wind
+
+export const trial = kept<{ what: "again" | "wind" }>("trial", { what: "again" });
+// Without moving obstacles there is nothing to plan again for, and only the wind is left.
+export const trialOf = (m: Map) => ((m.duration ?? 0) > 0 ? trial.get().what : "wind");
+export const storm = kept<{ most?: number; steps: number; flights: number; gusts: number; samples: number }>("storm", { steps: 7, flights: 16, gusts: 1, samples: 2000 });
+export type Blown = { planner: string; seed: number; wind: Wind; path: P4[]; flight: Flight };
+export type Gale = { of: Map; speeds: number[]; rows: { planner: string; tried: number; paths: number; runs: Blown[] }[]; each: number };
+// The strongest wind: a fresh breeze over ground, and a part of the top speed on maps without a height.
+export const strongest = (m: Map) => (m.dim === 3 ? 12 : +(0.6 * m.vehicle.speed).toPrecision(2));
+export const gale = cell<Gale | null>(null);
+export const blowing = cell<{ done: number; of: number } | null>(null);
+// The flight that the map shows, with its course.
+export const held = cell<Blown | null>(null);
+// The speed whose flights are looked at more closely, and the planner that is pointed at.
+export const gust = cell(0);
+export const lone = cell<string | null>(null);
+let calm: AbortController | null = null;
+export const endGale = () => calm?.abort();
+// Directions that cover the circle evenly for any number of flights: steps of the golden angle.
+const around = (seed: number) => (seed * 137.50776405003785) % 360;
+export const speedsOf = (most: number, steps: number) => Array.from({ length: steps }, (_, i) => +((most * i) / Math.max(1, steps - 1)).toPrecision(4));
+
+export async function blow() {
+  calm?.abort();
+  const mine = (calm = new AbortController());
+  const of = map.get();
+  const c = storm.get();
+  const s = state.get();
+  const refused = s?.ok ? s.is.refused : {};
+  const speeds = speedsOf(c.most ?? strongest(of), c.steps);
+  gust.set(speeds[Math.floor(speeds.length / 2)]!);
+  const list = order.filter((id) => chosen.get().list.includes(id) && !refused[id] && planners.get().some((p) => p.id === id));
+  const rows = list.map((planner) => ({ planner, tried: 0, paths: 0, runs: [] as Blown[] }));
+  const total = list.length * c.flights * speeds.length;
+  let done = 0;
+  let drawn = 0;
+  const draw = () => {
+    gale.set({ of, speeds, each: c.flights, rows: rows.map((r) => ({ ...r, runs: [...r.runs].sort((a, b) => a.seed - b.seed) })) });
+    blowing.set({ done, of: total });
+  };
+  held.set(null);
+  draw();
+  const jobs = Array.from({ length: c.flights }, (_, i) => rows.map((r) => ({ r, seed: i + 1 }))).flat();
+  const lane = async () => {
+    for (let j = jobs.shift(); j; j = jobs.shift()) {
+      const { r, seed } = j;
+      const { run } = await ask<{ run: Run }>({ op: "run", map: of, settings: { ...settings.get(), planner: r.planner, seed, samples: c.samples, prove: false, threads: 1 } }, { signal: mine.signal });
+      if (run.path.length > 1) r.paths++;
+      for (const speed of speeds) {
+        const w = { speed, to: around(seed), gusts: c.gusts, seed };
+        if (run.path.length > 1) {
+          const flight = (await ask<{ flight: Flight | null }>({ op: "fly", map: of, path: run.path, wind: w, brief: true }, { signal: mine.signal })).flight;
+          if (flight) r.runs.push({ planner: r.planner, seed, wind: w, path: run.path, flight });
+        }
+        done++;
+      }
+      r.tried++;
+      if (!held.get() && r.runs.length) void hold(r.runs.find((b) => b.wind.speed === gust.get()) ?? r.runs[0]!);
+      if (performance.now() - drawn > 150) (drawn = performance.now()), draw();
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: lanes }, lane));
+  } catch (e) {
+    jobs.length = 0;
+    if ((e as Error).name !== "AbortError") say((e as Error).message, true);
+  } finally {
+    draw();
+    if (calm === mine) {
+      calm = null;
+      blowing.set(null);
+    }
+  }
+}
+
+// Shows one of them, flown again with its whole course.
+export async function hold(b: Blown) {
+  if (held.get()?.path === b.path && held.get()?.wind.speed === b.wind.speed) return;
+  held.set(b);
+  const flight = await fly(gale.get()!.of, b.path, b.wind).catch(() => undefined);
+  if (flight && held.get() === b) held.set({ ...b, flight });
+}
+
+// How one path stands the wind: its share of flights that arrive at each speed.
+export async function test(m: Map, path: P4[], speeds: number[], flights: number, gusts: number, on: (done: number, of: number) => void): Promise<Flight[][]> {
+  let done = 0;
+  const all = speeds.map((speed) =>
+    Promise.all(
+      Array.from({ length: flights }, async (_, i) => {
+        const f = await fly(m, path, { speed, to: around(i + 1), gusts, seed: i + 1 }, true);
+        on(++done, speeds.length * flights);
+        return f!;
+      }),
+    ),
+  );
+  return Promise.all(all);
 }
 
 // ---- short messages

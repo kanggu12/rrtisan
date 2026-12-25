@@ -1,10 +1,10 @@
 // The two time bars: how the search went, sample by sample, and the way of the vehicle, second by second.
-import { ChevronDown, Flag, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { ChevronDown, Flag, Pause, Play, SkipBack, SkipForward, Video, Wind as Air } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { Drop, NumberField, Segments } from "../parts/controls";
-import { clock, map, mode, moment, seen, shown, use, type Done } from "../store";
+import { Dial, Drop, NumberField, Segments } from "../parts/controls";
+import { clock, map, mode, moment, held, seen, shown, trial, trialOf, use, wind, type Done } from "../store";
 import type { Flight } from "../engine/types";
-import { bar, known, stride } from "../view/Canvas";
+import { bar, known, stage, stride } from "../view/Canvas";
 import { fixed, int, num, t } from "../words";
 
 // A bar over a span of time. What stands behind it is drawn by the caller in a box of 100 by 36.
@@ -78,12 +78,17 @@ export function Playback() {
   const page = use(mode);
   const moving = (m.duration ?? 0) > 0;
   const plan = page === "plan" && !!d;
-  const sortie = use(seen);
-  if (!plan && !moving) return null;
+  const [sortie, blown] = [use(seen), use(held)];
+  use(trial);
+  const what = trialOf(m);
+  // A flight that was only summed up has no course to play.
+  const got = page === "flight" ? (what === "again" ? sortie?.flight : blown?.flight) : undefined;
+  const other = got && got.track.length > 1 ? got : undefined;
+  if (!plan && !moving && !other) return null;
   // Without a run there is only the time of the map.
   const flight = !plan || which === "flight";
   return (
-    <div className="pane pointer-events-auto !flex-row items-center gap-3 px-3 py-2">
+    <div className="pane @container pointer-events-auto"><div className="flex items-center gap-3 px-3 py-2">
       {plan && (
         <div className="w-40 flex-none">
           <Segments
@@ -97,7 +102,9 @@ export function Playback() {
           />
         </div>
       )}
-      {flight ? <Way f={plan ? d?.flight : page === "flight" ? sortie?.flight : undefined} cycles={page === "flight" ? sortie?.flown.steps.map((q) => q.t) : undefined} moving={moving} duration={m.duration ?? 0} /> : <Search d={d!} />}
+      {/* What does not fit is left out by the width of the bar itself: it lies between two panes. */}
+      {flight ? <Way f={plan ? d?.flight : other} cycles={page === "flight" && what === "again" ? sortie?.flown.steps.map((q) => q.t) : undefined} windy={plan || (page === "flight" && what === "again" && !!sortie)} moving={moving} duration={m.duration ?? 0} /> : <Search d={d!} />}
+      </div>
     </div>
   );
 }
@@ -157,8 +164,8 @@ function Search({ d }: { d: Done }) {
         <Key label={t("To the end")} onClick={() => (setOn(false), go(end, 1))}>
           <SkipForward />
         </Key>
-        <span className="mx-1 h-5 w-px bg-line max-lg:hidden" />
-        <div className="flex max-lg:hidden">
+        <span className="mx-1 h-5 w-px bg-line @max-[740px]:hidden" />
+        <div className="flex @max-[740px]:hidden">
           {[1, 10, 100].map((n) => (
             <Key key={n} label={n === 1 ? t("One step") : t("{0} steps", n)} onClick={() => step(n)}>{`+${n}`}</Key>
           ))}
@@ -189,7 +196,7 @@ function Search({ d }: { d: Done }) {
   );
 }
 
-function Way({ f, cycles, moving, duration }: { f?: Flight; cycles?: number[]; moving: boolean; duration: number }) {
+function Way({ f, cycles, windy, moving, duration }: { f?: Flight; cycles?: number[]; windy: boolean; moving: boolean; duration: number }) {
   const at = use(clock);
   const [on, setOn] = useState(false);
   const [rate, setRate] = useState(1);
@@ -228,20 +235,77 @@ function Way({ f, cycles, moving, duration }: { f?: Flight; cycles?: number[]; m
           {on ? <Pause /> : <Play />}
         </Key>
         <span className="mx-1 h-5 w-px bg-line" />
-        {[0.25, 1, 4].map((r) => (
-          <Key key={r} label={t("{0} times as fast", r)} on={rate === r} onClick={() => setRate(r)}>{`${r}×`}</Key>
-        ))}
+        <div className="flex @max-[740px]:hidden">
+          {[0.25, 1, 4].map((r) => (
+            <Key key={r} label={t("{0} times as fast", r)} on={rate === r} onClick={() => setRate(r)}>{`${r}×`}</Key>
+          ))}
+        </div>
+        {/* In a narrow bar one key goes round them. */}
+        <div className="hidden w-11 justify-center @max-[740px]:flex">
+          <Key label={t("{0} times as fast", rate)} onClick={() => setRate(rate === 1 ? 4 : rate === 4 ? 0.25 : 1)}>{`${rate}×`}</Key>
+        </div>
+        {windy && <Weather />}
+        {f && <Follow />}
       </div>
       <Scrub at={at} to={end} onChange={(v) => (setOn(false), clock.set(v))} label={t("Time")} value={`${fixed(at, 2)} s`}>
  {cycles && cycles.length < 200 && <path d={cycles.map((q) => `M${(q / end) * 100} 26V31`).join("")} stroke="var(--ink-3)" strokeWidth="1" vectorEffect="non-scaling-stroke" />}
         <path d={curve} fill="none" stroke="var(--ink-3)" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
-        {f?.clearance != null && end > 0 && <path d={`M${(f.closest_at / end) * 100} 3V28`} stroke={f.hit ? "var(--bad-dot)" : "var(--ink-3)"} strokeWidth="1.25" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />}
+        {f?.broken != null && end > 0 && <path d={`M${(f.broken / end) * 100} 0V31`} stroke="var(--bad-dot)" strokeWidth="2" vectorEffect="non-scaling-stroke" />}
+        {f?.clearance != null && f.broken === null && end > 0 && <path d={`M${(f.closest_at / end) * 100} 3V28`} stroke={f.hit ? "var(--bad-dot)" : "var(--ink-3)"} strokeWidth="1.25" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />}
       </Scrub>
-      <div className="mono w-32 flex-none text-right leading-4">
+      <div className="mono w-28 flex-none text-right leading-4">
         <div>{`${fixed(at, 2)} / ${fixed(end, 2)} s`}</div>
-        {speed !== null && <div className="text-ink-3">{`${num(speed, 3)} /s`}</div>}
+        {speed !== null && <div className="text-ink-3">{`${num(speed, 3)} ${map.get().dim === 3 ? "m/s" : "/s"}`}</div>}
       </div>
     </>
+  );
+}
+
+// The wind that the vehicle flies in.
+function Weather() {
+  const w = use(wind);
+  const m = use(map);
+  const set = (x: Partial<typeof w>) => wind.set({ ...wind.get(), ...x });
+  return (
+    <Drop
+      label={t("Wind")}
+      tip={t("Wind")}
+      className={`btn btn-quiet ${w.speed > 0 ? "!px-2" : "btn-icon"}`}
+      button={
+        <>
+          <Air />
+          {w.speed > 0 && <span className="mono">{num(w.speed, 3)}</span>}
+        </>
+      }
+    >
+      {() => (
+        <div className="grid w-64 gap-3 p-3">
+          <div className="flex items-end gap-3">
+            <Dial label={t("Direction of the wind")} value={w.to} onChange={(to) => set({ to })} />
+            <div className="grid flex-1 gap-2">
+              <NumberField label={t("Wind")} value={w.speed} onChange={(x) => set({ speed: x! })} min={0} max={m.vehicle.speed * 2} step={m.dim === 3 ? 1 : m.vehicle.speed / 20} unit={m.dim === 3 ? "m/s" : "/s"} tip={m.dim === 3 ? t("Mean speed ten metres above the ground. It grows with the height.") : t("Mean speed in units of the map.")} />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <NumberField label={t("Gusts")} value={Math.round(w.gusts * 100)} onChange={(x) => set({ gusts: x! / 100 })} min={0} max={500} step={25} unit="%" tip={t("Strength of the turbulence; 100 % is usual for the speed.")} />
+            <NumberField label={t("Seed")} value={w.seed} onChange={(x) => set({ seed: x! })} min={0} whole />
+          </div>
+        </div>
+      )}
+    </Drop>
+  );
+}
+
+// The camera goes with the vehicle.
+function Follow() {
+  const s = use(stage);
+  const [on, setOn] = useState(false);
+  useEffect(() => () => s?.setChase(false), [s]);
+  const label = on ? t("Whole map") : t("Go with the vehicle");
+  return (
+    <Key label={label} on={on} onClick={() => (s?.setChase(!on), setOn(!on))}>
+      <Video />
+    </Key>
   );
 }
 

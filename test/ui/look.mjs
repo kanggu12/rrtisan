@@ -36,8 +36,16 @@ const shots = {
   },
   async charts(p) {
     await p.getByRole("radio", { name: /^(Charts|차트)$/ }).click();
-    await p.getByRole("radio", { name: /^(Time|Flight|재생|시간|비행)$/ }).click();
+    await p.getByRole("radio", { name: /^(Time|Flight|재생|시간|비행)$/ }).last().click();
     await p.waitForTimeout(700);
+  },
+  // The lower charts of the same run.
+  async deep(p) {
+    await shots.charts(p);
+    await p.getByRole("button", { name: /^(Fly it in wind|바람 속에서 비행)$/ }).click();
+    await p.waitForTimeout(4000);
+    await p.locator("section.pane").last().locator(".pane-body").evaluate((e) => e.scrollTo(0, Number(new URLSearchParams("y=" + (window.deep ?? 1250)).get("y"))));
+    await p.waitForTimeout(400);
   },
   async map(p) {
     await p.getByRole("radio", { name: /^(Map|지도)$/ }).click();
@@ -53,7 +61,7 @@ const shots = {
     await p.waitForTimeout(4000);
   },
   async flight(p) {
-    await p.getByRole("button", { name: /^(Maps|지도)$/ }).click();
+    await p.getByRole("button", { name: /^(Maps|지도 목록)$/ }).click();
     await p.getByRole("button", { name: /^(Drifting clutter|떠다니는 장애물)$/ }).click();
     await p.waitForTimeout(800);
     await p.getByRole("radio", { name: /^(Flight|비행)$/ }).click();
@@ -62,6 +70,35 @@ const shots = {
     // Into the middle of the flight.
     await p.getByRole("slider").last().click();
     await p.waitForTimeout(600);
+  },
+  // How a planned path is flown in wind.
+  async fly(p) {
+    await p.getByRole("radio", { name: /^(Time|Flight|재생|시간|비행)$/ }).last().click();
+    await p.getByRole("button", { name: /^(Wind|바람)$/ }).click();
+    await p.getByRole("spinbutton", { name: /^(Wind|바람)$/ }).or(p.getByLabel(/^(Wind|바람)$/)).last().fill("6");
+    await p.keyboard.press("Enter");
+    await p.waitForTimeout(1200);
+    await p.keyboard.press("Escape");
+    await p.getByRole("slider", { name: /Time|시간|Way|경로/ }).last().click();
+    await p.waitForTimeout(500);
+  },
+  async chase(p) {
+    await shots.fly(p);
+    await p.getByRole("button", { name: /^(Go with the vehicle|기체 따라가기)$/ }).click();
+    await p.waitForTimeout(700);
+  },
+  async flat(p) {
+    await p.getByRole("button", { name: /^(Maps|지도 목록)$/ }).click();
+    await p.getByRole("button", { name: /^(Clutter|장애물 밭)$/ }).click();
+    await p.waitForTimeout(1200);
+    await shots.wind(p);
+  },
+  async wind(p) {
+    await p.getByRole("radio", { name: /^(Flight|비행)$/ }).first().click();
+    if (await p.getByRole("radio", { name: /^(Wind|바람)$/ }).count()) await p.getByRole("radio", { name: /^(Wind|바람)$/ }).click();
+    await p.getByRole("button", { name: /^(Fly|비행)$/ }).click();
+    await p.waitForFunction(() => /^(Fly|비행)$/.test(document.querySelector(".pane-foot button")?.textContent ?? ""), null, { timeout: 60000 });
+    await p.waitForTimeout(1200);
   },
 };
 

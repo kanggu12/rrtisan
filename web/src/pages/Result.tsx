@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Segments } from "../parts/controls";
 import { Analysis } from "./Analysis";
 import { charts, clear, edit, map, plan, planners, runs, seal, show, shown, use, type Done } from "../store";
+import type { Flight } from "../engine/types";
 import { Strip } from "../parts/Strip";
 import { fixed, int, ms, num, t } from "../words";
 import { save } from "../files";
@@ -143,19 +144,37 @@ function Numbers({ d }: { d: Done }) {
           {c.samples > 0 && <Row k={t("Samples")} v={int(c.samples)} />}
           <Row k={t("Nodes")} v={int(c.nodes)} />
           <Row k={t("Collision checks")} v={int(c.checks)} />
-          {d.flight && <Row k={t("Flight time")} v={`${fixed(d.flight.seconds, 2)} s`} tip={t("With the speed and acceleration of the vehicle; up to {0} off the path.", num(d.flight.off, 2))} />}
         </dl>
-        {d.flight?.hit && r.verdict.ok && (
-          <>
-          <p className="mt-2 flex items-start gap-1.5 text-xs text-bad">
-            <TriangleAlert size={14} className="mt-px flex-none" />
-            {t("In flight the vehicle touches an obstacle after {0} s, because it cannot turn on the spot.", fixed(d.flight.closest_at, 2))}
-          </p>
-          <button type="button" className="btn mt-2 w-full" onClick={() => (edit((n) => ({ ...n, vehicle: { ...n.vehicle, margin: room(d) } })), seal(), void plan())}>
-            {t("Plan with a margin of {0}", room(d))}
-          </button>
-          </>
-        )}
+        {d.flight && r.verdict.ok && <Flown d={d} f={d.flight} />}
     </>
+  );
+}
+
+// What became of the path when the vehicle flew it.
+function Flown({ d, f }: { d: Done; f: Flight }) {
+  const m = use(map);
+  const good = f.arrived && !f.hit;
+  const said = f.broken !== null ? t("It crashes after {0} s", fixed(f.broken, 2)) : !f.arrived ? t("It does not reach the goal in time") : f.hit ? t("It touches an obstacle after {0} s", fixed(f.closest_at, 2)) : t("It arrives without a touch");
+  const from = m.dim === 3 ? "m/s" : "/s";
+  return (
+    <div className="part">
+      <h3>{f.wind.speed > 0 ? t("Flight in wind of {0}", `${num(f.wind.speed, 3)} ${from}`) : t("Flight in still air")}</h3>
+      <p className={`mt-1 flex items-start gap-1.5 text-xs ${good ? "text-ok" : f.broken !== null || f.hit ? "text-bad" : "text-[var(--warn)]"}`}>
+        {good ? <Check size={14} className="mt-px flex-none" /> : <TriangleAlert size={14} className="mt-px flex-none" />}
+        {said}
+      </p>
+      <dl className="mt-2 grid gap-1">
+        <Row k={t("Flight time")} v={`${fixed(f.seconds, 2)} s`} />
+        {f.clearance !== null && <Row k={t("Closest to an obstacle")} v={num(f.clearance, 3)} tip={t("From the surface of the vehicle; negative inside.")} />}
+        <Row k={t("Farthest off the path")} v={num(f.off, 3)} tip={(m.duration ?? 0) > 0 ? t("From the place on the path at the same time.") : t("The vehicle cannot turn on the spot, and the air pushes it.")} />
+        {f.top_tilt !== null && <Row k={t("Greatest tilt")} v={`${fixed(f.top_tilt, 0)}°`} />}
+        {f.energy !== null && <Row k={t("Energy of the rotors")} v={`${num(f.energy / 1000, 3)} kJ`} />}
+      </dl>
+      {f.hit && f.broken === null && m.vehicle.radius + m.vehicle.margin > 0 && (
+        <button type="button" className="btn mt-2 w-full" onClick={() => (edit((n) => ({ ...n, vehicle: { ...n.vehicle, margin: room(d) } })), seal(), void plan())}>
+          {t("Plan with a margin of {0}", room(d))}
+        </button>
+      )}
+    </div>
   );
 }
