@@ -111,7 +111,7 @@ $ rrtisan wind city -r 20 -p contact --margins 0.8,1.2,1.6
 flights that arrive, of 20
 wind                        margin   paths      0      2      4      6      8     10     12
 contact                        0.8       4     20     16     15     15     12      8      6
-contact                        1.2       3     20     20     17     16     16     11      6
+contact                        1.2       3     20     20     17     16     16     12      6
 contact                        1.6       4     20     20     16     15     13     10      6
 ```
 

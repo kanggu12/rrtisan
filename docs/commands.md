@@ -34,11 +34,11 @@ action      2673.9369
 bound       2482.3333
 clearance   0.8000
 check       passed
-time        4.187 ms, first path after 1.512 ms
+time        3.936 ms, first path after 1.816 ms
 effort      5000 samples, 833 nodes, 6091 collision checks
 note        2 rounds, 2 paths pulled tight
-flight      12.00 s, up to 5.5481 off the path, clearance 0.5092 at 11.07 s
-            tilted by up to 80.5 degrees, 15.9 kJ
+flight      12.00 s, up to 5.5471 off the path, clearance 0.5080 at 11.07 s
+            tilted by up to 80.4 degrees, 15.9 kJ
             arrived, 0 contacts
 run         e2fa29d0c9b09855
 ```

@@ -6,6 +6,7 @@ What a comparison in rrtisan says, how it is made, and results on the example ma
 - [The numbers](#the-numbers)
 - [The charts](#the-charts)
 - [Results](#results)
+- [The search radius](#the-search-radius)
 - [What the results do not say](#what-the-results-do-not-say)
 
 ## The rules
@@ -89,11 +90,35 @@ rrtisan bench clutter maze forest city low-altitude-traffic lanes drifting-clutt
 | SIPP | 3,554.3 / 1.337 | 626.4 / 0.969 | 3,353.4 / 4.701 | 55,440.7 / 0.470 |
 | Contact Rewiring | **2,676.8** / 1.583 | **456.4** / 0.703 | **2,432.0** / 1.909 | **40,812.0** / 0.942 |
 
-Every planner solved all its runs, except BIT\* with 43 of 50 in the city.
+Every planner solved all its runs.
 
-Contact Rewiring ends at the same cost with every one of the 50 seeds on all seven maps. On the two flat maps without
-motion that is the cost of the visibility graph, which is the best there is. The planners with two trees have a path
-sooner.
+Contact Rewiring ends at the same cost with every one of the 50 seeds on six of the maps. In the forest 48 end at 148.515
+and two within a hundredth of a percent of it. On the two flat maps without motion the cost is that of the visibility
+graph, which is the best there is. The planners with two trees have a path sooner.
+
+## The search radius
+
+RRT\* and its relatives rewire within a radius whose published bound was proven for lengths. Where obstacles move, the
+cost is the action, and nobody has proven a bound for it. Each cell says how many percent the median of 50 seeds after
+200 ms lies above the cost of Contact Rewiring, with 1.1 times the published bound, and with 1.5, 2 and 3 times as much.
+The upper limit `reach` grows with it.
+
+| | City crossing | Low-altitude traffic | Eight lanes | Drifting clutter |
+| :--- | ---: | ---: | ---: | ---: |
+| RRT\* | 24.5 / 15.1 / 12.8 / 10.6 | 36.6 / 21.0 / 18.8 / 16.8 | 16.2 / 8.1 / 5.7 / 5.5 | 18.8 / 11.8 / 9.2 / 9.5 |
+| RRT\*-Connect | 16.1 / 11.2 / 9.1 / 7.2 | 29.8 / 19.3 / 17.9 / 17.3 | 13.0 / 7.4 / 6.1 / 5.9 | 16.9 / 11.2 / 9.3 / 9.8 |
+| Informed RRT\* | 13.7 / 5.8 / 4.9 / 4.7 | 5.1 / 4.3 / 4.4 / 4.6 | 5.1 / 3.4 / 3.0 / 3.1 | 6.3 / 4.5 / 4.7 / 5.3 |
+| BIT\* | 9.6 / 5.3 / 4.7 / 4.1 | 9.0 / 5.5 / 4.4 / 4.2 | 6.3 / 3.5 / 3.0 / 2.8 | 7.9 / 5.0 / 4.6 / 4.8 |
+| Quick-RRT\* | 6.8 / 7.7 / 8.5 / 10.2 | 14.5 / 14.4 / 15.6 / 17.4 | 4.3 / 4.2 / 4.8 / 5.9 | 7.6 / 8.2 / 8.8 / 10.9 |
+| Quick-RRT\*-Connect | 5.2 / 5.8 / 5.8 / 6.3 | 13.3 / 15.0 / 16.7 / 17.6 | 4.2 / 4.5 / 5.4 / 6.4 | 8.4 / 8.5 / 9.2 / 10.1 |
+
+Twice as much is close to the best for the first four, with 2000 to 20,000 samples and with 20 ms to 1 s as well, so it
+is what they have by default on such maps. The two kinds of Quick-RRT\* look at the ancestors of a neighbor too, which
+reaches as far with fewer checks, and keep the narrow one. No radius closes the gap to Contact Rewiring.
+
+```bash
+rrtisan bench lanes -p rrt-star -r 50 --time-ms 200 --all-samples --samples 20000000 --set gamma=390 --set reach=72
+```
 
 ## What the results do not say
 

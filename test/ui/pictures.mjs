@@ -145,7 +145,7 @@ const film = async () => {
   await field(p, "Samples", 1500);
   await press(p, button(p, "Plan"));
   await wait(p, 2500);
-  await press(p, button(p, "Playing"));
+  await press(p, button(p, "Step and speed"));
   await field(p, "Whole search in", 4);
   await p.keyboard.press("Escape");
   await press(p, button(p, "To the beginning"));

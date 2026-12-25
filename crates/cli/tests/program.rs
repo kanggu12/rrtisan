@@ -105,8 +105,17 @@ fn lost_output_is_a_failure() {
 #[test]
 #[cfg(unix)]
 fn planners_from_outside_can_fail() {
-    let bench = |plug: &str, more: &[&str]| out(&[&["bench", "clutter", "-r", "2", "-p", "rrt-connect", "--plug", plug], more].concat());
-    let good = bench(r#"My, "best"=cat > /dev/null; echo '{"path": [], "ms": 1.5}'"#, &["--csv"]);
+    let call = |plug: &str, more: &[&str]| rrtisan(&[&["bench", "clutter", "-r", "2", "-p", "rrt-connect", "--plug", plug], more].concat());
+    // The table with the others comes all the same, and then the command says who never answered.
+    let bench = |plug: &str, more: &[&str]| {
+        let o = call(plug, more);
+        assert_eq!(o.status.code(), Some(2), "{plug}");
+        assert!(String::from_utf8_lossy(&o.stderr).contains("no answer from Mine"), "{plug}: {}", String::from_utf8_lossy(&o.stderr));
+        String::from_utf8(o.stdout).unwrap()
+    };
+    let good = call(r#"My, "best"=cat > /dev/null; echo '{"path": [], "ms": 1.5}'"#, &["--csv"]);
+    assert!(good.status.success());
+    let good = String::from_utf8(good.stdout).unwrap();
     assert!(good.contains(r#""My, ""best""""#), "{good}");
     for plug in ["Mine=exit 3", "Mine=echo no", r#"Mine=echo '{"path": [], "ms": -7}'"#, r#"Mine=echo '{"path": [], "ms": "x"}'"#] {
         let t = bench(plug, &[]);

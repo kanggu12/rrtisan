@@ -84,8 +84,8 @@ planner uses which.
 | `time_ms` | The search ends after this time. | no limit |
 | `stop_at_goal` | Ends at the first path. | yes; `--all-samples` turns it off |
 | `step` | Greatest length of a new branch. | 5 % of the longer side of the map |
-| `gamma` | Factor of the search radius γ (log n / n)^(1/d). | 1.1 times the published bound, see below |
-| `reach` | Upper limit of that radius. | twice `step` |
+| `gamma` | Factor of the search radius γ (log n / n)^(1/d). | 1.1 times the published bound; twice that for four planners where obstacles move, see below |
+| `reach` | Upper limit of that radius. | twice `step`; four times for the same planners |
 | `depth` | Generations of ancestors that Quick-RRT\* tries; 0 tries all. | 1 |
 | `goal_bias` | Share of samples that are the goal itself. | 0.05 |
 | `pace` | Length that counts as much as one second when a planner looks for the events nearby. On the pages it is called **1 s counts as**. | a fifth of the way at top speed |
@@ -109,7 +109,9 @@ the map in which a better path can pass.
 - Solovey et al. (2020) found a gap in the proof of 2011 and show that the exponent should be 1/(d + 1); rrtisan keeps
   the published 1/d.
 - Both bounds were proven for the length of a path in a space without time. For the action among moving obstacles nothing
-  is proven, and a wider radius pays there. [Measuring](measuring.md#the-search-radius) has the numbers.
+  is proven, and there RRT\*, RRT\*-Connect, Informed RRT\* and BIT\* find much better paths with twice the radius, so
+  that is what they have. Quick-RRT\* looks at ancestors as well and gains nothing from it.
+  [Measuring](measuring.md#the-search-radius) has the numbers.
 
 ## Improving a finished path
 
