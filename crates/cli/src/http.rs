@@ -148,7 +148,11 @@ fn talk(s: TcpStream, answer: impl Fn(&mut Request) -> Reply) -> io::Result<()> 
         let mut r = match head(&mut from) {
             Ok(Some(r)) => r,
             Ok(None) => return Ok(()),
-            Err(why) => return send(from.get_mut(), &why, false, false),
+            Err(why) => {
+                send(from.get_mut(), &why, false, false)?;
+                // What made it no request may only be the beginning of what is sent.
+                return drain(from);
+            }
         };
         let says = |w: &str| r.header("Connection").is_some_and(|c| c.split(',').any(|c| c.trim().eq_ignore_ascii_case(w)));
         let mut go_on = if r.old { says("keep-alive") } else { !says("close") };

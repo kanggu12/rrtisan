@@ -58,7 +58,13 @@ is("a page from elsewhere is refused", (await status(post(planners, "Origin: htt
 is("its own page is not", (await status(post(planners, `Origin: http://localhost:${port}\r\n`))).includes(" 200 "));
 is("the API takes POST only", (await status(`GET /api HTTP/1.1\r\n${host}\r\n`)).includes(" 405 "));
 is("too much is refused before it is sent", (await status(`POST /api HTTP/1.1\r\n${host}Content-Length: 999999999999\r\n\r\n`)).includes(" 413 "));
-is("a head without end is refused", (await status(`GET / HTTP/1.1\r\n${"X: ".padEnd(100000, "x")}`)).includes(" 431 "));
+// More than fits between the two sides, so that some of it is still on its way when the answer comes.
+const endless = await Promise.all(Array.from({ length: 24 }, () => status(`GET / HTTP/1.1\r\n${"X: ".padEnd(8_000_000, "x")}`)));
+is(
+  "a head without end is refused, and its sender gets to know",
+  endless.every((a) => a.includes(" 431 ")),
+  endless,
+);
 is("nonsense is refused", (await status("hello\r\n\r\n")).includes(" 400 "));
 // curl asks before it sends much.
 const asked = await talk([`POST /api HTTP/1.1\r\n${host}Expect: 100-continue\r\nContent-Length: ${planners.length}\r\n\r\n`, planners]);
