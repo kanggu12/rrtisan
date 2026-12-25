@@ -21,8 +21,11 @@ put the program into `~/.local/bin`, on Windows into `%LOCALAPPDATA%\Programs\rr
 | `RRTISAN_BASE_URL` | Another place with the files, such as a mirror. |
 
 ```bash
-curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.1.0/rrtisan-0.1.0-installer.sh | RRTISAN_BIN_DIR=/opt/bin sh
+curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.1.0/rrtisan-0.1.0-installer.sh | RRTISAN_BIN_DIR="$HOME/bin" sh
 ```
+
+The `export` line of the README is for the terminal that is open. To keep it, add it to `~/.profile`, or to `~/.zshrc` on
+macOS. On Windows the script adds the folder to your user path, which every new terminal gets.
 
 ## By hand
 
@@ -39,6 +42,9 @@ anywhere:
 
 The Linux files are linked statically and run on every distribution. The example maps are in each archive.
 
+The programs are not signed. macOS blocks one that was downloaded with a browser until you run
+`xattr -d com.apple.quarantine rrtisan`, and Windows may ask before it starts one for the first time.
+
 ## Checking a download
 
 `rrtisan-X.Y.Z-checksums.txt` has the SHA-256 of every file. GitHub also keeps a signed record of where each was built:
@@ -49,7 +55,9 @@ gh attestation verify rrtisan-X.Y.Z-linux-x64.tar.gz --repo kanggu12/rrtisan
 
 ## From the source
 
-You need Rust with `rustup`, which gets the version and the target of `rust-toolchain.toml`, Node.js 24, and a C compiler.
+You need Git, make, a C compiler, Node.js 24, and Rust with `rustup`, which gets the version and the target that
+`rust-toolchain.toml` names. On Windows, `sh scripts/web.sh` and `cargo build --release` in Git Bash do the same as
+`make build`.
 
 ```bash
 git clone https://github.com/kanggu12/rrtisan && cd rrtisan
@@ -59,7 +67,8 @@ target/release/rrtisan
 
 ## Upgrading and removing
 
-The script of a newer release replaces the program. To remove it, delete the file. The pages keep their settings, such as
+The script of a newer release replaces the program. To remove it, delete the file, and on
+Windows also the folder `%LOCALAPPDATA%\Programs\rrtisan` and its entry in your user path. The pages keep their settings, such as
 the theme and the last choice of planners, in the storage of the browser.
 
 ## The pages on a web site

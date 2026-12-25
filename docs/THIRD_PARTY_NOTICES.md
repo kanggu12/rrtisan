@@ -1,8 +1,10 @@
 # Third-party notices
 
-rrtisan's own code is under the MIT License ([LICENSE](../LICENSE)). The program is built from the Rust standard library
-(MIT or Apache-2.0) and the crates below, and its pages from the packages below, the fonts Pretendard and JetBrains Mono
-among them. Their licenses follow. `make notices` writes this file from what a release is built from.
+rrtisan's own code is under the MIT License. The program is built from the Rust standard library (MIT or Apache-2.0) and the
+crates below, and in the files for Linux also from [musl libc](https://musl.libc.org) (MIT). Its pages are built from the
+packages below, the fonts Pretendard and JetBrains Mono among them. Their licenses follow. The Rust project lists the
+sources of its library at https://github.com/rust-lang/rust/blob/main/COPYRIGHT. `make notices` writes this file from what
+a release is built from.
 
 The equations of the simulated vehicle are those of RotorPy, written anew. No code of it is in rrtisan.
 
@@ -17,13 +19,11 @@ The equations of the simulated vehicle are those of RotorPy, written anew. No co
 | `anstyle-wincon` | 3.0.12 | MIT OR Apache-2.0 | https://crates.io/crates/anstyle-wincon |
 | `approx` | 0.5.1 | Apache-2.0 | https://crates.io/crates/approx |
 | `arrayvec` | 0.7.9 | MIT OR Apache-2.0 | https://crates.io/crates/arrayvec |
-| `ascii` | 1.1.0 | Apache-2.0 OR MIT | https://crates.io/crates/ascii |
 | `bitflags` | 2.13.2 | MIT OR Apache-2.0 | https://crates.io/crates/bitflags |
 | `block-buffer` | 0.12.3 | MIT OR Apache-2.0 | https://crates.io/crates/block-buffer |
 | `bytemuck` | 1.25.2 | Zlib OR Apache-2.0 OR MIT | https://crates.io/crates/bytemuck |
 | `byteorder` | 1.5.1 | Unlicense OR MIT | https://crates.io/crates/byteorder |
 | `cfg-if` | 1.0.5 | MIT OR Apache-2.0 | https://crates.io/crates/cfg-if |
-| `chunked_transfer` | 1.5.0 | MIT OR Apache-2.0 | https://crates.io/crates/chunked_transfer |
 | `clap` | 4.6.10 | MIT OR Apache-2.0 | https://crates.io/crates/clap |
 | `clap_builder` | 4.6.10 | MIT OR Apache-2.0 | https://crates.io/crates/clap_builder |
 | `clap_derive` | 4.6.9 | MIT OR Apache-2.0 | https://crates.io/crates/clap_derive |
@@ -44,7 +44,6 @@ The equations of the simulated vehicle are those of RotorPy, written anew. No co
 | `hashbrown` | 0.17.2 | MIT OR Apache-2.0 | https://crates.io/crates/hashbrown |
 | `heapless` | 0.8.0 | MIT OR Apache-2.0 | https://crates.io/crates/heapless |
 | `heck` | 0.5.0 | MIT OR Apache-2.0 | https://crates.io/crates/heck |
-| `httpdate` | 1.0.4 | MIT OR Apache-2.0 | https://crates.io/crates/httpdate |
 | `hybrid-array` | 0.4.16 | MIT OR Apache-2.0 | https://crates.io/crates/hybrid-array |
 | `i_float` | 5.1.0 | MIT | https://crates.io/crates/i_float |
 | `i_key_sort` | 0.12.0 | MIT | https://crates.io/crates/i_key_sort |
@@ -56,9 +55,11 @@ The equations of the simulated vehicle are those of RotorPy, written anew. No co
 | `itoa` | 1.0.19 | MIT OR Apache-2.0 | https://crates.io/crates/itoa |
 | `libc` | 0.2.192 | MIT OR Apache-2.0 | https://crates.io/crates/libc |
 | `libm` | 0.2.16 | MIT | https://crates.io/crates/libm |
+| `libmimalloc-sys` | 3.7.3 | MIT | https://crates.io/crates/libmimalloc-sys |
 | `log` | 0.4.35 | MIT OR Apache-2.0 | https://crates.io/crates/log |
 | `matrixmultiply` | 0.3.11 | MIT/Apache-2.0 | https://crates.io/crates/matrixmultiply |
 | `memchr` | 2.8.4 | Unlicense OR MIT | https://crates.io/crates/memchr |
+| `mimalloc` | 3.7.3 | MIT | https://crates.io/crates/mimalloc |
 | `mime` | 0.3.18 | MIT OR Apache-2.0 | https://crates.io/crates/mime |
 | `mime_guess` | 2.0.5 | MIT | https://crates.io/crates/mime_guess |
 | `nalgebra` | 0.35.0 | Apache-2.0 | https://crates.io/crates/nalgebra |
@@ -98,7 +99,6 @@ The equations of the simulated vehicle are those of RotorPy, written anew. No co
 | `syn` | 3.0.10 | MIT OR Apache-2.0 | https://crates.io/crates/syn |
 | `thiserror` | 2.0.24 | MIT OR Apache-2.0 | https://crates.io/crates/thiserror |
 | `thiserror-impl` | 2.0.24 | MIT OR Apache-2.0 | https://crates.io/crates/thiserror-impl |
-| `tiny_http` | 0.12.0 | MIT OR Apache-2.0 | https://crates.io/crates/tiny_http |
 | `typenum` | 1.20.1 | MIT OR Apache-2.0 | https://crates.io/crates/typenum |
 | `unicase` | 2.10.0 | MIT OR Apache-2.0 | https://crates.io/crates/unicase |
 | `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://crates.io/crates/unicode-ident |
@@ -387,33 +387,6 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### ascii
-
-```text
-MIT License
-
-Copyright (c) 2017 Thomas Bahn and contributors
-Copyright (c) 2014 The Rust Project Developers
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 ### bitflags, log, num-complex, num-derive, num-integer, num-rational, num-traits
 
 ```text
@@ -542,33 +515,6 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
-```
-
-### chunked_transfer
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2015 The tiny-http Contributors
-Copyright (c) 2015 The rust-chunked-transfer Contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 ```
 
 ### const-oid, cpufeatures
@@ -952,30 +898,6 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
-```
-
-### httpdate
-
-```text
-Copyright (c) 2016 Pyfisch
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
 ```
 
 ### hybrid-array
@@ -1407,6 +1329,32 @@ have been licensed under extremely permissive terms.
 Copyright notices are retained in src/* files where relevant.
 ```
 
+### libmimalloc-sys
+
+```text
+MIT License
+
+Copyright (c) 2018-2025 Microsoft Corporation, Daan Leijen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ### matrixmultiply
 
 ```text
@@ -1437,6 +1385,30 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+```
+
+### mimalloc
+
+```text
+Copyright (c) the authors of mimalloc
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ### mime
@@ -2040,36 +2012,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### tiny_http
-
-```text
-Copyright (c) 2014-2019 The tiny-http contributors
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-```
-
 ### typenum
 
 ```text
@@ -2523,4 +2465,54 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+```
+
+### The Rust standard library
+
+```text
+Copyright (c) The Rust Project Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+
+### musl libc
+
+```text
+Copyright (c) 2005-2020 Rich Felker, et al.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ```

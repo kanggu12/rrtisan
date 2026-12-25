@@ -23,7 +23,7 @@ The usual port is 8797. If it is taken, another free one is used, and the addres
 
 ## run
 
-Plans one path and says what came of it.
+Plans one path and prints the result.
 
 ```console
 $ rrtisan run city -p contact --all-samples --fly --wind 6
@@ -45,7 +45,8 @@ run         9f637ee0af8251bb
 The last line is a hash of the path and the counts. It is the same on every machine for the same map and settings, as
 long as no time limit ends the search.
 
-`--json` prints everything, with the path. The command ends with 1 if no path was found or the check failed.
+`--json` prints everything, with the path. The command ends with 1 if no path was found or the check failed, and with 2 if
+the request was wrong.
 
 ## bench
 
@@ -58,12 +59,15 @@ rrtisan bench clutter --ompl-log logs
 ```
 
 Each run has one thread. `-j` says how many run at the same time; without it these are half of the logical processors,
-because two runs on one core would slow each other down. [Measuring](measuring.md) has what the columns mean.
+because two runs on one core would slow each other down. [Measuring](measuring.md) explains the columns.
 
 A path that fails the check is counted as `wrong` in its row, and the command then ends with 1.
 
-`--ompl-log` writes a log for each map that OMPL's `ompl_benchmark_statistics.py` turns into the database that
-[Planner Arena](https://plannerarena.kavrakilab.org) reads.
+`--csv` prints one line for each run instead: `map`, `planner`, `seed`, `solved`, `cost`, `length`, `clearance`,
+`first_ms`, `plan_ms`, `post_ms`, `samples`, `nodes`, `checks`, `hash`.
+
+`--ompl-log` writes a log for each map. OMPL's `ompl_benchmark_statistics.py`, which comes with `pip install ompl`, turns it
+into the database that [Planner Arena](https://plannerarena.org) reads.
 
 `--plug` adds [a planner of your own](api.md#a-planner-of-your-own).
 
@@ -79,8 +83,11 @@ contact:again               2677.69     0.03%       0.82        14.26          -
 rrt-connect                 4144.99    54.85%       0.06         6.49          -       5/5
 ```
 
-`--every`, `--change` and `--share` say how often how many obstacles change by how much. [Planning
-again](flight.md#planning-again) explains the three ways.
+`over best` compares with the best path in hindsight. `ms/cycle` is the median time to plan in a cycle and `longest ms` the
+longest one. `rewired` is the share of the corners of the kept paths that a change reached and that were set anew.
+
+`--every` sets the seconds between changes, `--share` how many of the moving obstacles change, and `--change` by how much.
+[Planning again](flight.md#planning-again) explains the three ways.
 
 ## wind
 

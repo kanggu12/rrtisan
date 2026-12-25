@@ -23,7 +23,7 @@ The **bound** is the cost of the straight way without obstacles. No path of the 
 far above it a path is.
 
 ST-RRT\* and SIPP are made to arrive as early as possible, which is another aim. They are held to the same cost here, so
-their numbers say how well an early arrival does by it, and not how well they do what they were made for.
+their numbers say what an early arrival costs in action, and nothing about how early they arrive.
 
 ## Trees
 
@@ -31,7 +31,7 @@ their numbers say how well an early arrival does by it, and not how well they do
 | :--- | :--- | :--- | :--- |
 | RRT | 2D, 3D, moving | Grows a tree from the start toward random samples. | LaValle 1998 |
 | RRT-Connect | 2D, 3D, moving | Grows two trees, from start and goal, that run toward each other. | Kuffner and LaValle 2000 |
-| Triangular RRT | 2D, 3D, moving | Hangs a new node from the farthest ancestor it can see. | Kang et al. 2021 |
+| Triangular RRT | 2D, 3D, moving | Hangs a new node from the farthest ancestor it can see. | after Kang et al. 2021 |
 | Triangular RRT-Connect | 2D, 3D, moving | The same with two trees. | Kang et al. 2021 |
 | RRT\* | 2D, 3D, moving | Picks the best parent nearby and rewires the neighbors of a new node. | Karaman and Frazzoli 2011 |
 | RRT\*-Connect | 2D, 3D, moving | Two RRT\* trees that run toward each other. | Klemm et al. 2015 |
@@ -60,13 +60,13 @@ vehicle makes in it at top speed.
 | Theta\* | 2D, 3D | A\* whose nodes hang from any ancestor in sight. | Nash et al. 2007 |
 | SIPP | moving | A\* over the periods in which the cells of a grid stay free. | Phillips and Likhachev 2011 |
 
-These have no random numbers: one run says all.
+These have no random numbers: one run is enough.
 
 ## Contact Rewiring
 
 | Planner | Works on | How | Source |
 | :--- | :--- | :--- | :--- |
-| Contact Rewiring | 2D, 3D, moving | Pulls paths from RRT-Connect tight until they bend exactly where they touch. | Kang 2026 |
+| Contact Rewiring | 2D, 3D, moving | Pulls paths from RRT-Connect tight until they bend exactly where they touch. | introduced here |
 
 It has [a page of its own](contact-rewiring.md).
 
@@ -82,12 +82,12 @@ NAME=VALUE` takes any of these.
 | `time_ms` | The search ends after this time. | no limit |
 | `stop_at_goal` | Ends at the first path. | yes; `--all-samples` turns it off |
 | `step` | Greatest length of a new branch. | 5 % of the longer side of the map |
-| `gamma` | Factor of the search radius γ (log n / n)^(1/d). | 1.1 times the least that keeps RRT\* optimal |
+| `gamma` | Factor of the search radius γ (log n / n)^(1/d). | 1.1 times the bound of Karaman and Frazzoli |
 | `reach` | Upper limit of that radius. | twice `step` |
 | `depth` | Generations of ancestors that Quick-RRT\* tries; 0 tries all. | 1 |
 | `goal_bias` | Share of samples that are the goal itself. | 0.05 |
 | `skip_blocked` | Draws again if a sample falls into an obstacle. | no |
-| `informed` | Draws only samples that can shorten the best path. | no; always on in Informed RRT\* and Contact Rewiring |
+| `informed` | Draws only samples that can shorten the best path. | no; always on in Informed RRT\*, BIT\* and Contact Rewiring |
 | `per_batch` | Samples per batch of BIT\*. | 100 |
 | `cell` | Size of a cell for A\*, Theta\* and SIPP. | an 80th of the longer side, in space a 40th |
 | `speed` | Speed of the vehicle on the grid of SIPP. | enough for a detour of a third of the way |
@@ -97,6 +97,11 @@ NAME=VALUE` takes any of these.
 | `edges` | Share of the restarts that sample beside the edges at which a better path can bend. | 0.5 |
 | `prove` | Then searches for a proof that no better path exists. | no |
 | `threads` | Threads for one run; 0 takes all. The path does not depend on it. | 0; 1 in comparisons |
+| `epsilon` | `midpoint` and `bisect` below stop when the triangle at a corner is lower than this. | a third of `step` |
+
+In the radius, n is the number of nodes and d the number of dimensions, with time as one of them where obstacles move.
+Solovey et al. (2020) found a gap in the proof of 2011 and show that the exponent should be 1/(d + 1); rrtisan keeps the
+published 1/d.
 
 ## Improving a finished path
 
@@ -104,9 +109,42 @@ NAME=VALUE` takes any of these.
 
 | Value | What it does |
 | :--- | :--- |
-| `shortcut` | Leaves out corners from which one can see past the next one. |
+| `shortcut` | Leaves out corners from which one can see past the next one (Kang and Jung 2021). |
 | `midpoint` | Also cuts the corners that remain, at the middle of their sides, a quarter, and so on. |
 | `bisect` | Goes on in both directions until the cut is as wide as `epsilon` allows. |
 | `contact` | Pulls the path tight, as Contact Rewiring does. |
 
 `post_mode` is `once`, `repeat` until nothing gets shorter, or `fine` to repeat also after every new corner.
+
+## References
+
+- Gammell, Srinivasa and Barfoot 2014. Informed RRT\*: optimal sampling-based path planning focused via direct sampling
+  of an admissible ellipsoidal heuristic. IROS. [doi:10.1109/IROS.2014.6942976](https://doi.org/10.1109/IROS.2014.6942976)
+- Gammell, Srinivasa and Barfoot 2015. Batch Informed Trees (BIT\*): sampling-based optimal planning via the
+  heuristically guided search of implicit random geometric graphs. ICRA.
+  [doi:10.1109/ICRA.2015.7139620](https://doi.org/10.1109/ICRA.2015.7139620)
+- Grothe, Hartmann, Orthey and Toussaint 2022. ST-RRT\*: asymptotically-optimal bidirectional motion planning through
+  space-time. ICRA. [doi:10.1109/ICRA46639.2022.9811814](https://doi.org/10.1109/ICRA46639.2022.9811814)
+- Hart, Nilsson and Raphael 1968. A formal basis for the heuristic determination of minimum cost paths. IEEE Transactions
+  on Systems Science and Cybernetics 4(2). [doi:10.1109/TSSC.1968.300136](https://doi.org/10.1109/TSSC.1968.300136)
+- Jeong, Lee and Kim 2019. Quick-RRT\*: triangular inequality-based implementation of RRT\* with improved initial
+  solution and convergence rate. Expert Systems with Applications 123.
+  [doi:10.1016/j.eswa.2019.01.032](https://doi.org/10.1016/j.eswa.2019.01.032)
+- Kang, Lim, Choi, Jang and Jung 2021. Improved RRT-Connect algorithm based on triangular inequality for robot path
+  planning. Sensors 21(2), 333. [doi:10.3390/s21020333](https://doi.org/10.3390/s21020333)
+- Kang and Jung 2021. Post triangular rewiring method for shorter RRT robot path planning. International Journal of Fuzzy
+  Logic and Intelligent Systems 21(3). [doi:10.5391/IJFIS.2021.21.3.213](https://doi.org/10.5391/IJFIS.2021.21.3.213)
+- Karaman and Frazzoli 2011. Sampling-based algorithms for optimal motion planning. The International Journal of Robotics
+  Research 30(7). [doi:10.1177/0278364911406761](https://doi.org/10.1177/0278364911406761)
+- Klemm et al. 2015. RRT\*-Connect: faster, asymptotically optimal motion planning. ROBIO.
+  [doi:10.1109/ROBIO.2015.7419012](https://doi.org/10.1109/ROBIO.2015.7419012)
+- Kuffner and LaValle 2000. RRT-Connect: an efficient approach to single-query path planning. ICRA.
+  [doi:10.1109/ROBOT.2000.844730](https://doi.org/10.1109/ROBOT.2000.844730)
+- LaValle 1998. Rapidly-exploring random trees: a new tool for path planning. TR 98-11, Iowa State University.
+- Lozano-Pérez and Wesley 1979. An algorithm for planning collision-free paths among polyhedral obstacles. Communications
+  of the ACM 22(10). [doi:10.1145/359156.359164](https://doi.org/10.1145/359156.359164)
+- Nash, Daniel, Koenig and Felner 2007. Theta\*: any-angle path planning on grids. AAAI.
+- Phillips and Likhachev 2011. SIPP: safe interval path planning for dynamic environments. ICRA.
+  [doi:10.1109/ICRA.2011.5980306](https://doi.org/10.1109/ICRA.2011.5980306)
+- Solovey, Janson, Schmerling, Frazzoli and Pavone 2020. Revisiting the asymptotic optimality of RRT\*. ICRA.
+  [doi:10.1109/ICRA40945.2020.9196553](https://doi.org/10.1109/ICRA40945.2020.9196553)

@@ -11,7 +11,7 @@ What a comparison in rrtisan says, how it is made, and results on the example ma
 ## The rules
 
 - All planners have the same map, the same exact collision checks and the same data structures.
-- Every run has one thread. Runs may go on beside each other, on different cores.
+- Every run has one thread. Several runs can go on at the same time.
 - Seeds follow each other, and the same seeds go to every planner. Planners without random numbers run once.
 - No record of the search is kept while it is timed.
 - A path counts only if [the check](architecture.md#the-check) has passed it.
@@ -25,7 +25,7 @@ What a comparison in rrtisan says, how it is made, and results on the example ma
 | solved | Runs with a path that passed the check, of all runs. |
 | cost | Median over the solved runs: [length, or action where obstacles move](planners.md#what-they-look-for). |
 | quarter, three q. | A quarter of the solved runs cost no more than the first, three quarters no more than the second. |
-| first ms | Median time to the first path. |
+| first ms | Median time to the first path, over the runs that found one. |
 | time ms | Median time of the whole run, with the improvement of the path. |
 | checks | Median number of lines and points that were tested against the obstacles. |
 
@@ -36,7 +36,7 @@ What a comparison in rrtisan says, how it is made, and results on the example ma
 | Every run as a mark, by planner | How good are the runs, and how much do they differ? |
 | Time and cost | What does a better path cost? |
 | Cost over time or samples | How does a path get better? The median, with the middle half as a band. The curve begins where half of the runs have a path. |
-| Share of runs with a path | How likely does a planner have a path by then? |
+| Share of runs with a path | How likely is a planner to have a path after a given time? |
 | Who beats whom | On how many of the same seeds does one planner find the better path? A draw counts half. |
 
 Each chart can be saved as SVG, the table goes to the clipboard for LaTeX or Markdown, and all runs are saved as CSV,
@@ -97,9 +97,9 @@ sooner.
 
 ## What the results do not say
 
-- They are of the implementations in rrtisan, with settings that suit many maps. Tuned for one map, each planner can do
+- They describe the implementations in rrtisan, with settings that suit many maps. Tuned for one map, each planner can do
   better, and other implementations have other times.
 - Seven maps are few, and they were made for this program. `rrtisan map random` makes as many as you like.
 - ST-RRT\* and SIPP look for the earliest arrival. The action is not what they lower.
-- After 200 ms the planners that keep getting better still do. With more time the differences shrink on flat maps.
-- A lower cost is not a better flight in every wind. [Flight](flight.md#what-is-measured) has that.
+- After 200 ms the planners that improve with time are still improving. With more time the differences shrink on flat maps.
+- A lower cost is not a better flight in every wind. [Flight](flight.md#what-is-measured) measures that.

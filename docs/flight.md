@@ -25,16 +25,17 @@ Paths are flown as their planner made them. `--post` improves them first.
 
 ## The vehicle
 
-The equations are those of [RotorPy](https://github.com/spencerfolk/rotorpy) (Folk, Paulos and Kumar 2023), and the
+The equations are those of [RotorPy](https://github.com/spencerfolk/rotorpy) ([Folk, Paulos and Kumar 2023](https://arxiv.org/abs/2306.04485)), and the
 numbers those of the AscTec Hummingbird, a quadrotor of 0.5 kg:
 
 - Four rotors that follow their command with a delay of 25 ms.
 - Drag of the rotors, which grows with speed, and of the frame, which grows with its square, each across and along the
   axis of the vehicle.
-- The power that the rotor discs need for their thrust, at a figure of merit of 0.6, summed to the energy of the flight.
+- The power that the rotor discs would need for their thrust in hover, at a figure of merit of 0.6, summed to the energy of
+  the flight. What the airspeed changes about it is left out.
 
-The controller is the geometric tracking controller of Lee, Leok and McClamroch (2010), with a correction for what pushes
-the same way all the time. If the rotors cannot give everything it asks for, yaw gives way first and then lift.
+The controller is the geometric tracking controller of [Lee, Leok and McClamroch (2010)](https://doi.org/10.1109/CDC.2010.5717652), with an integral
+term against a steady push such as wind. If the rotors cannot give everything it asks for, yaw gives way first and then lift.
 
 The vehicle of the map can have another size. It is then the same aircraft at another scale by the rule of Froude:
 lengths grow by the factor, masses by its third power, times by its root, and accelerations stay. A large vehicle is
@@ -62,7 +63,7 @@ The ground is the lower face of the area.
 ## Flat maps
 
 On a 2D map the vehicle keeps its height and pushes itself in the plane with a delay of 60 ms. The units of such a map
-need not be meters, so its drag is a share of what the vehicle can do: a quarter of its push at top speed. There is no
+need not be meters, so its drag is a share of what the vehicle can do: a quarter of its acceleration at top speed. There is no
 tilt and no energy.
 
 A vehicle with neither radius nor margin is a point whose path lies on the walls themselves. It does not collide.
@@ -90,7 +91,7 @@ quick-rrt-star-connect         0.8      4      4      5      4      5      4    
 rrt-connect                    0.8      1      1      0      0      0      0      0
 ```
 
-What decides here are the corners. In this city a path that turns sharply at speed between two buildings asks for more
+The corners decide this. In this city a path that turns sharply at speed between two buildings asks for more
 than the vehicle has, in still air already. A taut path has few corners and gentle ones. On open flat maps it can be the
 other way round: a taut path runs along the obstacles, and one with detours has more room for the wind.
 
@@ -102,15 +103,15 @@ On the tab **Planning again** and with `rrtisan fly`, some of the moving obstacl
 The vehicle learns the new velocities and plans the rest of its way from where it is, for the same time of arrival. All
 planners get the same changes.
 
-| Way | What it does |
-| :--- | :--- |
-| `contact` | Keeps its paths from cycle to cycle, and rewires what a change has reached. |
-| `contact:again` | Plans from nothing at every cycle, as all other planners do. |
-| `contact:once` | Flies the first path to the end. |
+| Way | On the page | What it does |
+| :--- | :--- | :--- |
+| `contact` | Interval Rewiring | Keeps its paths from cycle to cycle, and rewires what a change has reached. |
+| `contact:again` | Contact Rewiring | Plans from nothing at every cycle, as all other planners do. |
+| `contact:once` | Without planning again | Flies the first path to the end. |
 
 **In hindsight** is the cost of the best path that was found with all changes known from the beginning. The cost of a
-flight is compared with that. The vehicle is a point with a velocity here; its mass comes in when the finished way is
-flown.
+flight is compared with that. Here the vehicle is a point that can change its velocity at
+once; its mass comes in when the finished way is flown.
 
 ## Limits
 

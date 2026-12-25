@@ -41,7 +41,8 @@ Three operations take turns, and none of them raises the cost.
 3. **Move together.** A Newton step moves all contacts at once, which settles a long chain in a few rounds.
 
 If an obstacle blocks a move, the edge that blocks it becomes a new contact. The work ends when every corner obeys the
-law to a jump of velocity near the rounding of the numbers. The run then says `taut`.
+law to a jump of velocity near the rounding of the numbers. The note of a run counts the paths that were pulled tight, and
+`--post contact` and the operation [`tighten`](api.md#operations) say whether theirs is taut.
 
 Taut means that no path which touches the same edges in the same order is better. Another order can be better, and
 finding it is the task of the planner.
@@ -53,8 +54,8 @@ finding it is the task of the planner.
 3. Later rounds sample only where a better path can pass. Half of the restarts sample beside the edges at which such a
    path can bend.
 
-It goes on until the samples or the time are used up. The first path of the first round is an answer already, so the
-planner has a path as early as RRT-Connect does, within a few milliseconds on the examples.
+It goes on until the samples or the time are used up. The first round already gives an answer: within two milliseconds on
+the examples, where RRT-Connect alone has a path about ten times sooner.
 
 The choice in step 2 can also be made by a small network (`--set ranking=network`). It sees each corner of the
 contracted paths as eight numbers that do not depend on the place, the direction or the size of the map, and guesses how
@@ -79,13 +80,14 @@ up.
 When an obstacle changes its course, most of a path is still good. The contacts on that obstacle move with their edges,
 and only the part between the first and the last contact that the change has reached is pulled tight again. The planner
 keeps up to eight tight paths from cycle to cycle, and a few restarts compete with them. [Flight](flight.md#planning-again)
-has how this is compared.
+explains how this is compared.
 
 ## What it does not do
 
 - The path bends at points, and a vehicle cannot. [Flight](flight.md) rounds the corners, and the margin of the map
   leaves room for that.
 - Obstacles move without turning. The vehicle is a ball that may move in any direction.
-- About one path in twenty on random city maps ends within 0.1 % of taut and not at it, where several edges meet almost
-  in one point. Such a path is valid and checked, and the run does not call it taut.
+- Where several edges meet almost in one point, a path can end within 0.1 % of taut and not at it. On random city maps with
+  a quarter of the obstacles moving that is one to three paths in a hundred, and more if more of them move. Such a path is
+  valid and checked, and the run does not call it taut.
 - Where the best order is hard to find, more samples help, and only the proof tells whether there is a better one.

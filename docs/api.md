@@ -54,7 +54,7 @@ The program listens on this machine only, and answers pages from no other addres
 | `run` | `map`, `settings`, `trace` | `run`: the path, its cost, the bound, the cost over time, the counts, the verdict of the check, and a hash that is equal for equal runs. |
 | `judge` | `map`, `path` | `verdict` on a path from anywhere. |
 | `adopt` | `map`, `path`, `name`, `ms` | `run` made of a path from anywhere. |
-| `tighten` | `map`, `path` | `path` pulled tight, its `cost`, and whether it is `taut`. |
+| `tighten` | `map`, `path` | `path` pulled tight, its `cost` and `verdict`, whether it is `taut`, and the `gradient` that is left. |
 | `fly` | `map`, `path`, `wind` (`speed`, `to`, `gusts`, `seed`), `brief` | `flight`; with `brief` without its course. |
 | `drill` | `map`, `settings`, `drill` (`how`, `every`, `change`, `share`, `seed`) | `flown`: a flight with planning again. |
 | `union` | `obstacles` | `obstacles` joined into one where they overlap. |
@@ -63,6 +63,10 @@ The program listens on this machine only, and answers pages from no other addres
 | `ompl_log` | `name`, `date`, `seed`, `samples`, `setup`, `planners` | `text` of a benchmark log of OMPL. |
 
 [Settings](planners.md#settings) lists what `settings` can have. A name that is not known is an error.
+
+`wind.speed` is in units of the map per second, and `wind.to` the direction in which it blows, in degrees counterclockwise
+from the x axis. `drill.how` is `again` for a new plan at every cycle, `once` for the first path to the end, or `cycle` for
+Contact Rewiring that keeps its paths. The planner is the one in `settings`.
 
 ### The packed form
 
@@ -73,7 +77,7 @@ search, which would be large as text.
 
 ## Stopping a run
 
-Give the request a name in the header `X-Run`, and post to `/api/stop?NAME` to end it. The answer then has the best path
+Give the request a name of up to 63 characters in the header `X-Run`, and post to `/api/stop?NAME` to end it. The answer then has the best path
 so far.
 
 ## A planner of your own

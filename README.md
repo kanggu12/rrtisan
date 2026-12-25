@@ -43,8 +43,9 @@
 </p>
 
 rrtisan plans paths for a vehicle through maps that you draw, shows how each planner searched, and flies the result with
-a vehicle that has mass. Sixteen planners run on one engine under the same rules, and every path is checked by code that
-the planners do not share. Equal seeds give equal runs on every machine.
+a vehicle that has mass. Sixteen planners run on one engine under the same rules, and every path is checked a second time
+by separate code that measures its distance to the shapes as they were drawn. Equal seeds give equal runs on every
+machine, as long as no time limit ends the search.
 
 ## Quick start
 
@@ -88,14 +89,14 @@ Obstacles with height and motion, and the path follows while you edit.
 Many seeds of each, as distributions, curves and who beats whom.
 </td>
 <td width="50%" valign="top">
-<img alt="Six planners side by side on the same map at the same moment of the clock, each with its tree, its cost and a bar that shows when it found its first path." src="docs/assets/readme-race-dark.webp" width="100%"><br>
+<img alt="Five planners side by side on the same map at the same moment, each with its tree and its cost, and a chart of their costs over time." src="docs/assets/readme-race-dark.webp" width="100%"><br>
 <b>Race them</b><br>
-Side by side, at the same time of the clock or after as many samples.
+Side by side, at the same moment or after the same number of samples.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img alt="A flight in which obstacles change their course each second: the cost of the rest of the way at each cycle for three ways to plan again." src="docs/assets/readme-flight-dark.webp" width="100%"><br>
+<img alt="A flight in which obstacles change their course each second: the cost of the whole way after each cycle for four ways to plan again." src="docs/assets/readme-flight-dark.webp" width="100%"><br>
 <b>Plan again in flight</b><br>
 Obstacles change their course, and the vehicle answers at every cycle.
 </td>
@@ -135,10 +136,11 @@ and never at points along the way. [Architecture](docs/architecture.md) has the 
 
 ## How it compares
 
-[OMPL](https://ompl.kavrakilab.org) has far more planners, for arms and cars as well as drones, and leaves the map, the
-picture and the collision check to the program around it. [RotorPy](https://github.com/spencerfolk/rotorpy) simulates a
-rotorcraft in more depth, and leaves the search for a path to you. rrtisan has fewer of both, with the map editor, the
-playback and the statistics around them.
+[OMPL](https://ompl.kavrakilab.org) has far more planners, for arms and cars as well as drones. It leaves the map and the
+picture to the program around it, and the collision check to that program or to a library such as VAMP.
+[RotorPy](https://github.com/spencerfolk/rotorpy) simulates a rotorcraft in more depth, and leaves the search for a path
+to you. rrtisan has fewer planners than the one and a simpler flight than the other, and puts a map editor, playback and
+statistics around them.
 
 ## What it runs on
 
@@ -156,12 +158,16 @@ Linux and macOS on x64 or arm64, and Windows on x64, with a browser that has Web
 - [Installing](docs/install.md): other ways, building it, and removing it
 - [Architecture](docs/architecture.md): how it is built, and why runs repeat
 
+## Citing
+
+[CITATION.cff](CITATION.cff) has what a reference needs, and GitHub offers it as BibTeX beside the files. Results repeat
+if you also give the version, the map, the settings and the seeds.
+
 ## Contributing
 
-[CONTRIBUTING.md](.github/CONTRIBUTING.md) has how the pieces fit, how to build and test, and what a change needs.
-Report a problem in [Issues](https://github.com/kanggu12/rrtisan/issues/new/choose), which asks for what helps to find
-it; see what changed in [CHANGELOG.md](CHANGELOG.md), and report security problems as [SECURITY.md](.github/SECURITY.md)
-says.
+[CONTRIBUTING.md](.github/CONTRIBUTING.md) explains how the pieces fit, how to build and test, and what a change needs.
+Report a problem in [Issues](https://github.com/kanggu12/rrtisan/issues/new/choose); the form asks for what helps to find
+it. [CHANGELOG.md](CHANGELOG.md) lists what changed. Report security problems as [SECURITY.md](.github/SECURITY.md) says.
 
 ## License
 

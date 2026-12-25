@@ -47,8 +47,8 @@ const plain = readFileSync(join(root, "LICENSE"), "utf8").split("\n\n").slice(2)
 for (const p of [...crates, ...packages]) {
   const found = (d) =>
     (existsSync(d) ? readdirSync(d).filter((f) => /^(licen[cs]e|copying|notice|unlicense)/i.test(f) && !/\.(html|rs)$/i.test(f)) : []).map((f) => join(d, f));
-  // Pretendard keeps its text beside the fonts.
-  const files = [p.dir, join(p.dir, "dist")].map(found).find((v) => v.length) ?? [];
+  // Pretendard keeps its text beside the fonts, and libmimalloc-sys that of the library in C beside its source.
+  const files = [p.dir, join(p.dir, "dist"), join(p.dir, "mimalloc")].map(found).find((v) => v.length) ?? [];
   // With a choice of licenses the MIT one is taken, and its text is the one to show.
   const mit = files.filter((f) => /mit[^/\\]*$/i.test(f));
   const use = /\bMIT\b/.test(p.license) && mit.length ? mit : files;
@@ -70,6 +70,10 @@ for (const p of [...crates, ...packages]) {
   }
 }
 
+// What comes with the compiler: its own library, and that of C in the files for Linux.
+texts.set(`Copyright (c) The Rust Project Developers\n\n${plain}`, ["The Rust standard library"]);
+texts.set(`Copyright (c) 2005-2020 Rich Felker, et al.\n\n${plain}`, ["musl libc"]);
+
 const order = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 const table = (v) =>
   [
@@ -79,9 +83,11 @@ const table = (v) =>
   ].join("\n");
 const md = `# Third-party notices
 
-rrtisan's own code is under the MIT License ([LICENSE](../LICENSE)). The program is built from the Rust standard library
-(MIT or Apache-2.0) and the crates below, and its pages from the packages below, the fonts Pretendard and JetBrains Mono
-among them. Their licenses follow. \`make notices\` writes this file from what a release is built from.
+rrtisan's own code is under the MIT License. The program is built from the Rust standard library (MIT or Apache-2.0) and the
+crates below, and in the files for Linux also from [musl libc](https://musl.libc.org) (MIT). Its pages are built from the
+packages below, the fonts Pretendard and JetBrains Mono among them. Their licenses follow. The Rust project lists the
+sources of its library at https://github.com/rust-lang/rust/blob/main/COPYRIGHT. \`make notices\` writes this file from what
+a release is built from.
 
 The equations of the simulated vehicle are those of RotorPy, written anew. No code of it is in rrtisan.
 

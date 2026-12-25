@@ -21,36 +21,14 @@ a line.
   "version": 1,
   "name": "Two buildings",
   "dim": 3,
-  "area": [
-    [0, 0, 0],
-    [100, 60, 40]
-  ],
+  "area": [[0, 0, 0], [100, 60, 40]],
   "duration": 8,
   "vehicle": { "radius": 0.5, "margin": 0.5, "speed": 25, "accel": 20 },
   "start": [5, 30, 10],
   "goal": [95, 30, 10],
   "obstacles": [
-    {
-      "kind": "building",
-      "outline": [
-        [30, 20],
-        [45, 20],
-        [45, 45],
-        [30, 45]
-      ],
-      "z": [0, 25]
-    },
-    {
-      "kind": "drone",
-      "points": [
-        [70, 10, 8],
-        [73, 10, 8],
-        [73, 13, 8],
-        [70, 13, 8],
-        [71, 11, 12]
-      ],
-      "motion": { "velocity": [0, 4, 0] }
-    }
+    { "kind": "building", "outline": [[30, 20], [45, 20], [45, 45], [30, 45]], "z": [0, 25] },
+    { "kind": "drone", "points": [[70, 10, 8], [73, 10, 8], [73, 13, 8], [70, 13, 8], [71, 11, 12]], "motion": { "velocity": [0, 4, 0] } }
   ]
 }
 ```
@@ -148,5 +126,6 @@ Start and goal are always free. Whether a way leads from one to the other is for
 | Drifting clutter | 2D | 46 | 10 | 18.6 % | 31.4 % |
 
 **Blocked** is the share of the area in which the vehicle cannot be, with its radius and margin. **Mean free way** is how
-far one gets from a free place in a random direction, as a share of the same in an empty map. It is the traversability of
-Nous et al. (2016), and says how open a map is.
+far one gets from a free place in a random direction, as a share of the same in an empty map. It says how open a map is, and
+is the traversability of [Nous et al. (2016)](https://doi.org/10.1109/IROS.2016.7759532), given as a share as in AvoidBench
+([Yu, de Croon and De Wagter 2023](https://arxiv.org/abs/2301.07430)).

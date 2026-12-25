@@ -30,7 +30,7 @@ planner that gives a wrong path is the worst thing that can happen.
 | `crates/engine` | The library: maps, collisions, planners, the check, the flight. No files, no network, no clock. |
 | `crates/engine/src/scene.rs` | The map file. |
 | `crates/engine/src/world.rs` | The map prepared for planning, and the exact collision check. |
-| `crates/engine/src/check.rs` | The check of a finished path. It shares nothing with `world.rs`. |
+| `crates/engine/src/check.rs` | The check of a finished path, with a distance measurement of its own. |
 | `crates/engine/src/planner` | The planners. `mod.rs` has the list, the settings, and what all of them share. |
 | `crates/engine/src/taut.rs`, `exact.rs`, `net.rs` | Contact Rewiring: pulling a path tight, the proof, and the network that ranks. |
 | `crates/engine/src/physics.rs`, `fly.rs` | The vehicle with mass, and the flight along a path. |
@@ -64,13 +64,16 @@ make ui                         # the pages in Chromium: what a person does on t
 make browsers                   # the pages in Firefox and WebKit, in a container that is gone after; needs Docker
 ```
 
-`make check` is what CI runs on Linux, macOS and Windows. `sh scripts/ui.sh race` runs a single test of `test/ui`; before the
+`make check` is what CI runs on Linux, macOS and Windows. CI also fails on a broken link in the docs and if `make notices`
+would change its file. `sh scripts/ui.sh race` runs a single test of `test/ui`; before the
 first one, `cd test/ui && npx playwright install chromium` gets the browser.
 
 ## Make a change
 
-- **A planner** is a function in `crates/engine/src/planner` and a line in the list `PLANNERS` in `mod.rs`. It then
-  appears in the pages, the commands and the comparison, and the tests run it on every kind of map. Add its idea to
+- **A planner** is a function `plan(c: &mut Ctx)` in `crates/engine/src/planner`, a line in the list `PLANNERS` in
+  `mod.rs`, and an arm in the `match` below it that calls the function. `c.another()` counts a sample and says whether to
+  go on, `c.sample()` draws one, and `c.offer(path, cost)` hands over a better path; `rrt.rs` shows all three. The planner
+  then appears in the pages, the commands and the comparison, and the tests run it on every kind of map. Add its idea to
   `web/src/ko.ts` and its row to [docs/planners.md](../docs/planners.md).
 - **A change of what a planner does** changes the fixed hashes in `crates/engine/tests/hashes.txt`. `make hashes` writes
   them again. A change that should not alter any path leaves them as they are.
@@ -85,9 +88,12 @@ first one, `cd test/ui && npx playwright install chromium` gets the browser.
 ## Release
 
 A release is a `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md` that opens with a sentence on what the release is, the
-same number in `Cargo.toml`, `make badges`, a commit, and an annotated tag `vX.Y.Z` on it once CI is green. The section
+same version in `Cargo.toml` and `CITATION.cff`, `make badges`, a commit, and an annotated tag `vX.Y.Z` on it once CI is green. The section
 is the release's notes. The workflow builds the archives, the install scripts and the checksums, signs a record of where
 each was built, puts the demo onto GitHub Pages, and then installs the release on every system as people would.
+
+Started by hand, the workflow `release` builds and installs everything and publishes nothing. Pages needs two settings
+once: GitHub Actions as its source, and `v*` among the tags that may deploy to the environment `github-pages`.
 
 ## Style
 

@@ -15,15 +15,16 @@ The first start opens **City crossing**: 34 buildings, 14 aircraft between them,
 the goal at the right.
 
 1. Choose a planner, such as RRT\*, and press **Plan**. The bar below plays the search: every sample, every branch, and
-   the best path so far. **Search** plays how the planner searched, **Time** how the vehicle moves among the obstacles.
+   the best path so far. **Search** plays how the planner searched, **Time** how the vehicle moves among the obstacles. On a
+   map where nothing moves the second one is called **Flight**.
 2. The panel at the right has the cost, how far it is above the bound, and the check of the path. **Charts** shows the
    cost during the search, the distance to the obstacles, the height, the speed and the turns along the way. Press into
    a chart to go to that moment.
 3. Choose Contact Rewiring and plan again. Both runs stay in the list below, and a press on one shows it.
-4. Press the camera in the bar to follow the vehicle, and the wind beside it to fly the path in wind.
+4. Choose **Time** in the bar. The video camera there follows the vehicle, and the wind beside it flies the path in wind.
 
 Every setting left empty is chosen from the map, and the chosen value stands in gray. Point at a name to read what the
-setting does. With more than one **run**, the seeds follow each other, all paths are drawn, and the best is gold.
+setting does. With more than one **run**, each takes the next seed. All paths are drawn, and the best is gold.
 
 **Colors.** Gold is the path. Blue is what moves. Ice blue is what you have chosen, and the search radius. The white ring
 is where the vehicle is.
@@ -50,27 +51,27 @@ At the left is also the vehicle: its radius, the margin it keeps, its top speed 
 
 ## Compare
 
-**Statistics** runs every chosen planner with many seeds. Each run is a mark in the row of its planner, so one sees the
+**Statistics** runs every chosen planner with many seeds. Each run is a mark in the row of its planner, so you see the
 spread as well as the median. Below are what a better path costs in time, how the cost falls over the search, how likely
-a planner is to have a path by then, and who beats whom. Press on a run to see it on the map. **Save** has the runs and
+a planner is to have a path after a given time, and who beats whom. Press on a run to see it on the map. **Save** has the runs and
 the tables for a paper. [Measuring](measuring.md) explains the numbers.
 
-**Race** runs every planner once and plays them side by side, at the same time of the clock or after the same number of
+**Race** runs every planner once and plays them side by side, at the same moment or after the same number of
 samples.
 
 ## Flight
 
 **Planning again** flies a map whose obstacles change their course, with a new plan at every cycle. **Wind** flies the
-paths of several planners in stronger and stronger wind and marks where they crashed. [Flight](flight.md) has what is
-behind both.
+paths of several planners in stronger and stronger wind and marks where they crashed. [Flight](flight.md) explains
+both.
 
 ## Keys
 
-The question mark at the top right shows them on the page.
+The question mark at the top right shows them on the page. On macOS, Cmd works like Ctrl.
 
 | Everywhere | |
 | :--- | :--- |
-| Enter | Plan |
+| Enter | Plan, on the page **Plan** |
 | Space | Play or pause |
 | Ctrl O | Open a map or a picture |
 | Ctrl S | Save the map |
@@ -94,6 +95,9 @@ The question mark at the top right shows them on the page.
 | N M | Smaller or larger |
 | Shift with these | Twenty steps at once |
 | Ctrl D | Duplicate |
-| Delete | Remove |
+| Delete, Backspace | Remove; while a polygon is drawn, Backspace takes back its last corner |
 | Double click | Move single corners |
-| Ctrl Z | Undo |
+| Ctrl A | Choose all |
+| Ctrl Z, Ctrl Y | Undo, redo |
+| Enter | Finish a polygon |
+| Escape | Cancel, or choose nothing |

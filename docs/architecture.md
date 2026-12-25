@@ -7,7 +7,7 @@
 - [Why runs repeat](#why-runs-repeat)
 - [The pages](#the-pages)
 - [Trust](#trust)
-- [What there is to know about speed](#what-there-is-to-know-about-speed)
+- [Speed](#speed)
 
 ## One engine, two programs
 
@@ -38,8 +38,9 @@ While planning, bodies are taken larger by a millionth of a unit, so that roundi
 
 ## The check
 
-`check.rs` shares no code with the planners. It measures the distance of every segment to the outlines, rims and faces
-as they were drawn, and also looks at the ends, the times and the top speed. A path counts as solved only if both agree.
+`check.rs` has a distance measurement of its own. With the planners it shares only the reading of the shapes: outlines,
+convex hulls and motions. It measures the distance of every segment to the outlines, rims and faces as they were drawn,
+and also looks at the ends, the times and the top speed. A path counts as solved only if both agree.
 A planner whose path fails here is wrong, and `rrtisan bench` says so and ends with 1.
 
 ## Why runs repeat
@@ -75,7 +76,7 @@ The words of the pages stand in English in the code, and `web/src/ko.ts` has the
 - Nothing is sent anywhere. The program makes no connections of its own, and the pages load nothing from other sites.
 - `--plug` runs the command that you give it, with your rights.
 
-## What there is to know about speed
+## Speed
 
 - The first path in the city takes about a tenth of a millisecond with two trees, and under two with Contact Rewiring.
 - The program uses all cores for a round of restarts if the first round took longer than 2 ms. In the browser each run
