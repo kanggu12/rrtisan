@@ -86,7 +86,7 @@ function Group({ g, on, name, range }: { g: Done[]; on: Done; name: string; rang
         {g.length > 1 ? (
           <span className="text-xs text-ink-3">{costs.length < g.length ? t("{0} of {1} solved", costs.length, g.length) : `× ${g.length}`}</span>
         ) : (
-          <span className="mono text-xs text-ink-3">#{g[0]!.run.settings.seed}</span>
+          <span className="mono text-xs text-ink-3">{g[0]!.file ? t("file") : `#${g[0]!.run.settings.seed}`}</span>
         )}
         <span className="mono w-16 text-right">{num(costs[0], 5)}</span>
       </button>
@@ -139,11 +139,11 @@ function Numbers({ d }: { d: Done }) {
           {r.cost !== null && !exact && <Row k={t("Above the bound")} v={`${fixed(over, 1)} %`} tip={t("No path of this map can cost less than {0}.", num(r.bound, 6))} />}
           {r.verdict.action !== null && <Row k={t("Length")} v={num(r.verdict.length, 5)} />}
           {r.verdict.clearance !== null && r.cost !== null && <Row k={t("Clearance")} v={num(Math.max(0, r.verdict.clearance), 3)} tip={t("The least distance between the vehicle and an obstacle.")} />}
-          <Row k={t("Planning time")} v={ms(c.plan_ms + c.post_ms)} />
-          {c.first_ms !== null && <Row k={t("First path after")} v={ms(c.first_ms)} />}
+          {(!d.file || c.plan_ms > 0) && <Row k={t("Planning time")} v={ms(c.plan_ms + c.post_ms)} />}
+          {c.first_ms !== null && !d.file && <Row k={t("First path after")} v={ms(c.first_ms)} />}
           {c.samples > 0 && <Row k={t("Samples")} v={int(c.samples)} />}
-          <Row k={t("Nodes")} v={int(c.nodes)} />
-          <Row k={t("Collision checks")} v={int(c.checks)} />
+          {!d.file && <Row k={t("Nodes")} v={int(c.nodes)} />}
+          {!d.file && <Row k={t("Collision checks")} v={int(c.checks)} />}
         </dl>
         {d.flight && r.verdict.ok && <Flown d={d} f={d.flight} />}
     </>

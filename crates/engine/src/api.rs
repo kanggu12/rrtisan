@@ -7,7 +7,7 @@ use crate::check::judge;
 use crate::math::{Event, ev, v3};
 use crate::physics::Wind;
 use crate::planner::cycle::{Drill, drill};
-use crate::planner::{Ctx, PLANNERS, Settings, Values, refuses, run};
+use crate::planner::{Ctx, PLANNERS, Settings, Values, adopt, refuses, run};
 use crate::polygon::{Region, minus, union};
 use crate::scene::{Obstacle, Scene};
 use crate::world::World;
@@ -61,6 +61,16 @@ enum Ask {
     Judge {
         map: Scene,
         path: Vec<Vec<f64>>,
+    },
+    /// Makes a run of a path from anywhere, checked and measured like the others.
+    Adopt {
+        map: Scene,
+        path: Vec<Vec<f64>>,
+        #[serde(default)]
+        name: String,
+        /// How long its planner took.
+        #[serde(default)]
+        ms: f64,
     },
     /// Pulls a path from anywhere tight.
     Tighten {
@@ -119,7 +129,8 @@ fn pixel() -> f64 {
     1.0
 }
 
-fn path(p: &[Vec<f64>]) -> Result<Vec<Event>, String> {
+/// Points as other programs give them: with or without a height, and with a time where obstacles move.
+pub fn points(p: &[Vec<f64>]) -> Result<Vec<Event>, String> {
     p.iter()
         .map(|q| match q[..] {
             [x, y] => Ok(ev(v3(x, y, 0.0), 0.0)),
@@ -195,10 +206,11 @@ pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx)
             }
             Ok(Reply { json, arrays })
         }
-        Ask::Judge { map, path: p } => plain(json!({ "verdict": judge(&map, &path(&p)?) })),
+        Ask::Judge { map, path: p } => plain(json!({ "verdict": judge(&map, &points(&p)?) })),
+        Ask::Adopt { map, path: p, name, ms } => plain(json!({ "run": adopt(&map, &World::new(&map)?, points(&p)?, &name, 0, ms)? })),
         Ask::Tighten { map, path: p } => {
             let w = World::new(&map)?;
-            let p = path(&p)?;
+            let p = points(&p)?;
             if !w.path_free(&p, -crate::world::TOUCH) {
                 return Err("the path is not free, so it cannot be pulled tight".into());
             }
@@ -211,7 +223,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx)
         Ask::Drill { map, settings, drill: d } => plain(json!({ "flown": drill(&map, &settings, &d, clock, go)? })),
         Ask::Fly { map, path: p, wind, brief } => {
             map.check()?;
-            let mut f = fly::fly(&map, &path(&p)?, wind);
+            let mut f = fly::fly(&map, &points(&p)?, wind);
             if let Some(f) = f.as_mut().filter(|_| brief) {
                 f.forget();
             }

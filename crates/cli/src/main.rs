@@ -3,6 +3,7 @@
 mod bench;
 mod drill;
 mod lessons;
+mod plug;
 mod serve;
 mod wind;
 

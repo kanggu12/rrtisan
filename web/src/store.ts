@@ -123,6 +123,8 @@ export const settings = kept<Settings>("settings", {
   prove: false,
   batch: 8,
   threads: 0,
+  per_batch: 100,
+  edges: 0.5,
   ranking: "cost",
 });
 // Runs with seeds one after the other.
@@ -155,7 +157,8 @@ void look();
 
 // ---- runs
 
-export type Done = { id: number; run: Run; trace?: Trace; flight?: Flight; of: Map; group: number };
+// `file` marks a path that came from outside: it has no search to be shown.
+export type Done = { id: number; run: Run; trace?: Trace; flight?: Flight; of: Map; group: number; file?: boolean };
 // Results of the map as it is now, the latest last.
 export const runs = cell<Done[]>([]);
 export const shown = cell<Done | null>(null);
@@ -261,11 +264,23 @@ export async function show(d: Done) {
   shown.set(d);
   const add = (x: Partial<Done>) => put(d, x);
   try {
-    if (!d.trace) add({ trace: (await ask<{ run: Run }>({ op: "run", map: d.of, settings: d.run.settings, trace: true })).trace });
+    if (!d.trace && !d.file) add({ trace: (await ask<{ run: Run }>({ op: "run", map: d.of, settings: d.run.settings, trace: true })).trace });
     if (!d.flight && d.run.path.length > 1) add({ flight: await fly(d.of, d.run.path) });
   } catch (e) {
     say((e as Error).message, true);
   }
+}
+
+// A path from another program, measured and flown like the others.
+export async function adopt(path: number[][], name: string, ms = 0) {
+  const of = map.get();
+  const { run } = await ask<{ run: Run }>({ op: "adopt", map: of, path, name, ms });
+  const d: Done = { id: ++ids, run, of, group: ++groups, file: true };
+  runs.set([...runs.get(), d]);
+  mode.set("plan");
+  moment.set(Infinity);
+  clock.set(0);
+  await show(d);
 }
 
 // Plans again on every change of the map, one run after the other and never two at once.
@@ -303,7 +318,7 @@ map.on(() => mode.get() === "map" && live.get() && void follow());
 // The order in which planners are listed everywhere, by kind.
 export const kinds: [string, string[]][] = [
   ["Tight paths", ["contact"]],
-  ["Trees", ["rrt", "rrt-connect", "tri-rrt", "tri-rrt-connect", "rrt-star", "rrt-star-connect", "quick-rrt-star", "quick-rrt-star-connect", "informed-rrt-star"]],
+  ["Trees", ["rrt", "rrt-connect", "tri-rrt", "tri-rrt-connect", "rrt-star", "rrt-star-connect", "quick-rrt-star", "quick-rrt-star-connect", "informed-rrt-star", "bit-star"]],
   ["Trees in space-time", ["st-rrt-star"]],
   ["Graphs and grids", ["visibility-graph", "a-star", "theta-star", "sipp"]],
 ];

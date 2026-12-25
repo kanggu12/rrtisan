@@ -1,5 +1,6 @@
 //! Many runs of several planners, and what they have in common.
 
+use crate::plug::Plug;
 use crate::{Tune, read_map, say, with_margin};
 use clap::Args;
 use rrtisan_engine::exact::each;
@@ -16,6 +17,9 @@ pub struct Bench {
     /// Planners, separated by commas; `all` for every one that suits the map
     #[arg(short, long, default_value = "all", value_delimiter = ',')]
     planners: Vec<String>,
+    /// A planner of your own: any command that reads a request as JSON and prints a path; may be given more than once
+    #[arg(long, value_name = "NAME=COMMAND")]
+    plug: Vec<Plug>,
     /// Seeds per planner and map
     #[arg(short, long, default_value_t = 50)]
     runs: u64,
@@ -82,6 +86,12 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
                 run(&s, &w, &set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_| true).map(|r| r.0)
             });
             rows.push((p.clone(), runs.into_iter().collect::<Result<Vec<_>, _>>()?));
+        }
+        for p in &b.plug {
+            let set = b.tune.settings(&p.name, 1)?;
+            let seeds: Vec<u64> = (b.seed..b.seed + b.runs.max(1)).collect();
+            let runs = each(&seeds, jobs, |&seed| p.run(&s, &w, &rrtisan_engine::planner::Settings { seed, ..set.clone() }));
+            rows.push((p.name.clone(), runs.into_iter().collect::<Result<Vec<_>, _>>()?));
         }
         let name = path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
         if b.csv {

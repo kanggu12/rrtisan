@@ -43,7 +43,10 @@ export type Settings = {
   prove: boolean;
   batch: number;
   threads: number;
-  ranking: string;
+  per_batch: number;
+  // Share of restarts that sample beside the edges at which a path can bend.
+  edges: number;
+  ranking: "cost" | "network" | "random";
 };
 export type Values = { step: number; gamma: number; reach: number; epsilon: number; cell: number; speed: number; pace: number };
 export type Info = { id: string; name: string; source: string; idea: string; flat: boolean; space: boolean; still: boolean; moving: boolean; uses: string[] };

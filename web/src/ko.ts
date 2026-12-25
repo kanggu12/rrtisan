@@ -440,6 +440,18 @@ export const ko: Record<string, string> = {
   "crashed": "추락",
   "How the flights ended": "비행의 결과",
   "no path": "경로 없음",
+  "Samples per batch": "배치당 샘플 수",
+  "The search starts over with every batch and uses what it knows.": "배치마다 탐색을 다시 시작하고, 이미 아는 것을 그대로 씁니다.",
+  "Beside edges": "모서리 옆 샘플",
+  "Share of the restarts that sample beside the edges at which a better path can bend.": "더 나은 경로가 꺾일 수 있는 모서리 옆에서 샘플을 뽑는 재시작의 비율입니다.",
+  "Choice of the candidate": "후보 고르기",
+  "Which path of a round is pulled tight.": "한 라운드의 경로 가운데 팽팽하게 당길 것을 고르는 방법입니다.",
+  "Shortest when pulled tight": "미리 당겨 본 비용이 가장 낮은 것",
+  "Transformer": "트랜스포머",
+  "At random": "무작위",
+  "Draws samples in batches and checks their lines in the order of the cost they promise.": "샘플을 배치로 뽑고, 비용이 낮을 만한 선부터 검사합니다.",
+  "This file is neither a map nor a path.": "지도도 경로도 아닌 파일입니다.",
+  "file": "파일",
 };
 
 // What the engine says has numbers and names in it: a pattern, and the Korean with its groups.
@@ -476,5 +488,8 @@ export const faults: [RegExp, string][] = [
   [/^vehicle\.speed .*$/, "기체의 속도와 가속도는 0보다 커야 합니다."],
   [/^(\d+) (?:corners|obstacles) are more than .*$/, "지도가 너무 큽니다($1개)."],
   [/^the picture is too large for this browser$/, "이 브라우저에서 저장하기에는 그림이 너무 큽니다."],
+  [/^a point of the path is not a number$/, "경로의 점에 숫자가 아닌 값이 있습니다."],
+  [/^a path has two points at least$/, "경로에는 점이 둘 이상 있어야 합니다."],
+  [/^per_batch must .*$/, "배치당 샘플 수는 1 이상이어야 합니다."],
   [/^no free place for start and goal$/, "시작점과 목표점을 놓을 빈 자리가 없습니다."],
 ];

@@ -61,8 +61,27 @@ export function Settings() {
           {has("goal_bias") && <NumberField label={t("Goal bias")} value={+(s.goal_bias * 100).toFixed(4)} onChange={(x) => set({ goal_bias: x! / 100 })} min={0} max={100} step={1} unit="%" tip={t("Share of samples that are the goal itself.")} />}
           {has("cell") && <NumberField label={t("Cell size")} value={s.cell} auto={field.cell} onChange={(cell) => set({ cell })} min={1e-9} tip={t("Distance of the points of the grid.")} />}
           {has("speed") && <NumberField label={t("Speed")} value={s.speed} auto={field.speed} onChange={(speed) => set({ speed })} min={1e-9} tip={t("Speed of the vehicle on the grid.")} />}
+          {has("per_batch") && <NumberField label={t("Samples per batch")} value={s.per_batch} onChange={(x) => set({ per_batch: x })} min={1} max={1_000_000} whole step={50} tip={t("The search starts over with every batch and uses what it knows.")} />}
           {has("batch") && <NumberField label={t("Candidates")} value={s.batch} onChange={(x) => set({ batch: x })} min={1} max={256} whole tip={t("Paths per round, of which the most promising is pulled tight.")} />}
+          {has("edges") && <NumberField label={t("Beside edges")} value={+(s.edges * 100).toFixed(4)} onChange={(x) => set({ edges: x! / 100 })} min={0} max={100} step={10} unit="%" tip={t("Share of the restarts that sample beside the edges at which a better path can bend.")} />}
         </div>
+        {has("ranking") && (
+          <div className="mt-3">
+            <div className="label" data-tip={t("Which path of a round is pulled tight.")}>
+              {t("Choice of the candidate")}
+            </div>
+            <Select<Set["ranking"]>
+              label={t("Choice of the candidate")}
+              value={s.ranking}
+              onChange={(ranking) => set({ ranking })}
+              options={[
+                { value: "cost", label: t("Shortest when pulled tight") },
+                { value: "network", label: t("Transformer") },
+                { value: "random", label: t("At random") },
+              ]}
+            />
+          </div>
+        )}
         <div className="mt-2">
           {has("stop_at_goal") && <Switch label={t("Stop at the first path")} on={s.stop_at_goal} onChange={(x) => set({ stop_at_goal: x })} />}
           {has("skip_blocked") && <Switch label={t("Skip samples inside obstacles")} on={s.skip_blocked} onChange={(x) => set({ skip_blocked: x })} />}

@@ -1,5 +1,6 @@
 //! What all planners share: settings, samples, trees, the record of a run, and the list of planners.
 
+pub mod batch;
 pub mod contact;
 pub mod cycle;
 pub mod graph;
@@ -64,6 +65,8 @@ pub struct Settings {
     pub prove: bool,
     /// Candidates per round of the contact planner.
     pub batch: usize,
+    /// Samples per batch of BIT*.
+    pub per_batch: usize,
     /// Threads for one run; 0 takes all. The result does not depend on it, the time does.
     pub threads: usize,
     /// How the contact planner picks the candidate to rewire: `network`, `cost` or `random`.
@@ -96,6 +99,7 @@ impl Default for Settings {
             speed: None,
             prove: false,
             batch: 8,
+            per_batch: 100,
             threads: 0,
             ranking: "cost".into(),
             mix: 0.1,
@@ -194,6 +198,7 @@ pub const PLANNERS: &[Info] = &[
     info!("quick-rrt-star", "Quick-RRT*", "Jeong, Lee and Kim 2019", "RRT* that also tries the ancestors of its neighbours as parents.", 1 1 1 1, QUICK),
     info!("quick-rrt-star-connect", "Quick-RRT*-Connect", "Jeong, Lee and Kim 2019; Klemm et al. 2015", "Two Quick-RRT* trees that run toward each other.", 1 1 1 1, QUICK_PAIR),
     info!("informed-rrt-star", "Informed RRT*", "Gammell et al. 2014", "RRT* that samples only where a better path can pass.", 1 1 1 1, STAR),
+    info!("bit-star", "BIT*", "Gammell et al. 2015", "Draws samples in batches and checks their lines in the order of the cost they promise.", 1 1 1 1, &["seed", "samples", "per_batch", "stop_at_goal"]),
     info!("visibility-graph", "Visibility Graph", "Lozano-Pérez and Wesley 1979", "Searches the lines between corners that see each other. Exact on flat maps.", 1 0 1 0, &[]),
     info!("a-star", "A*", "Hart et al. 1968", "Searches a grid with straight and diagonal steps.", 1 1 1 0, &["cell"]),
     info!("theta-star", "Theta*", "Nash et al. 2007", "A* whose nodes hang from any ancestor in sight.", 1 1 1 0, &["cell"]),
@@ -667,9 +672,39 @@ pub(crate) fn start(c: &mut Ctx, id: &str) {
             }
         }
         "st-rrt-star" => rrt::earliest(c),
+        "bit-star" => batch::plan(c),
         "contact" => contact::plan(c),
         _ => rrt::plan(c, id),
     }
+}
+
+/// A path that another program has found, as a run: measured and checked like every other.
+pub fn adopt(s: &Scene, w: &World, mut path: Vec<Event>, name: &str, seed: u64, ms: f64) -> Result<Run, String> {
+    if path.iter().any(|e| !(e.q.finite() && e.t.is_finite())) {
+        return Err("a point of the path is not a number".into());
+    }
+    if path.len() == 1 {
+        return Err("a path has two points at least".into());
+    }
+    if !w.moving {
+        path.iter_mut().for_each(|e| e.t = 0.0);
+    }
+    let set = Settings { planner: name.into(), seed, ..Settings::default() };
+    let cost = (!path.is_empty()).then(|| w.path_cost(&path)).filter(|c| c.is_finite());
+    Ok(Run {
+        values: Values::of(w, &set)?,
+        settings: set,
+        map: map_hash(s),
+        hash: hash(path.iter().flat_map(|e| [e.q.x, e.q.y, e.q.z, e.t].map(f64::to_bits))),
+        cost,
+        verdict: judge(s, &path),
+        path,
+        raw: Vec::new(),
+        bound: w.floor(),
+        gains: cost.map(|cost| Gain { samples: 0, ms, cost }).into_iter().collect(),
+        counts: Counts { plan_ms: ms, first_ms: cost.map(|_| ms), ..Counts::default() },
+        note: "from another program".into(),
+    })
 }
 
 /// Plans on a map. `clock` gives milliseconds; `go` is asked now and then and can end the run.
@@ -680,6 +715,9 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &dyn Fn() -
     }
     if set.samples == 0 || set.samples > 20_000_000 {
         return Err("samples must lie between 1 and 20000000".into());
+    }
+    if set.per_batch == 0 {
+        return Err("per_batch must be positive".into());
     }
     if !(0.0..=1.0).contains(&set.goal_bias) {
         return Err("goal_bias must lie between 0 and 1".into());

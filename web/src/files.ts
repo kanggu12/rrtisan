@@ -2,7 +2,8 @@
 import { ask } from "./engine/client";
 import type { Map, Obstacle } from "./engine/types";
 import { askUser } from "./parts/controls";
-import { dirty, map, open, say } from "./store";
+import { adopt, dirty, map, open, say } from "./store";
+import { bar } from "./view/Canvas";
 import { t } from "./words";
 
 export function save(name: string, data: string | Blob, type = "application/octet-stream") {
@@ -37,19 +38,46 @@ export async function openText(text: string, name = "") {
 export async function openFile(f: File) {
   try {
     if (f.type.startsWith("image/")) return await trace(f);
+    const text = await f.text();
+    const name = f.name.replace(/\.[^.]+$/, "");
+    const way = pathIn(text);
+    if (way) {
+      // Its way is all that there is to see.
+      bar.set("flight");
+      return await adopt(way.path, way.name ?? name, way.ms);
+    }
     if (!(await leave())) return;
-    await openText(await f.text(), f.name.replace(/\.[^.]+$/, ""));
+    await openText(text, name);
   } catch (e) {
-    say((e as Error).message, true);
+    const why = (e as Error).message;
+    // What a parser expected helps the one who writes a map by hand, and nobody who picked the wrong file.
+    say(why.startsWith("not a map") && !/"format"/.test(await f.text()) ? t("This file is neither a map nor a path.") : why, true);
   }
 }
 
-export function choose(accept = ".rrtmap,.jgk,.json,image/*") {
+export function choose(accept = ".rrtmap,.jgk,.json,.csv,.txt,image/*") {
   const i = document.createElement("input");
   i.type = "file";
   i.accept = accept;
   i.onchange = () => i.files?.[0] && void openFile(i.files[0]);
   i.click();
+}
+
+// A path in a file: what a plugged planner prints, a plain list of points, a run that was saved, or lines of numbers.
+function pathIn(text: string): { path: number[][]; name?: string; ms?: number } | null {
+  const points = (x: unknown): x is number[][] => Array.isArray(x) && x.length > 1 && x.every((q) => Array.isArray(q) && q.length >= 2 && q.length <= 4 && q.every((v) => typeof v === "number"));
+  try {
+    const j = JSON.parse(text);
+    if (points(j)) return { path: j };
+    const of = j?.run ?? j;
+    if (points(of?.path)) return { path: of.path, name: of.name ?? of.settings?.planner, ms: of.ms ?? of.counts?.plan_ms };
+    return null;
+  } catch {
+    const rows = text.trim().split(/\r?\n/).map((l) => l.trim().split(/[\s,;]+/).map(Number));
+    // The first line may name the columns.
+    if (rows[0]?.some(Number.isNaN)) rows.shift();
+    return points(rows) && rows.every((q) => !q.some(Number.isNaN)) ? { path: rows } : null;
+  }
 }
 
 // The dark areas of a picture as obstacles: over the whole width of a new flat map, or of the one that is open if
