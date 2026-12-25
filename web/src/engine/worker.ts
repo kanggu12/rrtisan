@@ -1,10 +1,10 @@
-// One engine. A run cannot be interrupted from outside; whoever wants to stop it ends the worker.
-import url from "./rrtisan.wasm?url";
+// One engine. A run cannot be interrupted from outside; whoever wants to stop it ends the worker. The page has
+// compiled the engine already and sends it before the first request.
 
 type Engine = { memory: WebAssembly.Memory; room: (n: number) => number; call: () => number; answer: () => number };
 
 let last = 0;
-const ready = WebAssembly.instantiateStreaming(fetch(url), {
+const host = {
   host: {
     now: () => performance.now(),
     progress: (samples: number, best: number) => {
@@ -17,11 +17,18 @@ const ready = WebAssembly.instantiateStreaming(fetch(url), {
       return 1;
     },
   },
-}).then((m) => m.instance.exports as unknown as Engine);
+};
+let ready: Promise<Engine> | null = null;
 
-onmessage = async (m: MessageEvent<ArrayBuffer>) => {
+onmessage = async (m: MessageEvent<ArrayBuffer | WebAssembly.Module>) => {
+  if (m.data instanceof WebAssembly.Module) {
+    ready = WebAssembly.instantiate(m.data, host).then((i) => i.exports as unknown as Engine);
+    // Whoever asks for something hears about a failure; here it only must not count as one that nobody handles.
+    ready.catch(() => {});
+    return;
+  }
   try {
-    const e = await ready;
+    const e = (await ready)!;
     last = performance.now();
     const input = new Uint8Array(m.data);
     const at = e.room(input.length);

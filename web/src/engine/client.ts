@@ -1,5 +1,6 @@
 // The engine, wherever it runs: in the program that serves this page, which has all threads of the machine, or in
 // workers of the browser. Both give the same results.
+import wasm from "./rrtisan.wasm?url";
 import type { Trace } from "./types";
 
 export type Progress = { samples: number; best: number };
@@ -22,15 +23,40 @@ const native: Promise<boolean> = fetch("./api", { method: "POST", headers: { "Co
   .then((r) => r.ok && r.headers.get("Content-Type") === "application/json")
   .catch(() => false);
 
+// Without the program the page asks for a finer clock (see public/sw.js). It is loaded once more for that, before
+// anything has been done in it, and never twice.
+void native.then(async (is) => {
+  if (is || crossOriginIsolated || !navigator.serviceWorker || sessionStorage.getItem("clock")) return;
+  sessionStorage.setItem("clock", "1");
+  try {
+    const r = await navigator.serviceWorker.register("./sw.js");
+    const w = r.installing ?? r.waiting;
+    if (w) await new Promise<void>((f) => w.addEventListener("statechange", () => w.state === "activated" && f()));
+    location.reload();
+  } catch {
+    // A browser that forbids it, such as in a private window, keeps its coarse clock.
+  }
+});
+
 export const cores = navigator.hardwareConcurrency || 4;
 // Half of the logical processors: two runs on one core would slow each other down, and the page needs one too.
 export const lanes = Math.max(1, Math.min(16, Math.floor(cores / 2)));
+
+// Compiled once for all workers, and only where no program is behind the page.
+let engine: Promise<WebAssembly.Module> | null = null;
+const compiled = () =>
+  (engine ??= (async () => {
+    const r = await fetch(wasm);
+    if (!r.ok) throw new Error(`the engine could not be loaded (${r.status})`);
+    // Some web servers do not know the type of the file; then it is compiled after it has come.
+    return r.headers.get("Content-Type")?.startsWith("application/wasm") ? WebAssembly.compileStreaming(r) : WebAssembly.compile(await r.arrayBuffer());
+  })());
 
 const idle: Worker[] = [];
 let busy = 0;
 const queue: Task[] = [];
 
-function next() {
+function next(m: WebAssembly.Module) {
   while (queue.length && busy < lanes) {
     const task = queue.shift()!;
     if (task.signal?.aborted) {
@@ -38,41 +64,53 @@ function next() {
       continue;
     }
     busy++;
-    const w = idle.pop() ?? new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+    let w = idle.pop();
+    if (!w) {
+      w = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+      w.postMessage(m);
+    }
+    const one = w;
     const end = (keep: boolean) => {
       task.signal?.removeEventListener("abort", stop);
-      w.onmessage = w.onerror = null;
-      if (keep) idle.push(w);
-      else w.terminate();
+      one.onmessage = one.onerror = null;
+      if (keep) idle.push(one);
+      else one.terminate();
       busy--;
-      next();
+      next(m);
     };
     const stop = () => {
       end(false);
       task.fail(new DOMException("stopped", "AbortError"));
     };
     task.signal?.addEventListener("abort", stop);
-    w.onmessage = (m) => {
-      if (m.data instanceof ArrayBuffer) {
+    one.onmessage = ({ data }) => {
+      if (data instanceof ArrayBuffer) {
         end(true);
-        task.done(m.data);
-      } else if (m.data.failed) {
+        task.done(data);
+      } else if (data.failed) {
         // After a crash the memory of the engine is not to be trusted.
         end(false);
-        task.fail(new Error(m.data.failed));
-      } else task.progress?.(m.data);
+        task.fail(new Error(data.failed));
+      } else task.progress?.(data);
     };
-    w.onerror = (e) => {
+    one.onerror = (e) => {
       end(false);
       task.fail(new Error(e.message || "the engine did not start"));
     };
-    w.postMessage(task.data, [task.data]);
+    one.postMessage(task.data, [task.data]);
   }
 }
 
 let runs = 0;
 async function send(data: ArrayBuffer, signal?: AbortSignal, progress?: (p: Progress) => void): Promise<ArrayBuffer> {
-  if (!(await native)) return new Promise((done, fail) => (queue.push({ data, done, fail, progress, signal }), next()));
+  if (!(await native)) {
+    const m = await compiled().catch((e) => {
+      // The next request tries again: the network may be back.
+      engine = null;
+      throw e;
+    });
+    return new Promise((done, fail) => (queue.push({ data, done, fail, progress, signal }), next(m)));
+  }
   const id = `${Date.now().toString(36)}-${runs++}`;
   // The program goes on when a request is dropped, unless it is told.
   const stop = () => void fetch(`./api/stop?${id}`, { method: "POST" });

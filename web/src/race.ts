@@ -3,7 +3,7 @@
 // A record of a run slows the run down, so its own clock cannot be used. The run is therefore timed without a record,
 // and the record is laid over those times: at every improvement and at the end both runs stand at the same point, and
 // between two such points the record tells how the time was spread.
-import type { Trace } from "./engine/types";
+import type { Run, Trace } from "./engine/types";
 
 // A moment of the record, the milliseconds until then and the samples until then.
 export type Tick = [moment: number, ms: number, samples: number];
@@ -40,6 +40,19 @@ export function clocked(t: Pick<Trace, "clocked" | "moments" | "paths">, gains: 
   // A planner that leaves no marks has worked all the same.
   if (out[out.length - 1]![1] < whole) out.push([t.moments, whole, last[2]]);
   return out;
+}
+
+// One run out of several with equal settings, with the mean times of those that were neither fast nor slow.
+export function middling<R extends Pick<Run, "gains" | "counts">>(all: R[]): R {
+  const by = [...all].sort((a, b) => a.counts.plan_ms + a.counts.post_ms - b.counts.plan_ms - b.counts.post_ms);
+  const n = by.length;
+  const cut = Math.floor(n / 4);
+  // A limit of time ends runs at different points; those with other paths than the middle one do not count.
+  const one = by[n >> 1]!;
+  const like = by.slice(cut, n - cut).filter((r) => r.gains.length === one.gains.length && r.counts.samples === one.counts.samples);
+  const mean = (f: (r: R) => number) => like.reduce((s, r) => s + f(r), 0) / like.length;
+  const gains = one.gains.map((g, i) => ({ ...g, ms: mean((r) => r.gains[i]!.ms) }));
+  return { ...one, gains, counts: { ...one.counts, plan_ms: mean((r) => r.counts.plan_ms), post_ms: mean((r) => r.counts.post_ms), first_ms: gains[0]?.ms ?? null } };
 }
 
 // The moment that a run has reached by a time or a number of samples; Infinity when it has ended by then.

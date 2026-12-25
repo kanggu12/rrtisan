@@ -27,7 +27,7 @@ test("an axis has two ticks at least", () => {
 });
 
 // ---- the clock of a race
-const { clocked, columns, lapOf, latest, placed, reached, timed } = await import("../../web/src/race.ts");
+const { clocked, columns, lapOf, latest, middling, placed, reached, timed } = await import("../../web/src/race.ts");
 // Ten moments; the record says that each took 2 ms, the run without a record had its path after 5 ms and ended at 8.
 const record = { moments: 10, paths: [[0, 3, 5, 100, 0], [3, 3, 7, 0, 2], [6, 3, 8, 90, 0]], clocked: Float32Array.from([...Array(11)].flatMap((_, i) => [i, i * 2, Math.min(i, 9)])) };
 test("a record is laid over the times of the run without one", () => {
@@ -45,6 +45,15 @@ test("a run is at its moment by time and by samples, and ends", () => {
   assert.equal(reached(c, 8, "ms"), Infinity);
   assert.equal(reached(c, 4, "samples"), 4);
   assert.equal(reached(c, 9, "samples"), Infinity);
+});
+test("several timings become one between the slow and the fast ones", () => {
+  const r = (ms, first, samples = 9) => ({ gains: [{ ms: first, samples: 2, cost: 7 }], counts: { plan_ms: ms, post_ms: 0, samples, first_ms: first } });
+  const one = middling([r(50, 40), r(0.2, 0), r(0.3, 0.1), r(0.2, 0.1), r(0.3, 0), r(0.1, 0), r(0.2, 0.1), r(0.3, 0.1)]);
+  // The slowest two and the fastest two are left out.
+  assert.ok(Math.abs(one.counts.plan_ms - 0.25) < 1e-9, String(one.counts.plan_ms));
+  assert.equal(one.gains[0].ms, one.counts.first_ms);
+  assert.ok(one.gains[0].ms > 0 && one.gains[0].ms < 0.1);
+  assert.equal(middling([r(3, 1)]).counts.plan_ms, 3);
 });
 test("the path of a moment is the last one that was known by then", () => {
   assert.deepEqual(latest(record.paths, 4), { best: -1, shown: -1 });

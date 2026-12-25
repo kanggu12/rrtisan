@@ -2,7 +2,8 @@
 # Builds the engine for the browser and the web app around it.
 set -eu
 cd "$(dirname "$0")/.."
-cargo build --release -p rrtisan-wasm --target wasm32-unknown-unknown --target-dir target/wasm
+# Without the names of its functions, which are a tenth of the file and which nobody sees.
+cargo build --release -p rrtisan-wasm --target wasm32-unknown-unknown --target-dir target/wasm --config 'profile.release.strip=true'
 cp target/wasm/wasm32-unknown-unknown/release/rrtisan_wasm.wasm web/src/engine/rrtisan.wasm
 cd web
 [ -d node_modules ] || npm ci --no-audit --no-fund
