@@ -3,7 +3,7 @@ import { RotateCcw } from "lucide-react";
 import type { Map, Run, Settings } from "../engine/types";
 import { reveal } from "../parts/Columns";
 import { alike, fresh, map, mode, moment, plan, planners, repeat, settings, state, use } from "../store";
-import { num, t, told as fault } from "../words";
+import { int, ms, num, t, told as fault } from "../words";
 
 // Why no planner can find a path on the map as it is now; empty if nothing is known against one. Asked by every page.
 export function useHurdle(): string {
@@ -74,6 +74,8 @@ const knobs: [keyof Settings, string, (x: unknown) => string][] = [
   ["batch", "Candidates", plain],
   ["edges", "Samples at edges", percent],
   ["ranking", "Chosen candidate", word(rankings)],
+  ["unlimited", "No limit on steps and radius", () => ""],
+  ["mutual", "Neighbors rewire each other", () => ""],
   ["skip_blocked", "Skip samples inside obstacles", () => ""],
   ["informed", "Sample only where a shorter path fits", () => ""],
 ];
@@ -127,6 +129,75 @@ export function Shared({ ids, improve = true }: { ids: string[]; improve?: boole
       </dl>
     </div>
   );
+}
+
+// What a run was made with: every setting that its planner takes, with the value that the program chose where none was
+// given.
+export function madeWith(r: Run, uses: string[], moving: boolean): [string, string][] {
+  const s = r.settings;
+  const free = uses.includes("unlimited") && s.unlimited;
+  const all: [string, string][] = [];
+  if (uses.includes("samples")) all.push([t("Samples"), int(s.samples)]);
+  if (s.time_ms) all.push([t("Time limit"), ms(s.time_ms)]);
+  if (uses.includes("seed")) all.push([t("Seed"), String(s.seed)]);
+  if (uses.includes("stop_at_goal") && s.stop_at_goal) all.push([t("Stop at the first path"), t("yes")]);
+  for (const [k, name, say] of knobs) {
+    if (!uses.includes(k) || (k === "pace" && !moving)) continue;
+    if (typeof fresh[k] === "boolean") {
+      if (s[k]) all.push([t(name), t("yes")]);
+    } else if (free && ["step", "reach", "gamma"].includes(k)) all.push([t(name), "∞"]);
+    else all.push([t(name), say(s[k] ?? r.values[k as keyof Run["values"]])]);
+  }
+  if (s.post !== "none" && s.planner !== "contact") {
+    all.push([t("Improve the path"), `${word(posts)(s.post)}${s.post === "contact" ? "" : `, ${word(modes)(s.post_mode)}`}`]);
+    if (["midpoint", "bisect"].includes(s.post)) all.push(["ε", plain(s.epsilon ?? r.values.epsilon)]);
+  }
+  return all;
+}
+
+// The least, the average and the greatest of what several runs of the same settings came to.
+export type Three = [string, string, string, string];
+export function extremes(runs: Run[]): Three[] {
+  const row = (name: string, v: number[], say: (x: number) => string): Three[] =>
+    v.length ? [[name, say(Math.min(...v)), say(v.reduce((a, b) => a + b, 0) / v.length), say(Math.max(...v))]] : [];
+  return [
+    ...row(
+      t("Cost"),
+      runs.flatMap((r) => (r.cost === null ? [] : [r.cost])),
+      (x) => num(x, 5),
+    ),
+    ...row(
+      t("Samples"),
+      runs.map((r) => r.counts.samples),
+      (x) => int(Math.round(x)),
+    ),
+    ...row(
+      t("Time"),
+      runs.map((r) => r.counts.plan_ms + r.counts.post_ms),
+      ms,
+    ),
+  ];
+}
+
+// A result as text, to be put into a mail or a notebook: the numbers of one run, those of its group, and the settings.
+export function report(r: Run, name: string, m: Map, uses: string[], group: Run[]): string {
+  const c = r.counts;
+  const lines: [string, string][] = [
+    [t("Map"), m.name || t("Map without a name")],
+    [t("Planner"), name],
+    [r.verdict.action !== null ? t("Cost") : t("Length"), r.cost === null ? t("No path") : num(r.cost, 9)],
+    ...(r.verdict.action !== null ? [[t("Length"), num(r.verdict.length, 9)] as [string, string]] : []),
+    ...(r.verdict.clearance !== null ? [[t("Clearance"), num(Math.max(0, r.verdict.clearance), 5)] as [string, string]] : []),
+    [t("Planning time"), ms(c.plan_ms + c.post_ms)],
+    ...(c.first_ms !== null ? [[t("First path after"), ms(c.first_ms)] as [string, string]] : []),
+    [t("Samples"), int(c.samples)],
+    [t("Nodes"), int(c.nodes)],
+    [t("Collision checks"), int(c.checks)],
+  ];
+  const put = (l: [string, string][]) => l.map(([k, v]) => `${k}: ${v}`);
+  const many =
+    group.length > 1 ? ["", t("All {0} runs: least, average, greatest", group.length), ...extremes(group).map(([k, ...v]) => `${k}: ${v.join(", ")}`)] : [];
+  return [...put(lines), ...many, "", t("Settings of this run"), ...put(madeWith(r, uses, (m.duration ?? 0) > 0)), ""].join("\n");
 }
 
 // ---- runs as a table for other programs

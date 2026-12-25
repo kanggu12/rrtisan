@@ -28,6 +28,8 @@ export function Settings() {
   const now = list.find((p) => p.id === s.planner);
   const has = (k: string) => now?.uses.includes(k);
   const v = st?.ok ? st.is.values : undefined;
+  // Without a limit these have no value of their own.
+  const free = s.unlimited && has("unlimited");
   const refused = st?.ok ? st.is.refused : {};
   const why = refused[s.planner];
   const hurdle = useHurdle();
@@ -70,7 +72,7 @@ export function Settings() {
               <NumberField label={t("Seed")} value={s.seed} onChange={(x) => set({ seed: x })} min={0} max={Number.MAX_SAFE_INTEGER} whole />
             </div>
           )}
-          {has("step") && (
+          {has("step") && !free && (
             <NumberField
               label={t("Step length")}
               unit={meters(m)}
@@ -81,7 +83,7 @@ export function Settings() {
               tip={t("The greatest length of a new branch.")}
             />
           )}
-          {has("reach") && (
+          {has("reach") && !free && (
             <NumberField
               label={t("Greatest radius")}
               unit={meters(m)}
@@ -92,7 +94,7 @@ export function Settings() {
               tip={t("A new node looks for neighbors no farther than this.")}
             />
           )}
-          {has("gamma") && (
+          {has("gamma") && !free && (
             <NumberField
               label="γ"
               value={s.gamma}
@@ -212,6 +214,24 @@ export function Settings() {
         <div className="mt-2">
           {has("stop_at_goal") && <Switch label={t("Stop at the first path")} on={s.stop_at_goal} onChange={(x) => set({ stop_at_goal: x })} />}
           {has("skip_blocked") && <Switch label={t("Skip samples inside obstacles")} on={s.skip_blocked} onChange={(x) => set({ skip_blocked: x })} />}
+          {has("unlimited") && (
+            <Switch
+              label={has("reach") ? t("No limit on steps and radius") : t("No limit on steps")}
+              on={s.unlimited}
+              onChange={(x) => set({ unlimited: x })}
+              tip={
+                has("reach") ? t("A branch reaches all the way to its sample, and every node is a neighbor.") : t("A branch reaches all the way to its sample.")
+              }
+            />
+          )}
+          {has("mutual") && (
+            <Switch
+              label={t("Neighbors rewire each other")}
+              on={s.mutual}
+              onChange={(x) => set({ mutual: x })}
+              tip={t("After every new node its neighbors also try each other as parents. The paths are shorter, and there are more collision checks.")}
+            />
+          )}
           {has("informed") && s.planner !== "informed-rrt-star" && (
             <Switch label={t("Sample only where a shorter path fits")} on={s.informed} onChange={(x) => set({ informed: x })} />
           )}

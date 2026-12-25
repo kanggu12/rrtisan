@@ -14,6 +14,16 @@ export function save(name: string, data: string | Blob, type = "application/octe
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
+// Puts text on the clipboard, or into a file where the browser does not let a page do that.
+export async function copyText(s: string, name: string) {
+  try {
+    await navigator.clipboard.writeText(s);
+    say("Copied");
+  } catch {
+    save(`${name}.txt`, s, "text/plain");
+  }
+}
+
 export async function saveMap(): Promise<boolean> {
   try {
     const m = map.get();

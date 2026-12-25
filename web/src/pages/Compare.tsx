@@ -9,7 +9,7 @@ import { Drop, NumberField, Segments, Select, Switch, Tick } from "../parts/cont
 import { About } from "../parts/paper";
 import { Duels, Rows, spread, type Line, type Measure } from "../parts/Rows";
 import { quantile } from "../stats";
-import { save } from "../files";
+import { copyText, save } from "../files";
 import {
   alike,
   choose,
@@ -434,14 +434,7 @@ function Exports({ rows, name, file }: { rows: Table[]; name: (id: string) => st
       checks: q(checks, 0.5),
     };
   };
-  const copy = async (s: string) => {
-    try {
-      await navigator.clipboard.writeText(s);
-      say("Copied");
-    } catch {
-      save(`${file}.txt`, s, "text/plain");
-    }
-  };
+  const copy = (s: string) => copyText(s, file);
   const latex = () => {
     const all = rows.map(line);
     // A planner without a path has no cost, and is not the best one for it.

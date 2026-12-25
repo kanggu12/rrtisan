@@ -1,5 +1,5 @@
 // What came out: the shown run, and all runs of this map.
-import { Check, Download, Trash2, TriangleAlert } from "lucide-react";
+import { Check, ClipboardCopy, Download, Trash2, TriangleAlert } from "lucide-react";
 import { useMemo } from "react";
 import { Segments } from "../parts/controls";
 import { Analysis } from "./Analysis";
@@ -7,9 +7,9 @@ import { charts, clear, edit, map, plan, planners, runs, seal, show, shown, use,
 import type { Flight } from "../engine/types";
 import { Strip } from "../parts/Strip";
 import { far, fixed, int, meters, ms, num, per, t, told } from "../words";
-import { save } from "../files";
+import { copyText, save } from "../files";
 import { side } from "../view/shape";
-import { csv } from "./shared";
+import { csv, extremes, madeWith, report } from "./shared";
 
 const Row = ({ k, v, tip }: { k: string; v: string; tip?: string }) => (
   <div className="flex justify-between gap-3" data-tip={tip}>
@@ -34,11 +34,22 @@ export function Result() {
   const costs = all.flatMap((r) => (r.run.cost === null ? [] : [r.run.cost]));
   const range: [number, number] = [Math.min(...costs), Math.max(...costs)];
   if (!d) return null;
+  const group = all.filter((r) => r.group === d.group).map((r) => r.run);
+  const uses = list.find((p) => p.id === d.run.settings.planner)?.uses ?? [];
   const table = () => save(`${m.name || "runs"}.csv`, csv(all.map((r) => r.run)), "text/csv");
   return (
     <section className="pane" aria-label={t("Result")}>
       <div className="pane-head">
         <h2 className="flex-1 truncate">{name(d.run.settings.planner)}</h2>
+        <button
+          type="button"
+          className="btn btn-quiet btn-icon"
+          aria-label={t("Copy the result as text")}
+          data-tip={t("Copy the result as text")}
+          onClick={() => void copyText(report(d.run, name(d.run.settings.planner), m, uses, group), m.name || "result")}
+        >
+          <ClipboardCopy />
+        </button>
       </div>
       <div className="pane-body">
         <RunHead d={d} />
@@ -53,7 +64,7 @@ export function Result() {
             ]}
           />
         </div>
-        {deep ? <Analysis d={d} group={all.filter((r) => r.group === d.group)} /> : <Numbers d={d} />}
+        {deep ? <Analysis d={d} group={all.filter((r) => r.group === d.group)} /> : <Numbers d={d} group={group} />}
         <div className="part !px-0 !pb-0">
           <div className="flex items-center pr-2 pl-4">
             <h3 className="flex-1">{t("Runs on this map")}</h3>
@@ -74,6 +85,16 @@ export function Result() {
             <Group key={g[0]!.group} g={g} on={d} name={name(g[0]!.run.settings.planner)} range={range} />
           ))}
         </div>
+        {!d.file && uses.length > 0 && (
+          <div className="part">
+            <h3 className="mb-1.5">{t("Settings of this run")}</h3>
+            <dl className="grid gap-1">
+              {madeWith(d.run, uses, (m.duration ?? 0) > 0).map(([k, v]) => (
+                <Row key={k} k={k} v={v} />
+              ))}
+            </dl>
+          </div>
+        )}
       </div>
     </section>
   );
@@ -158,7 +179,7 @@ function RunHead({ d }: { d: Done }) {
   );
 }
 
-function Numbers({ d }: { d: Done }) {
+function Numbers({ d, group }: { d: Done; group: Done["run"][] }) {
   const r = d.run;
   const c = r.counts;
   const exact = isExact(r);
@@ -180,8 +201,42 @@ function Numbers({ d }: { d: Done }) {
         {!d.file && <Row k={t("Nodes")} v={int(c.nodes)} />}
         {!d.file && <Row k={t("Collision checks")} v={int(c.checks)} />}
       </dl>
+      {group.length > 1 && <Extremes runs={group} />}
       {d.flight && r.verdict.ok && <Flown d={d} f={d.flight} />}
     </>
+  );
+}
+
+// What the runs with several seeds have come to, at the least, on average and at the most.
+function Extremes({ runs }: { runs: Done["run"][] }) {
+  return (
+    <div className="part">
+      <h3 className="mb-1.5">{t("All {0} runs", runs.length)}</h3>
+      <table className="w-full">
+        <thead>
+          <tr className="text-xs text-ink-3">
+            <th />
+            {["Least", "Average", "Greatest"].map((h) => (
+              <th key={h} className="pb-1 pl-2 text-right font-normal">
+                {t(h)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {extremes(runs).map(([k, ...v]) => (
+            <tr key={k}>
+              <th className="py-0.5 text-left font-normal text-ink-3">{k}</th>
+              {v.map((x, i) => (
+                <td key={i} className="mono pl-2 text-right">
+                  {x}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

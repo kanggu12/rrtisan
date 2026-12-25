@@ -67,6 +67,51 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await end();
 }
 
+// ---- a planner without limits, what a run was made with, and the lines of sight
+{
+  const { p, file, end } = await visit();
+  await p.getByRole("button", { name: "Maps" }).click();
+  await p.getByRole("button", { name: /^Clutter/ }).click();
+  await p.waitForFunction(() => document.querySelector("header").textContent.includes("Clutter"));
+  await p.waitForTimeout(600);
+  const planner = async (name) => {
+    await p.getByLabel("Planner", { exact: true }).last().click();
+    await p.getByRole("option", { name }).first().click();
+  };
+  const run = async () => {
+    await p.locator(".pane-foot").getByRole("button", { name: "Plan", exact: true }).click();
+    await p.waitForTimeout(1500);
+  };
+  await planner("RRT*");
+  await p.getByRole("switch", { name: "No limit on steps and radius" }).click();
+  is("without a limit there is no field for it", (await p.getByLabel("Step length", { exact: true }).count()) === 0);
+  await p.getByRole("switch", { name: "Neighbors rewire each other" }).click();
+  await p.getByLabel("Samples", { exact: true }).fill("300");
+  await p.getByRole("textbox", { name: "Runs" }).fill("5");
+  await run();
+  const side = (await p.locator(".pane").allTextContents()).join(" ");
+  is("the result says what it was made with", side.includes("Settings of this run") && side.includes("Neighbors rewire each otheryes") && side.includes("∞"));
+  is("and what all the runs came to", side.includes("All 5 runs") && side.includes("Average"));
+  // Without a clipboard the text comes as a file.
+  await p.evaluate(() => (navigator.clipboard.writeText = () => Promise.reject(new Error("no"))));
+  const [name, text] = await file(() => p.getByRole("button", { name: "Copy the result as text" }).click());
+  is(
+    "all of it is copied as text",
+    /^Clutter.*\.txt$/.test(name) && /Cost|Length/.test(text) && text.includes("Average".toLowerCase()) && text.includes("Samples: 300"),
+    text,
+  );
+  await p.getByRole("switch", { name: "No limit on steps and radius" }).click();
+  await planner("Visibility Graph");
+  await run();
+  const lines = () => p.evaluate(() => [window.stage.sights.visible, window.stage.sights.geometry.instanceCount]);
+  const [on, n] = await lines();
+  is("the visibility graph shows its lines", on && n > 300, [on, n]);
+  await p.getByRole("button", { name: "Layers" }).click();
+  await p.getByRole("checkbox", { name: "Lines of sight" }).click();
+  is("and they can be hidden", !(await lines())[0]);
+  await end();
+}
+
 // ---- opening a map, numbers in the editor
 {
   const { p, go, saved, end } = await visit();

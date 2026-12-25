@@ -41,7 +41,8 @@ the goal at the right.
    On a map where nothing moves the second one is called **Flight**.
 2. The panel at the right has the cost, how far it is above the bound, and the check of the path. **Charts** shows the
    cost during the search, the distance to the obstacles, the height, the speed and the turns along the way. Press into
-   a chart to go to that moment.
+   a chart to go to that moment. Below the list of runs stand the settings of the one that is
+   shown, and the button at the top copies all of it as text.
 3. Choose Contact Rewiring and plan again. Both runs stay in the list below, and a press on one shows it.
 4. Choose **Time** in the bar. The video camera there follows the vehicle, and the wind beside it flies the path in wind.
 
@@ -56,7 +57,11 @@ the goal at the right.
 what the setting does. While something is typed that a field cannot take, it says what it can.
 
 **Several runs.** With more than one **run**, each takes the next seed. All paths are drawn, and the best is gold. The
-charts then also show how the costs of the runs are spread.
+panel then has the least, the average and the greatest cost, number of samples and time, and the charts show how the
+costs of the runs are spread.
+
+**Layers** has the tree, the samples, the collision checks and, for the planner Visibility graph, all lines of sight
+between the corners.
 
 **Radii** shows the search radius, the step length, the room that the vehicle needs along the path, and the region
 in which [a better path can still be](contact-rewiring.md#where-a-better-path-can-be).
@@ -81,11 +86,17 @@ for another one the page offers to save it.
 | add a corner | Drag the dot between two of them. |
 | take one away | Press it with Alt held. |
 | lift a body | Drag the handle over it, or type **Lower end** and **Upper end**. |
-| join obstacles | Choose several, then **Join into one**. Those of different heights stay apart. |
+| join obstacles | Choose several, then **Join into one**. The new one reaches from the lowest end to the highest. |
+| join all that touch | Choose one of them, then press Ctrl J. In space their heights have to meet as well. |
+| draw freely | A polygon may cross itself: it is put in as the plain shapes that it encloses, with their holes. |
+| put one flush against the edge | Hold Alt and press W, A, S or D for the upper, left, lower or right edge of the map. |
+| take obstacles to another map | Ctrl C or Ctrl X, open the other map, Ctrl V. |
 | cut one out of others | Choose it last, then cut. The cut goes through their whole height. |
 | see what the map asks for | **Blocked** and **Free line of sight** at the left, as in [the table of the examples](maps.md#the-examples). |
 
-Lines snap to round numbers and to other obstacles; Alt switches that off for a moment.
+Lines snap to the raster on the ground and to other obstacles; Alt switches that off for a moment, and the magnet for
+good. Closer, the raster gets finer. Beside the tools stands where on
+the map the pointer is.
 
 At the left is also the vehicle: its radius, the margin it keeps, its top speed and its acceleration. The start and the
 goal are moved with the mouse or by their numbers, in space with their height.
