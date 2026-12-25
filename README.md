@@ -125,12 +125,12 @@ action](docs/planners.md#what-they-look-for) on the others, where obstacles move
 
 | | Clutter (2D) | City crossing (3D) | Low-altitude traffic (3D) | Eight lanes (2D) |
 | :--- | ---: | ---: | ---: | ---: |
-| RRT-Connect | 1,021.7 | 3,553.8 | 825.6 | 3,695.9 |
-| RRT\* | 897.5 | 2,999.8 | 542.4 | 2,547.4 |
-| Quick-RRT\*-Connect | 896.9 | 2,810.0 | 519.5 | 2,507.7 |
-| Informed RRT\* | 895.8 | 2,797.4 | 476.5 | 2,477.7 |
-| BIT\* | 896.0 | 2,786.4 | 476.6 | 2,474.7 |
-| Contact Rewiring | **894.9** | **2,670.0** | **456.4** | **2,405.3** |
+| RRT-Connect | 1,021.7 | 3,553.8 | 830.7 | 3,695.9 |
+| RRT\* | 897.0 | 2,955.8 | 552.5 | 2,532.5 |
+| Quick-RRT\*-Connect | 896.4 | 2,802.1 | 529.4 | 2,504.0 |
+| Informed RRT\* | 895.5 | 2,767.8 | 490.5 | 2,467.8 |
+| BIT\* | 895.8 | 2,757.5 | 487.3 | 2,464.8 |
+| Contact Rewiring | **894.9** | **2,670.0** | **471.2** | **2,405.3** |
 
 Contact Rewiring ends at the lowest cost with every one of the seeds. [Measuring](docs/measuring.md#results) has all
 seven maps and planners, the commands behind the numbers, and what they do not say.

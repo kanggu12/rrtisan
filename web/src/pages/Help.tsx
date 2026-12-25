@@ -9,8 +9,6 @@ const keys: [string, [string[], string][]][] = [
     [
       [["Ctrl", "O"], "Open a map, a picture or a path"],
       [["Ctrl", "S"], "Save the map"],
-      [["Ctrl", "Z"], "Undo"],
-      [["Ctrl", "Y"], "Redo"],
       [["Space"], "Play or pause"],
       [["Enter"], "Plan, on the page Plan"],
       [["Wheel"], "Closer or farther"],
@@ -30,6 +28,8 @@ const keys: [string, [string[], string][]][] = [
       [["Shift"], "Right angles and equal sides"],
       [["Enter"], "Finish a polygon"],
       [["Backspace"], "Take back its last corner"],
+      [["Ctrl", "Z"], "Undo"],
+      [["Ctrl", "Y"], "Redo"],
     ],
   ],
   [

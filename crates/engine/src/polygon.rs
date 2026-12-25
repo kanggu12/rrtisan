@@ -115,10 +115,16 @@ impl Region {
 
     /// Whether two edges of the same outline cross: such a drawing has no clear inside.
     pub fn crosses_itself(&self) -> bool {
-        let e: Vec<(usize, usize, P2, P2)> =
+        let mut e: Vec<(usize, usize, P2, P2)> =
             self.rings().enumerate().flat_map(|(k, r)| (0..r.len()).map(move |i| (k, i, r[i], r[(i + 1) % r.len()]))).collect();
-        for (x, &(k, i, a, b)) in e.iter().enumerate() {
-            for &(l, j, c, d) in &e[x + 1..] {
+        // From left to right, so that every edge meets only those that begin before it ends. A picture gives outlines with
+        // tens of thousands of edges.
+        let from = |e: &(usize, usize, P2, P2)| e.2[0].min(e.3[0]);
+        e.sort_by(|x, y| from(x).total_cmp(&from(y)));
+        for (x, one) in e.iter().enumerate() {
+            let to = one.2[0].max(one.3[0]);
+            for two in e[x + 1..].iter().take_while(|y| from(y) <= to) {
+                let (&(k, i, a, b), &(l, j, c, d)) = if (one.0, one.1) < (two.0, two.1) { (one, two) } else { (two, one) };
                 let n = if k == 0 { self.outer.len() } else { self.holes[k - 1].len() };
                 // Edges that follow each other share a corner.
                 if k == l && (j == i + 1 || (i == 0 && j == n - 1)) {
@@ -308,6 +314,12 @@ pub fn union(all: &[Region]) -> Vec<Region> {
     apart(combine(&rings, &[], OverlayRule::Subject, FillRule::Positive))
 }
 
+/// The solid that outlines enclose together: counterclockwise ones add their inside, clockwise ones take it away. What
+/// stands in a hole of another is there as well.
+pub fn enclosed(rings: &[Vec<P2>]) -> Vec<Region> {
+    apart(combine(rings, &[], OverlayRule::Subject, FillRule::Positive))
+}
+
 /// The regions that an outline encloses if it crosses itself: a place is inside if a line from there to far away meets
 /// the outline an odd number of times. That is how a star drawn in one stroke gets a hole in its middle.
 pub fn untangle(r: &Region) -> Vec<Region> {
@@ -344,10 +356,20 @@ fn open(r: &Region) -> Vec<Region> {
             })
         })
         .collect();
+    // The edges by the strips of the drawing that they pass, for outlines with many.
+    let strips = (edges.len() as f64).sqrt().ceil() as usize;
+    let left = r.outer.iter().fold(f64::INFINITY, |m, p| m.min(p[0]));
+    let strip = |x: f64| ((x - left) / (2.0 * size).max(f64::MIN_POSITIVE) * strips as f64).max(0.0).min((strips - 1) as f64) as usize;
+    let mut passing: Vec<Vec<usize>> = vec![Vec::new(); strips];
+    for (n, &(_, _, _, a, b)) in edges.iter().enumerate() {
+        let near = size * 1e-9;
+        passing[strip(a[0].min(b[0]) - near)..=strip(a[0].max(b[0]) + near)].iter_mut().for_each(|s| s.push(n));
+    }
     let mut cut: Vec<Vec<P2>> = Vec::new();
     for &(k, i, _, p, _) in &edges {
         // The two edges of the corner itself do not count.
-        if edges.iter().any(|&(l, from, to, a, b)| !(k == l && (i == from || i == to)) && apart_by(p, a, b) < size * 1e-9) {
+        let touches = |&(l, from, to, a, b): &(usize, usize, usize, P2, P2)| !(k == l && (i == from || i == to)) && apart_by(p, a, b) < size * 1e-9;
+        if passing[strip(p[0])].iter().any(|&n| touches(&edges[n])) {
             cut.push(vec![[p[0] - h, p[1] - h], [p[0] + h, p[1] - h], [p[0] + h, p[1] + h], [p[0] - h, p[1] + h]]);
         }
     }

@@ -1,6 +1,6 @@
 //! Obstacles from a picture: dark areas become polygons.
 
-use crate::polygon::{P2, Region, union};
+use crate::polygon::{P2, Region, enclosed};
 
 /// Outlines of the pixels darker than `level`, simplified until no corner is off by more than `tol` pixels. The
 /// picture has its first row at the top; the result has the height running upwards.
@@ -56,21 +56,10 @@ pub fn trace(w: usize, h: usize, gray: &[u8], level: u8, tol: f64) -> Vec<Region
         rings.push(ring);
     }
     let up = |p: &(i64, i64)| -> P2 { [p.0 as f64, h as f64 - p.1 as f64] };
-    let mut outer: Vec<Region> = Vec::new();
-    let mut holes: Vec<Vec<P2>> = Vec::new();
-    for r in &rings {
-        let p = simplify(&r.iter().map(up).collect::<Vec<_>>(), tol);
-        if p.len() < 3 {
-            continue;
-        }
-        if crate::polygon::area(&p) > 0.0 { outer.extend(Region::new(&p, &[])) } else { holes.push(p) }
-    }
-    // The union sorts out what simplification has made overlap; holes then find their outline.
-    let mut out = union(&outer);
-    let cut: Vec<Region> = holes.iter().filter_map(|h| Region::new(h, &[])).collect();
-    if !cut.is_empty() {
-        out = crate::polygon::minus(&out, &cut);
-    }
+    // The rings run around the dark areas counterclockwise and around the light ones within them clockwise, so a block that
+    // stands free in a yard counts again. This also sorts out what simplification has made overlap.
+    let all: Vec<Vec<P2>> = rings.iter().map(|r| simplify(&r.iter().map(up).collect::<Vec<_>>(), tol)).filter(|p| p.len() > 2).collect();
+    let mut out = enclosed(&all);
     out.retain(|r| crate::polygon::area(&r.outer) > tol * tol);
     out
 }
@@ -111,6 +100,21 @@ fn simplify(p: &[P2], tol: f64) -> Vec<P2> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_stands_free_within_a_wall_is_there() {
+        // A wall around the picture, a block in the room, and a yard with a well in the block.
+        let (w, h) = (40usize, 30usize);
+        let within = |x: usize, y: usize, d: usize| (d..w - d).contains(&x) && (d..h - d).contains(&y);
+        let dark = |x: usize, y: usize| !within(x, y, 2) || (within(x, y, 6) && !within(x, y, 9)) || within(x, y, 13);
+        let g: Vec<u8> = (0..w * h).map(|i| if dark(i % w, i / w) { 0 } else { 255 }).collect();
+        let r = trace(w, h, &g, 128, 1.0);
+        assert_eq!((r.len(), r.iter().filter(|r| r.holes.len() == 1).count()), (3, 2));
+        for (x, y) in (0..w * h).map(|i| (i % w, i / w)) {
+            let p = [x as f64 + 0.5, (h - y) as f64 - 0.5];
+            assert_eq!(r.iter().filter(|r| r.contains(p)).count(), dark(x, y) as usize, "{p:?}");
+        }
+    }
 
     #[test]
     fn a_frame_and_a_disc() {

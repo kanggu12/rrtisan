@@ -42,6 +42,8 @@ times faster, and mistakes in the engine, the commands and the pages are correct
 ### Fixed
 
 - Obstacles of a few centimeters in the coordinates of a web map had no area after rounding, and paths went through them.
+- A picture with a wall around it, such as a floor plan, lost everything that stands free inside. Pictures of 500 × 500
+  pixels with much detail are also traced in a quarter of a second and not in four.
 - An obstacle with several holes could lose a piece or fill a hole, for about one in two hundred of such shapes.
 - With a top speed far above what the way needs, most searches among moving obstacles found nothing.
 - Pulling a path tight could ask for more speed than the vehicle has, and a sound path was given away for it.

@@ -20,17 +20,17 @@ right. The vehicle has 12 seconds to cross it.
 
    | It says | That means |
    | :--- | :--- |
-   | **Cost** 2,673.9 | The price of the path. Where something moves this is the action, which grows with the speed and so punishes haste and detours. Less is better. |
+   | **2,673.94** action | The cost, which is the price of the path. Where something moves it is the action, which grows with the speed and so punishes haste and detours. Less is better. |
    | **Above the bound** 7.7 % | No path at all can cost less than the bound, which is the straight way without obstacles. The path is at most this far from the best one. |
-   | **Closest to an obstacle** 0.800 m | The margin of the map: the path touches the grown bodies where it bends, and keeps exactly the distance that was asked for. |
-   | **Checked** | A second measurement, against the shapes as they were drawn, agrees. |
+   | **Clearance** 0.8 m | The margin of the map: the path touches the grown bodies where it bends, and keeps exactly the distance that was asked for. |
+   | **Checked against the drawn shapes** | A second measurement by other code finds the path free as well. |
 
 2. Press play in the bar below. **Search** shows how the path was found, and **Time** flies it among the aircraft.
 3. Choose **RRT\*** at the left and press **Plan** again. With the same 5000 samples its path costs 3,125.9, and it stays
    away from the obstacles where the shorter one touches their margin.
 4. Press the wind in the bar. A vehicle with mass now follows the path in a wind, and you see where it is blown off.
 
-Which planner is better after one run is chance. **Compare** plans with twenty seeds and shows the spread.
+Which planner is better after one run is chance. **Compare** plans with thirty seeds and shows the spread.
 
 ## Around the pages
 
@@ -49,7 +49,7 @@ is where the vehicle is.
 
 **Units.** Lengths are in meters on maps in space. A flat map may stand for anything, so its lengths have no unit.
 
-**A narrow window** shows the parts of a page one at a time, with a switch at the bottom. One of middle width keeps the
+**A narrow window** shows the parts of a page one at a time, with a switch at the top. One of middle width keeps the
 settings and turns between **Result** and **Map**.
 
 **English and Korean** are changed at the top right, and so is the theme. Both follow the browser until then.
@@ -176,7 +176,6 @@ The question mark at the top right shows them on the page. On macOS, Cmd works l
 | :--- | :--- |
 | Ctrl O | Open a map, a picture or a path |
 | Ctrl S | Save the map |
-| Ctrl Z, Ctrl Y | Undo, redo |
 | Space | Play or pause |
 | Enter | Plan, on the page **Plan** |
 | Wheel | Closer or farther |
@@ -191,6 +190,7 @@ The question mark at the top right shows them on the page. On macOS, Cmd works l
 | Shift | Right angles and equal sides |
 | Enter | Finish a polygon |
 | Backspace | Take back its last corner |
+| Ctrl Z, Ctrl Y | Undo, redo |
 
 | Map: what is chosen | |
 | :--- | :--- |
