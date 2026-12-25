@@ -231,7 +231,8 @@ impl<'a> Drawn<'a> {
         let first = (0..gaps.len()).min_by(|&a, &b| gaps[a].total_cmp(&gaps[b]))?;
         let mut best = self.1[first].0.point(seen(self.1[first].2));
         for (k, (g, _, o)) in self.1.iter().enumerate() {
-            if k != first && gaps[k] <= best {
+            // Inside of one, another that holds the place as well can reach deeper, and its box is no nearer than nothing.
+            if k != first && gaps[k] <= best.max(0.0) {
                 best = best.min(g.point(seen(o)));
             }
         }
@@ -503,6 +504,25 @@ mod tests {
     use crate::math::{Rng, ev};
     use crate::scene::{Motion, Pt};
     use crate::world::World;
+
+    #[test]
+    fn many_distances_are_the_same_as_single_ones() {
+        let mut g = Rng::new(4);
+        for dim in [2, 3] {
+            let s = crowd(dim, 0.5, &mut g);
+            let d = Drawn::new(&s);
+            // The obstacles of a crowd overlap, and there the depth is that of the one that reaches deepest.
+            let mut within = 0;
+            for _ in 0..4000 {
+                let q = v3(g.range(0.0, 60.0), g.range(0.0, 60.0), if dim == 3 { g.range(0.0, 30.0) } else { 0.0 });
+                let e = ev(q, g.range(0.0, 5.0));
+                let (many, one) = (d.distance(e).unwrap(), distance_at(&s, e).unwrap());
+                assert!((many - one).abs() < 1e-9, "{e:?}: {many} and {one}");
+                within += (one < 0.0) as usize;
+            }
+            assert!(within > 100, "{within}");
+        }
+    }
 
     /// A crowded map with every kind of obstacle.
     fn crowd(dim: usize, radius: f64, g: &mut Rng) -> Scene {

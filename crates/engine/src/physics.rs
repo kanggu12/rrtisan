@@ -443,8 +443,10 @@ impl Sim {
         let c = &self.craft;
         let turn = self.spin.iter().sum::<f64>() / 4.0;
         let s = u.len();
-        let side = -(c.rotor[0] * turn + c.frame[0] * s);
-        v3(u.x * side, u.y * side, -u.z * (c.rotor[1] * turn + c.frame[1] * s))
+        // In one step the air can stop the vehicle against itself, but not throw it back: one of a tenth of a millimeter is
+        // so light that it would get faster with every step.
+        let k = |i: usize| (c.rotor[i] * turn + c.frame[i] * s).min(1.0 / self.dt);
+        v3(-u.x * k(0), -u.y * k(0), -u.z * k(1))
     }
 
     /// One step toward an aim, on the map that the simulation was made for.

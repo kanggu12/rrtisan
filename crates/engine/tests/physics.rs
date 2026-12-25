@@ -149,3 +149,12 @@ fn a_flight_without_end_is_refused() {
     let why = fly(&s, &[ev(v3(10.0, 500.0, 50.0), 0.0), ev(v3(99_990.0, 500.0, 50.0), 0.0)], Wind::default()).err();
     assert!(why.as_ref().is_some_and(|w| w.contains("4000 s")), "{why:?}");
 }
+
+#[test]
+fn the_air_never_makes_a_vehicle_faster() {
+    // A tenth of a millimeter: for something so light a step of the simulation is a long time.
+    let mut s = space(1e-4);
+    s.obstacles.push(wall(50.0));
+    let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)], Wind { speed: 20.0, to: 30.0, gusts: 3.0, seed: 1 }).unwrap().unwrap();
+    assert!(f.top_speed < 200.0 && f.contacts.iter().all(|c| c.speed < 200.0), "{} m/s, {:?}", f.top_speed, f.contacts.first());
+}

@@ -52,6 +52,8 @@ times faster, and mistakes in the engine, the commands and the pages are correct
   without a word.
 - `fly --post` had no effect, `bench --ompl-log` wrote over its own files, and `map random` changed a number that was too
   large without saying so.
+- In a flight the air threw a vehicle of a tenth of a millimeter back and forth ever faster, which took many seconds to
+  compute. The depth in obstacles that overlap is that of the one that reaches deepest.
 - The pages went white when the charts of a very long flight were opened.
 - A body with waypoints can be dragged by its middle, and Escape keeps the steps that can be redone.
 - "0,5" in a field was read as 5.
