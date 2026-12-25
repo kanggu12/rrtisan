@@ -306,6 +306,12 @@ pub fn union(all: &[Region]) -> Vec<Region> {
     combine(&rings, &[], OverlayRule::Subject, FillRule::Positive)
 }
 
+/// The regions that an outline encloses if it crosses itself: a place is inside if a line from there to far away meets
+/// the outline an odd number of times. That is how a star drawn in one stroke gets a hole in its middle.
+pub fn untangle(ring: &[P2]) -> Vec<Region> {
+    combine(&[ring.to_vec()], &[], OverlayRule::Subject, FillRule::EvenOdd)
+}
+
 /// What is left of `a` when `b` is taken away.
 pub fn minus(a: &[Region], b: &[Region]) -> Vec<Region> {
     let rings = |v: &[Region]| v.iter().flat_map(|r| r.rings().cloned()).collect::<Vec<_>>();
@@ -535,6 +541,22 @@ mod tests {
             // And not much more than that.
             assert!(big.iter().map(|q| area(&q.outer)).sum::<f64>() < area(&r.outer) + 1.3 * 1.5 * 40.0 * (7 + k) as f64);
         }
+    }
+
+    #[test]
+    fn an_outline_that_crosses_itself_falls_into_plain_ones() {
+        // A bow tie is two triangles that touch in one point.
+        let tie = untangle(&[[0., 0.], [4., 4.], [4., 0.], [0., 4.]]);
+        assert_eq!(tie.len(), 2);
+        assert!(tie.iter().all(|r| !r.crosses_itself() && (area(&r.outer) - 4.0).abs() < 1e-6));
+        // A star in one stroke: its middle is met twice and is free.
+        let star: Vec<P2> = (0..5).map(|i| f64::from(i) * 0.8 * std::f64::consts::PI).map(|a| [10.0 * a.sin(), 10.0 * a.cos()]).collect();
+        let points = untangle(&star);
+        assert!(points.iter().all(|r| !r.contains([0.0, 0.0])));
+        assert!(points.iter().any(|r| r.contains([0.0, 8.0])));
+        // A plain outline stays as it is.
+        let plain = untangle(&[[0., 0.], [4., 0.], [4., 4.], [0., 4.]]);
+        assert!(plain.len() == 1 && (area(&plain[0].outer) - 16.0).abs() < 1e-9);
     }
 
     #[test]

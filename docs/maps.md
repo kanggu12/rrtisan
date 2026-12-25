@@ -107,7 +107,7 @@ Open them in the page, drop them onto it, or use a command:
 
 | File | What becomes of it |
 | :--- | :--- |
-| Maps of the JGK RRT Simulator (`.jgk`) | A flat map. `rrtisan map convert old.jgk new.rrtmap` writes it. |
+| Maps of the JGK RRT Simulator (`.jgk`) | A flat map. `rrtisan map convert old.jgk new.rrtmap` writes it. An outline that crosses itself becomes plain ones that enclose the same. |
 | A picture | Dark areas become obstacles, in the page from any picture that the browser can show. `rrtisan map picture plan.pgm plan.rrtmap` reads PGM, the format of occupancy grids. |
 | A table of numbers (`.csv`, `.txt`) or JSON with a path | A path for the map that is open. It is checked and measured like the path of a planner. |
 

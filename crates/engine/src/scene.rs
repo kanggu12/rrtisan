@@ -2,7 +2,7 @@
 
 use crate::hull;
 use crate::math::{V3, v3};
-use crate::polygon::{P2, Region};
+use crate::polygon::{P2, Region, untangle};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Serialize, Serializer};
 use std::collections::HashMap;
@@ -440,7 +440,17 @@ fn jgk(text: &str) -> Result<Scene, String> {
     // The old maps are in pixels; a speed that crosses the map in a few seconds.
     s.vehicle.speed = size[0].max(size[1]) / 5.0;
     s.vehicle.accel = s.vehicle.speed;
-    s.obstacles = outlines.into_iter().map(|o| Obstacle { outline: o.into_iter().map(up).collect(), ..Default::default() }).collect();
+    for o in outlines {
+        let o: Vec<P2> = o.into_iter().map(up).collect();
+        let plain = Obstacle { outline: o, ..Default::default() };
+        // The old editor also took outlines that cross themselves. They mean the same shapes here, each drawn plainly.
+        match plain.region() {
+            Some(r) if r.crosses_itself() => {
+                s.obstacles.extend(untangle(&plain.outline).into_iter().map(|r| Obstacle { outline: r.outer, holes: r.holes, ..Default::default() }))
+            }
+            _ => s.obstacles.push(plain),
+        }
+    }
     Ok(s)
 }
 
@@ -470,6 +480,17 @@ mod tests {
             let s = Scene::read(&t).unwrap();
             assert_eq!((s.obstacles.len(), s.start.0, s.goal.0), (2, v3(50., 550., 0.), v3(550., 100., 0.)));
         }
+    }
+
+    #[test]
+    fn a_jgk_outline_that_crosses_itself_is_drawn_plainly() {
+        // A star in one stroke, as the old editor took it: five points around a middle that is free.
+        let text = "R\n600,600\nO\n300,100;418,462;110,238;490,238;182,462\nS\n50,50\nG\n550,500\n";
+        let s = Scene::read(text).unwrap();
+        s.check().unwrap();
+        let r: Vec<_> = s.obstacles.iter().map(|o| o.region().unwrap()).collect();
+        let hit = |x: f64, y: f64| r.iter().any(|r| r.contains([x, 600.0 - y]));
+        assert!(hit(300.0, 150.0) && !hit(300.0, 300.0));
     }
 
     #[test]
