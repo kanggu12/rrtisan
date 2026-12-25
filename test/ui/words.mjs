@@ -1,12 +1,28 @@
 // Every English word of the page has its Korean, and no Korean is left without its English.
 import { readFileSync, readdirSync } from "node:fs";
+import { ko } from "../../web/src/ko.ts";
 
 const src = new URL("../../web/src/", import.meta.url).pathname;
 const files = readdirSync(src, { recursive: true }).filter((f) => /\.tsx?$/.test(f) && f !== "ko.ts");
 const code = files.map((f) => readFileSync(src + f, "utf8")).join("\n");
-const ko = readFileSync(`${src}ko.ts`, "utf8").split("export const faults")[0];
-const known = new Set([...ko.matchAll(/^  ("(?:[^"\\]|\\.)*"):/gm)].map((m) => JSON.parse(m[1])));
-const used = new Set([...code.matchAll(/\bt\(\s*("(?:[^"\\]|\\.)*")/g)].map((m) => JSON.parse(m[1])));
+const known = new Set(Object.keys(ko));
+
+// The strings in the first argument of every t(...): a choice between two words counts as both.
+const used = new Set();
+for (const m of code.matchAll(/\bt\(/g)) {
+  let deep = 0;
+  for (let i = m.index + m[0].length; i < code.length; i++) {
+    const c = code[i];
+    if (c === '"') {
+      const word = code.slice(i).match(/^"(?:[^"\\\n]|\\.)*"/)[0];
+      // What stands behind a comparison or in brackets of its own is not shown.
+      if (!deep && !/(===|!==)\s*$/.test(code.slice(0, i)) && !/^\s*(===|!==|\])/.test(code.slice(i + word.length))) used.add(JSON.parse(word));
+      i += word.length - 1;
+    } else if ("([{".includes(c)) deep++;
+    else if (")]}".includes(c) && !deep--) break;
+    else if (c === "," && !deep) break;
+  }
+}
 // Words that are looked up through a variable stand somewhere in the code as a string.
 const strings = new Set([...code.matchAll(/"(?:[^"\\\n]|\\.)*"/g)].map((m) => JSON.parse(m[0])));
 const engine = readFileSync(new URL("../../crates/engine/src/planner/mod.rs", import.meta.url), "utf8");

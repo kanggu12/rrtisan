@@ -90,14 +90,14 @@ fn answer(mut r: Request, port: u16) {
             return;
         }
         let name = get("X-Run").filter(|n| n.len() < 64);
-        let stop = Arc::new(AtomicBool::new(false));
-        if let (Some(n), Ok(mut m)) = (&name, RUNS.lock()) {
-            m.get_or_insert_default().insert(n.clone(), stop.clone());
-        }
         let mut body = Vec::new();
         if r.as_reader().take(MOST + 1).read_to_end(&mut body).is_err() || body.len() as u64 > MOST {
             let _ = r.respond(Response::from_string("the request is too large").with_status_code(413));
             return;
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        if let (Some(n), Ok(mut m)) = (&name, RUNS.lock()) {
+            m.get_or_insert_default().insert(n.clone(), stop.clone());
         }
         let t = Instant::now();
         // Plain JSON for people and scripts, the packed form for the app.

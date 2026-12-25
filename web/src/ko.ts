@@ -270,7 +270,6 @@ export const ko: Record<string, string> = {
   "After every change {0} plans again.": "지도를 바꿀 때마다 {0}(으)로 다시 계획합니다.",
   Planning: "계획하는 중",
   Obstacles: "장애물",
-  Obstacle: "장애물",
   "Obstacle {0}": "장애물 {0}",
   "Building {0}": "건물 {0}",
   "Drone {0}": "드론 {0}",
