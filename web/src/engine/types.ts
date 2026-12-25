@@ -65,6 +65,11 @@ export type Run = {
 export type Inspect = { values: Values; blocked: ("start" | "goal")[]; refused: Record<string, string>; moving: boolean; bodies: number; parts: number; edges: number; floor: number };
 export type Flight = { track: number[][]; accel: number[]; near: (number | null)[]; seconds: number; off: number; clearance: number | null; closest_at: number; top_speed: number; top_accel: number; hit: boolean };
 
+// A flight in which the obstacles change their course, as crates/engine/src/planner/cycle.rs defines it.
+export type Drill = { how: "cycle" | "again" | "once"; every: number; change?: number; share: number; seed: number };
+export type Cycle = { t: number; ms: number; mend_ms: number; rest: number; changed: number[]; rewired: number; corners: number; kept: number; lost: number; from: "kept" | "new" | "old"; path: P4[] };
+export type Flown = { drill: Drill; settings: Settings; steps: Cycle[]; path: P4[]; cost: number; hindsight: number | null; verdict: Verdict; map: Map; hash: string };
+
 // The record of a run: numbers for the graphics card, in the order of trace.rs.
 export type Trace = {
   moments: number;

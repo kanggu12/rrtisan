@@ -2,7 +2,8 @@
 import { ChevronDown, Flag, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Drop, NumberField, Segments } from "../parts/controls";
-import { clock, map, mode, moment, shown, use, type Done } from "../store";
+import { clock, map, mode, moment, seen, shown, use, type Done } from "../store";
+import type { Flight } from "../engine/types";
 import { bar, known, stride } from "../view/Canvas";
 import { fixed, int, num, t } from "../words";
 
@@ -77,6 +78,7 @@ export function Playback() {
   const page = use(mode);
   const moving = (m.duration ?? 0) > 0;
   const plan = page === "plan" && !!d;
+  const sortie = use(seen);
   if (!plan && !moving) return null;
   // Without a run there is only the time of the map.
   const flight = !plan || which === "flight";
@@ -95,7 +97,7 @@ export function Playback() {
           />
         </div>
       )}
-      {flight ? <Way d={plan ? d : null} moving={moving} duration={m.duration ?? 0} /> : <Search d={d!} />}
+      {flight ? <Way f={plan ? d?.flight : page === "flight" ? sortie?.flight : undefined} cycles={page === "flight" ? sortie?.flown.steps.map((q) => q.t) : undefined} moving={moving} duration={m.duration ?? 0} /> : <Search d={d!} />}
     </div>
   );
 }
@@ -187,11 +189,10 @@ function Search({ d }: { d: Done }) {
   );
 }
 
-function Way({ d, moving, duration }: { d: Done | null; moving: boolean; duration: number }) {
+function Way({ f, cycles, moving, duration }: { f?: Flight; cycles?: number[]; moving: boolean; duration: number }) {
   const at = use(clock);
   const [on, setOn] = useState(false);
   const [rate, setRate] = useState(1);
-  const f = d?.flight;
   const end = moving ? duration : (f?.seconds ?? 0);
   useTicks(on, (dt) => {
     const v = clock.get() + dt * rate;
@@ -232,6 +233,7 @@ function Way({ d, moving, duration }: { d: Done | null; moving: boolean; duratio
         ))}
       </div>
       <Scrub at={at} to={end} onChange={(v) => (setOn(false), clock.set(v))} label={t("Time")} value={`${fixed(at, 2)} s`}>
+ {cycles && cycles.length < 200 && <path d={cycles.map((q) => `M${(q / end) * 100} 26V31`).join("")} stroke="var(--ink-3)" strokeWidth="1" vectorEffect="non-scaling-stroke" />}
         <path d={curve} fill="none" stroke="var(--ink-3)" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
         {f?.clearance != null && end > 0 && <path d={`M${(f.closest_at / end) * 100} 3V28`} stroke={f.hit ? "var(--bad-dot)" : "var(--ink-3)"} strokeWidth="1.25" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />}
       </Scrub>

@@ -329,3 +329,20 @@ export function Tips() {
   }, [tip]);
   return tip && createPortal(<div ref={box} className="tip" role="tooltip">{tip.text}</div>, document.body);
 }
+
+// A row that is switched on and off, in the colour that stands for it in the charts.
+export function Tick({ on, onChange, color, tip, hint, disabled, children }: { on: boolean; onChange: (on: boolean) => void; color: string; tip?: string; hint?: string; disabled?: boolean; children: ReactNode }) {
+  return (
+    <button type="button" role="checkbox" aria-checked={on} disabled={disabled} className="row !min-h-7 !px-4" data-tip={tip} onClick={() => onChange(!on)}>
+      <span className="grid size-4 flex-none place-items-center border" style={on ? { background: color, borderColor: color } : { borderColor: "var(--field-line)", background: "var(--field)" }}>
+        {on && (
+          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M1.5 5.2 4 7.7 8.5 2.6" fill="none" stroke="#fff" strokeWidth="2" />
+          </svg>
+        )}
+      </span>
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {hint && <span className="text-xs">{hint}</span>}
+    </button>
+  );
+}

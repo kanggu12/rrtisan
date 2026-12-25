@@ -2,7 +2,7 @@
 // dragged or played; only what reads a cell is drawn again.
 import { useSyncExternalStore } from "react";
 import { ask, lanes } from "./engine/client";
-import type { Flight, Info, Inspect, Map, Run, Settings, Trace } from "./engine/types";
+import type { Drill, Flight, Flown, Info, Inspect, Map, Run, Settings, Trace } from "./engine/types";
 import type { Layers } from "./view/stage";
 import { t } from "./words";
 
@@ -40,7 +40,7 @@ export function kept<T>(key: string, v: T): Cell<T> {
   return c;
 }
 
-export type Mode = "plan" | "map" | "compare";
+export type Mode = "plan" | "map" | "compare" | "flight";
 export const mode = cell<Mode>("plan");
 
 export const theme = cell<"dark" | "light">((document.documentElement.dataset.theme as "dark" | "light") ?? "dark");
@@ -123,7 +123,7 @@ export const settings = kept<Settings>("settings", {
   prove: false,
   batch: 8,
   threads: 0,
-  ranking: "network",
+  ranking: "cost",
 });
 // Runs with seeds one after the other.
 export const repeat = kept("repeat", 1);
@@ -289,13 +289,16 @@ export const colour = (id: string) => (slots.get()[id] ? `var(--p${slots.get()[i
 export function choose(id: string, on: boolean) {
   const c = chosen.get();
   const list = on ? [...c.list, id] : c.list.filter((x) => x !== id);
-  const s = Object.fromEntries(Object.entries(slots.get()).filter(([k]) => list.includes(k)));
+  slots.set(colours(list, slots.get()));
+  chosen.set({ ...c, list });
+}
+function colours(list: string[], had: Record<string, number>): Record<string, number> {
+  const s = Object.fromEntries(Object.entries(had).filter(([k]) => list.includes(k)));
   for (const x of list) {
     const free = [1, 2, 3, 4, 5, 6].find((n) => !Object.values(s).includes(n));
     if (!s[x] && free) s[x] = free;
   }
-  slots.set(s);
-  chosen.set({ ...c, list });
+  return s;
 }
 
 export type Table = { planner: string; runs: Run[]; of: number };
@@ -349,6 +352,91 @@ export async function compare() {
       halt = null;
       comparing.set(null);
     }
+  }
+}
+
+// ---- flights with changes of course
+
+// Contact rewiring flies in three ways; every other planner starts again at every cycle.
+export const ways: { id: string; planner: string; how: Drill["how"] }[] = [
+  { id: "contact", planner: "contact", how: "cycle" },
+  { id: "contact:again", planner: "contact", how: "again" },
+  { id: "contact:once", planner: "contact", how: "once" },
+  ...order.filter((id) => id !== "contact").map((id) => ({ id, planner: id, how: "again" as const })),
+];
+export const drills = kept<{ list: string[]; every: number; change?: number; share: number; seeds: number; samples: number; first: number; slots: Record<string, number> }>("drills", { list: ["contact", "contact:again", "quick-rrt-star-connect", "rrt-connect"], every: 1, share: 0.3, seeds: 20, samples: 1000, first: 1, slots: { contact: 1, "contact:again": 2, "quick-rrt-star-connect": 3, "rrt-connect": 5 } });
+export const hue = (id: string) => (drills.get().slots[id] ? `var(--p${drills.get().slots[id]})` : "var(--ink-3)");
+export function chooseWay(id: string, on: boolean) {
+  const c = drills.get();
+  const list = on ? [...c.list, id] : c.list.filter((x) => x !== id);
+  drills.set({ ...c, list, slots: colours(list, c.slots) });
+}
+export type Sortie = { way: string; seed: number; flown: Flown; flight?: Flight };
+export const sorties = cell<{ way: string; runs: Sortie[]; of: number }[]>([]);
+export const sortiesOf = cell<Map | null>(null);
+export const flying = cell<{ done: number; of: number } | null>(null);
+// The flight that the map shows.
+export const seen = cell<Sortie | null>(null);
+let land: AbortController | null = null;
+export const endFlights = () => land?.abort();
+export const defaultChange = (m: Map) => +(0.06 * m.vehicle.speed).toPrecision(3);
+
+export async function flyAll() {
+  land?.abort();
+  const mine = (land = new AbortController());
+  const of = map.get();
+  const c = drills.get();
+  const s = state.get();
+  const refused = s?.ok ? s.is.refused : {};
+  const rows = ways.filter((w) => c.list.includes(w.id) && !refused[w.planner]).map((w) => ({ w, way: w.id, runs: [] as Sortie[], of: c.seeds }));
+  const jobs = Array.from({ length: c.seeds }, (_, i) => rows.map((r) => ({ r, seed: c.first + i }))).flat();
+  let done = 0;
+  const draw = () => {
+    sorties.set(rows.map((r) => ({ way: r.way, of: r.of, runs: [...r.runs].sort((a, b) => a.seed - b.seed) })));
+    flying.set({ done, of: rows.length * c.seeds });
+  };
+  sortiesOf.set(of);
+  seen.set(null);
+  draw();
+  let drawn = 0;
+  const lane = async () => {
+    for (let j = jobs.shift(); j; j = jobs.shift()) {
+      const { flown } = await ask<{ flown: Flown }>(
+        { op: "drill", map: of, settings: { ...settings.get(), planner: j.r.w.planner, seed: j.seed, samples: c.samples, stop_at_goal: true, post: "none", prove: false, threads: 1 }, drill: { how: j.r.w.how, every: c.every, change: c.change, share: c.share, seed: j.seed } },
+        { signal: mine.signal },
+      );
+      const one = { way: j.r.way, seed: j.seed, flown };
+      j.r.runs.push(one);
+      done++;
+      // The first flight that is done is the one to look at.
+      if (!seen.get()) void showFlight(one);
+      if (performance.now() - drawn > 120) (drawn = performance.now()), draw();
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: lanes }, lane));
+  } catch (e) {
+    jobs.length = 0;
+    if ((e as Error).name !== "AbortError") say((e as Error).message, true);
+  } finally {
+    draw();
+    if (land === mine) {
+      land = null;
+      flying.set(null);
+    }
+  }
+}
+
+// Shows a flight, and how the vehicle rounds its corners.
+export async function showFlight(s: Sortie) {
+  if (seen.get()?.flown === s.flown) return;
+  seen.set(s);
+  if (s.flight) return;
+  try {
+    s.flight = (await ask<{ flight: Flight }>({ op: "fly", map: s.flown.map, path: s.flown.path })).flight;
+    if (seen.get()?.flown === s.flown) seen.set({ ...s });
+  } catch {
+    // The path is drawn without the vehicle.
   }
 }
 

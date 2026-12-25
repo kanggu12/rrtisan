@@ -21,9 +21,9 @@ pub struct Fly {
     /// Seconds between two cycles
     #[arg(long, default_value_t = 1.0)]
     every: f64,
-    /// Greatest change of the velocity of an obstacle at a cycle
-    #[arg(long, default_value_t = 1.5)]
-    change: f64,
+    /// Greatest change of the velocity of an obstacle at a cycle [default: 0.06 of the top speed of the vehicle]
+    #[arg(long)]
+    change: Option<f64>,
     /// Share of the moving obstacles that change at a cycle
     #[arg(long, default_value_t = 0.3)]
     share: f64,

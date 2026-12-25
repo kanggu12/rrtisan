@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { choose, example, examples, leave, openFile, saveMap } from "./files";
 import { Compare } from "./pages/Compare";
 import { EditorLayer, MapPane, ObstaclePane, Tools } from "./pages/Editor";
+import { FlightPage } from "./pages/Flight";
 import { Help } from "./pages/Help";
 import { Playback } from "./pages/Playback";
 import { Random } from "./pages/Random";
@@ -75,7 +76,7 @@ export function App() {
       <Canvas />
       {page === "map" && <EditorLayer />}
       <Header onHelp={() => setHelp(true)} onRandom={() => setDice(true)} />
-      {page === "compare" ? <Compare /> : <Panes left={page === "plan" ? <Settings /> : <MapPane />} right={page === "plan" ? <Result /> : <ObstaclePane />} />}
+      {page === "compare" ? <Compare /> : page === "flight" ? <FlightPage /> : <Panes left={page === "plan" ? <Settings /> : <MapPane />} right={page === "plan" ? <Result /> : <ObstaclePane />} />}
       {dice && <Random onClose={closeDice} />}
       {help && <Help onClose={closeHelp} />}
       {over && (
@@ -158,7 +159,7 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
         <span className="text-[17px] leading-5 font-bold tracking-tight">rrtisan</span>
         <span className="mono mt-0.5 text-ink-3">{version}</span>
       </div>
-      <div className="w-60">
+      <div className="w-80">
         <Segments<Mode>
           label={t("Page")}
           value={page}
@@ -167,6 +168,7 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
             { value: "plan", label: t("Plan") },
             { value: "map", label: t("Map") },
             { value: "compare", label: t("Compare") },
+            { value: "flight", label: t("Flight") },
           ]}
         />
       </div>

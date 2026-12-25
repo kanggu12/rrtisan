@@ -52,6 +52,17 @@ const shots = {
     if (await b.count()) await b.click();
     await p.waitForTimeout(4000);
   },
+  async flight(p) {
+    await p.getByRole("button", { name: /^(Maps|지도)$/ }).click();
+    await p.getByRole("button", { name: /^(Drifting clutter|떠다니는 장애물)$/ }).click();
+    await p.waitForTimeout(800);
+    await p.getByRole("radio", { name: /^(Flight|비행)$/ }).click();
+    await p.getByRole("button", { name: /^(Fly|비행)$/ }).click();
+    await p.waitForTimeout(6000);
+    // Into the middle of the flight.
+    await p.getByRole("slider").last().click();
+    await p.waitForTimeout(600);
+  },
 };
 
 for (const theme of (process.env.THEMES ?? "dark,light").split(","))

@@ -20,8 +20,10 @@ pub struct Drill {
     pub how: String,
     /// Seconds between two cycles.
     pub every: f64,
-    /// Greatest change of the velocity of an obstacle at a cycle.
-    pub change: f64,
+    /// Greatest change of the velocity of an obstacle at a cycle. Left out, it is six hundredths of the top speed of
+    /// the vehicle.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub change: Option<f64>,
     /// Share of the moving obstacles that change at a cycle.
     pub share: f64,
     /// Seed of the changes. Equal seeds give equal changes for every planner.
@@ -30,7 +32,7 @@ pub struct Drill {
 
 impl Default for Drill {
     fn default() -> Drill {
-        Drill { how: "cycle".into(), every: 1.0, change: 1.5, share: 0.3, seed: 1 }
+        Drill { how: "cycle".into(), every: 1.0, change: None, share: 0.3, seed: 1 }
     }
 }
 
@@ -101,7 +103,8 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &dyn Fn() -> f64, go: 
     if !(d.every > 0.0 && end.t / d.every <= 1000.0) {
         return Err("every must be positive and give a thousand cycles at most".into());
     }
-    if !(d.change >= 0.0 && d.change.is_finite() && (0.0..=1.0).contains(&d.share)) {
+    let change = d.change.unwrap_or(super::round(0.06 * first.vmax));
+    if !(change >= 0.0 && change.is_finite() && (0.0..=1.0).contains(&d.share)) {
         return Err("change must not be negative, and share must lie between 0 and 1".into());
     }
     let room = s.vehicle.radius + s.vehicle.margin;
@@ -121,7 +124,7 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &dyn Fn() -> f64, go: 
             break;
         }
         let before = truth.clone();
-        let changed = if k > 0 { turn(&mut truth, d, t, end, &mut turns) } else { Vec::new() };
+        let changed = if k > 0 { turn(&mut truth, (d.share, change), t, end, &mut turns) } else { Vec::new() };
         // An obstacle that has come nearer than the margin leaves what room there is.
         for (i, r) in rooms.iter_mut().enumerate() {
             let gap = if k == 0 { room } else { distance_to(&truth, &truth.obstacles[i], ev(here.q, t)).unwrap_or(room) };
@@ -236,7 +239,7 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &dyn Fn() -> f64, go: 
     Ok(Flown {
         cost: path.windows(2).map(|w| action(w[0], w[1])).sum(),
         hash: super::hash(path.iter().flat_map(|e| [e.q.x, e.q.y, e.q.z, e.t].map(f64::to_bits))),
-        drill: d.clone(),
+        drill: Drill { change: Some(change), ..d.clone() },
         settings: set.clone(),
         steps,
         path,
@@ -272,12 +275,12 @@ fn carry(r: &Rewirer, x: &Kept, old: &Scene, new: &Scene, here: Event, t: f64) -
 }
 
 /// Gives some of the moving obstacles another velocity from `t` on.
-fn turn(s: &mut Scene, d: &Drill, t: f64, end: Event, g: &mut Rng) -> Vec<usize> {
+fn turn(s: &mut Scene, (share, change): (f64, f64), t: f64, end: Event, g: &mut Rng) -> Vec<usize> {
     let mut out = Vec::new();
     let room = s.vehicle.radius + s.vehicle.margin;
     for i in 0..s.obstacles.len() {
         let o = &s.obstacles[i];
-        if o.motion.is_none() || g.unit() >= d.share {
+        if o.motion.is_none() || g.unit() >= share {
             continue;
         }
         let at = o.offset(t);
@@ -290,7 +293,7 @@ fn turn(s: &mut Scene, d: &Drill, t: f64, end: Event, g: &mut Rng) -> Vec<usize>
         keys.push(Key { t, by: Pt(at) });
         for _ in 0..16 {
             // Up and down less than to the sides.
-            let mut u = g.ball(s.dim) * d.change;
+            let mut u = g.ball(s.dim) * change;
             u.z *= 0.3;
             let mut k = keys.clone();
             k.push(Key { t: end.t, by: Pt(at + (v + u) * (end.t - t)) });

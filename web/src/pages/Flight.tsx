@@ -1,0 +1,284 @@
+// Flights in which the obstacles change their course: how each way of planning again copes with it.
+import { Play, Square, X } from "lucide-react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Curves, Figure, type Curve } from "../parts/Chart";
+import { NumberField, Select, Tick } from "../parts/controls";
+import { Duels, Rows, type Line, type Measure } from "../parts/Rows";
+import { quantile } from "../stats";
+import { chooseWay, clock, defaultChange, drills, endFlights, flyAll, flying, hue, map, planners, seen, showFlight, sorties, sortiesOf, state, use, ways, type Sortie } from "../store";
+import { stage } from "../view/Canvas";
+import { fixed, ms, num, t } from "../words";
+import { Playback } from "./Playback";
+import { View } from "./View";
+
+export function useName() {
+  const list = use(planners);
+  return (id: string) => (id === "contact" ? "Interval Rewiring" : id === "contact:again" ? "Contact Rewiring" : id === "contact:once" ? t("Without planning again") : (list.find((p) => p.id === id)?.name ?? id));
+}
+const ideas: Record<string, string> = {
+  contact: "Keeps its paths from cycle to cycle and rewires only the part that a change has reached. New paths compete with them.",
+  "contact:again": "Plans from nothing at every cycle.",
+  "contact:once": "Flies the first path to the end.",
+};
+
+const worst = (s: Sortie) => Math.max(...s.flown.steps.slice(1).map((q) => q.ms), 0);
+const measures: Measure<Sortie>[] = [
+  { id: "over", label: () => t("Cost over hindsight"), of: (s) => (s.flown.verdict.ok && s.flown.hindsight ? (s.flown.cost / s.flown.hindsight - 1) * 100 : null), say: (x) => `${num(x, 3)} %` },
+  { id: "cost", label: () => t("Cost"), of: (s) => (s.flown.verdict.ok ? s.flown.cost : null), say: (x) => num(x, 5) },
+  { id: "ms", label: () => t("Planning time per cycle"), of: (s) => quantile(s.flown.steps.slice(1).map((q) => q.ms), 0.5) || null, log: true, say: ms },
+  { id: "worst", label: () => t("Longest cycle"), of: (s) => worst(s) || null, log: true, say: ms },
+  { id: "near", label: () => t("Clearance"), of: (s) => s.flown.verdict.clearance, more: true, say: (x) => num(x, 3) },
+];
+
+export function FlightPage() {
+  const s = use(stage);
+  const rows = use(sorties);
+  const has = rows.length > 0;
+  const [a, b, c] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
+  useLayoutEffect(() => {
+    if (!s) return;
+    const fit = () => s.insets({ l: (a.current?.offsetWidth ?? 0) + 24, r: has ? (b.current?.offsetWidth ?? 0) + 24 : 12, t: 60, b: c.current?.childElementCount ? c.current.offsetHeight + 24 : 12 });
+    const o = new ResizeObserver(fit);
+    [a, b, c].forEach((r) => r.current && o.observe(r.current));
+    fit();
+    return () => o.disconnect();
+  }, [s, has]);
+  return (
+    <div className="pointer-events-none fixed inset-x-3 top-[60px] bottom-3 flex gap-3 *:pointer-events-auto">
+      <div ref={a} className="flex w-[292px] flex-none flex-col">
+        <Setup />
+      </div>
+      <div className="!pointer-events-none flex min-w-0 flex-1 flex-col justify-between *:pointer-events-auto">
+        <div className="!pointer-events-none flex justify-end *:pointer-events-auto">
+          <View trace={false} />
+        </div>
+        <div ref={c}>
+          <Playback />
+        </div>
+      </div>
+      {has && (
+        <div ref={b} className="flex w-[clamp(400px,40vw,720px)] flex-none flex-col">
+          <Report />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Setup() {
+  const c = use(drills);
+  const m = use(map);
+  const st = use(state);
+  const now = use(flying);
+  const name = useName();
+  const refused = st?.ok ? st.is.refused : {};
+  const set = (x: Partial<typeof c>) => drills.set({ ...drills.get(), ...x });
+  const still = st?.ok && !st.is.moving;
+  const some = ways.some((w) => c.list.includes(w.id) && !refused[w.planner]);
+  return (
+    <section className="pane" aria-label={t("Planning again in flight")}>
+      <div className="pane-head">
+        <h2>{t("Planning again in flight")}</h2>
+      </div>
+      <div className="pane-body">
+        {still ? (
+          <p className="text-ink-2">{t("Nothing moves on this map.")}</p>
+        ) : (
+          <>
+            <div className="-mx-4">
+              {ways
+                .filter((w) => !refused[w.planner])
+                .map((w) => (
+                  <Tick key={w.id} on={c.list.includes(w.id)} color={hue(w.id)} tip={t(ideas[w.id] ?? "Plans from nothing at every cycle.")} onChange={(on) => chooseWay(w.id, on)}>
+                    {name(w.id)}
+                  </Tick>
+                ))}
+            </div>
+            <div className="part grid grid-cols-2 gap-3">
+              <NumberField label={t("Cycle")} value={c.every} onChange={(x) => set({ every: x! })} min={0.02} max={1000} step={0.5} unit="s" tip={t("Time between two plans. At each one the vehicle learns how the obstacles move now.")} />
+              <NumberField label={t("Obstacles that turn")} value={Math.round(c.share * 100)} onChange={(x) => set({ share: x! / 100 })} min={0} max={100} step={10} unit="%" tip={t("Share of the moving obstacles that change their velocity at a cycle.")} />
+              <NumberField label={t("Change of velocity")} value={c.change} auto={defaultChange(m)} onChange={(x) => set({ change: x })} min={0} step={defaultChange(m) / 2} tip={t("The greatest one at a cycle.")} />
+              <NumberField label={t("Samples per cycle")} value={c.samples} onChange={(x) => set({ samples: x! })} min={1} max={1_000_000} whole step={500} />
+              <NumberField label={t("Flights")} value={c.seeds} onChange={(x) => set({ seeds: x! })} min={1} max={500} whole step={5} tip={t("Every flight has other changes, the same ones for every planner.")} />
+              <NumberField label={t("First seed")} value={c.first} onChange={(x) => set({ first: x! })} min={0} whole />
+            </div>
+          </>
+        )}
+      </div>
+      {!still && (
+        <div className="pane-foot">
+          {now ? (
+            <button type="button" className="btn relative flex-1 overflow-hidden" onClick={endFlights}>
+              <span className="absolute inset-y-0 left-0 bg-[var(--accent-soft)]" style={{ width: `${(now.done / now.of) * 100}%` }} />
+              <Square className="relative" />
+              <span className="relative">{t("Stop ({0} of {1})", now.done, now.of)}</span>
+            </button>
+          ) : (
+            <button type="button" className="btn btn-main flex-1" disabled={!some || !st?.ok || st.is.blocked.length > 0} onClick={() => void flyAll()}>
+              <Play />
+              {t("Fly")}
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Report() {
+  const rows = use(sorties);
+  const of = use(sortiesOf);
+  const m = use(map);
+  const one = use(seen);
+  const at = use(clock);
+  const name = useName();
+  use(drills);
+  const [what, setWhat] = useState("over");
+  const [key, setKey] = useState<string | null>(null);
+  const on = key ?? null;
+  const by = measures.find((q) => q.id === what)!;
+  const lines: Line<Sortie>[] = rows.map((r) => ({ key: r.way, name: name(r.way), color: hue(r.way), runs: r.runs, of: r.of }));
+  const some = lines.filter((r) => r.runs.length);
+  const keys = some.map((r) => ({ key: r.key, name: r.name, color: r.color }));
+  const end = m.duration ?? 0;
+  const axis = { label: t("second"), from: 0, to: end };
+  // The flights with the changes that the map shows.
+  const same = useMemo(() => some.flatMap((r) => r.runs.filter((q) => q.seed === one?.seed).map((q) => ({ r, q }))), [rows, one]);
+  const plans: Curve[] = same.map(({ r, q }) => ({
+    key: r.key,
+    name: r.name,
+    color: r.color,
+    step: true,
+    p: q.flown.steps.map((s) => [s.t, spent(q, s.t) + s.rest] as [number, number]),
+  }));
+  const times: Curve[] = useMemo(
+    () =>
+      some.map((r) => {
+        const n = Math.max(...r.runs.map((q) => q.flown.steps.length));
+        const p: [number, number][] = [];
+        const band: [number, number, number][] = [];
+        for (let k = 1; k < n; k++) {
+          const v = r.runs.flatMap((q) => (q.flown.steps[k] ? [Math.max(1e-3, q.flown.steps[k]!.ms)] : []));
+          const x = r.runs[0]!.flown.steps[k]!.t;
+          p.push([x, quantile(v, 0.5)]);
+          band.push([x, quantile(v, 0.25), quantile(v, 0.75)]);
+        }
+        return { key: r.key, name: r.name, color: r.color, p, band };
+      }).filter((c) => c.p.length && c.key !== "contact:once"),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows],
+  );
+  const mended = same.find((x) => x.q.flown.drill.how === "cycle");
+  const least = same[0]?.q.flown.hindsight;
+  return (
+    <section className="pane" aria-label={t("Result")}>
+      <div className="pane-head">
+        <h2 className="flex-1 truncate">{of !== m ? t("Result for an earlier state of the map") : t("Result")}</h2>
+        <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Remove the result")} data-tip={t("Remove the result")} onClick={() => (endFlights(), sorties.set([]), seen.set(null))}>
+          <X />
+        </button>
+      </div>
+      <div className="pane-body @container">
+        <Rows
+          rows={lines}
+          by={by}
+          seed={(r) => r.seed}
+          ok={(r) => r.flown.verdict.ok}
+          on={on ?? one?.way ?? null}
+          onKey={setKey}
+          pick={(r) => void showFlight(r)}
+          solved={t("arrived")}
+          head={<Select label={t("Measure")} value={what} onChange={setWhat} options={measures.map((q) => ({ value: q.id, label: q.label(), hint: q.more ? t("more is better") : undefined }))} />}
+        />
+        <div className="mt-6 grid gap-x-7 gap-y-6 @[640px]:grid-cols-2">
+          {same.length > 0 && (
+            <Figure title={t("Cost of the whole way, flight {0}", one!.seed)} note={t("What has been flown and what is planned from there on. A step up is a change that made the way longer, a step down a better path.")} keys={plans} on={on} onKey={setKey}>
+              <Curves name={t("Cost of the whole way, flight {0}", one!.seed)} height={190} curves={plans} ax={axis} ay={{ label: t("action") }} on={on} at={at} onPick={(x) => clock.set(x)} lines={least ? [{ y: least, label: t("in hindsight {0}", num(least, 5)) }] : []} />
+            </Figure>
+          )}
+          <Figure title={t("Planning time")} note={t("Median of all flights at each cycle, with the middle half as a band.")} keys={keys.filter((k) => k.key !== "contact:once")} on={on} onKey={setKey}>
+            <Curves name={t("Planning time")} height={190} curves={times} ax={axis} ay={{ label: "ms", log: true }} on={on} at={at} onPick={(x) => clock.set(x)} />
+          </Figure>
+          {mended && (
+            <Figure
+              title={t("Corners that were rewired")}
+              note={t("Of all corners that the rest of the path had at a cycle.")}
+              keys={[
+                { key: "r", name: t("rewired"), color: "var(--p1)" },
+                { key: "k", name: t("kept"), color: "var(--track)" },
+              ]}
+            >
+              <Bars of={mended.q} end={end} at={at} />
+            </Figure>
+          )}
+          {some.length > 1 && <Duels rows={some.map((r) => ({ key: r.key, name: r.name, color: r.color, once: false, seen: r.runs.map((q) => ({ seed: q.seed, cost: q.flown.verdict.ok ? q.flown.cost : null })) }))} on={on} />}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// What the vehicle has spent until a time.
+function spent(s: Sortie, t: number): number {
+  let sum = 0;
+  const p = s.flown.path;
+  for (let i = 1; i < p.length; i++) {
+    const [a, b] = [p[i - 1]!, p[i]!];
+    if (a[3] >= t) break;
+    const d = b[3] - a[3];
+    const v2 = ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + (b[2] - a[2]) ** 2) / (d * d);
+    sum += 0.5 * v2 * (Math.min(b[3], t) - a[3]);
+  }
+  return sum;
+}
+
+// One bar for every cycle: its corners, and those that had to be touched.
+function Bars({ of, end, at }: { of: Sortie; end: number; at: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const o = new ResizeObserver(([e]) => setW(e!.contentRect.width));
+    o.observe(box.current!);
+    return () => o.disconnect();
+  }, []);
+  const steps = of.flown.steps.slice(1);
+  const most = Math.max(1, ...steps.map((s) => s.corners));
+  const [l, h, b, top] = [46, 190, 32, 16];
+  const x = (v: number) => l + (v / end) * (w - l - 1);
+  const y = (v: number) => h - b - (v / most) * (h - b - top);
+  const each = Math.max(2, Math.min(26, ((w - l) / Math.max(1, of.flown.steps.length)) * 0.7));
+  const marks = [...new Set([0, Math.round(most / 2), most])];
+  const text = "fill-[var(--ink-3)] text-[11px] tabular-nums";
+  return (
+    <div ref={box} style={{ height: h }}>
+      {w > 60 && (
+        <svg data-chart width={w} height={h} role="img" aria-label={t("Corners that were rewired")} className="block">
+          {marks.map((v) => (
+            <g key={v}>
+              <path d={`M${l} ${Math.round(y(v)) + 0.5}H${w - 1}`} className="stroke-[var(--line)]" />
+              <text x={l - 6} y={y(v) + 4} textAnchor="end" className={text}>
+                {v}
+              </text>
+            </g>
+          ))}
+          {steps.map((s) => (
+            <g key={s.t} className="cursor-pointer" data-tip={`${fixed(s.t, 2)} s: ${t("{0} of {1} corners rewired", s.rewired, s.corners)}, ${ms(s.ms)}`} onClick={() => clock.set(s.t)}>
+              <rect x={x(s.t) - each / 2 - 1} y={top} width={each + 2} height={h - b - top} fill="transparent" />
+              <rect x={x(s.t) - each / 2} y={y(s.corners)} width={each} height={y(0) - y(s.corners)} fill="var(--track)" />
+              <rect x={x(s.t) - each / 2} y={y(s.rewired)} width={each} height={y(0) - y(s.rewired)} fill="var(--p1)" />
+            </g>
+          ))}
+          <path d={`M${x(at)} ${top - 4}V${h - b}`} className="stroke-[var(--ink)]" strokeWidth="1.5" />
+          {[0, end / 2, end].map((v) => (
+            <text key={v} x={x(v)} y={h - b + 14} textAnchor={v === end ? "end" : "middle"} className={text}>
+              {num(v, 3)}
+            </text>
+          ))}
+          <text x={w - 2} y={h - 4} textAnchor="end" className="fill-[var(--ink-3)] text-[11px]">
+            {t("second")}
+          </text>
+        </svg>
+      )}
+    </div>
+  );
+}

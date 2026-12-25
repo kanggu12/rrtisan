@@ -1,6 +1,6 @@
 // The one picture of the map behind every page, and what it shows of the state.
 import { useEffect, useRef, useState } from "react";
-import { cell, clock, compared, layers, map, mode, moment, picked, runs, shown, tables, theme, type Done } from "../store";
+import { cell, clock, compared, layers, map, mode, moment, picked, runs, seen, shown, sortiesOf, tables, theme, type Done } from "../store";
 import { Stage, type Way } from "./stage";
 import { t } from "../words";
 
@@ -49,7 +49,32 @@ export function Canvas() {
     }
     stage.set(s);
     (window as { stage?: Stage }).stage = s;
+    // The flight that is looked at, on the map as it is.
+    const sortie = () => (mode.get() === "flight" && sortiesOf.get() === map.get() ? seen.get() : null);
+    let cycle = -1;
+    // The way flown so far and the plan of the cycle; behind it what the cycle before had planned.
+    const drawCycle = (again: boolean) => {
+      const f = sortie()?.flown;
+      if (!f) return;
+      const k = Math.max(0, f.steps.findLastIndex((q) => q.t <= clock.get() + 1e-9));
+      if (k === cycle && !again) return;
+      cycle = k;
+      const now = f.steps[k]!;
+      s.setPath([...f.path.filter((e) => e[3] < now.t - 1e-6), ...now.path], k ? f.steps[k - 1]!.path : []);
+    };
     const drawRun = () => {
+      if (mode.get() === "flight") {
+        const f = sortie();
+        s.setMap(f?.flown.map ?? map.get());
+        s.setTrace(null);
+        s.setMany([]);
+        s.setPath([]);
+        s.setLayers(layers.get());
+        drawCycle(true);
+        s.setTrack(f?.flight?.track ?? null);
+        return;
+      }
+      s.setMap(map.get());
       const compare = mode.get() === "compare";
       const d = compare ? null : shown.get();
       const same = d ? runs.get().filter((r) => r.group === d.group) : [];
@@ -74,7 +99,7 @@ export function Canvas() {
       const d = shown.get();
       const at = moment.get();
       s.setMoment(Number.isFinite(at) ? at : END, Number.isFinite(at) ? Math.max(1, stride.get()) : 2 * END);
-      if (mode.get() === "compare") return;
+      if (mode.get() === "compare" || mode.get() === "flight") return;
       const k = d ? known(d, at) : { path: [], raw: [], tries: [] };
       s.setPath(k.path, k.raw, k.tries);
       s.setLayers(layers.get());
@@ -84,11 +109,10 @@ export function Canvas() {
       const d = shown.get();
       s.setTrack(bar.get() === "flight" && mode.get() === "plan" ? (d?.flight?.track ?? null) : null);
     };
-    const drawMap = () => (s.setMap(map.get()), drawRun());
     s.theme(theme.get());
-    drawMap();
+    drawRun();
     const off = [
-      map.on(drawMap),
+      map.on(drawRun),
       theme.on(() => s.theme(theme.get())),
       layers.on(() => s.setLayers(layers.get())),
       shown.on(drawRun),
@@ -96,9 +120,10 @@ export function Canvas() {
       mode.on(drawRun),
       tables.on(() => mode.get() === "compare" && drawRun()),
       singled.on(() => mode.get() === "compare" && drawRun()),
+      seen.on(() => mode.get() === "flight" && drawRun()),
       moment.on(drawMoment),
       bar.on(drawFlight),
-      clock.on(() => s.setClock(clock.get())),
+      clock.on(() => (s.setClock(clock.get()), drawCycle(false))),
       picked.on(() => s.pick(mode.get() === "map" ? picked.get() : [])),
       mode.on(() => s.pick(mode.get() === "map" ? picked.get() : [])),
     ];
