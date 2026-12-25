@@ -183,13 +183,21 @@ fn among(c: &mut Ctx, t: &mut Tree, around: &[u32]) {
         // Only what makes the branch shorter, cheapest first: the first free one is the best. A node below this one costs
         // more than it, so none of them can be its parent.
         let most = t.cost[i as usize] * (1.0 - 1e-12);
-        let mut from: Vec<(f64, u32)> = around
+        // Without a limit the neighbors are all nodes, every time. One that was no better parent the last time, or had
+        // something in the way, is none now either unless its own cost has changed since.
+        let whom = match &t.news {
+            Some(n) => &n[t.read[i as usize]..],
+            None => around,
+        };
+        let mut from: Vec<(f64, u32)> = whom
             .iter()
             .filter(|&&q| q != i && t.causal(c.w, t.e[q as usize], e))
             .map(|&q| (t.cost[q as usize] + t.step_cost(c.w, t.e[q as usize], e), q))
             .filter(|x| x.0 < most)
             .collect();
+        t.read[i as usize] = t.news.as_ref().map_or(0, Vec::len);
         from.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        from.dedup();
         if let Some(&(cost, q)) = from.iter().find(|&&(_, q)| t.free(c, t.e[q as usize], e)) {
             t.rehang(c, i, q, cost);
         }

@@ -278,7 +278,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
         Ask::Untangle { obstacles } => {
             let mut all = Vec::new();
             for o in &obstacles {
-                all.extend(untangle(&o.region().ok_or("only outlines can be untangled")?.outer));
+                all.extend(untangle(&o.region().ok_or("only outlines can be untangled")?));
             }
             plain(json!({ "obstacles": shapes(all) }))
         }
@@ -360,6 +360,10 @@ mod tests {
     fn an_outline_that_crosses_itself_is_untangled() {
         let tie = json!([{ "outline": [[0, 0], [4, 4], [4, 0], [0, 4]] }]);
         assert_eq!(ask(json!({ "op": "untangle", "obstacles": tie })).unwrap().json["obstacles"].as_array().unwrap().len(), 2);
+        // The holes stay, also where the outline crosses itself.
+        let holed = json!([{ "outline": [[0, 0], [9, 9], [9, 0], [0, 9]], "holes": [[[1, 4], [2, 4], [2, 5], [1, 5]]] }]);
+        let r = ask(json!({ "op": "untangle", "obstacles": holed })).unwrap().json;
+        assert_eq!(r["obstacles"].as_array().unwrap().iter().filter(|o| o["holes"].is_array()).count(), 1);
         assert!(ask(json!({ "op": "untangle", "obstacles": [{ "points": [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]] }] })).is_err());
     }
 

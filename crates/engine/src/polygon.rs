@@ -303,19 +303,93 @@ fn combine(a: &[Vec<P2>], b: &[Vec<P2>], how: OverlayRule, fill: FillRule) -> Ve
 /// All regions as one drawing, without overlaps.
 pub fn union(all: &[Region]) -> Vec<Region> {
     let rings: Vec<Vec<P2>> = all.iter().flat_map(|r| r.rings().cloned()).collect();
-    combine(&rings, &[], OverlayRule::Subject, FillRule::Positive)
+    apart(combine(&rings, &[], OverlayRule::Subject, FillRule::Positive))
 }
 
 /// The regions that an outline encloses if it crosses itself: a place is inside if a line from there to far away meets
 /// the outline an odd number of times. That is how a star drawn in one stroke gets a hole in its middle.
-pub fn untangle(ring: &[P2]) -> Vec<Region> {
-    combine(&[ring.to_vec()], &[], OverlayRule::Subject, FillRule::EvenOdd)
+pub fn untangle(r: &Region) -> Vec<Region> {
+    apart(combine(std::slice::from_ref(&r.outer), &r.holes, OverlayRule::Difference, FillRule::EvenOdd))
 }
 
 /// What is left of `a` when `b` is taken away.
 pub fn minus(a: &[Region], b: &[Region]) -> Vec<Region> {
     let rings = |v: &[Region]| v.iter().flat_map(|r| r.rings().cloned()).collect::<Vec<_>>();
-    combine(&rings(a), &rings(b), OverlayRule::Difference, FillRule::Positive)
+    apart(combine(&rings(a), &rings(b), OverlayRule::Difference, FillRule::Positive))
+}
+
+/// The same regions, open where an outline touches itself or a hole in a single point. The solid has no width there, and
+/// what goes around such an outline could not tell its two sides apart.
+fn apart(all: Vec<Region>) -> Vec<Region> {
+    all.into_iter().flat_map(|r| if r.crosses_itself() { open(&r) } else { vec![r] }).collect()
+}
+
+/// Takes a tiny square out of a region at every point in which it touches itself.
+fn open(r: &Region) -> Vec<Region> {
+    let first = r.outer[0];
+    let size = r.outer.iter().fold(0.0, |m: f64, p| m.max((p[0] - first[0]).abs()).max((p[1] - first[1]).abs()));
+    // Half a side of the square: far less than anyone can see, and enough to stay open where the page rounds corners to a
+    // ten-thousandth of a body.
+    let h = size * 2e-4;
+    // Ring and number of the corner in which an edge begins, that in which it ends, and both corners.
+    let edges: Vec<(usize, usize, usize, P2, P2)> = r
+        .rings()
+        .enumerate()
+        .flat_map(|(k, g)| {
+            (0..g.len()).map(move |i| {
+                let j = (i + 1) % g.len();
+                (k, i, j, g[i], g[j])
+            })
+        })
+        .collect();
+    let mut cut: Vec<Vec<P2>> = Vec::new();
+    for &(k, i, _, p, _) in &edges {
+        // The two edges of the corner itself do not count.
+        if edges.iter().any(|&(l, from, to, a, b)| !(k == l && (i == from || i == to)) && apart_by(p, a, b) < size * 1e-9) {
+            cut.push(vec![[p[0] - h, p[1] - h], [p[0] + h, p[1] - h], [p[0] + h, p[1] + h], [p[0] - h, p[1] + h]]);
+        }
+    }
+    let rings: Vec<Vec<P2>> = r.rings().cloned().collect();
+    combine(&rings, &cut, OverlayRule::Difference, FillRule::NonZero)
+        .into_iter()
+        .map(|g| {
+            // The corners along the square become one again.
+            let one = Region::new(&blend(&g.outer, 4.0 * h), &g.holes.iter().map(|x| blend(x, 4.0 * h)).collect::<Vec<_>>());
+            one.filter(|x| !x.crosses_itself()).unwrap_or(g)
+        })
+        .collect()
+}
+
+/// The ring with every run of corners that lie within `near` of each other drawn together to their middle.
+fn blend(g: &[P2], near: f64) -> Vec<P2> {
+    let n = g.len();
+    let close = |i: usize| {
+        let d = sub(g[(i + 1) % n], g[i % n]);
+        dot(d, d).sqrt() < near
+    };
+    // Begin after a gap, so that no run goes over the end of the list.
+    let Some(first) = (0..n).find(|&i| !close(i)) else {
+        return g.to_vec();
+    };
+    let mut out = Vec::new();
+    let mut run: Vec<P2> = Vec::new();
+    for i in first + 1..=first + n {
+        run.push(g[i % n]);
+        if !close(i) {
+            let k = run.len() as f64;
+            out.push([run.iter().map(|p| p[0]).sum::<f64>() / k, run.iter().map(|p| p[1]).sum::<f64>() / k]);
+            run.clear();
+        }
+    }
+    out
+}
+
+/// Distance of a point from an edge.
+fn apart_by(p: P2, a: P2, b: P2) -> f64 {
+    let (d, q) = (sub(b, a), sub(p, a));
+    let s = (dot(q, d) / dot(d, d).max(f64::MIN_POSITIVE)).clamp(0.0, 1.0);
+    let v = [q[0] - d[0] * s, q[1] - d[1] * s];
+    dot(v, v).sqrt()
 }
 
 /// Cuts a simple ring into triangles by taking off one corner after the other.
@@ -545,18 +619,45 @@ mod tests {
 
     #[test]
     fn an_outline_that_crosses_itself_falls_into_plain_ones() {
+        let ring = |p: &[P2]| Region::new(p, &[]).unwrap();
         // A bow tie is two triangles that touch in one point.
-        let tie = untangle(&[[0., 0.], [4., 4.], [4., 0.], [0., 4.]]);
+        let tie = untangle(&ring(&[[0., 0.], [4., 4.], [4., 0.], [0., 4.]]));
         assert_eq!(tie.len(), 2);
         assert!(tie.iter().all(|r| !r.crosses_itself() && (area(&r.outer) - 4.0).abs() < 1e-6));
         // A star in one stroke: its middle is met twice and is free.
         let star: Vec<P2> = (0..5).map(|i| f64::from(i) * 0.8 * std::f64::consts::PI).map(|a| [10.0 * a.sin(), 10.0 * a.cos()]).collect();
-        let points = untangle(&star);
+        let points = untangle(&ring(&star));
         assert!(points.iter().all(|r| !r.contains([0.0, 0.0])));
         assert!(points.iter().any(|r| r.contains([0.0, 8.0])));
         // A plain outline stays as it is.
-        let plain = untangle(&[[0., 0.], [4., 0.], [4., 4.], [0., 4.]]);
+        let plain = untangle(&ring(&[[0., 0.], [4., 0.], [4., 4.], [0., 4.]]));
         assert!(plain.len() == 1 && (area(&plain[0].outer) - 16.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn what_comes_out_never_touches_itself() {
+        let mut g = Rng::new(9);
+        let mut opened = 0;
+        for k in 0..3000 {
+            // Corners on a coarse raster: many of them fall on other edges, and edges on one another.
+            let raster = [6.0, 40.0, 1e6][k % 3];
+            let p: Vec<P2> = (0..4 + k % 7).map(|_| [g.range(0.0, raster).floor() * 10.0, g.range(0.0, raster).floor() * 10.0]).collect();
+            // A drawing that lies in one line has no inside at all.
+            let Some(r) = Region::new(&p, &[]) else { continue };
+            let all = untangle(&r);
+            opened += usize::from(combine(std::slice::from_ref(&r.outer), &[], OverlayRule::Subject, FillRule::EvenOdd).iter().any(Region::crosses_itself));
+            assert!(all.iter().all(|x| !x.crosses_itself()), "{p:?}");
+            // The same places are inside, and the parts for the planners agree.
+            for x in &all {
+                agree(x, k as u64);
+            }
+            for _ in 0..50 {
+                let q = [g.range(0.0, raster) * 10.0, g.range(0.0, raster) * 10.0];
+                assert_eq!(all.iter().any(|x| x.contains(q)), r.contains(q), "{p:?} at {q:?}");
+            }
+        }
+        // The case that this is about has to be among them.
+        assert!(opened > 40, "{opened}");
     }
 
     #[test]

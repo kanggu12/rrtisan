@@ -445,8 +445,9 @@ fn jgk(text: &str) -> Result<Scene, String> {
         let plain = Obstacle { outline: o, ..Default::default() };
         // The old editor also took outlines that cross themselves. They mean the same shapes here, each drawn plainly.
         match plain.region() {
-            Some(r) if r.crosses_itself() => {
-                s.obstacles.extend(untangle(&plain.outline).into_iter().map(|r| Obstacle { outline: r.outer, holes: r.holes, ..Default::default() }))
+            // One with too many corners is refused by the check, which says so; looking for crossings would take long.
+            Some(r) if plain.outline.len() <= MAX_OUTLINE && r.crosses_itself() => {
+                s.obstacles.extend(untangle(&r).into_iter().map(|r| Obstacle { outline: r.outer, holes: r.holes, ..Default::default() }))
             }
             _ => s.obstacles.push(plain),
         }

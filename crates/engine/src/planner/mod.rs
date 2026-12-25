@@ -611,6 +611,10 @@ pub struct Tree {
     pub kd: Kd,
     pub back: bool,
     pub id: u8,
+    /// Every node whose cost has changed, in that order, for those that look for better parents among all others.
+    pub news: Option<Vec<u32>>,
+    /// How much of the news each node has read.
+    pub read: Vec<usize>,
 }
 
 impl Tree {
@@ -626,6 +630,8 @@ impl Tree {
             kd: Kd::new(),
             back,
             id: back as u8,
+            news: (c.set.mutual && c.set.unlimited).then(Vec::new),
+            read: Vec::new(),
         };
         t.add(c, root, NONE, 0.0);
         t
@@ -641,6 +647,11 @@ impl Tree {
         self.prev.push(NONE);
         self.link.push(NONE);
         self.kd.push(c.point(e));
+        // A new node has just chosen its parent among all others.
+        self.read.push(self.news.as_ref().map_or(0, Vec::len));
+        if let Some(n) = &mut self.news {
+            n.push(id);
+        }
         c.nodes += 1;
         if parent != NONE {
             self.attach(c, id, parent);
@@ -682,6 +693,9 @@ impl Tree {
         let mut todo = vec![i];
         while let Some(j) = todo.pop() {
             self.cost[j as usize] += gain;
+            if let Some(n) = &mut self.news {
+                n.push(j);
+            }
             let mut d = self.child[j as usize];
             while d != NONE {
                 todo.push(d);
