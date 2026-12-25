@@ -1,0 +1,186 @@
+// The pictures of the README, taken from the running program: `node pictures.mjs <folder> [name ...]`.
+// scripts/pictures.sh starts the program, runs this and puts the pictures into their frames.
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright";
+
+const url = process.env.URL ?? "http://localhost:8797";
+const out = process.argv[2] ?? "shots";
+const only = process.argv.slice(3);
+mkdirSync(out, { recursive: true });
+// GPU=wsl takes the card of a Windows machine under WSL; without it the driver of the system is asked.
+const wsl = process.env.GPU === "wsl";
+const env = wsl
+  ? {
+      ...process.env,
+      GALLIUM_DRIVER: "d3d12",
+      MESA_LOADER_DRIVER_OVERRIDE: "d3d12",
+      LD_LIBRARY_PATH: "/usr/lib/wsl/lib",
+      MESA_D3D12_DEFAULT_ADAPTER_NAME: "NVIDIA",
+    }
+  : process.env;
+const browser = await chromium.launch({
+  channel: "chromium",
+  args: ["--use-gl=angle", `--use-angle=${wsl ? "gl-egl" : "gl"}`, "--ignore-gpu-blocklist", "--enable-gpu", "--enable-unsafe-swiftshader"],
+  env,
+});
+
+const open = async (width, height) => {
+  const c = await browser.newContext({ viewport: { width, height }, colorScheme: "dark", locale: "en-US" });
+  const p = await c.newPage();
+  p.setDefaultTimeout(60000);
+  p.on("pageerror", (e) => console.log("page error:", e.message));
+  // Time stands still between the pictures of an animation, however long one of them takes.
+  await p.clock.install();
+  await p.goto(url);
+  await p.waitForFunction(() => window.stage?.map && window.stage.path.visible);
+  await p.clock.pauseAt((await p.evaluate(() => Date.now())) + 500);
+  await wait(p, 1500);
+  return p;
+};
+// Lets the page live for a while, in steps in which its animations can follow.
+const wait = async (p, ms) => {
+  for (let i = 0; i < ms; i += 50) await p.clock.runFor(50);
+};
+// Work in other threads takes real time, and its result is drawn in the time of the page.
+const until = async (p, f, arg) => {
+  for (let i = 0; i < 1200; i++) {
+    if (await p.evaluate(f, arg)) return wait(p, 1200);
+    await p.clock.runFor(50);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error("nothing came");
+};
+const button = (p, name) => p.getByRole("button", { name, exact: true });
+const radio = (p, name) => p.getByRole("radio", { name, exact: true });
+const press = async (p, what) => {
+  await what.click();
+  await wait(p, 300);
+};
+const map = async (p, name) => {
+  await press(p, button(p, "Maps"));
+  await press(p, p.getByRole("button", { name: new RegExp(`^${name}`) }));
+  await wait(p, 1500);
+};
+const planner = async (p, name) => {
+  await press(p, button(p, "Planner").or(p.getByRole("combobox", { name: "Planner" })).first());
+  await press(p, p.getByRole("option", { name }).first());
+};
+const field = async (p, name, value) => {
+  await p.getByLabel(name, { exact: true }).last().fill(String(value));
+  await p.keyboard.press("Enter");
+  await wait(p, 200);
+};
+const ends = (label) => [([l]) => [...document.querySelectorAll(".pane-foot button")].some((b) => b.textContent.trim() === l), [label]];
+
+const shots = {
+  // A search in progress, with the circles in which a new node looks for neighbours.
+  async search(p) {
+    await map(p, "Clutter");
+    await planner(p, /^RRT\*/);
+    await p.getByRole("switch", { name: "Stop at the first path" }).setChecked(false);
+    await field(p, "Samples", 1500);
+    await press(p, button(p, "Plan"));
+    await wait(p, 2500);
+    await press(p, button(p, "Radii"));
+    await press(p, p.getByRole("checkbox", { name: "Search radius" }));
+    await p.keyboard.press("Escape");
+    await wait(p, 500);
+  },
+  async map(p) {
+    await press(p, radio(p, "Map"));
+    await press(p, button(p, "Building 1"));
+    await wait(p, 800);
+  },
+  async compare(p) {
+    await map(p, "Clutter");
+    await press(p, radio(p, "Compare"));
+    await press(p, button(p, "Compare"));
+    await until(p, ...ends("Compare"));
+    await wait(p, 1000);
+  },
+  async race(p) {
+    await map(p, "Forest");
+    await press(p, radio(p, "Compare"));
+    await press(p, radio(p, "Race"));
+    await press(p, button(p, "Race"));
+    await until(p, () => document.querySelector('[role="slider"][aria-label="Race"]'));
+    await wait(p, 8000);
+  },
+  async flight(p) {
+    await map(p, "Drifting clutter");
+    await press(p, radio(p, "Flight"));
+    await press(p, button(p, "Fly"));
+    await until(p, ...ends("Fly"));
+    await p.getByRole("slider").last().click();
+    await wait(p, 800);
+  },
+  async wind(p) {
+    await press(p, radio(p, "Flight"));
+    await press(p, radio(p, "Wind"));
+    await press(p, button(p, "Fly"));
+    await until(p, ...ends("Fly"));
+    await wait(p, 1000);
+  },
+};
+
+// The picture at the top moves: a search in the city, the way it finds, and the flight along it.
+const film = async () => {
+  const p = await open(1280, 800);
+  let n = 0;
+  const step = 80;
+  const frames = async (many, turn = 0) => {
+    for (let i = 0; i < many; i++) {
+      await p.evaluate((by) => ((window.stage.view.turn += by), window.stage.draw()), turn);
+      await p.clock.runFor(step);
+      await p.screenshot({ path: `${out}/hero-${String(n++).padStart(3, "0")}.png` });
+    }
+  };
+  await planner(p, /^Quick-RRT\*-Connect/);
+  await p.getByRole("switch", { name: "Stop at the first path" }).setChecked(false);
+  await field(p, "Samples", 1500);
+  await press(p, button(p, "Plan"));
+  await wait(p, 2500);
+  await press(p, button(p, "Playing"));
+  await field(p, "Whole search in", 4);
+  await p.keyboard.press("Escape");
+  await press(p, button(p, "To the beginning"));
+  await p.evaluate(() => document.activeElement?.blur());
+  await p.mouse.move(640, 1);
+  await button(p, "Play").click();
+  await p.mouse.move(640, 1);
+  await frames(58, 0.0022);
+  // The way of the other planner, which found it before.
+  await p.getByRole("button", { name: /^Contact Rewiring/ }).last().click();
+  await p.mouse.move(640, 1);
+  await frames(12, 0.0022);
+  await press(p, radio(p, "Time"));
+  await button(p, "Play").click();
+  await p.mouse.move(640, 1);
+  await p.evaluate(() => document.activeElement?.blur());
+  await frames(50, 0.0022);
+  await button(p, "Go with the vehicle").click();
+  await p.mouse.move(640, 1);
+  await p.evaluate(() => document.activeElement?.blur());
+  await frames(44);
+  await p.context().close();
+  console.log("hero", n, "frames");
+};
+if (!only.length || only.includes("hero")) await film();
+
+for (const [name, f] of Object.entries(shots)) {
+  if (only.length && !only.includes(name)) continue;
+  const p = await open(1220, 800);
+  try {
+    await f(p);
+    console.log(name, "ok");
+  } catch (e) {
+    console.log(name, "failed:", e.message.split("\n")[0]);
+    process.exitCode = 1;
+  }
+  await p.mouse.move(610, 1);
+  await p.evaluate(() => document.activeElement?.blur());
+  await wait(p, 300);
+  await p.screenshot({ path: `${out}/${name}.png` });
+  await p.context().close();
+}
+await browser.close();

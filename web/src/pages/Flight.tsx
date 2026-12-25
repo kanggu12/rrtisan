@@ -293,7 +293,7 @@ function Report() {
             <Figure
               title={t("Cost of the whole way, flight {0}", one!.seed)}
               note={t("What has been flown and what is planned from there on. A step up is a change that made the way longer, a step down a better path.")}
-              keys={plans}
+              keys={[...plans, ...(least ? [{ key: "least", name: t("in hindsight {0}", num(least, 5)), color: "var(--ink-2)", dash: true }] : [])]}
               on={on}
               onKey={setKey}
             >
@@ -306,7 +306,7 @@ function Report() {
                 on={on}
                 at={at}
                 onPick={(x) => clock.set(x)}
-                lines={least ? [{ y: least, label: t("in hindsight {0}", num(least, 5)) }] : []}
+                lines={least ? [{ y: least, label: "" }] : []}
               />
             </Figure>
           )}

@@ -60,11 +60,15 @@ export function Compare() {
   const has = rows.length > 0 && !racing;
   useLayoutEffect(() => {
     if (!s) return;
-    const fit = () => s.insets({ l: (left.current?.offsetWidth ?? 0) + 24, r: has && right.current ? right.current.offsetWidth + 24 : 12, t: 60, b: 12 });
+    const fit = () => {
+      const [l, r] = [left.current?.offsetWidth ?? 0, has ? (right.current?.offsetWidth ?? 0) : 0];
+      s.insets({ l: l + 24, r: r ? r + 24 : 12, t: 60, b: 12 });
+      s.show(l + r + 60 < innerWidth);
+    };
     const o = new ResizeObserver(fit);
     [left, right].forEach((r) => r.current && o.observe(r.current));
     fit();
-    return () => o.disconnect();
+    return () => (o.disconnect(), s.show(true));
   }, [s, has]);
   useEffect(() => () => singled.set(null), []);
   return (
@@ -74,7 +78,8 @@ export function Compare() {
       </div>
       {racing && <Race />}
       {has && (
-        <div ref={right} className="flex w-[clamp(480px,56vw,1080px)] flex-col">
+        // In a narrow window the result takes all the room: next to it the map would be too small to see anything.
+        <div ref={right} className="flex min-w-0 flex-1 flex-col min-[1360px]:w-[clamp(480px,56vw,1080px)] min-[1360px]:flex-none">
           <Report rows={rows} />
         </div>
       )}
@@ -253,9 +258,9 @@ function Report({ rows }: { rows: Table[] }) {
             />
           </Figure>
           <Figure
-            title={t("Cost over the search")}
+            title={t("Cost over")}
             note={t("Median of all runs, with the middle half as a band. It begins where half of the runs have a path.")}
-            keys={keys}
+            keys={[...keys, ...(line ? [{ key: "best", name: t("best of all {0}", n5(line)), color: "var(--ink-2)", dash: true }] : [])]}
             on={on}
             onKey={setOn}
             tools={
@@ -274,12 +279,12 @@ function Report({ rows }: { rows: Table[] }) {
           >
             <Curves
               name={t("Cost over the search")}
-              height={230 - 20 * Math.ceil(keys.length / 3)}
+              height={230 - 20 * Math.ceil((keys.length + 1) / 3)}
               curves={curves}
               ax={axis}
               ay={{ label: cost }}
               on={on}
-              lines={line ? [{ y: line, label: t("best of all {0}", n5(line)) }] : []}
+              lines={line ? [{ y: line, label: "" }] : []}
             />
           </Figure>
           <Figure title={t("Share of runs with a path")} note={t("How likely a planner is to have a path by then.")} keys={keys} on={on} onKey={setOn}>

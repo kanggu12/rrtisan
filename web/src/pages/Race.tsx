@@ -259,12 +259,12 @@ function Clock({ x }: { x: number }) {
                   {by === "ms" ? num(v, 3) : int(v)}
                 </span>
               ))}
-              {/* When each planner had its first path. */}
+              {/* When each planner had its first path, on the bar itself: above it stand the numbers. */}
               {list.map((r, i) =>
                 at[i]!.first === null ? null : (
                   <i
                     key={r.planner}
-                    className="absolute bottom-[14px] h-2 w-2 -translate-x-1/2 rounded-full"
+                    className="absolute bottom-[2px] h-2 w-2 -translate-x-1/2 rounded-full"
                     style={{ left: `${placed(span, at[i]!.first!) * 100}%`, background: colour(r.planner), boxShadow: "0 0 0 1.5px var(--panel)" }}
                     data-tip={t("{0}, first path {1}", name.find((p) => p.id === r.planner)?.name ?? r.planner, say(at[i]!.first!))}
                   />

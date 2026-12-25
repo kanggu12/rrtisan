@@ -124,7 +124,8 @@ export function Figure({
               key={k.key}
               className="flex items-center gap-1.5 transition-opacity"
               style={{ opacity: on && on !== k.key ? 0.4 : 1 }}
-              onPointerEnter={() => onKey?.(k.key)}
+              // A dashed line is a level and not a planner: there is nothing else of it to point out.
+              onPointerEnter={() => !k.dash && onKey?.(k.key)}
               onPointerLeave={() => onKey?.(null)}
             >
               {k.box ? (

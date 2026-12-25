@@ -101,6 +101,28 @@ function split(e: Float32Array, k: number, of: Float32Array, life: (i: number) =
   return out;
 }
 
+// A wall with a line at every floor, for the scale of a building seen from near. From far away, where the lines would
+// run into each other, they fade.
+const storey = { value: 4 };
+function storeys() {
+  const k = new THREE.MeshLambertMaterial();
+  k.onBeforeCompile = (s) => {
+    s.uniforms.storey = storey;
+    s.vertexShader = s.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying float vUp;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvUp = position.z;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vUp;\nuniform float storey;").replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+      float up = vUp / storey, fine = fwidth(up);
+      // A roof has no floors.
+      if (fine > 1e-5) diffuseColor.rgb *= 1. - .34 * (1. - smoothstep(fine * .5, fine * 1.5, abs(fract(up - .5) - .5))) * clamp(1.25 - fine * 14., 0., 1.);`,
+    );
+  };
+  k.customProgramCacheKey = () => "storeys";
+  return k;
+}
+
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly drawn = new Set<() => void>();
@@ -144,6 +166,8 @@ export class Stage {
   // Where the vehicle is, seen through whatever stands before it.
   private here = new Dots({ color: "#fff", radius: 12, line: 1.1, alpha: 0.8, lift: 8e-5, depth: false });
   private reach = Infinity;
+  // Whether the corridor of the vehicle is wanted.
+  private wide = false;
   private wrecks = new Dots({ color: "#a00", radius: 3.6, alpha: 0.8, lift: 8e-5, depth: false });
   private crash = new Dots({ color: "#a00", radius: 9, line: 2, lift: 8e-5, depth: false });
 
@@ -293,6 +317,7 @@ export class Stage {
   setMap(m: Plan) {
     const old = this.map;
     this.map = m;
+    storey.value = side(m) / 65;
     // Bodies whose obstacle is the same object stay as they are: a map of thousands is edited one by one.
     const kept = new Map<object, THREE.Mesh | null>();
     if (old && old.dim === m.dim && old.area === m.area) old.obstacles.forEach((o, i) => kept.set(o, this.solids[i] ?? null));
@@ -301,7 +326,7 @@ export class Stage {
       let b = kept.get(o);
       if (b === undefined || used.has(b)) {
         const g = body(m, o);
-        b = g && new THREE.Mesh(g, new THREE.MeshLambertMaterial());
+        b = g && new THREE.Mesh(g, m.dim === 3 && o.kind === "building" ? storeys() : new THREE.MeshLambertMaterial());
         if (b) {
           b.castShadow = b.receiveShadow = true;
           const e = new THREE.EdgesGeometry(g!, 24);
@@ -444,11 +469,19 @@ export class Stage {
     this.region.material.depthTest = m.dim === 2;
     this.region.set("alpha", m.dim === 2 ? 0.7 : region.length > 5 ? 0.3 : 0.45);
     this.region.chains(region.map((c) => c.map((q) => [q[0]!, q[1]!, q[2]!, shared.clock.value])));
-    for (const b of [this.path, ...this.tiles.map((t) => t.path[1]!)]) {
-      b.set("reach", r.room ? m.vehicle.radius : 0);
-      b.set("margin", r.room ? m.vehicle.margin : 0);
-    }
+    this.wide = r.room;
+    this.corridor();
     this.draw();
+  }
+
+  // The width that the vehicle needs, on both sides of the path. From right behind the vehicle it would cover the
+  // street.
+  private corridor() {
+    const v = this.wide && !this.chase ? this.map!.vehicle : { radius: 0, margin: 0 };
+    for (const b of [this.path, ...this.tiles.map((t) => t.path[1]!)]) {
+      b.set("reach", v.radius);
+      b.set("margin", v.margin);
+    }
   }
 
   // The record of a run; step is the greatest length of a branch.
@@ -544,11 +577,12 @@ export class Stage {
   setChase(on: boolean) {
     if (on === !!this.chase) return;
     this.chase = on ? { turn: 0 } : null;
+    this.corridor();
     this.goal = null;
     if (on) {
       const m = this.map!;
-      if (this.view.free) this.view.tilt = 1.12;
-      this.view.far = Math.max(side(m) * (this.view.free ? 0.16 : 0.3), m.vehicle.radius * 26);
+      if (this.view.free) this.view.tilt = 1.3;
+      this.view.far = Math.max(side(m) * (this.view.free ? 0.045 : 0.3), m.vehicle.radius * (this.view.free ? 15 : 26));
       this.move();
       this.draw();
     } else this.fit();
@@ -657,6 +691,11 @@ export class Stage {
 
   get free() {
     return this.view.free;
+  }
+
+  // Off while something else takes the whole window: slivers of a map between panes only disturb.
+  show(on: boolean) {
+    this.renderer.domElement.style.visibility = on ? "" : "hidden";
   }
 
   insets(i: Partial<{ l: number; r: number; t: number; b: number }>) {
@@ -789,9 +828,11 @@ export class Stage {
     const [dx, dy] = [this.w / 2 - b.x - b.w / 2, this.h / 2 - b.y - b.h / 2];
     if (free) {
       const c = this.eye;
+      // From behind the vehicle a wide lens shows more of the street, and how fast it goes by.
+      c.fov = this.chase ? 64 : 32;
       c.aspect = this.w / this.h;
       c.near = far * 0.02;
-      c.far = far * 6 + 1;
+      c.far = Math.max(far * 6, this.map ? side(this.map) * 2 : 0) + 1;
       const s = Math.sin(tilt);
       const back = new THREE.Vector3(s * Math.sin(turn), -s * Math.cos(turn), Math.cos(tilt));
       let d = far;
@@ -803,8 +844,10 @@ export class Stage {
         c.near = d * 0.02;
         if (d < Math.min(far, wall * 0.9) * 0.99) this.draw();
       } else this.reach = Infinity;
+      // Behind the vehicle the camera looks ahead of it, over its back.
+      const fore = this.chase ? new THREE.Vector3(-Math.sin(turn), Math.cos(turn), 0).multiplyScalar(d * 1.6) : new THREE.Vector3();
       c.position.copy(back.multiplyScalar(d)).add(new THREE.Vector3(x, y, z));
-      c.lookAt(x, y, z);
+      c.lookAt(x + fore.x, y + fore.y, z);
       c.setViewOffset(this.w, this.h, dx, dy, this.w, this.h);
     } else {
       const c = this.flat;

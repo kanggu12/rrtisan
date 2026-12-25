@@ -348,6 +348,7 @@ export const ko: Record<string, string> = {
   "Every run as a dot, the medians with their names. Down and to the left is better.":
     "점 하나가 실행 한 번이고, 이름이 붙은 점은 중앙값입니다. 왼쪽 아래일수록 좋습니다.",
   "Cost over the search": "탐색이 진행될 때의 비용",
+  "Cost over": "비용 변화",
   "Median of all runs, with the middle half as a band. It begins where half of the runs have a path.":
     "모든 실행의 중앙값이고, 띠는 가운데 절반의 범위입니다. 실행의 절반이 경로를 찾은 시점부터 그립니다.",
   Over: "가로축",

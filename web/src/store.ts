@@ -265,7 +265,10 @@ export async function plan() {
     if (map.get() !== of) return;
     got.sort((a, b) => a.run.settings.seed - b.run.settings.seed);
     const best = got.reduce((a, b) => ((b.run.cost ?? Infinity) < (a.run.cost ?? Infinity) ? b : a));
-    runs.set([...runs.get(), ...got].slice(-600));
+    // The same run once more takes the place of the first one: only its time may differ.
+    const id = (d: Done) => d.run.hash + JSON.stringify(d.run.settings);
+    const again = new Set(got.map(id));
+    runs.set([...runs.get().filter((d) => !again.has(id(d))), ...got].slice(-600));
     moment.set(Infinity);
     clock.set(0);
     await show(best);

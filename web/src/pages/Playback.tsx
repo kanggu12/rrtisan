@@ -58,9 +58,9 @@ export function Scrub({
       <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true">
         {children}
       </svg>
-      {over}
       <div className="absolute inset-x-0 bottom-[5px] h-[2px] bg-[var(--track)]" />
       <div className="absolute bottom-[5px] left-0 h-[2px] bg-[var(--ink)]" style={{ width: `${p}%` }} />
+      {over}
       <div className="absolute bottom-0 h-3 w-[7px] -translate-x-1/2 rounded-[2px] bg-[var(--ink)]" style={{ left: `${p}%` }} />
     </div>
   );
