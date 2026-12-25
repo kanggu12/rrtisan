@@ -1,0 +1,146 @@
+// The planner and everything that can be set about it, in one pane.
+import { Play, Shuffle, Square } from "lucide-react";
+import type { Post, Settings as Set } from "../engine/types";
+import { NumberField, Segments, Select, Switch } from "../parts/controls";
+import { map, plan, planners, repeat, settings, state, stop, use, work } from "../store";
+import { num, t } from "../words";
+
+const groups: [string, string[]][] = [
+  ["Tight paths", ["contact"]],
+  ["Trees", ["rrt", "rrt-connect", "tri-rrt", "tri-rrt-connect", "rrt-star", "rrt-star-connect", "quick-rrt-star", "quick-rrt-star-connect", "informed-rrt-star"]],
+  ["Trees in space-time", ["st-rrt-star"]],
+  ["Graphs and grids", ["visibility-graph", "a-star", "theta-star", "sipp"]],
+];
+export const order = groups.flatMap((g) => g[1]);
+
+// Why a planner cannot take the map, in a few words.
+export function no(id: string, refused: Record<string, string>): string | undefined {
+  const w = refused[id];
+  if (!w) return undefined;
+  if (w.includes("flat")) return t("2D only");
+  if (w.includes("needs moving")) return t("needs motion");
+  if (w.includes("cannot plan around")) return t("no motion");
+  return t("not here");
+}
+
+export function Settings() {
+  const s = use(settings);
+  const list = use(planners);
+  const st = use(state);
+  const n = use(repeat);
+  const w = use(work);
+  const m = use(map);
+  const set = (x: Partial<Set>) => settings.set({ ...settings.get(), ...x });
+  const now = list.find((p) => p.id === s.planner);
+  const has = (k: string) => now?.uses.includes(k);
+  const v = st?.ok ? st.is.values : undefined;
+  const refused = st?.ok ? st.is.refused : {};
+  const why = refused[s.planner];
+  const field = { step: v?.step, gamma: v?.gamma, reach: v?.reach, epsilon: v?.epsilon, cell: v?.cell, speed: v?.speed };
+  return (
+    <section className="pane" aria-label={t("Planner")}>
+      <div className="pane-head">
+        <h2>{t("Planner")}</h2>
+      </div>
+      <div className="pane-body">
+        <Select
+          label={t("Planner")}
+          value={s.planner}
+          onChange={(planner) => set({ planner })}
+          options={groups.flatMap(([g, ids]) => ids.flatMap((id) => list.filter((p) => p.id === id).map((p) => ({ value: id, label: p.name, disabled: no(id, refused), group: t(g) }))))}
+        />
+        {now && (
+          <p className="mt-2 text-xs text-ink-2">
+            {t(now.idea)} <span className="text-ink-3">{now.source}</span>
+          </p>
+        )}
+
+        <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3">
+          {has("samples") && <NumberField label={t("Samples")} value={s.samples} onChange={(x) => set({ samples: x })} min={1} max={5_000_000} whole step={100} tip={t("The search ends after this many random points.")} />}
+          {has("seed") && (
+            <div data-tip={t("Equal seeds give equal runs, on every machine.")}>
+              <NumberField label={t("Seed")} value={s.seed} onChange={(x) => set({ seed: x })} min={0} max={Number.MAX_SAFE_INTEGER} whole />
+            </div>
+          )}
+          {has("step") && <NumberField label={t("Step length")} value={s.step} auto={field.step} onChange={(step) => set({ step })} min={1e-9} tip={t("The greatest length of a new branch.")} />}
+          {has("reach") && <NumberField label={t("Greatest radius")} value={s.reach} auto={field.reach} onChange={(reach) => set({ reach })} min={1e-9} tip={t("A new node looks for neighbours no farther than this.")} />}
+          {has("gamma") && <NumberField label="γ" value={s.gamma} auto={field.gamma} onChange={(gamma) => set({ gamma })} min={1e-9} tip={t("The search radius shrinks as γ (log n / n)^(1/d). The value in grey is the least that keeps RRT* optimal, and a tenth more.")} />}
+          {has("depth") && <NumberField label={t("Ancestors")} value={s.depth} onChange={(x) => set({ depth: x })} min={0} max={1000} whole tip={t("How many generations of ancestors are tried as parents. 0 tries all.")} />}
+          {has("goal_bias") && <NumberField label={t("Goal bias")} value={+(s.goal_bias * 100).toFixed(4)} onChange={(x) => set({ goal_bias: x! / 100 })} min={0} max={100} step={1} unit="%" tip={t("Share of samples that are the goal itself.")} />}
+          {has("cell") && <NumberField label={t("Cell size")} value={s.cell} auto={field.cell} onChange={(cell) => set({ cell })} min={1e-9} tip={t("Distance of the points of the grid.")} />}
+          {has("speed") && <NumberField label={t("Speed")} value={s.speed} auto={field.speed} onChange={(speed) => set({ speed })} min={1e-9} tip={t("Speed of the vehicle on the grid.")} />}
+          {has("batch") && <NumberField label={t("Candidates")} value={s.batch} onChange={(x) => set({ batch: x })} min={1} max={256} whole tip={t("Paths per round, of which the most promising is pulled tight.")} />}
+        </div>
+        <div className="mt-2">
+          {has("stop_at_goal") && <Switch label={t("Stop at the first path")} on={s.stop_at_goal} onChange={(x) => set({ stop_at_goal: x })} />}
+          {has("skip_blocked") && <Switch label={t("Skip samples inside obstacles")} on={s.skip_blocked} onChange={(x) => set({ skip_blocked: x })} />}
+          {has("informed") && s.planner !== "informed-rrt-star" && <Switch label={t("Sample only where a shorter path fits")} on={s.informed} onChange={(x) => set({ informed: x })} />}
+          {has("prove") && <Switch label={t("Prove that no path is better")} on={s.prove} onChange={(x) => set({ prove: x })} tip={t("Checks every order in which a path can touch the obstacles. This may take minutes on large maps.")} />}
+        </div>
+
+        {s.planner !== "contact" && (
+          <div className="part">
+            <h3 className="mb-2">{t("Improve the path")}</h3>
+            <Select<Post>
+              label={t("Improve the path")}
+              value={s.post}
+              onChange={(post) => set({ post })}
+              options={[
+                { value: "none", label: t("Leave it as it is") },
+                { value: "shortcut", label: t("Shortcut"), hint: "PT" },
+                { value: "midpoint", label: t("Midpoint"), hint: "PTM" },
+                { value: "bisect", label: t("Bisection"), hint: "BPTM" },
+                { value: "contact", label: t("Pull it tight") },
+              ]}
+            />
+            {["shortcut", "midpoint", "bisect"].includes(s.post) && (
+              <div className="mt-3 grid gap-3">
+                <Segments
+                  label={t("How often")}
+                  value={s.post_mode}
+                  onChange={(post_mode) => set({ post_mode })}
+                  options={[
+                    { value: "once", label: t("Once") },
+                    { value: "repeat", label: t("Repeat"), tip: t("Until nothing gets shorter.") },
+                    { value: "fine", label: t("Fine"), tip: t("Repeats also after every new corner.") },
+                  ]}
+                />
+                {s.post !== "shortcut" && <NumberField label="ε" value={s.epsilon} auto={field.epsilon} onChange={(epsilon) => set({ epsilon })} min={1e-9} tip={t("Triangles lower than this are left alone.")} />}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="pane-foot flex-col !gap-2">
+        {(why || (st && !st.ok) || (st?.ok && st.is.blocked.length > 0)) && (
+          <p className="text-xs text-bad">
+            {st && !st.ok ? t(st.fault) : why ? t(why) : st?.ok && st.is.blocked.includes("start") ? t("The start lies inside an obstacle.") : t("The goal lies inside an obstacle.")}
+          </p>
+        )}
+        <div className="flex gap-2">
+          {has("seed") && (
+            <>
+              <div className="w-[88px]" data-tip={t("Runs with seeds that follow each other. All paths are drawn, the best in gold.")}>
+                <NumberField value={n} onChange={(x) => repeat.set(x!)} min={1} max={500} whole unit={t("runs")} />
+              </div>
+              <button type="button" className="btn btn-icon" aria-label={t("Another seed")} data-tip={t("Another seed")} onClick={() => (set({ seed: s.seed + Math.max(1, n) }), void plan())} disabled={!!w || !st?.ok || !!why}>
+                <Shuffle />
+              </button>
+            </>
+          )}
+          {w ? (
+            <button type="button" className="btn flex-1" onClick={stop}>
+              <Square />
+              {w.of > 1 ? t("Stop ({0} of {1})", w.done, w.of) : Number.isFinite(w.best) ? t("Stop ({0})", num(w.best, 5)) : t("Stop")}
+            </button>
+          ) : (
+            <button type="button" className="btn btn-main flex-1" onClick={() => void plan()} disabled={!st?.ok || !!why || !m} data-tip={t("Enter")}>
+              <Play />
+              {t("Plan")}
+            </button>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

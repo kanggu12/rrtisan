@@ -1,0 +1,194 @@
+// One run from several sides: how its cost fell, how the vehicle flies the path, how near it comes to the
+// obstacles, how sharply it turns, and where the work went. The charts of the flight move the vehicle on the map.
+import { useEffect, useMemo, useState } from "react";
+import { Curves, Figure, Histogram, Scatter, Split } from "../parts/Chart";
+import { clock, colour, map, moment, show, use, type Done } from "../store";
+import { bar, stage, stride } from "../view/Canvas";
+import { moving } from "../view/shape";
+import { fixed, int, ms, num, t } from "../words";
+
+const sec = (x: number) => `${num(x, 3)}`;
+
+export function Analysis({ d, group }: { d: Done; group: Done[] }) {
+  const m = use(map);
+  const now = use(clock);
+  const at = use(moment);
+  const which = use(bar);
+  const s = use(stage);
+  const { run, trace, flight } = d;
+  const cost = run.verdict.action !== null ? t("action") : t("length");
+
+  // ---- the search
+  const search = useMemo(() => {
+    if (!trace) return null;
+    const best = trace.paths.filter((p) => p[4] === 0).map((p) => [p[2], p[3]] as [number, number]);
+    // What the planner was working on: paths while they are pulled tight or improved.
+    const work = trace.paths.filter((p) => p[4] === 2).map((p) => [p[2], p[3]] as [number, number]);
+    return best.length + work.length > 1 ? { best, work } : null;
+  }, [trace]);
+
+  // ---- the flight
+  const fly = useMemo(() => {
+    if (!flight || flight.track.length < 3) return null;
+    const p = (f: (i: number) => number | null) => flight.track.flatMap((q, i) => (f(i) === null ? [] : [[q[0]!, f(i)!] as [number, number]]));
+    return { speed: p((i) => Math.hypot(flight.track[i]![4]!, flight.track[i]![5]!, flight.track[i]![6]!)), accel: p((i) => flight.accel[i]!), near: p((i) => flight.near[i]!), height: p((i) => flight.track[i]![3]!) };
+  }, [flight]);
+  const [land, setLand] = useState<ReturnType<NonNullable<typeof s>["heights"]> | null>(null);
+  useEffect(() => {
+    setLand(m.dim === 3 && s && flight && flight.track.length > 2 ? s.heights(flight.track, 160) : null);
+  }, [m, s, flight]);
+
+  // ---- the shape of the path: by how much it turns at each corner, and where
+  const turns = useMemo(() => {
+    const p = run.path;
+    let along = 0;
+    const out: [number, number][] = [];
+    for (let i = 1; i < p.length; i++) {
+      const v = [0, 1, 2].map((k) => p[i]![k]! - p[i - 1]![k]!);
+      const l = Math.hypot(...v);
+      along += l;
+      const w = p[i + 1] && [0, 1, 2].map((k) => p[i + 1]![k]! - p[i]![k]!);
+      if (w && l > 0) out.push([along, (Math.acos(Math.max(-1, Math.min(1, (v[0]! * w[0]! + v[1]! * w[1]! + v[2]! * w[2]!) / (l * (Math.hypot(...w) || 1))))) * 180) / Math.PI]);
+    }
+    return { out, along };
+  }, [run]);
+
+  // ---- the work
+  const c = run.counts;
+  const until = c.first_ms ?? c.plan_ms;
+  const checks = useMemo(() => {
+    if (!trace) return null;
+    let free = 0;
+    const n = trace.checked.length / 2;
+    for (let i = 0; i < n; i++) free += trace.checked[i * 2 + 1]!;
+    return n ? { free, blocked: n - free } : null;
+  }, [trace]);
+
+  const seek = (x: number | null) => {
+    if (x === null) return;
+    bar.set("flight");
+    clock.set(x);
+  };
+  const time = { label: t("second"), from: 0, say: sec };
+  const live = which === "flight" ? now : undefined;
+  const solved = group.filter((g) => g.run.cost !== null);
+  return (
+    <div className="mt-4 grid gap-5">
+      {solved.length > 2 && <Repeats group={group} solved={solved} cost={cost} on={d} />}
+      {search && (
+        <Figure
+          title={t("Cost during the search")}
+          note={t("Press into the chart to go to a step.")}
+          keys={search.work.length ? [{ key: "best", name: t("best path"), color: "var(--gold)" }, { key: "work", name: t("path in progress"), color: "var(--ink-3)" }] : []}
+        >
+          <Curves
+            name={t("Cost during the search")}
+            curves={[...(search.work.length ? [{ key: "work", name: t("path in progress"), color: "var(--ink-3)", p: search.work, step: true, width: 1.5 }] : []), { key: "best", name: t("best path"), color: "var(--gold)", p: search.best, step: true }]}
+            ax={{ label: t("step"), from: 0, to: trace!.moments, say: int }}
+            ay={{ label: cost }}
+            lines={run.bound > 0 && run.bound > run.cost! * 0.8 ? [{ y: run.bound, label: t("bound {0}", num(run.bound, 5)) }] : []}
+            at={Number.isFinite(at) ? at : undefined}
+            onPick={(x) => (bar.set("search"), stride.set(Math.max(1, trace!.moments / 400)), moment.set(x >= trace!.moments ? Infinity : Math.round(x)))}
+          />
+        </Figure>
+      )}
+      {fly && fly.near.length > 0 && (
+        <Figure title={t("Distance to the nearest obstacle")} note={t("Measured from the surface of the vehicle to the drawn shapes, while it flies.")}>
+          <Curves name={t("Distance to the nearest obstacle")} height={130} curves={[{ key: "near", name: t("distance"), color: "var(--ink-2)", p: fly.near, fill: true }]} ax={time} ay={{ label: t("distance"), from: Math.min(0, ...fly.near.map((p) => p[1])) }} lines={flight!.hit ? [{ y: 0, label: t("contact") }] : []} at={live} onAt={seek} />
+        </Figure>
+      )}
+      {fly && land && (
+        <Figure title={t("Height over the ground")} keys={[{ key: "h", name: t("vehicle"), color: "var(--gold)" }, { key: "u", name: t("under it"), color: "var(--ink-3)" }, ...(land.over.length ? [{ key: "o", name: t("over it"), color: "var(--blue)" }] : [])]}>
+          <Curves
+            name={t("Height over the ground")}
+            height={140}
+            curves={[
+              { key: "u", name: t("under it"), color: "var(--ink-3)", p: land.under, fill: true, width: 1.5 },
+              ...(land.over.length ? [{ key: "o", name: t("over it"), color: "var(--blue)", p: land.over, width: 1.5, dash: true }] : []),
+              { key: "h", name: t("vehicle"), color: "var(--gold)", p: fly.height },
+            ]}
+            ax={time}
+            ay={{ label: t("height"), from: m.area[0][2] }}
+            at={live}
+            onAt={seek}
+          />
+        </Figure>
+      )}
+      {fly && (
+        <Figure title={t("Speed")}>
+          <Curves name={t("Speed")} height={120} curves={[{ key: "v", name: t("speed"), color: "var(--ink-2)", p: fly.speed }]} ax={time} ay={{ label: t("per second"), from: 0 }} lines={[{ y: m.vehicle.speed, label: t("top speed {0}", num(m.vehicle.speed, 3)) }]} at={live} onAt={seek} />
+        </Figure>
+      )}
+      {fly && (
+        <Figure title={t("Acceleration")} note={t("Corners of the path need it; a taut path has few.")}>
+          <Curves name={t("Acceleration")} height={120} curves={[{ key: "a", name: t("acceleration"), color: "var(--ink-2)", p: fly.accel }]} ax={time} ay={{ label: t("per second²"), from: 0 }} lines={[{ y: m.vehicle.accel, label: t("greatest {0}", num(m.vehicle.accel, 3)) }]} at={live} onAt={seek} />
+        </Figure>
+      )}
+      {turns.out.length > 0 && <Turns {...turns} />}
+      {(c.plan_ms > 0 || checks) && (
+        <Figure title={t("Where the work went")}>
+          <div className="grid gap-3">
+            <Split
+              name={t("Time")}
+              say={ms}
+              parts={[
+                { name: t("until the first path"), value: until, color: "var(--ink-3)" },
+                { name: t("improving it"), value: Math.max(0, c.plan_ms - until), color: "var(--p1)" },
+                { name: t("after the search"), value: c.post_ms, color: "var(--p4)" },
+              ].filter((p) => p.value > 0)}
+            />
+            {checks && (
+              <Split
+                name={t("Collision checks")}
+                say={int}
+                parts={[
+                  { name: t("lines that were free"), value: checks.free, color: "var(--ok-dot)", dark: true },
+                  { name: t("lines that were blocked"), value: checks.blocked, color: "var(--bad-dot)" },
+                ]}
+              />
+            )}
+          </div>
+        </Figure>
+      )}
+      {!moving(m) && !fly && !search && <p className="text-ink-3">{t("There is nothing to draw for this run.")}</p>}
+    </div>
+  );
+}
+
+// Angles as stems where they are on the way.
+function Turns({ out, along }: { out: [number, number][]; along: number }) {
+  const sum = out.reduce((s, p) => s + p[1], 0);
+  return (
+    <Figure title={t("Turns")} note={t("{0} corners, {1}° in all", out.length, fixed(sum, 0))}>
+      <Curves
+        name={t("Turns")}
+        height={110}
+        // A stem goes up and down again at the same place.
+        curves={[{ key: "turn", name: t("turn"), color: "var(--gold)", p: out.flatMap(([x, y]) => [[x, 0], [x, y], [x, 0]] as [number, number][]) }]}
+        ax={{ label: t("along the path"), from: 0, to: along }}
+        ay={{ label: t("degrees"), from: 0, say: (x) => `${num(x, 3)}°` }}
+      />
+    </Figure>
+  );
+}
+
+// All runs of a repetition.
+function Repeats({ group, solved, cost, on }: { group: Done[]; solved: Done[]; cost: string; on: Done }) {
+  const v = solved.map((g) => g.run.cost!);
+  return (
+    <>
+      <Figure title={t("Costs of all {0} runs", group.length)}>
+        <Histogram name={t("Costs of all {0} runs", group.length)} values={v} ax={{ label: cost }} color={colour(on.run.settings.planner)} mark={{ x: on.run.cost!, label: t("shown run") }} />
+      </Figure>
+      <Figure title={t("Time and cost of each run")} note={t("Press on a run to see it on the map.")}>
+        <Scatter
+          name={t("Time and cost of each run")}
+          height={170}
+          clouds={[{ key: "all", name: t("run"), color: colour(on.run.settings.planner), p: solved.map((g) => ({ x: g.run.counts.plan_ms + g.run.counts.post_ms, y: g.run.cost!, say: `#${g.run.settings.seed}`, pick: () => void show(g) })) }]}
+          ax={{ label: "ms", log: true }}
+          ay={{ label: cost }}
+        />
+      </Figure>
+    </>
+  );
+}

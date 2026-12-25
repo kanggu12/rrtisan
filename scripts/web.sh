@@ -1,0 +1,10 @@
+#!/bin/sh
+# Builds the engine for the browser and the web app around it.
+set -eu
+cd "$(dirname "$0")/.."
+cargo build --release -p rrtisan-wasm --target wasm32-unknown-unknown --target-dir target/wasm
+cp target/wasm/wasm32-unknown-unknown/release/rrtisan_wasm.wasm web/src/engine/rrtisan.wasm
+cd web
+[ -d node_modules ] || npm ci --no-audit --no-fund
+npx tsc --noEmit -p .
+npx vite build --logLevel warn

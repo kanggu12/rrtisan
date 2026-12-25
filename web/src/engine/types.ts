@@ -1,0 +1,82 @@
+// What goes to the engine and comes back, as crates/engine/src/api.rs and scene.rs define it.
+export type P2 = [number, number];
+export type P3 = [number, number, number];
+// x, y, z and the time.
+export type P4 = [number, number, number, number];
+
+export type Key = { t: number; by: number[] };
+export type Motion = { velocity: number[] } | { path: Key[] };
+export type Obstacle = { name?: string; kind?: string; outline?: P2[]; holes?: P2[][]; z?: P2; points?: P3[]; motion?: Motion };
+export type Map = {
+  format: "rrtmap";
+  version: 1;
+  name?: string;
+  note?: string;
+  dim: 2 | 3;
+  area: [number[], number[]];
+  duration?: number;
+  vehicle: { radius: number; speed: number; accel: number };
+  start: number[];
+  goal: number[];
+  obstacles: Obstacle[];
+};
+
+export type Post = "none" | "shortcut" | "midpoint" | "bisect" | "contact";
+export type Settings = {
+  planner: string;
+  seed: number;
+  samples: number;
+  time_ms?: number;
+  stop_at_goal: boolean;
+  step?: number;
+  gamma?: number;
+  reach?: number;
+  depth: number;
+  goal_bias: number;
+  skip_blocked: boolean;
+  informed: boolean;
+  post: Post;
+  post_mode: "once" | "repeat" | "fine";
+  epsilon?: number;
+  cell?: number;
+  speed?: number;
+  prove: boolean;
+  batch: number;
+  threads: number;
+  ranking: string;
+};
+export type Values = { step: number; gamma: number; reach: number; epsilon: number; cell: number; speed: number; pace: number };
+export type Info = { id: string; name: string; source: string; idea: string; flat: boolean; space: boolean; still: boolean; moving: boolean; uses: string[] };
+export type Verdict = { ok: boolean; fault: string; clearance: number | null; nearest: number | null; at: P4 | null; length: number; action: number | null; duration: number; top_speed: number };
+export type Run = {
+  settings: Settings;
+  values: Values;
+  map: string;
+  path: P4[];
+  raw: P4[];
+  cost: number | null;
+  bound: number;
+  gains: { samples: number; ms: number; cost: number }[];
+  counts: { samples: number; nodes: number; checks: number; first_samples: number | null; first_ms: number | null; plan_ms: number; post_ms: number };
+  verdict: Verdict;
+  note: string;
+  hash: string;
+};
+export type Inspect = { values: Values; blocked: ("start" | "goal")[]; refused: Record<string, string>; moving: boolean; bodies: number; parts: number; edges: number; floor: number };
+export type Flight = { track: number[][]; accel: number[]; near: (number | null)[]; seconds: number; off: number; clearance: number | null; closest_at: number; top_speed: number; top_accel: number; hit: boolean };
+
+// The record of a run: numbers for the graphics card, in the order of trace.rs.
+export type Trace = {
+  moments: number;
+  ends: Float32Array;
+  life: Float32Array;
+  samples: Float32Array;
+  sampled: Float32Array;
+  checks: Float32Array;
+  checked: Float32Array;
+  rings: Float32Array;
+  ringed: Float32Array;
+  points: Float32Array;
+  // Where each path begins in points, its length, moment, cost and kind (0 best, 1 candidate, 2 step).
+  paths: [number, number, number, number, number][];
+};

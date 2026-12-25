@@ -1,0 +1,354 @@
+// The state of the page in small cells. A picture of the map changes sixty times a second while something is
+// dragged or played; only what reads a cell is drawn again.
+import { useSyncExternalStore } from "react";
+import { ask, lanes } from "./engine/client";
+import type { Flight, Info, Inspect, Map, Run, Settings, Trace } from "./engine/types";
+import type { Layers } from "./view/stage";
+import { t } from "./words";
+
+export type Cell<T> = { get: () => T; set: (v: T) => void; on: (f: () => void) => () => void };
+export function cell<T>(v: T): Cell<T> {
+  const subs = new Set<() => void>();
+  return {
+    get: () => v,
+    set: (n) => {
+      if (Object.is(n, v)) return;
+      v = n;
+      subs.forEach((f) => f());
+    },
+    on: (f) => (subs.add(f), () => void subs.delete(f)),
+  };
+}
+export const use = <T>(c: Cell<T>): T => useSyncExternalStore(c.on, c.get);
+
+// Kept over a reload, if the browser lets us.
+export function kept<T>(key: string, v: T): Cell<T> {
+  try {
+    const s = localStorage.getItem(key);
+    if (s) v = typeof v === "object" && key !== "slots" ? { ...v, ...JSON.parse(s) } : JSON.parse(s);
+  } catch {
+    // The value from the program does.
+  }
+  const c = cell(v);
+  c.on(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(c.get()));
+    } catch {
+      // A private window keeps nothing.
+    }
+  });
+  return c;
+}
+
+export type Mode = "plan" | "map" | "compare";
+export const mode = cell<Mode>("plan");
+
+export const theme = cell<"dark" | "light">((document.documentElement.dataset.theme as "dark" | "light") ?? "dark");
+theme.on(() => {
+  document.documentElement.dataset.theme = theme.get();
+  try {
+    localStorage.setItem("theme", theme.get());
+  } catch {
+    // It lasts as long as the page.
+  }
+});
+
+// ---- the map
+
+export const empty = (dim: 2 | 3): Map =>
+  dim === 2
+    ? { format: "rrtmap", version: 1, dim, area: [[0, 0], [1000, 600]], vehicle: { radius: 0, speed: 200, accel: 400 }, start: [80, 300], goal: [920, 300], obstacles: [] }
+    : { format: "rrtmap", version: 1, dim, area: [[0, 0, 0], [200, 120, 60]], vehicle: { radius: 1, speed: 15, accel: 20 }, start: [12, 60, 10], goal: [188, 60, 10], obstacles: [] };
+
+export const map = cell<Map>(empty(2));
+export const picked = cell<readonly number[]>([]);
+export const undo = cell<{ past: Map[]; future: Map[] }>({ past: [], future: [] });
+// Changes since the map was last saved or opened.
+export const dirty = cell(false);
+
+let step = "";
+// Changes the map. Changes with the same name in a row are one step of undoing: a drag, or typing in one field.
+export function edit(f: (m: Map) => Map, name = "") {
+  const old = map.get();
+  const m = f(old);
+  if (m === old) return;
+  if (!name || name !== step) undo.set({ past: [...undo.get().past.slice(-199), old], future: [] });
+  step = name;
+  dirty.set(true);
+  map.set(m);
+}
+// Ends a step, at the end of a drag.
+export const seal = () => (step = "");
+
+export function open(m: Map) {
+  undo.set({ past: [], future: [] });
+  step = "";
+  picked.set([]);
+  map.set(m);
+  dirty.set(false);
+}
+
+export function back(by: -1 | 1) {
+  const { past, future } = undo.get();
+  const from = by < 0 ? past : future;
+  const m = from[from.length - 1];
+  if (!m) return;
+  const now = map.get();
+  undo.set(by < 0 ? { past: past.slice(0, -1), future: [...future, now] } : { past: [...past, now], future: future.slice(0, -1) });
+  step = "";
+  picked.set(picked.get().filter((i) => i < m.obstacles.length));
+  dirty.set(true);
+  map.set(m);
+}
+
+// ---- the planner
+
+export const planners = cell<Info[]>([]);
+void ask<{ planners: Info[] }>({ op: "planners" }).then(
+  (r) => planners.set(r.planners),
+  (e: Error) => say(e.message, true),
+);
+
+export const settings = kept<Settings>("settings", {
+  planner: "contact",
+  seed: 1,
+  samples: 2000,
+  stop_at_goal: true,
+  depth: 1,
+  goal_bias: 0.05,
+  skip_blocked: false,
+  informed: false,
+  post: "none",
+  post_mode: "repeat",
+  prove: false,
+  batch: 8,
+  threads: 0,
+  ranking: "network",
+});
+// Runs with seeds one after the other.
+export const repeat = kept("repeat", 1);
+export const live = kept("live", true);
+
+export type State = { ok: true; is: Inspect } | { ok: false; fault: string } | null;
+export const state = cell<State>(null);
+let looking = false;
+let stale = false;
+// One question at a time: while something is dragged only the latest map matters.
+async function look() {
+  stale = true;
+  if (looking) return;
+  looking = true;
+  while (stale) {
+    stale = false;
+    try {
+      const { planner, step, gamma, reach, epsilon, cell, speed } = settings.get();
+      state.set({ ok: true, is: await ask<Inspect>({ op: "inspect", map: map.get(), settings: { planner, step, gamma, reach, epsilon, cell, speed } }) });
+    } catch (e) {
+      state.set({ ok: false, fault: (e as Error).message });
+    }
+  }
+  looking = false;
+}
+map.on(() => void look());
+settings.on(() => void look());
+void look();
+
+// ---- runs
+
+export type Done = { id: number; run: Run; trace?: Trace; flight?: Flight; of: Map; group: number };
+// Results of the map as it is now, the latest last.
+export const runs = cell<Done[]>([]);
+export const shown = cell<Done | null>(null);
+export const work = cell<{ samples: number; best: number; done: number; of: number } | null>(null);
+// The moment of the search that is shown; Infinity is the finished run.
+export const moment = cell(Infinity);
+// Seconds on the way.
+export const clock = cell(0);
+export const layers = kept<Layers>("layers", { tree: true, samples: false, checks: false, radii: false, tries: false, motion: true });
+
+// Charts of the shown run instead of its numbers.
+export const charts = kept("charts", false);
+
+let stopper: AbortController | null = null;
+let ids = 0;
+let groups = 0;
+export const stop = () => stopper?.abort();
+
+// What belongs to another map is gone.
+map.on(() => {
+  stopper?.abort();
+  if (!live.get() || mode.get() !== "map") clear();
+});
+export function clear() {
+  runs.set([]);
+  shown.set(null);
+}
+
+export async function plan() {
+  stopper?.abort();
+  const mine = (stopper = new AbortController());
+  const of = map.get();
+  const set = settings.get();
+  const group = ++groups;
+  const n = usesSeed(set.planner) ? Math.max(1, repeat.get()) : 1;
+  let done = 0;
+  work.set({ samples: 0, best: Infinity, done, of: n });
+  const got: Done[] = [];
+  const one = async (i: number) => {
+    // The record of the first run comes with it; of a repetition only the paths are drawn, and the record of one
+    // is fetched when it is looked at.
+    const r = await ask<{ run: Run }>(
+      { op: "run", map: of, settings: { ...set, seed: set.seed + i, threads: n > 1 ? 1 : 0 }, trace: n === 1 },
+      { signal: mine.signal, progress: (p) => n === 1 && work.set({ ...p, best: p.best ?? Infinity, done, of: n }) },
+    );
+    got.push({ id: ++ids, run: r.run, trace: r.trace, of, group });
+    work.set({ samples: 0, best: Infinity, done: ++done, of: n });
+  };
+  try {
+    await Promise.all(Array.from({ length: n }, (_, i) => one(i)));
+    if (map.get() !== of) return;
+    got.sort((a, b) => a.run.settings.seed - b.run.settings.seed);
+    const best = got.reduce((a, b) => ((b.run.cost ?? Infinity) < (a.run.cost ?? Infinity) ? b : a));
+    runs.set([...runs.get(), ...got].slice(-600));
+    moment.set(Infinity);
+    clock.set(0);
+    await show(best);
+  } catch (e) {
+    if ((e as Error).name !== "AbortError") say((e as Error).message, true);
+  } finally {
+    if (stopper === mine) {
+      stopper = null;
+      work.set(null);
+    }
+  }
+}
+
+export const usesSeed = (id: string) => planners.get().find((p) => p.id === id)?.uses.includes("seed") ?? true;
+
+// Shows a run with its record and its flight, both of which can be had again from its settings.
+export async function show(d: Done) {
+  shown.set(d);
+  const add = (x: Partial<Done>) => {
+    const now = { ...(runs.get().find((r) => r.id === d.id) ?? d), ...x };
+    runs.set(runs.get().map((r) => (r.id === d.id ? now : r)));
+    if (shown.get()?.id === d.id) shown.set(now);
+  };
+  try {
+    if (!d.trace) add({ trace: (await ask<{ run: Run }>({ op: "run", map: d.of, settings: d.run.settings, trace: true })).trace });
+    if (!d.flight && d.run.path.length > 1) add({ flight: (await ask<{ flight: Flight }>({ op: "fly", map: d.of, path: d.run.path })).flight });
+  } catch (e) {
+    say((e as Error).message, true);
+  }
+}
+
+// Plans again on every change of the map, one run after the other and never two at once.
+export const running = cell(false);
+export async function follow() {
+  if (running.get()) return;
+  running.set(true);
+  try {
+    for (;;) {
+      const of = map.get();
+      const set = settings.get();
+      const s = state.get();
+      const no = planners.get().find((p) => p.id === set.planner) && s?.ok && s.is.refused[set.planner];
+      let got: Done | null = null;
+      if (!no)
+        try {
+          const r = await ask<{ run: Run }>({ op: "run", map: of, settings: { ...set, prove: false }, trace: false });
+          got = { id: ++ids, run: r.run, of, group: ++groups };
+        } catch {
+          // The map says itself what is wrong with it.
+        }
+      if (mode.get() !== "map" || !live.get()) break;
+      runs.set(got ? [got] : []);
+      shown.set(got);
+      if (map.get() === of) break;
+    }
+  } finally {
+    running.set(false);
+  }
+}
+map.on(() => mode.get() === "map" && live.get() && void follow());
+
+// ---- comparing
+
+// A planner keeps its colour for as long as it is chosen; more than six at once cannot be told apart by colour, so
+// the others are grey and carry their names.
+export const slots = kept<Record<string, number>>("slots", { contact: 1, "informed-rrt-star": 2, "quick-rrt-star-connect": 3, "tri-rrt-connect": 4, "rrt-connect": 5 });
+export const colour = (id: string) => (slots.get()[id] ? `var(--p${slots.get()[id]})` : "var(--ink-3)");
+export function choose(id: string, on: boolean) {
+  const c = chosen.get();
+  const list = on ? [...c.list, id] : c.list.filter((x) => x !== id);
+  const s = Object.fromEntries(Object.entries(slots.get()).filter(([k]) => list.includes(k)));
+  for (const x of list) {
+    const free = [1, 2, 3, 4, 5, 6].find((n) => !Object.values(s).includes(n));
+    if (!s[x] && free) s[x] = free;
+  }
+  slots.set(s);
+  chosen.set({ ...c, list });
+}
+
+export type Table = { planner: string; runs: Run[]; of: number };
+export const chosen = kept<{ list: string[]; seeds: number; samples: number; all: boolean; first: number }>("compare", { list: ["rrt-connect", "tri-rrt-connect", "quick-rrt-star-connect", "informed-rrt-star", "contact"], seeds: 30, samples: 2000, all: true, first: 1 });
+export const tables = cell<Table[]>([]);
+export const compared = cell<Map | null>(null);
+export const comparing = cell<{ done: number; of: number } | null>(null);
+let halt: AbortController | null = null;
+export const endCompare = () => halt?.abort();
+
+export async function compare() {
+  halt?.abort();
+  const mine = (halt = new AbortController());
+  const of = map.get();
+  const c = chosen.get();
+  const s = state.get();
+  const refused = s?.ok ? s.is.refused : {};
+  const list = planners.get().filter((p) => c.list.includes(p.id) && !refused[p.id]);
+  const rows = list.map((p) => ({ planner: p.id, runs: [] as Run[], of: p.uses.includes("seed") ? c.seeds : 1 }));
+  const jobs = rows.flatMap((r) => Array.from({ length: r.of }, (_, i) => ({ r, seed: c.first + i })));
+  // Seeds first, then planners: the picture of all of them grows at the same time.
+  jobs.sort((a, b) => a.seed - b.seed);
+  let done = 0;
+  compared.set(of);
+  tables.set(rows.map((r) => ({ ...r })));
+  comparing.set({ done, of: jobs.length });
+  let drawn = 0;
+  const draw = () => {
+    tables.set(rows.map((r) => ({ ...r, runs: [...r.runs].sort((a, b) => a.settings.seed - b.settings.seed) })));
+    comparing.set({ done, of: jobs.length });
+  };
+  const lane = async () => {
+    for (let j = jobs.shift(); j; j = jobs.shift()) {
+      const { run } = await ask<{ run: Run }>({ op: "run", map: of, settings: { ...settings.get(), planner: j.r.planner, seed: j.seed, samples: c.samples, stop_at_goal: !c.all, prove: false, threads: 1 } }, { signal: mine.signal });
+      j.r.runs.push(run);
+      done++;
+      if (performance.now() - drawn > 120) {
+        drawn = performance.now();
+        draw();
+      }
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: lanes }, lane));
+  } catch (e) {
+    jobs.length = 0;
+    if ((e as Error).name !== "AbortError") say((e as Error).message, true);
+  } finally {
+    draw();
+    if (halt === mine) {
+      halt = null;
+      comparing.set(null);
+    }
+  }
+}
+
+// ---- short messages
+
+export type Note = { id: number; text: string; bad: boolean };
+export const notes = cell<Note[]>([]);
+export function say(text: string, bad = false) {
+  const id = ++ids;
+  notes.set([...notes.get().filter((n) => n.text !== t(text)).slice(-2), { id, text: t(text), bad }]);
+  setTimeout(() => notes.set(notes.get().filter((n) => n.id !== id)), bad ? 9000 : 3500);
+}

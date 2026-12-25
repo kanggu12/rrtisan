@@ -1,0 +1,259 @@
+// The two time bars: how the search went, sample by sample, and the way of the vehicle, second by second.
+import { ChevronDown, Flag, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { Drop, NumberField, Segments } from "../parts/controls";
+import { clock, map, mode, moment, shown, use, type Done } from "../store";
+import { bar, known, stride } from "../view/Canvas";
+import { fixed, int, num, t } from "../words";
+
+// A bar over a span of time. What stands behind it is drawn by the caller in a box of 100 by 36.
+function Scrub({ at, to, onChange, label, value, children }: { at: number; to: number; onChange: (v: number) => void; label: string; value: string; children?: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const move = (e: PointerEvent) => {
+    const r = box.current!.getBoundingClientRect();
+    onChange(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * to);
+  };
+  const keys = (e: KeyboardEvent) => {
+    const by = { ArrowRight: 1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
+    if (e.key === "Home") onChange(0);
+    else if (e.key === "End") onChange(to);
+    else if (by) onChange(Math.min(to, Math.max(0, at + (by * to) / 200)));
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const p = to > 0 ? (Math.min(at, to) / to) * 100 : 0;
+  return (
+    <div
+      ref={box}
+      className="scrub min-w-24 flex-1"
+      role="slider"
+      tabIndex={0}
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={to}
+      aria-valuenow={at}
+      aria-valuetext={value}
+      onKeyDown={keys}
+      onPointerDown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), move(e))}
+      onPointerMove={(e) => e.buttons && move(e)}
+    >
+      <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true">
+        {children}
+      </svg>
+      <div className="absolute inset-x-0 bottom-[5px] h-[2px] bg-[var(--track)]" />
+      <div className="absolute bottom-[5px] left-0 h-[2px] bg-[var(--ink)]" style={{ width: `${p}%` }} />
+      <div className="absolute bottom-0 h-3 w-[7px] -translate-x-1/2 rounded-[2px] bg-[var(--ink)]" style={{ left: `${p}%` }} />
+    </div>
+  );
+}
+
+// Calls back on every picture while on, with the seconds that have passed.
+function useTicks(on: boolean, f: (dt: number) => void) {
+  const now = useRef(f);
+  now.current = f;
+  useEffect(() => {
+    if (!on) return;
+    let last = performance.now();
+    let id = requestAnimationFrame(function go(t) {
+      now.current(Math.min(0.1, (t - last) / 1000));
+      last = t;
+      id = requestAnimationFrame(go);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [on]);
+}
+
+const Key = ({ label, onClick, children, on }: { label: string; onClick: () => void; children: ReactNode; on?: boolean }) => (
+  <button type="button" className={`btn btn-quiet ${typeof children === "string" ? "!px-2" : "btn-icon"}`} aria-label={label} data-tip={label} aria-pressed={on} onClick={onClick}>
+    {children}
+  </button>
+);
+
+export function Playback() {
+  const d = use(shown);
+  const which = use(bar);
+  const m = use(map);
+  const page = use(mode);
+  const moving = (m.duration ?? 0) > 0;
+  const plan = page === "plan" && !!d;
+  if (!plan && !moving) return null;
+  // Without a run there is only the time of the map.
+  const flight = !plan || which === "flight";
+  return (
+    <div className="pane pointer-events-auto !flex-row items-center gap-3 px-3 py-2">
+      {plan && (
+        <div className="w-40 flex-none">
+          <Segments
+            label={t("Time bar")}
+            value={which}
+            onChange={(v) => bar.set(v)}
+            options={[
+              { value: "search", label: t("Search"), tip: t("How the planner searched") },
+              { value: "flight", label: moving ? t("Time") : t("Flight"), tip: moving ? t("The map and the vehicle at every second") : t("The vehicle on the path") },
+            ]}
+          />
+        </div>
+      )}
+      {flight ? <Way d={plan ? d : null} moving={moving} duration={m.duration ?? 0} /> : <Search d={d!} />}
+    </div>
+  );
+}
+
+function Search({ d }: { d: Done }) {
+  const at = use(moment);
+  const [on, setOn] = useState(false);
+  const [custom, setCustom] = useState(500);
+  const [seconds, setSeconds] = useState(6);
+  const end = d.trace?.moments ?? 0;
+  const now = Math.min(at, end);
+  const go = (v: number, by: number) => {
+    stride.set(Math.max(1, by));
+    moment.set(v >= end ? Infinity : Math.max(0, Math.round(v)));
+  };
+  // Small runs in steps that can be followed, large ones within a few seconds.
+  const exact = useRef(0);
+  useTicks(on, (dt) => {
+    const by = Math.max(end / seconds, 8 / seconds) * dt;
+    exact.current = Math.max(exact.current, now) + by;
+    if (Math.floor(exact.current) > now) go(exact.current, by * 4);
+    if (exact.current >= end) setOn(false);
+  });
+  useEffect(() => setOn(false), [d.id]);
+  const play = () => {
+    if (on) return setOn(false);
+    exact.current = now >= end ? 0 : now;
+    if (now >= end) go(0, 1);
+    setOn(true);
+  };
+  useSpace(play);
+  const step = (by: number) => {
+    setOn(false);
+    go((now >= end && by > 0 ? 0 : now) + by, by);
+  };
+  // Cost over the moments, as steps that go down.
+  const best = useMemo(() => (d.trace?.paths ?? []).filter((p) => p[4] === 0), [d.trace]);
+  const curve = useMemo(() => {
+    if (!best.length || !end) return "";
+    const [lo, hi] = [Math.min(...best.map((p) => p[3])), Math.max(...best.map((p) => p[3]))];
+    const y = (c: number) => (hi > lo ? 24 - ((c - lo) / (hi - lo)) * 20 : 14);
+    let s = "";
+    best.forEach((p, i) => (s += `${i ? `H${(p[2] / end) * 100}V` : `M${(p[2] / end) * 100} `}${y(p[3])}`));
+    return `${s}H100`;
+  }, [best, end]);
+  const cost = useMemo(() => known(d, at).cost, [d, at]);
+  const first = best[0]?.[2];
+  return (
+    <>
+      <div className="flex flex-none items-center">
+        <Key label={t("To the beginning")} onClick={() => (setOn(false), go(0, 1))}>
+          <SkipBack />
+        </Key>
+        <Key label={on ? t("Pause") : t("Play")} onClick={play}>
+          {on ? <Pause /> : <Play />}
+        </Key>
+        <Key label={t("To the end")} onClick={() => (setOn(false), go(end, 1))}>
+          <SkipForward />
+        </Key>
+        <span className="mx-1 h-5 w-px bg-line max-lg:hidden" />
+        <div className="flex max-lg:hidden">
+          {[1, 10, 100].map((n) => (
+            <Key key={n} label={n === 1 ? t("One step") : t("{0} steps", n)} onClick={() => step(n)}>{`+${n}`}</Key>
+          ))}
+          <Key label={t("{0} steps", custom)} onClick={() => step(custom)}>{`+${custom}`}</Key>
+        </div>
+        <Drop label={t("Playing")} className="btn btn-quiet btn-icon !w-6" tip={t("Step and speed")} button={<ChevronDown />}>
+          {() => (
+            <div className="grid w-52 gap-3 p-3">
+              <NumberField label={t("Own step")} value={custom} onChange={(x) => setCustom(x!)} min={1} max={5_000_000} whole />
+              <NumberField label={t("Whole search in")} value={seconds} onChange={(x) => setSeconds(x!)} min={0.5} max={600} step={1} unit="s" />
+            </div>
+          )}
+        </Drop>
+        {first !== undefined && (
+          <Key label={t("To the first path")} onClick={() => (setOn(false), go(first, 1))}>
+            <Flag />
+          </Key>
+        )}
+      </div>
+      <Scrub at={now} to={end} onChange={(v) => (setOn(false), go(v, end / 400))} label={t("Search")} value={t("Step {0} of {1}", int(now), int(end))}>
+        <path d={curve} fill="none" stroke="var(--gold)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      </Scrub>
+      <div className="mono w-32 flex-none text-right leading-4">
+        <div>{end ? `${int(now)} / ${int(end)}` : t("Loading")}</div>
+        <div className="text-gold-ink">{cost === null ? <span className="text-ink-3">{t("no path yet")}</span> : num(cost, 6)}</div>
+      </div>
+    </>
+  );
+}
+
+function Way({ d, moving, duration }: { d: Done | null; moving: boolean; duration: number }) {
+  const at = use(clock);
+  const [on, setOn] = useState(false);
+  const [rate, setRate] = useState(1);
+  const f = d?.flight;
+  const end = moving ? duration : (f?.seconds ?? 0);
+  useTicks(on, (dt) => {
+    const v = clock.get() + dt * rate;
+    clock.set(Math.min(end, v));
+    if (v >= end) setOn(false);
+  });
+  const play = () => {
+    if (!on && at >= end) clock.set(0);
+    setOn(!on);
+  };
+  useSpace(play);
+  // The speed of the vehicle behind the bar.
+  const curve = useMemo(() => {
+    if (!f || !end) return "";
+    const v = f.track.map((q) => Math.hypot(q[4]!, q[5]!, q[6]!));
+    const top = Math.max(...v, 1e-9);
+    const k = Math.max(1, Math.floor(v.length / 300));
+    return v.flatMap((x, i) => (i % k ? [] : [`${i ? "L" : "M"}${((f.track[i]![0]! / end) * 100).toFixed(2)} ${(25 - (x / top) * 20).toFixed(2)}`])).join("");
+  }, [f, end]);
+  const speed = useMemo(() => {
+    if (!f) return null;
+    const i = f.track.findIndex((q) => q[0]! >= at);
+    const q = f.track[i < 0 ? f.track.length - 1 : i]!;
+    return Math.hypot(q[4]!, q[5]!, q[6]!);
+  }, [f, at]);
+  return (
+    <>
+      <div className="flex flex-none items-center">
+        <Key label={t("To the beginning")} onClick={() => (setOn(false), clock.set(0))}>
+          <SkipBack />
+        </Key>
+        <Key label={on ? t("Pause") : t("Play")} onClick={play}>
+          {on ? <Pause /> : <Play />}
+        </Key>
+        <span className="mx-1 h-5 w-px bg-line" />
+        {[0.25, 1, 4].map((r) => (
+          <Key key={r} label={t("{0} times as fast", r)} on={rate === r} onClick={() => setRate(r)}>{`${r}×`}</Key>
+        ))}
+      </div>
+      <Scrub at={at} to={end} onChange={(v) => (setOn(false), clock.set(v))} label={t("Time")} value={`${fixed(at, 2)} s`}>
+        <path d={curve} fill="none" stroke="var(--ink-3)" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
+        {f?.clearance != null && end > 0 && <path d={`M${(f.closest_at / end) * 100} 3V28`} stroke={f.hit ? "var(--bad-dot)" : "var(--ink-3)"} strokeWidth="1.25" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />}
+      </Scrub>
+      <div className="mono w-32 flex-none text-right leading-4">
+        <div>{`${fixed(at, 2)} / ${fixed(end, 2)} s`}</div>
+        {speed !== null && <div className="text-ink-3">{`${num(speed, 3)} /s`}</div>}
+      </div>
+    </>
+  );
+}
+
+// The space bar plays, unless something that takes it has the keyboard.
+function useSpace(f: () => void) {
+  const now = useRef(f);
+  now.current = f;
+  useEffect(() => {
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== " " || (e.target as HTMLElement).closest("button, input, textarea, [role=dialog]")) return;
+      e.preventDefault();
+      now.current();
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, []);
+}

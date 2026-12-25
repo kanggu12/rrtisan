@@ -1,0 +1,588 @@
+// The tools of the map editor: what the pointer and the keys do on the map, and the handles over it.
+import { useEffect, useRef, useState } from "react";
+import type { Map, Motion, Obstacle, P2 } from "../engine/types";
+import { cell, clock, edit, kept, map, picked, seal, use } from "../store";
+import { num } from "../words";
+import { stage } from "./Canvas";
+import { box, clean, moving, offset, plan, side, span, tidy, warp } from "./shape";
+
+export type Tool = "select" | "polygon" | "box" | "round" | "start" | "goal";
+export const tool = cell<Tool>("select");
+export const magnet = kept("magnet", true);
+// Corners of the next round body; from 3 to 50, and an ellipse looks round from about 24 on.
+export const corners = kept("corners", 24);
+// From and to which height the next body of a map with height stands, as shares of the map's height.
+export const tall = kept<{ lo: number; hi: number }>("tall", { lo: 0, hi: 0.5 });
+// The obstacle whose corners are moved one by one.
+export const inside = cell<number | null>(null);
+
+type Draft = { kind: "polygon"; p: P2[]; to: P2 | null } | { kind: "box" | "round"; a: P2; b: P2 } | { kind: "frame"; a: P2; b: P2 };
+const draft = cell<Draft | null>(null);
+const guides = cell<{ x?: number; y?: number }>({});
+
+// ---- changes of the map
+
+export function add(o: Obstacle) {
+  const m = map.get();
+  edit((n) => ({ ...n, obstacles: [...n.obstacles, clean(n, o)] }));
+  picked.set([m.obstacles.length]);
+}
+
+export function change(f: (o: Obstacle, i: number) => Obstacle, name = "") {
+  const on = new Set(picked.get());
+  edit((m) => ({ ...m, obstacles: m.obstacles.map((o, i) => (on.has(i) ? f(o, i) : o)) }), name && `${name} ${picked.get().join()}`);
+}
+
+export function remove() {
+  const on = new Set(picked.get());
+  if (!on.size) return;
+  picked.set([]);
+  inside.set(null);
+  edit((m) => ({ ...m, obstacles: m.obstacles.filter((_, i) => !on.has(i)) }));
+}
+
+export function copy() {
+  const m = map.get();
+  const on = picked.get();
+  if (!on.length) return;
+  const d = side(m) * 0.02;
+  picked.set([]);
+  edit((n) => ({ ...n, obstacles: [...n.obstacles, ...on.map((i) => clean(n, warp({ ...n.obstacles[i]! }, (p) => [p[0] + d, p[1] - d])))] }));
+  picked.set(on.map((_, i) => m.obstacles.length + i));
+}
+
+// The box around the chosen obstacles where they are now.
+export function around(m: Map, on: readonly number[], time: number): [P2, P2] | null {
+  const p = on.flatMap((i) => {
+    const o = m.obstacles[i];
+    if (!o) return [];
+    const d = moving(m) ? offset(o.motion, time) : [0, 0, 0];
+    return plan(o).map((q) => [q[0] + d[0]!, q[1] + d[1]!] as P2);
+  });
+  return p.length ? box(p) : null;
+}
+
+export const shift = (o: Obstacle, dx: number, dy: number) => warp(o, (p) => [p[0] + dx, p[1] + dy]);
+const scale = (o: Obstacle, c: P2, sx: number, sy: number) => warp(o, (p) => [c[0] + (p[0] - c[0]) * sx, c[1] + (p[1] - c[1]) * sy]);
+const turn = (o: Obstacle, c: P2, a: number) => {
+  const [s, k] = [Math.sin(a), Math.cos(a)];
+  return warp(o, (p) => [c[0] + (p[0] - c[0]) * k - (p[1] - c[1]) * s, c[1] + (p[0] - c[0]) * s + (p[1] - c[1]) * k]);
+};
+
+// ---- snapping: round numbers, and the corners of other bodies
+
+export function grain(m: Map): number {
+  const x = side(m) / 200;
+  const k = 10 ** Math.floor(Math.log10(x));
+  return [1, 2, 5, 10].map((n) => n * k).find((n) => n >= x)!;
+}
+
+let lines: { x: number[]; y: number[] } = { x: [], y: [] };
+// The lines to which things are drawn while the obstacles in `out` are moved.
+function gather(out: Set<number>) {
+  const m = map.get();
+  lines = { x: [m.start[0]!, m.goal[0]!], y: [m.start[1]!, m.goal[1]!] };
+  if (m.obstacles.length > 2000) return;
+  m.obstacles.forEach((o, i) => {
+    if (out.has(i)) return;
+    const [a, b] = box(plan(o));
+    lines.x.push(a[0], b[0]);
+    lines.y.push(a[1], b[1]);
+  });
+}
+
+function snapped(p: P2, free: boolean, extra: P2[] = [p]): P2 {
+  const s = stage.get();
+  if (!s || !magnet.get() || free) return guides.set({}), p;
+  const g = grain(map.get());
+  const reach = 7 / s.scale([p[0], p[1], 0]);
+  const g2: { x?: number; y?: number } = {};
+  const r = [0, 1].map((d) => {
+    let best = Infinity;
+    let by = 0;
+    for (const e of extra)
+      for (const l of d ? lines.y : lines.x)
+        if (Math.abs(l - e[d]!) < Math.min(reach, Math.abs(best))) {
+          best = by = l - e[d]!;
+          g2[d ? "y" : "x"] = l;
+        }
+    return best < Infinity ? p[d]! + by : Math.round(p[d]! / g) * g;
+  }) as P2;
+  guides.set(g2);
+  return r;
+}
+
+const heights = (m: Map): { z?: P2 } => {
+  if (m.dim === 2) return {};
+  const [lo, hi] = [m.area[0][2]!, m.area[1][2]!];
+  const k = tall.get();
+  const r = tidy(m);
+  return { z: [r(lo + (hi - lo) * k.lo), r(lo + (hi - lo) * k.hi)] };
+};
+
+function round(a: P2, b: P2, n: number): P2[] {
+  const [c, rx, ry] = [[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], Math.abs(a[0] - b[0]) / 2, Math.abs(a[1] - b[1]) / 2];
+  // An odd one stands on a side; an even one too, so that a square is a square.
+  const from = -Math.PI / 2 + Math.PI / n;
+  return Array.from({ length: n }, (_, i) => [c[0]! + rx * Math.cos(from + (i * 2 * Math.PI) / n), c[1]! + ry * Math.sin(from + (i * 2 * Math.PI) / n)]);
+}
+
+const rect = (a: P2, b: P2): P2[] => [
+  [Math.min(a[0], b[0]), Math.min(a[1], b[1])],
+  [Math.max(a[0], b[0]), Math.min(a[1], b[1])],
+  [Math.max(a[0], b[0]), Math.max(a[1], b[1])],
+  [Math.min(a[0], b[0]), Math.max(a[1], b[1])],
+];
+
+function finish() {
+  const d = draft.get();
+  const m = map.get();
+  draft.set(null);
+  guides.set({});
+  if (!d || d.kind === "frame") return;
+  if (d.kind === "polygon") {
+    if (d.p.length < 3) return;
+    add({ outline: d.p, ...heights(m) });
+  } else {
+    // A click without a drag makes nothing.
+    if (Math.min(Math.abs(d.a[0] - d.b[0]), Math.abs(d.a[1] - d.b[1])) < side(m) * 1e-3) return;
+    add({ outline: d.kind === "box" ? rect(d.a, d.b) : round(d.a, d.b, corners.get()), ...heights(m) });
+  }
+  tool.set("select");
+}
+
+// ---- the pointer and the keys
+
+export function useHands() {
+  const s = use(stage);
+  const what = use(tool);
+  useEffect(() => {
+    if (!s) return;
+    let drag: { from: P2; at: [number, number]; old: Map; on: Set<number>; moved: boolean; end?: "start" | "goal"; toggle?: number; box: [P2, P2] | null } | null = null;
+    const square = (a: P2, b: P2): P2 => {
+      const r = Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
+      return [a[0] + Math.sign(b[0] - a[0]) * r, a[1] + Math.sign(b[1] - a[1]) * r];
+    };
+    // In steps of 45 degrees from the last corner.
+    const straight = (a: P2, b: P2): P2 => {
+      const k = Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) / (Math.PI / 4)) * (Math.PI / 4);
+      const l = (b[0] - a[0]) * Math.cos(k) + (b[1] - a[1]) * Math.sin(k);
+      return [a[0] + l * Math.cos(k), a[1] + l * Math.sin(k)];
+    };
+    const endAt = (x: number, y: number) =>
+      (["start", "goal"] as const).find((e) => {
+        const p = s.project(map.get()[e]);
+        return Math.hypot(p[0] - x, p[1] - y) < 13;
+      });
+    // A point is moved at the height at which it is.
+    const level = (e: "start" | "goal", x: number, y: number) => s.onGround(x, y, map.get().dim === 3 ? map.get()[e][2] : undefined);
+    const put = (e: "start" | "goal", p: P2, name: string) => {
+      const [lo, hi] = map.get().area;
+      const r = tidy(map.get());
+      const q = [0, 1].map((d) => r(Math.min(hi[d]!, Math.max(lo[d]!, p[d]!))));
+      edit((m) => ({ ...m, [e]: m.dim === 3 ? [...q, m[e][2]] : q }), name);
+    };
+    s.hands = {
+      cursor: what === "select" ? "default" : "crosshair",
+      down: (h) => {
+        if (what === "start" || what === "goal") {
+          gather(new Set());
+          put(what, snapped(level(what, h.x, h.y), h.alt), "");
+          tool.set("select");
+          return true;
+        }
+        if (what === "polygon") {
+          const d = draft.get();
+          gather(new Set());
+          const p = d?.kind === "polygon" ? d.p : [];
+          let q = snapped(h.ground, h.alt);
+          if (h.shift && p.length) q = straight(p[p.length - 1]!, q);
+          if (p.length > 2) {
+            const a = s.project([...p[0]!, 0]);
+            if (Math.hypot(a[0] - h.x, a[1] - h.y) < 12) return finish(), true;
+          }
+          const l = p[p.length - 1];
+          // The second click of a double click adds no corner.
+          if (l && l[0] === q[0] && l[1] === q[1]) return true;
+          draft.set({ kind: "polygon", p: [...p, q], to: null });
+          return true;
+        }
+        if (what === "box" || what === "round") {
+          gather(new Set());
+          const a = snapped(h.ground, h.alt);
+          draft.set({ kind: what, a, b: a });
+          return true;
+        }
+        const end = endAt(h.x, h.y);
+        const on = new Set(picked.get());
+        if (end) picked.set([]);
+        else if (h.body === null) {
+          if (!h.shift) picked.set([]);
+          inside.set(null);
+          draft.set({ kind: "frame", a: [h.x, h.y], b: [h.x, h.y] });
+          return true;
+        } else if (!on.has(h.body)) {
+          if (!h.shift) on.clear();
+          on.add(h.body);
+          picked.set([...on]);
+          if (inside.get() !== h.body) inside.set(null);
+        }
+        const all = new Set(end ? [] : picked.get());
+        gather(all);
+        drag = { from: end ? level(end, h.x, h.y) : h.ground, at: [h.x, h.y], old: map.get(), on: all, moved: false, end, toggle: h.shift && on.has(h.body ?? -1) && picked.get().length > 1 ? h.body! : undefined, box: around(map.get(), [...all], clock.get()) };
+        return true;
+      },
+      hover: (h) => {
+        const d = draft.get();
+        if (d?.kind === "polygon") {
+          let q = snapped(h.ground, h.alt);
+          if (h.shift) q = straight(d.p[d.p.length - 1]!, q);
+          draft.set({ ...d, to: q });
+        }
+        s.hands.cursor = what !== "select" ? "crosshair" : endAt(h.x, h.y) || h.body !== null ? "move" : "default";
+      },
+      move: (h) => {
+        const d = draft.get();
+        if (d?.kind === "frame") return draft.set({ ...d, b: [h.x, h.y] });
+        if (d?.kind === "box" || d?.kind === "round") {
+          const b = snapped(h.ground, h.alt);
+          return draft.set({ ...d, b: h.shift ? square(d.a, b) : b });
+        }
+        if (!drag) return;
+        // A hand that shakes while it clicks moves nothing.
+        if (!drag.moved && Math.hypot(h.x - drag.at[0], h.y - drag.at[1]) < 4) return;
+        drag.moved = true;
+        if (drag.end) return put(drag.end, snapped(level(drag.end, h.x, h.y), h.alt), "end");
+        let [dx, dy] = [h.ground[0] - drag.from[0], h.ground[1] - drag.from[1]];
+        if (h.shift) Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0);
+        const b = drag.box!;
+        const a: P2 = [b[0][0] + dx, b[0][1] + dy];
+        const q = snapped(a, h.alt, [a, [b[1][0] + dx, b[1][1] + dy]]);
+        [dx, dy] = [h.shift && !dx ? 0 : q[0] - b[0][0], h.shift && !dy ? 0 : q[1] - b[0][1]];
+        const { old, on } = drag;
+        edit((m) => ({ ...m, obstacles: old.obstacles.map((o, i) => (on.has(i) ? clean(m, shift(o, dx, dy)) : o)) }), "drag");
+      },
+      up: () => {
+        const d = draft.get();
+        if (d?.kind === "frame") {
+          draft.set(null);
+          const m = map.get();
+          const [a, b] = box([d.a, d.b]);
+          if (b[0] - a[0] > 4 || b[1] - a[1] > 4) {
+            const hit = m.obstacles.flatMap((o, i) => {
+              const f = moving(m) ? offset(o.motion, clock.get()) : [0, 0, 0];
+              const z = span(m, o);
+              const seen = plan(o).some((p) => z.some((h) => {
+                const q = s.project([p[0] + f[0]!, p[1] + f[1]!, m.dim === 3 ? h + f[2]! : 0]);
+                return q[0] >= a[0] && q[0] <= b[0] && q[1] >= a[1] && q[1] <= b[1];
+              }));
+              return seen ? [i] : [];
+            });
+            picked.set([...new Set([...picked.get(), ...hit])]);
+          }
+        } else if (d?.kind === "box" || d?.kind === "round") finish();
+        else if (drag && !drag.moved && drag.toggle !== undefined) picked.set(picked.get().filter((i) => i !== drag!.toggle));
+        drag = null;
+        guides.set({});
+        seal();
+      },
+      twice: (h) => {
+        if (what === "polygon") return finish();
+        if (h.body !== null && map.get().obstacles[h.body]?.outline) {
+          picked.set([h.body]);
+          inside.set(h.body);
+        }
+      },
+    };
+    if (what !== "select") {
+      inside.set(null);
+      picked.set([]);
+    }
+    return () => {
+      s.hands = {};
+      draft.set(null);
+      guides.set({});
+    };
+  }, [s, what]);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest("input, textarea, [role=dialog], [role=listbox]")) return;
+      const k = e.key.toLowerCase();
+      const cmd = e.ctrlKey || e.metaKey;
+      const m = map.get();
+      const on = picked.get();
+      const d = draft.get();
+      const done = () => e.preventDefault();
+      if (k === "escape") return void (d ? draft.set(null) : inside.get() !== null ? inside.set(null) : tool.get() !== "select" ? tool.set("select") : picked.set([]));
+      if (d?.kind === "polygon") {
+        if (k === "enter") return done(), finish();
+        if (k === "backspace") return done(), draft.set(d.p.length > 1 ? { ...d, p: d.p.slice(0, -1) } : null);
+      }
+      if (cmd && k === "a") return done(), picked.set(m.obstacles.map((_, i) => i));
+      if (cmd && k === "d") return done(), copy();
+      const n = ["select", "polygon", "box", "round", "start", "goal"][+k - 1];
+      if (n && !cmd) return tool.set(n as Tool);
+      if (!on.length) return;
+      if (k === "delete" || k === "backspace") return done(), remove();
+      // The keys that shape what is chosen: one step, and with Shift twenty.
+      const f = e.shiftKey ? 20 : 1;
+      const by = grain(m) * f;
+      const c = around(m, on, 0)!;
+      const mid: P2 = [(c[0][0] + c[1][0]) / 2, (c[0][1] + c[1][1]) / 2];
+      const [w, h] = [c[1][0] - c[0][0], c[1][1] - c[0][1]];
+      const move = { w: [0, 1], a: [-1, 0], s: [0, -1], d: [1, 0], arrowup: [0, 1], arrowleft: [-1, 0], arrowdown: [0, -1], arrowright: [1, 0] }[k];
+      // Growing by a length, and never to nothing.
+      const grow = (x: number, y: number) => change((o) => clean(m, scale(o, mid, Math.max(0.01, (w + x) / (w || 1)), Math.max(0.01, (h + y) / (h || 1)))), "grow");
+      if (move && cmd && k.length === 1) grow(move[0]! ? move[0]! * by : 0, move[1]! ? move[1]! * by : 0);
+      else if (cmd) return;
+      else if (move) change((o) => clean(m, shift(o, move[0]! * by, move[1]! * by)), "move");
+      else if (k === "q" || k === "e") change((o) => clean(m, turn(o, mid, ((k === "q" ? 1 : -1) * Math.PI * f) / 180)), "turn");
+      else if (k === "z" || k === "x") grow(k === "x" ? by : -by, 0);
+      else if (k === "r" || k === "f") grow(0, k === "r" ? by : -by);
+      else if (k === "n" || k === "m") {
+        const q = ((k === "m" ? 1 : -1) * by) / Math.max(w, h);
+        change((o) => clean(m, scale(o, mid, Math.max(0.01, 1 + q), Math.max(0.01, 1 + q))), "grow");
+      } else return;
+      done();
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, []);
+}
+
+// ---- what lies over the map
+
+const at = (p: P2[]) => p.map((q) => q.join()).join(" ");
+
+export function Handles() {
+  const s = use(stage);
+  const m = use(map);
+  const on = use(picked);
+  const d = use(draft);
+  const g = use(guides);
+  const time = use(clock);
+  const deep = use(inside);
+  const what = use(tool);
+  const [, redraw] = useState(0);
+  const grab = useRef<((e: PointerEvent) => void) | null>(null);
+  useEffect(() => {
+    if (!s) return;
+    const f = () => redraw((n) => n + 1);
+    s.drawn.add(f);
+    return () => void s.drawn.delete(f);
+  }, [s]);
+  if (!s) return null;
+
+  // A handle gets the pointer until it is released; what it does is told where the pointer is.
+  const hold = (f: (e: PointerEvent, x: number, y: number) => void) => (e: React.PointerEvent) => {
+    if (e.button) return;
+    e.stopPropagation();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    grab.current = (n) => f(n, n.clientX, n.clientY);
+    const move = (n: Event) => grab.current?.(n as PointerEvent);
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      guides.set({});
+      seal();
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("lostpointercapture", up, { once: true });
+  };
+  const first = on.length === 1 ? m.obstacles[on[0]!] : undefined;
+  const b = what === "select" && deep === null ? around(m, on, time) : null;
+  const top = m.dim === 3 && on.length ? Math.max(...on.map((i) => (m.obstacles[i] ? span(m, m.obstacles[i]!)[1] : 0))) : 0;
+  const see = (p: P2, z = top): P2 => s.project([p[0], p[1], m.dim === 3 ? z : 0]);
+  const ground = (x: number, y: number) => s.onGround(x, y, m.dim === 3 ? top : undefined);
+
+  const stretch = (i: number, j: number) =>
+    hold((() => {
+      const old = map.get();
+      const c = around(old, on, 0)!;
+      const now = around(old, on, time)!;
+      gather(new Set(on));
+      // The opposite side stays.
+      const from: P2 = [i > 0 ? c[0][0] : c[1][0], j > 0 ? c[0][1] : c[1][1]];
+      const far: P2 = [now[0][0] - c[0][0], now[0][1] - c[0][1]];
+      const [w, h] = [c[1][0] - c[0][0], c[1][1] - c[0][1]];
+      return (e: PointerEvent, x: number, y: number) => {
+        const q = snapped(ground(x, y), e.altKey);
+        const least = side(old) * 1e-3;
+        let sx = i ? Math.max(least, i * (q[0] - far[0] - from[0])) / (w || 1) : 1;
+        let sy = j ? Math.max(least, j * (q[1] - far[1] - from[1])) / (h || 1) : 1;
+        if (e.shiftKey && i && j) sx = sy = Math.max(sx, sy);
+        edit((n) => ({ ...n, obstacles: old.obstacles.map((o, k) => (on.includes(k) ? clean(n, scale(o, from, sx, sy)) : o)) }), "stretch");
+      };
+    })());
+  const rotate = hold((() => {
+    const old = map.get();
+    const c = around(old, on, 0) ?? [[0, 0], [0, 0]];
+    const now = around(old, on, time) ?? c;
+    const mid: P2 = [(c[0][0] + c[1][0]) / 2, (c[0][1] + c[1][1]) / 2];
+    const here: P2 = [(now[0][0] + now[1][0]) / 2, (now[0][1] + now[1][1]) / 2];
+    return (e: PointerEvent, x: number, y: number) => {
+      const q = ground(x, y);
+      let a = Math.atan2(q[1] - here[1], q[0] - here[0]) - Math.PI / 2;
+      const step = Math.PI / (e.shiftKey ? 12 : 180);
+      if (!e.altKey) a = Math.round(a / step) * step;
+      edit((n) => ({ ...n, obstacles: old.obstacles.map((o, k) => (on.includes(k) ? clean(n, turn(o, mid, a)) : o)) }), "turn");
+    };
+  })());
+  const lift = hold((() => {
+    const old = map.get();
+    return (_: PointerEvent, __: number, y: number) => {
+      const p: P2 = b ? [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2] : [0, 0];
+      const [lo, hi] = [old.area[0][2]!, old.area[1][2]!];
+      const [low, high] = [s.project([...p, lo])[1], s.project([...p, hi])[1]];
+      const z = lo + ((y + 26 - low) / (high - low)) * (hi - lo);
+      const r = magnet.get() ? (x: number) => Math.round(x / grain(old)) * grain(old) : tidy(old);
+      edit((n) => ({ ...n, obstacles: n.obstacles.map((o, k) => (on.includes(k) && o.outline ? { ...o, z: [span(old, o)[0], Math.max(span(old, o)[0] + side(old) * 1e-3, Math.min(hi, r(z)))] } : o)) }), "lift");
+    };
+  })());
+
+  const ring = deep !== null ? m.obstacles[deep] : undefined;
+  const rings = ring ? [ring.outline ?? [], ...(ring.holes ?? [])] : [];
+  const deepOff = ring && moving(m) ? offset(ring.motion, time) : [0, 0, 0];
+  const setRing = (r: number, f: (p: P2[]) => P2[], name: string) =>
+    edit((n) => ({ ...n, obstacles: n.obstacles.map((o, i) => (i !== deep ? o : r === 0 ? { ...o, outline: f(o.outline!) } : { ...o, holes: o.holes!.map((h, k) => (k === r - 1 ? f(h) : h)) })) }), name);
+  const corner = (r: number, i: number, fresh?: boolean) =>
+    hold((() => {
+      let made = !fresh;
+      return (e: PointerEvent, x: number, y: number) => {
+        gather(new Set());
+        const q = snapped(ground(x, y), e.altKey);
+        const v: P2 = [tidy(m)(q[0] - deepOff[0]!), tidy(m)(q[1] - deepOff[1]!)];
+        setRing(r, (p) => (made ? p.map((c, k) => (k === i ? v : c)) : [...p.slice(0, i), v, ...p.slice(i)]), "corner");
+        made = true;
+      };
+    })());
+
+  // The way of a moving obstacle: one handle where a straight motion ends, or one for every waypoint.
+  const mo: Motion | undefined = moving(m) && first ? first.motion : undefined;
+  const c0 = first && box(plan(first));
+  const mid: P2 = c0 ? [(c0[0][0] + c0[1][0]) / 2, (c0[0][1] + c0[1][1]) / 2] : [0, 0];
+  const zmid = first && m.dim === 3 ? (span(m, first)[0] + span(m, first)[1]) / 2 : 0;
+  const keys = !mo ? [] : "velocity" in mo ? [{ t: m.duration!, by: offset(mo, m.duration!) }] : mo.path;
+  const way = (i: number) =>
+    hold((_, x, y) => {
+      const k = keys[i]!;
+      const z = zmid + (k.by[2] ?? 0);
+      const q = s.onGround(x, y, m.dim === 3 ? z : undefined);
+      const r = magnet.get() ? (v: number) => Math.round(v / grain(m)) * grain(m) : tidy(m);
+      const by = [r(q[0] - mid[0]), r(q[1] - mid[1])];
+      const fix = (v: number) => +v.toPrecision(9);
+      change((o) => {
+        if (!o.motion) return o;
+        const more = m.dim === 3 ? [k.by[2] ?? 0] : [];
+        if ("velocity" in o.motion) return { ...o, motion: { velocity: [...by, ...more].map((v) => fix(v / m.duration!)) } };
+        return { ...o, motion: { path: o.motion.path.map((w, j) => (j === i ? { ...w, by: [...by, ...more] } : w)) } };
+      }, "way");
+    });
+
+  const size = b && [b[1][0] - b[0][0], b[1][1] - b[0][1]];
+  const line = "fill-none stroke-[var(--accent)]";
+  const knob = "pointer-events-auto fill-[var(--panel)] stroke-[var(--accent)] stroke-[1.5]";
+  return (
+    <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+      {g.x !== undefined && <polyline className={line} strokeDasharray="4 4" points={at([see([g.x, m.area[0][1]!], 0), see([g.x, m.area[1][1]!], 0)])} />}
+      {g.y !== undefined && <polyline className={line} strokeDasharray="4 4" points={at([see([m.area[0][0]!, g.y], 0), see([m.area[1][0]!, g.y], 0)])} />}
+
+      {b && (
+        <>
+          <polygon className={line} strokeWidth="1" strokeDasharray="3 3" points={at(rect(b[0], b[1]).map((p) => see(p)))} />
+          {[-1, 0, 1].flatMap((i) =>
+            [-1, 0, 1].map((j) => {
+              if (!i && !j) return null;
+              const p = see([b[i < 0 ? 0 : 1][0] * (i ? 1 : 0.5) + (i ? 0 : b[0][0] * 0.5), b[j < 0 ? 0 : 1][1] * (j ? 1 : 0.5) + (j ? 0 : b[0][1] * 0.5)]);
+              // On a thin body the handles of the short sides would lie over each other.
+              const [w, h] = [see(b[1])[0] - see(b[0])[0], see(b[0])[1] - see(b[1])[1]];
+              if (!s.free && ((!i && w < 36) || (!j && h < 36))) return null;
+              const cur = !i ? "ns-resize" : !j ? "ew-resize" : i * j > 0 ? "nesw-resize" : "nwse-resize";
+              return <rect key={`${i}${j}`} className={knob} style={{ cursor: cur }} x={p[0] - 4} y={p[1] - 4} width="8" height="8" onPointerDown={stretch(i, j)} />;
+            }),
+          )}
+          {(() => {
+            const q = see([(b[0][0] + b[1][0]) / 2, b[1][1]]);
+            const c = see([(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2]);
+            return (
+              <>
+                {!s.free && <path className={line} d={`M${q[0]} ${q[1] - 5}V${q[1] - 20}`} />}
+                <circle className={knob} style={{ cursor: "grab" }} cx={q[0]} cy={q[1] - 25} r="5" onPointerDown={rotate} />
+                {s.free && m.dim === 3 && (
+                  <g style={{ cursor: "ns-resize" }} className="pointer-events-auto" onPointerDown={lift}>
+                    <path className={line} d={`M${c[0]} ${c[1]}V${c[1] - 20}`} strokeWidth="1.5" />
+                    <path className="fill-[var(--accent)]" d={`M${c[0] - 6} ${c[1] - 20}h12l-6 -9z`} />
+                    <rect className="fill-transparent" x={c[0] - 10} y={c[1] - 32} width="20" height="34" />
+                  </g>
+                )}
+                {size && (
+                  <text className="fill-[var(--ink)] font-mono text-[11px]" x={see([(b[0][0] + b[1][0]) / 2, b[0][1]])[0]} y={see([(b[0][0] + b[1][0]) / 2, b[0][1]])[1] + 20} textAnchor="middle" paintOrder="stroke" stroke="var(--desk)" strokeWidth="3">
+                    {`${num(size[0], 4)} × ${num(size[1], 4)}`}
+                  </text>
+                )}
+              </>
+            );
+          })()}
+        </>
+      )}
+
+      {rings.map((r, k) =>
+        r.map((p, i) => {
+          const q = r[(i + 1) % r.length]!;
+          const go = (v: P2): P2 => see([v[0] + deepOff[0]!, v[1] + deepOff[1]!], ring ? span(m, ring)[1] : 0);
+          const [a, c] = [go(p), go([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2])];
+          return (
+            <g key={`${k} ${i}`}>
+              <circle className="pointer-events-auto fill-[var(--accent)] opacity-55 hover:opacity-100" cx={c[0]} cy={c[1]} r="3" onPointerDown={corner(k, i + 1, true)} />
+              <rect
+                className={knob}
+                style={{ cursor: "move" }}
+                x={a[0] - 4.5}
+                y={a[1] - 4.5}
+                width="9"
+                height="9"
+                onPointerDown={(e) => (e.altKey && r.length > 3 ? (e.stopPropagation(), setRing(k, (x) => x.filter((_, j) => j !== i), "")) : corner(k, i)(e))}
+              />
+            </g>
+          );
+        }),
+      )}
+
+      {what === "select" &&
+        keys.map((k, i) => {
+          const p = s.project([mid[0] + k.by[0]!, mid[1] + k.by[1]!, m.dim === 3 ? zmid + (k.by[2] ?? 0) : 0]);
+          return (
+            <g key={i} style={{ cursor: "move" }} className="pointer-events-auto" onPointerDown={way(i)}>
+              <path d={`M${p[0]} ${p[1] - 7}l7 7-7 7-7-7z`} className="fill-[var(--blue)] stroke-[var(--panel)] stroke-[1.5]" />
+              <text x={p[0] + 11} y={p[1] + 4} className="fill-[var(--ink)] font-mono text-[11px]" paintOrder="stroke" stroke="var(--desk)" strokeWidth="3">{`${num(k.t, 3)} s`}</text>
+            </g>
+          );
+        })}
+
+      {d?.kind === "frame" && <rect className="fill-[var(--accent-soft)] stroke-[var(--accent)]" x={Math.min(d.a[0], d.b[0])} y={Math.min(d.a[1], d.b[1])} width={Math.abs(d.a[0] - d.b[0])} height={Math.abs(d.a[1] - d.b[1])} />}
+      {(d?.kind === "box" || d?.kind === "round") && (
+        <>
+          <polygon className="fill-[var(--accent-soft)] stroke-[var(--accent)] stroke-[1.5]" points={at((d.kind === "box" ? rect(d.a, d.b) : round(d.a, d.b, corners.get())).map((p) => see(p, 0)))} />
+          <Tag p={see(d.b, 0)} text={`${num(Math.abs(d.a[0] - d.b[0]), 4)} × ${num(Math.abs(d.a[1] - d.b[1]), 4)}`} />
+        </>
+      )}
+      {d?.kind === "polygon" && (
+        <>
+          <polyline className="fill-[var(--accent-soft)] stroke-[var(--accent)] stroke-[1.5]" points={at([...d.p, ...(d.to ? [d.to] : [])].map((p) => see(p, 0)))} />
+          {d.p.map((p, i) => {
+            const q = see(p, 0);
+            return <circle key={i} className={knob} cx={q[0]} cy={q[1]} r={i ? 3 : 5} />;
+          })}
+          {d.to && <Tag p={see(d.to, 0)} text={`${num(Math.hypot(d.to[0] - d.p[d.p.length - 1]![0], d.to[1] - d.p[d.p.length - 1]![1]), 4)}`} />}
+        </>
+      )}
+    </svg>
+  );
+}
+
+const Tag = ({ p, text }: { p: P2; text: string }) => (
+  <text x={p[0] + 14} y={p[1] + 20} className="fill-[var(--ink)] font-mono text-[11px]" paintOrder="stroke" stroke="var(--desk)" strokeWidth="3">
+    {text}
+  </text>
+);

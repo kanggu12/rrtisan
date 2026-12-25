@@ -3,8 +3,10 @@
 use clap::Args;
 use rrtisan_engine::api::call_bytes;
 use rust_embed::RustEmbed;
+use std::collections::HashMap;
 use std::io::{Cursor, Read};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tiny_http::{Header, Method, Request, Response, Server};
 
@@ -21,6 +23,9 @@ pub struct Serve {
     #[arg(long)]
     no_open: bool,
 }
+
+/// Runs in progress by the name that the page gave them, with the word to end them.
+static RUNS: Mutex<Option<HashMap<String, Arc<AtomicBool>>>> = Mutex::new(None);
 
 const PORT: u16 = 8797;
 /// The greatest request: a picture of 64 million pixels with room to spare.
@@ -71,11 +76,23 @@ fn answer(mut r: Request, port: u16) {
         let _ = r.respond(Response::from_string("this address is not served").with_status_code(403));
         return;
     }
-    let path = r.url().split('?').next().unwrap_or("/").to_string();
+    let (path, query) = r.url().split_once('?').map_or((r.url().to_string(), String::new()), |(p, q)| (p.to_string(), q.to_string()));
+    if path == "/api/stop" && *r.method() == Method::Post {
+        if let Some(stop) = RUNS.lock().ok().as_mut().and_then(|m| m.get_or_insert_default().get(&query).cloned()) {
+            stop.store(true, Ordering::Relaxed);
+        }
+        let _ = r.respond(Response::empty(204));
+        return;
+    }
     if path == "/api" {
         if *r.method() != Method::Post {
             let _ = r.respond(Response::from_string("the API takes POST").with_status_code(405));
             return;
+        }
+        let name = get("X-Run").filter(|n| n.len() < 64);
+        let stop = Arc::new(AtomicBool::new(false));
+        if let (Some(n), Ok(mut m)) = (&name, RUNS.lock()) {
+            m.get_or_insert_default().insert(n.clone(), stop.clone());
         }
         let mut body = Vec::new();
         if r.as_reader().take(MOST + 1).read_to_end(&mut body).is_err() || body.len() as u64 > MOST {
@@ -91,7 +108,10 @@ fn answer(mut r: Request, port: u16) {
             body = b;
         }
         // A planner that breaks takes its request with it and not the server.
-        let out = std::panic::catch_unwind(|| call_bytes(&body, &|| t.elapsed().as_secs_f64() * 1e3, &|_| true));
+        let out = std::panic::catch_unwind(|| call_bytes(&body, &|| t.elapsed().as_secs_f64() * 1e3, &|_| !stop.load(Ordering::Relaxed)));
+        if let (Some(n), Ok(mut m)) = (&name, RUNS.lock()) {
+            m.get_or_insert_default().remove(n);
+        }
         let Ok(mut out) = out else {
             let _ = r.respond(Response::from_string("{\"error\":\"the planner failed\"}").with_status_code(500));
             return;

@@ -11,3 +11,6 @@
 /scratch/
 *.swp
 .DS_Store
+/web/src/engine/rrtisan.wasm
+/test/ui/node_modules
+/test/ui/shots

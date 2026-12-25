@@ -1,0 +1,348 @@
+// The panes of the map editor: the map as a whole on the left, its obstacles on the right.
+import { Circle, Combine, Copy, Flag, Magnet, MapPin, MousePointer2, Pentagon, Plus, Redo2, Scissors, Square, Trash2, Undo2, X } from "lucide-react";
+import { useMemo, useRef, type ReactNode } from "react";
+import { ask } from "../engine/client";
+import type { Key, Map, Obstacle, P2 } from "../engine/types";
+import { Drop, NumberField, Segments, Switch, TextField } from "../parts/controls";
+import { back, clock, edit, live, map, picked, planners, running, say, seal, settings, shown, state, undo, use } from "../store";
+import { change, copy, corners, Handles, inside, magnet, remove, shift, tall, tool, useHands, type Tool } from "../view/Hands";
+import { stage } from "../view/Canvas";
+import { area, box, clean, moving, offset, plan, side, span, tidy } from "../view/shape";
+import { ms, num, t } from "../words";
+
+export function EditorLayer() {
+  useHands();
+  return <Handles />;
+}
+
+// ---- the tools over the map
+
+export function Tools() {
+  const now = use(tool);
+  const { past, future } = use(undo);
+  const on = use(magnet);
+  const n = use(corners);
+  const h = use(tall);
+  const m = use(map);
+  const one = (id: Tool, icon: ReactNode, label: string, key: number) => (
+    <button key={id} type="button" className="btn btn-quiet btn-icon" aria-label={label} aria-pressed={now === id} data-tip={`${label} (${key})`} onClick={() => tool.set(id)}>
+      {icon}
+    </button>
+  );
+  const line = <span className="mx-1 h-5 w-px bg-line" />;
+  return (
+    <div className="pane !flex-row items-center p-1" role="toolbar" aria-label={t("Tools")}>
+      {one("select", <MousePointer2 />, t("Select and move"), 1)}
+      {one("polygon", <Pentagon />, t("Polygon"), 2)}
+      {one("box", <Square />, t("Rectangle"), 3)}
+      {one("round", <Circle />, t("Regular polygon or ellipse"), 4)}
+      {one("start", <MapPin />, t("Place the start"), 5)}
+      {one("goal", <Flag />, t("Place the goal"), 6)}
+      {(now === "round" || (m.dim === 3 && now !== "select" && now !== "start" && now !== "goal")) && (
+        <>
+          {line}
+          <Drop label={t("Next obstacle")} className="btn btn-quiet !px-2" button={<span className="mono">{now === "round" ? t("{0} corners", n) : `${num(h.lo * 100, 3)}–${num(h.hi * 100, 3)} %`}</span>}>
+            {() => (
+              <div className="grid w-56 grid-cols-2 gap-3 p-3">
+                {now === "round" && <NumberField wide label={t("Corners")} value={n} onChange={(x) => corners.set(x!)} min={3} max={50} whole />}
+                {m.dim === 3 && (
+                  <>
+                    <NumberField label={t("From")} value={+(h.lo * 100).toFixed(3)} onChange={(x) => tall.set({ ...h, lo: x! / 100 })} min={0} max={99} step={5} unit="%" />
+                    <NumberField label={t("To height")} value={+(h.hi * 100).toFixed(3)} onChange={(x) => tall.set({ ...h, hi: Math.max(h.lo + 0.001, x! / 100) })} min={0.1} max={100} step={5} unit="%" />
+                  </>
+                )}
+              </div>
+            )}
+          </Drop>
+        </>
+      )}
+      {line}
+      <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Snap")} aria-pressed={on} data-tip={t("Snap to round numbers and to other obstacles. Alt switches it off for a moment.")} onClick={() => magnet.set(!on)}>
+        <Magnet />
+      </button>
+      <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Undo")} data-tip={t("Undo (Ctrl Z)")} disabled={!past.length} onClick={() => back(-1)}>
+        <Undo2 />
+      </button>
+      <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Redo")} data-tip={t("Redo (Ctrl Shift Z)")} disabled={!future.length} onClick={() => back(1)}>
+        <Redo2 />
+      </button>
+    </div>
+  );
+}
+
+// ---- the map as a whole
+
+export function MapPane() {
+  const m = use(map);
+  const st = use(state);
+  const on = use(live);
+  const d = use(shown);
+  const busy = use(running);
+  const set = use(settings);
+  const name = use(planners).find((p) => p.id === set.planner)?.name ?? "";
+  const [lo, hi] = m.area;
+  const three = m.dim === 3;
+  const size = (i: number, x: number) => edit((n) => ({ ...n, area: [n.area[0], n.area[1].map((v, k) => (k === i ? n.area[0][k]! + x : v))] }), `size${i}`);
+  const put = (e: "start" | "goal", i: number, x: number) => edit((n) => ({ ...n, [e]: n[e].map((v, k) => (k === i ? x : v)) }), `${e}${i}`);
+  const car = (k: "radius" | "speed" | "accel", x: number) => edit((n) => ({ ...n, vehicle: { ...n.vehicle, [k]: x } }), k);
+  const point = (e: "start" | "goal", label: string) => (
+    <div>
+      <div className="label">{label}</div>
+      <div className={`grid gap-2 ${three ? "grid-cols-3" : "grid-cols-2"}`} onBlur={seal}>
+        {m[e].map((v, i) => (
+          <NumberField key={i} value={v} onChange={(x) => put(e, i, x!)} min={lo[i]} max={hi[i]} unit={"xyz"[i]} />
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <section className="pane" aria-label={t("Map")}>
+      <div className="pane-head">
+        <h2>{t("Map")}</h2>
+      </div>
+      <div className="pane-body grid gap-3" onBlur={seal}>
+        <TextField label={t("Name")} value={m.name ?? ""} onChange={(v) => edit((n) => ({ ...n, name: v }), "name")} />
+        <div className={`grid gap-3 ${three ? "grid-cols-3" : "grid-cols-2"}`}>
+          <NumberField label={t("Width")} value={hi[0]! - lo[0]!} onChange={(x) => size(0, x!)} min={1e-6} max={1e7} />
+          <NumberField label={t("Depth")} value={hi[1]! - lo[1]!} onChange={(x) => size(1, x!)} min={1e-6} max={1e7} />
+          {three && <NumberField label={t("Height")} value={hi[2]! - lo[2]!} onChange={(x) => size(2, x!)} min={1e-6} max={1e7} />}
+        </div>
+        {point("start", t("Start"))}
+        {point("goal", t("Goal"))}
+        <div className="part !mt-1 grid gap-3">
+          <Switch label={t("Obstacles move")} on={moving(m)} onChange={(v) => (clock.set(0), edit((n) => ({ ...n, duration: v ? 10 : undefined })))} />
+          {moving(m) && <NumberField label={t("Time from start to goal")} value={m.duration} onChange={(x) => edit((n) => ({ ...n, duration: x }), "time")} min={0.01} max={1e5} unit="s" />}
+        </div>
+        <div className="part !mt-1">
+          <h3 className="mb-2">{t("Vehicle")}</h3>
+          <div className="grid grid-cols-3 gap-3">
+            <NumberField label={t("Radius")} value={m.vehicle.radius} onChange={(x) => car("radius", x!)} min={0} max={1e6} />
+            <NumberField label={t("Top speed")} value={m.vehicle.speed} onChange={(x) => car("speed", x!)} min={1e-6} max={1e7} />
+            <NumberField label={t("Acceleration")} value={m.vehicle.accel} onChange={(x) => car("accel", x!)} min={1e-6} max={1e7} />
+          </div>
+        </div>
+      </div>
+      <div className="pane-foot flex-col !gap-1">
+        <Switch label={t("Plan while editing")} on={on} onChange={(v) => (live.set(v), v ? edit((n) => ({ ...n })) : shown.set(null))} tip={t("After every change {0} plans again.", name)} />
+        <p className={`min-h-4 text-xs ${st && !st.ok ? "text-bad" : "text-ink-3"}`}>
+          {st && !st.ok
+            ? t(st.fault)
+            : st?.ok && st.is.blocked.length
+              ? st.is.blocked.includes("start")
+                ? t("The start lies inside an obstacle.")
+                : t("The goal lies inside an obstacle.")
+              : on && d
+                ? d.run.cost === null
+                  ? t("{0}: no path", name)
+                  : `${name}: ${num(d.run.cost, 6)}, ${ms(d.run.counts.plan_ms + d.run.counts.post_ms)}`
+                : busy
+                  ? t("Planning")
+                  : ""}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+// ---- the obstacles
+
+const title = (o: Obstacle, i: number) => o.name || t("Obstacle {0}", i + 1);
+
+export function ObstaclePane() {
+  const m = use(map);
+  const on = use(picked);
+  const deep = use(inside);
+  const one = on.length === 1 ? m.obstacles[on[0]!] : undefined;
+  const all = on.map((i) => m.obstacles[i]!).filter(Boolean);
+  const flat = all.length > 0 && all.every((o) => o.outline);
+  const merge = async (op: "union" | "subtract") => {
+    const [keep, last] = [all.slice(0, -1), all[all.length - 1]!];
+    try {
+      const { obstacles } = await ask<{ obstacles: Obstacle[] }>(op === "union" ? { op, obstacles: all } : { op, from: keep, cut: [last] });
+      const gone = new Set(on);
+      const like = (o: Obstacle): Obstacle => ({ ...(all[0]!.name ? { name: all[0]!.name } : {}), ...o, ...(m.dim === 3 ? { z: span(m, all[0]!) } : {}), ...(all[0]!.motion ? { motion: all[0]!.motion } : {}) });
+      const fresh = obstacles.map((o) => clean(m, like(o)));
+      picked.set([]);
+      edit((n) => ({ ...n, obstacles: [...n.obstacles.filter((_, i) => !gone.has(i)), ...fresh] }));
+      picked.set(fresh.map((_, i) => m.obstacles.length - on.length + i));
+    } catch (e) {
+      say((e as Error).message, true);
+    }
+  };
+  const act = (icon: ReactNode, label: string, f: () => void, off = false, bad = false) => (
+    <button type="button" className={`btn btn-icon ${bad ? "btn-bad" : ""}`} aria-label={label} data-tip={label} disabled={off} onClick={f}>
+      {icon}
+    </button>
+  );
+  return (
+    <section className="pane" aria-label={t("Obstacles")}>
+      <div className="pane-head">
+        <h2 className="flex-1 truncate">{one ? title(one, on[0]!) : on.length ? t("{0} obstacles chosen", on.length) : t("Obstacles")}</h2>
+        {!on.length && <span className="mono pr-2 text-ink-3">{m.obstacles.length}</span>}
+        {on.length > 0 && (
+          <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Choose nothing")} data-tip={t("Choose nothing")} onClick={() => picked.set([])}>
+            <X />
+          </button>
+        )}
+      </div>
+      <div className="pane-body">
+        {on.length > 0 && (
+          <div className="mb-4 flex gap-2">
+            {act(<Copy />, t("Duplicate (Ctrl D)"), copy)}
+            {act(<Pentagon />, t("Move single corners (double click)"), () => inside.set(deep === null ? on[0]! : null), !one?.outline)}
+            {act(<Combine />, t("Join into one"), () => void merge("union"), !(flat && on.length > 1))}
+            {act(<Scissors />, t("Cut the last one out of the others"), () => void merge("subtract"), !(flat && on.length > 1))}
+            <span className="flex-1" />
+            {act(<Trash2 />, t("Remove (Delete)"), remove, false, true)}
+          </div>
+        )}
+        {one ? <One key={on[0]} o={one} m={m} /> : on.length ? <Many all={all} m={m} /> : <List m={m} />}
+      </div>
+    </section>
+  );
+}
+
+function One({ o, m }: { o: Obstacle; m: Map }) {
+  const [a, b] = box(plan(o));
+  const r = tidy(m);
+  const mid = [r((a[0] + b[0]) / 2), r((a[1] + b[1]) / 2)];
+  const three = m.dim === 3;
+  const z = span(m, o);
+  const move = (dx: number, dy: number) => change((x) => clean(m, shift(x, dx, dy)), "at");
+  const size = (d: 0 | 1, x: number) => {
+    const k = x / (b[d] - a[d] || 1);
+    const f = (p: P2): P2 => (d ? [p[0], mid[1]! + (p[1] - mid[1]!) * k] : [mid[0]! + (p[0] - mid[0]!) * k, p[1]]);
+    change((q) => clean(m, { ...q, ...(q.outline && { outline: q.outline.map(f) }), ...(q.holes && { holes: q.holes.map((h) => h.map(f)) }), ...(q.points && { points: q.points.map((p) => [...f([p[0], p[1]]), p[2]] as [number, number, number]) }) }), `size${d}`);
+  };
+  const mo = o.motion;
+  const kind = !mo ? "none" : "velocity" in mo ? "straight" : "path";
+  const T = m.duration ?? 10;
+  const zero = three ? [0, 0, 0] : [0, 0];
+  const setKind = (k: string) =>
+    change((x) => {
+      if (k === "none") return (({ motion: _, ...rest }) => rest)(x);
+      const end = offset(x.motion, T).slice(0, three ? 3 : 2);
+      const far = end.some((v) => v) ? end : [r(side(m) * 0.2), ...zero.slice(1)];
+      return { ...x, motion: k === "straight" ? { velocity: far.map((v) => +(v / T).toPrecision(9)) } : { path: [{ t: 0, by: zero }, { t: T, by: far }] } };
+    });
+  const keys = mo && "path" in mo ? mo.path : [];
+  const setKeys = (f: (k: Key[]) => Key[], name = "") => change((x) => ({ ...x, motion: { path: f(x.motion && "path" in x.motion ? x.motion.path : []) } }), name);
+  return (
+    <div className="grid gap-3" onBlur={seal}>
+      <TextField label={t("Name")} value={o.name ?? ""} placeholder={t("Obstacle")} onChange={(name) => change((x) => ({ ...x, name }), "name")} />
+      <div className="grid grid-cols-2 gap-3">
+        <NumberField label={t("Middle x")} value={mid[0]} onChange={(x) => move(x! - mid[0]!, 0)} />
+        <NumberField label={t("Middle y")} value={mid[1]} onChange={(x) => move(0, x! - mid[1]!)} />
+        <NumberField label={t("Width")} value={r(b[0] - a[0])} onChange={(x) => size(0, x!)} min={1e-6} />
+        <NumberField label={t("Depth")} value={r(b[1] - a[1])} onChange={(x) => size(1, x!)} min={1e-6} />
+        {three && o.outline && (
+          <>
+            <NumberField label={t("Lower end")} value={z[0]} onChange={(x) => change((q) => ({ ...q, z: [x!, Math.max(x! + 1e-6, z[1])] }), "z0")} />
+            <NumberField label={t("Upper end")} value={z[1]} onChange={(x) => change((q) => ({ ...q, z: [Math.min(z[0], x! - 1e-6), x!] }), "z1")} />
+          </>
+        )}
+      </div>
+      {moving(m) && (
+        <div className="part !mt-1 grid gap-3">
+          <h3>{t("Motion")}</h3>
+          <Segments
+            label={t("Motion")}
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: "none", label: t("Still") },
+              { value: "straight", label: t("Straight") },
+              { value: "path", label: t("Waypoints") },
+            ]}
+          />
+          {mo && "velocity" in mo && (
+            <div>
+              <div className="label">{t("Velocity")}</div>
+              <div className={`grid gap-2 ${three ? "grid-cols-3" : "grid-cols-2"}`}>
+                {mo.velocity.map((v, i) => (
+                  <NumberField key={i} value={v} unit={"xyz"[i]} onChange={(x) => change((q) => ({ ...q, motion: { velocity: mo.velocity.map((w, k) => (k === i ? x! : w)) } }), `v${i}`)} />
+                ))}
+              </div>
+            </div>
+          )}
+          {keys.length > 0 && (
+            <div className="grid gap-2">
+              <div className={`grid gap-2 text-xs text-ink-3 ${three ? "grid-cols-[1fr_1fr_1fr_1fr_26px]" : "grid-cols-[1fr_1fr_1fr_26px]"}`}>
+                <span>{t("second")}</span>
+                {["Δx", "Δy", "Δz"].slice(0, m.dim).map((x) => (
+                  <span key={x}>{x}</span>
+                ))}
+              </div>
+              {keys.map((k, i) => (
+                <div key={i} className={`grid gap-2 ${three ? "grid-cols-[1fr_1fr_1fr_1fr_26px]" : "grid-cols-[1fr_1fr_1fr_26px]"}`}>
+                  <NumberField value={k.t} min={i ? keys[i - 1]!.t + 1e-6 : -1e6} max={keys[i + 1] ? keys[i + 1]!.t - 1e-6 : 1e6} onChange={(x) => setKeys((l) => l.map((q, j) => (j === i ? { ...q, t: x! } : q)), `t${i}`)} />
+                  {k.by.map((v, d) => (
+                    <NumberField key={d} value={v} onChange={(x) => setKeys((l) => l.map((q, j) => (j === i ? { ...q, by: q.by.map((w, e) => (e === d ? x! : w)) } : q)), `k${i}${d}`)} />
+                  ))}
+                  <button type="button" className="btn btn-quiet !h-[30px] !w-[26px] !p-0" aria-label={t("Remove the waypoint")} disabled={keys.length < 2} onClick={() => setKeys((l) => l.filter((_, j) => j !== i))}>
+                    <X />
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                className="btn"
+                onClick={() =>
+                  setKeys((l) => {
+                    const e = l[l.length - 1]!;
+                    const p = l[l.length - 2];
+                    // On in the same direction, for as long as the stretch before.
+                    const dt = p ? e.t - p.t : T / 4;
+                    return [...l, { t: +(e.t + dt).toPrecision(9), by: e.by.map((v, d) => r(v + (p ? v - p.by[d]! : side(m) * 0.1))) }];
+                  })
+                }
+              >
+                <Plus />
+                {t("Waypoint")}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      <p className="text-xs text-ink-3">
+        {o.points ? t("A body from {0} points", o.points.length) : `${t("{0} corners", o.outline!.length)}, ${t("area {0}", num(Math.abs(area(o.outline!)) - (o.holes ?? []).reduce((s, h) => s + Math.abs(area(h)), 0), 5))}`}
+        {o.holes?.length ? `, ${t("{0} holes", o.holes.length)}` : ""}
+      </p>
+    </div>
+  );
+}
+
+function Many({ all, m }: { all: Obstacle[]; m: Map }) {
+  const z = all.filter((o) => o.outline).map((o) => span(m, o));
+  const same = (i: 0 | 1) => (z.length && z.every((q) => q[i] === z[0]![i]) ? z[0]![i] : undefined);
+  if (m.dim === 2 || !z.length) return <p className="text-xs text-ink-3">{t("{0} corners", all.reduce((s, o) => s + plan(o).length, 0))}</p>;
+  return (
+    <div className="grid grid-cols-2 gap-3" onBlur={seal}>
+      <NumberField label={t("Lower end")} value={same(0)} onChange={(x) => x !== undefined && change((o) => (o.outline ? { ...o, z: [x, Math.max(x + 1e-6, span(m, o)[1])] } : o), "z0")} />
+      <NumberField label={t("Upper end")} value={same(1)} onChange={(x) => x !== undefined && change((o) => (o.outline ? { ...o, z: [Math.min(span(m, o)[0], x - 1e-6), x] } : o), "z1")} />
+    </div>
+  );
+}
+
+function List({ m }: { m: Map }) {
+  const s = use(stage);
+  // A map from a picture can have thousands; the list shows the largest.
+  const rows = useMemo(() => {
+    const all = m.obstacles.map((o, i) => ({ o, i, a: m.obstacles.length > 300 ? Math.abs(area(plan(o))) : 0 }));
+    return m.obstacles.length > 300 ? all.sort((x, y) => y.a - x.a).slice(0, 300) : all;
+  }, [m]);
+  const box = useRef<HTMLDivElement>(null);
+  if (!rows.length) return <p className="text-ink-3">{t("This map is empty.")}</p>;
+  return (
+    <div ref={box} className="-mx-4">
+      {rows.map(({ o, i }) => (
+        <button key={i} type="button" className="row !min-h-7 !px-4" onClick={(e) => picked.set(e.shiftKey ? [...picked.get(), i] : [i])} onPointerEnter={() => s?.pick([i])} onPointerLeave={() => s?.pick(picked.get())}>
+          <span className={`size-2 flex-none ${o.motion && moving(m) ? "bg-[var(--blue)]" : "bg-ink-3"}`} />
+          <span className="min-w-0 flex-1 truncate">{title(o, i)}</span>
+          <span className="mono text-ink-3">{plan(o).length}</span>
+        </button>
+      ))}
+      {m.obstacles.length > rows.length && <p className="px-4 pt-2 text-xs text-ink-3">{t("The {0} largest of {1}", rows.length, m.obstacles.length)}</p>}
+    </div>
+  );
+}

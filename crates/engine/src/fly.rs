@@ -19,6 +19,9 @@ const LAG: f64 = 0.06;
 pub struct Flight {
     /// `t, x, y, z, vx, vy, vz` about fifty times per second.
     pub track: Vec<[f64; 7]>,
+    /// Acceleration, and distance to the nearest obstacle, at the moments of the track.
+    pub accel: Vec<f64>,
+    pub near: Vec<Option<f64>>,
     pub seconds: f64,
     /// Greatest distance from the planned place at the same time.
     pub off: f64,
@@ -61,7 +64,7 @@ pub fn fly(s: &Scene, path: &[Event]) -> Option<Flight> {
     let steps = ((end / DT).ceil() as usize).clamp(1, 2_000_000);
     let dt = end / steps as f64;
     let every = ((0.02 / dt) as usize).max(1);
-    let mut f = Flight { track: Vec::new(), seconds: end, off: 0.0, clearance: None, closest_at: 0.0, top_speed: 0.0, top_accel: 0.0, hit: false };
+    let mut f = Flight { track: Vec::new(), accel: Vec::new(), near: Vec::new(), seconds: end, off: 0.0, clearance: None, closest_at: 0.0, top_speed: 0.0, top_accel: 0.0, hit: false };
     let rate = |t: f64, q: V3, v: V3, a: V3| -> (V3, V3, V3) {
         // The command looks ahead by the delay of the thrust.
         let (rq, rv, _) = at(t);
@@ -79,6 +82,8 @@ pub fn fly(s: &Scene, path: &[Event]) -> Option<Flight> {
         let t = k as f64 * dt;
         if k % every == 0 || k == steps {
             f.track.push([t, q.x, q.y, q.z, v.x, v.y, v.z]);
+            f.accel.push(a.len());
+            f.near.push(distance_at(s, Event { q, t }).map(|d| d - s.vehicle.radius));
         }
         f.off = f.off.max((q - at(t).0).len());
         f.top_speed = f.top_speed.max(v.len());

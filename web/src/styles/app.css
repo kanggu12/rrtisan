@@ -1,0 +1,542 @@
+/* rrtisan's look: the map fills the window, and panes of frosted glass lie over it.
+   Black, white and greys carry the page. Gold is the path and nothing else. Blue is what moves on
+   the map, an ice blue marks what is picked and has the focus, and every other colour is a status.
+   Corners are 2px and square; only what is round by nature is round. Motion answers a change. */
+@import "tailwindcss";
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+
+:root {
+  color-scheme: light;
+  --desk: #dfe0e1;
+  --panel: #ffffff;
+  --glass-panel: rgb(252 252 253 / 0.8);
+  --glass-drop: rgb(254 254 255 / 0.82);
+  --glass-sheet: rgb(251 251 252 / 0.86);
+  --glass-line: rgb(0 0 0 / 0.12);
+  --rim: rgb(255 255 255 / 0.95);
+  --panel-2: rgb(0 0 0 / 0.04);
+  --code: rgb(0 0 0 / 0.055);
+  --line: rgb(0 0 0 / 0.12);
+  --line-2: rgb(0 0 0 / 0.2);
+  --field-line: #868686;
+  --ink: #141414;
+  --ink-2: #3a3a3a;
+  --ink-3: #555555;
+  --field: rgb(255 255 255 / 0.8);
+  --button: rgb(255 255 255 / 0.66);
+  --track: rgb(0 0 0 / 0.12);
+  --hover: rgb(0 0 0 / 0.055);
+  --press: rgb(0 0 0 / 0.11);
+  --primary: #141414;
+  --on-primary: #ffffff;
+  --primary-hover: #333333;
+  --accent: oklch(0.46 0.09 236);
+  --accent-soft: oklch(0.6 0.1 236 / 0.16);
+  --focus: oklch(0.5 0.1 236);
+  --ring: oklch(0.55 0.1 236 / 0.34);
+  /* The path, and words or figures about it. */
+  --gold: oklch(0.72 0.15 78);
+  --gold-ink: oklch(0.5 0.105 74);
+  /* What moves. */
+  --blue: oklch(0.58 0.13 242);
+  --ok: oklch(0.49 0.13 150);
+  --ok-dot: oklch(0.64 0.17 150);
+  --bad: oklch(0.47 0.18 27);
+  --bad-dot: oklch(0.6 0.21 25);
+  --warn: oklch(0.47 0.098 80);
+  /* Planners in charts. In this order neighbours stay apart also for colour-blind eyes; gold is the path's. */
+  --p1: #257de0;
+  --p2: #f47230;
+  --p3: #00b894;
+  --p4: #6a4ce2;
+  --p5: #ee7fac;
+  --p6: #008a17;
+  --shadow: 0 0 0 1px rgb(0 0 0 / 0.05), 0 2px 6px -2px rgb(0 0 0 / 0.08), 0 20px 44px -18px rgb(0 0 0 / 0.3);
+  --scrim: rgb(226 227 229 / 0.36);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --glide: cubic-bezier(0.22, 1, 0.36, 1);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --desk: #0d0d0e;
+  --panel: #161617;
+  --glass-panel: rgb(21 21 22 / 0.76);
+  --glass-drop: rgb(27 27 28 / 0.84);
+  --glass-sheet: rgb(24 24 25 / 0.84);
+  --glass-line: rgb(255 255 255 / 0.13);
+  --rim: rgb(255 255 255 / 0.16);
+  --panel-2: rgb(255 255 255 / 0.05);
+  --code: rgb(255 255 255 / 0.08);
+  --line: rgb(255 255 255 / 0.12);
+  --line-2: rgb(255 255 255 / 0.21);
+  --field-line: #6d6d6e;
+  --ink: #f0f0f0;
+  --ink-2: #cfcfcf;
+  --ink-3: #adadad;
+  --field: rgb(6 6 7 / 0.56);
+  --button: rgb(255 255 255 / 0.085);
+  --track: rgb(255 255 255 / 0.15);
+  --hover: rgb(255 255 255 / 0.07);
+  --press: rgb(255 255 255 / 0.13);
+  --primary: #f2f2f2;
+  --on-primary: #0b0b0b;
+  --primary-hover: #ffffff;
+  --accent: oklch(0.85 0.075 230);
+  --accent-soft: oklch(0.8 0.08 230 / 0.18);
+  --focus: oklch(0.82 0.08 230);
+  --ring: oklch(0.82 0.08 230 / 0.4);
+  --gold: oklch(0.83 0.155 84);
+  --gold-ink: oklch(0.86 0.13 86);
+  --blue: oklch(0.7 0.13 240);
+  --ok: oklch(0.78 0.15 150);
+  --ok-dot: oklch(0.74 0.17 150);
+  --bad: oklch(0.77 0.14 27);
+  --bad-dot: oklch(0.67 0.2 25);
+  --warn: oklch(0.87 0.13 92);
+  --p1: #338ced;
+  --p2: #e76624;
+  --p3: #00a888;
+  --p4: #9887ef;
+  --p5: #e24d8b;
+  --p6: #0aac23;
+  --shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 2px 6px -2px rgb(0 0 0 / 0.4), 0 24px 48px -20px rgb(0 0 0 / 0.85);
+  --scrim: rgb(6 6 7 / 0.36);
+}
+
+@theme inline {
+  --font-sans: "Pretendard Variable", Pretendard, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-gold: var(--gold);
+  --color-gold-ink: var(--gold-ink);
+  --color-ok: var(--ok);
+  --color-bad: var(--bad);
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+  html {
+    font-family: var(--font-sans);
+    color: var(--ink);
+    background: var(--desk);
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "tnum" 1;
+  }
+  body {
+    font-size: 13px;
+    line-height: 20px;
+    user-select: none;
+  }
+  html:lang(ko) {
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+  ::selection {
+    background: var(--ring);
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .mono,
+  kbd {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-feature-settings: "zero" 1;
+    font-variant-ligatures: none;
+  }
+  h2 {
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+  h3 {
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 1ms !important;
+      transition-duration: 0s !important;
+    }
+  }
+}
+
+@layer components {
+  /* A pane over the map. */
+  .pane {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--glass-panel);
+    -webkit-backdrop-filter: blur(24px) saturate(1.4);
+    backdrop-filter: blur(24px) saturate(1.4);
+    border: 1px solid var(--glass-line);
+    border-radius: 2px;
+    box-shadow:
+      inset 0 1px 0 var(--rim),
+      var(--shadow);
+  }
+  .pane-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 8px 0 16px;
+  }
+  .pane-body {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 16px 16px;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--ink) 26%, transparent) transparent;
+  }
+  .pane-foot {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--line);
+  }
+  /* A part of a pane under a line of its own. */
+  .part {
+    margin: 16px -16px 0;
+    padding: 14px 16px 0;
+    border-top: 1px solid var(--line);
+  }
+  .bar {
+    background: var(--glass-panel);
+    -webkit-backdrop-filter: blur(24px) saturate(1.4);
+    backdrop-filter: blur(24px) saturate(1.4);
+    box-shadow: 0 1px 0 var(--glass-line);
+  }
+  .veil {
+    background: var(--scrim);
+    -webkit-backdrop-filter: blur(10px) saturate(1.2);
+    backdrop-filter: blur(10px) saturate(1.2);
+  }
+  .sheet {
+    background: var(--glass-sheet);
+    -webkit-backdrop-filter: blur(36px) saturate(1.5);
+    backdrop-filter: blur(36px) saturate(1.5);
+    border: 1px solid var(--glass-line);
+    border-radius: 2px;
+    box-shadow:
+      inset 0 1px 0 var(--rim),
+      var(--shadow);
+    animation: pop 240ms var(--glide);
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+  .btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid var(--line-2);
+    border-radius: 2px;
+    background: var(--button);
+    color: var(--ink);
+    font-weight: 600;
+    white-space: nowrap;
+    transition:
+      background 160ms,
+      border-color 160ms,
+      transform 320ms var(--spring);
+  }
+  .btn > svg {
+    width: 14px;
+    height: 14px;
+    flex: none;
+  }
+  .btn:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--button), var(--ink) 8%);
+    border-color: color-mix(in oklab, var(--line-2), var(--ink) 25%);
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+  .btn:disabled {
+    opacity: 0.42;
+  }
+  .btn-main {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--on-primary);
+  }
+  .btn-main:hover:not(:disabled) {
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
+  }
+  .btn-quiet {
+    border-color: transparent;
+    background: transparent;
+  }
+  .btn-quiet:hover:not(:disabled) {
+    background: var(--hover);
+    border-color: transparent;
+  }
+  .btn-bad {
+    color: var(--bad);
+  }
+  .btn-icon {
+    width: 30px;
+    padding: 0;
+  }
+  .btn-icon > svg {
+    width: 16px;
+    height: 16px;
+  }
+  .btn[aria-pressed="true"],
+  .btn[aria-expanded="true"] {
+    background: var(--accent-soft);
+    border-color: transparent;
+  }
+
+  /* One of a few: the chosen one is ink. */
+  .seg {
+    display: flex;
+    height: 30px;
+    border: 1px solid var(--line-2);
+    border-radius: 2px;
+    background: var(--field);
+  }
+  .seg > button {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 9px;
+    color: var(--ink-2);
+    font-weight: 550;
+    white-space: nowrap;
+    transition:
+      background 160ms,
+      color 160ms;
+  }
+  .seg > button:hover:not(:disabled) {
+    background: var(--hover);
+  }
+  .seg > button:disabled {
+    opacity: 0.4;
+  }
+  .seg > button[aria-checked="true"],
+  .seg > button[aria-checked="true"]:hover {
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+
+  .field {
+    display: block;
+    width: 100%;
+    height: 30px;
+    padding: 0 9px 1px;
+    border: 1px solid var(--field-line);
+    border-radius: 2px;
+    background: var(--field);
+    color: var(--ink);
+    user-select: text;
+    transition:
+      border-color 160ms,
+      box-shadow 220ms var(--glide);
+  }
+  textarea.field {
+    height: auto;
+    padding: 6px 9px;
+    resize: none;
+  }
+  .field::placeholder {
+    color: var(--ink-3);
+    opacity: 1;
+  }
+  .field:hover:not(:disabled) {
+    border-color: color-mix(in oklab, var(--field-line), var(--ink) 25%);
+  }
+  .field:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--ring);
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--bad-dot);
+  }
+  .field[aria-expanded] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 0;
+    text-align: left;
+  }
+  .label {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 4px;
+    color: var(--ink-2);
+    font-weight: 550;
+  }
+
+  .switch {
+    position: relative;
+    flex: none;
+    width: 32px;
+    height: 18px;
+    border: 1px solid var(--field-line);
+    border-radius: 999px;
+    background: var(--field);
+    transition:
+      background 200ms,
+      border-color 200ms;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    background: var(--ink-3);
+    transition:
+      transform 320ms var(--spring),
+      background 200ms;
+  }
+  [aria-checked="true"] > .switch {
+    border-color: var(--primary);
+    background: var(--primary);
+  }
+  [aria-checked="true"] > .switch::after {
+    transform: translateX(14px);
+    background: var(--on-primary);
+  }
+  .check {
+    display: grid;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    place-items: center;
+    border: 1px solid var(--field-line);
+    border-radius: 2px;
+    background: var(--field);
+    color: transparent;
+  }
+  [aria-checked="true"] > .check {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+
+  /* What drops down from a field or a button. */
+  .drop {
+    position: fixed;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    background: var(--glass-drop);
+    -webkit-backdrop-filter: blur(28px) saturate(1.6);
+    backdrop-filter: blur(28px) saturate(1.6);
+    border: 1px solid var(--line-2);
+    border-radius: 2px;
+    box-shadow: var(--shadow);
+    animation: drop 200ms var(--glide);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  @keyframes drop {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+  .row {
+    display: flex;
+    width: 100%;
+    min-height: 32px;
+    align-items: center;
+    gap: 10px;
+    padding: 0 10px;
+    text-align: left;
+  }
+  .row:hover:not(:disabled),
+  .row[data-active] {
+    background: var(--hover);
+  }
+  .row[aria-selected="true"] {
+    background: var(--accent-soft);
+    font-weight: 600;
+  }
+  .row:disabled {
+    color: var(--ink-3);
+    opacity: 0.7;
+  }
+  .row > svg {
+    flex: none;
+    color: var(--ink-3);
+  }
+  .tip {
+    position: fixed;
+    z-index: 90;
+    max-width: 300px;
+    padding: 4px 8px;
+    border: 1px solid var(--glass-line);
+    border-radius: 2px;
+    background: var(--glass-drop);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    backdrop-filter: blur(20px) saturate(1.6);
+    box-shadow: var(--shadow);
+    font-size: 12px;
+    line-height: 17px;
+    pointer-events: none;
+    animation: drop 140ms var(--glide);
+  }
+  kbd {
+    display: inline-block;
+    min-width: 20px;
+    padding: 0 5px;
+    border: 1px solid var(--line-2);
+    border-radius: 2px;
+    background: var(--panel-2);
+    text-align: center;
+    line-height: 18px;
+    font-size: 11px;
+  }
+
+  /* The time bar: a line, what has passed of it, and a square to hold. */
+  .scrub {
+    position: relative;
+    height: 36px;
+    cursor: pointer;
+    touch-action: none;
+  }
+  .scrub:focus-visible {
+    outline-offset: 0;
+  }
+}

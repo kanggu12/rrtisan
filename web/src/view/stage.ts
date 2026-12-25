@@ -1,0 +1,705 @@
+// The picture of the map: bodies, the record of a run, the path and the vehicle. It is drawn only when something
+// has changed.
+import * as THREE from "three";
+import type { Map as Plan, Trace } from "../engine/types";
+import { drone } from "./drone";
+import { Dots, Lines, shared, since } from "./marks";
+import { along, body, floor, moving, offset, plan, side, span } from "./shape";
+
+const themes = {
+  dark: { floor: "#1b1b1d", rim: "#4a4a4e", still: "#8b8d92", moving: "#4f86b8", edge: "#c9ccd2", moved: "#a8d2f5", tree: "#c9cdd6", twin: "#8fa3b5", fresh: "#ffffff", gold: "#f6c043", case: "#0c0c0d", many: "#9a9ca2", bad: "#ff7468", good: "#79c9a0", ice: "#a6dcff", sky: "#ffffff", ground: "#5a5c63", sun: 2.1, fill: 1.35 },
+  light: { floor: "#f6f6f7", rim: "#a9abb0", still: "#c4c6cb", moving: "#7fb2de", edge: "#75787f", moved: "#2f6ea6", tree: "#4c5058", twin: "#6e8396", fresh: "#000000", gold: "#e09a00", case: "#ffffff", many: "#85888f", bad: "#d33b30", good: "#1d8a57", ice: "#1773ad", sky: "#ffffff", ground: "#c9cbd1", sun: 1.9, fill: 1.9 },
+} as const;
+
+export type Layers = { tree: boolean; samples: boolean; checks: boolean; radii: boolean; tries: boolean; motion: boolean };
+export type Way = ArrayLike<number>[];
+type Hit = { x: number; y: number; ground: [number, number]; body: number | null; button: number; shift: boolean; ctrl: boolean; alt: boolean };
+export type Hands = { down?: (h: Hit) => boolean; move?: (h: Hit) => void; up?: (h: Hit) => void; hover?: (h: Hit) => void; twice?: (h: Hit) => void; cursor?: string };
+
+type View = { x: number; y: number; z: number; far: number; turn: number; tilt: number; free: boolean };
+
+export class Stage {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly drawn = new Set<() => void>();
+  hands: Hands = {};
+  private scene = new THREE.Scene();
+  private eye = new THREE.PerspectiveCamera(32, 1, 0.1, 1000);
+  private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1000);
+  private sun = new THREE.DirectionalLight("#ffffff", 2);
+  private sky = new THREE.HemisphereLight("#ffffff", "#888888", 1);
+  private ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }));
+  private frame = new Lines({ color: "#888", width: 1, cap: false });
+  private bodies = new THREE.Group();
+  private marks = new THREE.Group();
+  private tree = new Lines({ color: "#888", width: 1.15, alpha: 0.42, cap: false, fresh: 40, lift: 1e-5 });
+  private twin = new Lines({ color: "#888", width: 1.15, alpha: 0.42, cap: false, fresh: 40, lift: 1e-5 });
+  private samples = new Dots({ color: "#888", radius: 1.7, alpha: 0.6, fresh: 12, lift: 1e-5 });
+  private steps = new Dots({ color: "#888", line: 1, alpha: 0.25, passing: true, lift: 1e-5 });
+  private tested = new Lines({ color: "#0a0", width: 1, alpha: 0.4, cap: false, passing: true, lift: 2e-5 });
+  private refused = new Lines({ color: "#a00", width: 1.2, alpha: 0.55, cap: false, passing: true, lift: 2e-5 });
+  private radii = new Dots({ color: "#888", line: 1.2, alpha: 0.5, passing: true, lift: 1e-5 });
+  private tracks = new Lines({ color: "#888", width: 1.6, alpha: 0.9, dash: 9 });
+  private many = new Lines({ color: "#888", width: 1.4, alpha: 0.3 });
+  private tries = new Lines({ color: "#888", width: 1.4, alpha: 0.35 });
+  private raw = new Lines({ color: "#888", width: 1.6, alpha: 0.75, dash: 8, lift: 2e-5 });
+  private casing = new Lines({ color: "#000", width: 7, lift: 3e-5, alpha: 0.9 });
+  // The path behind a body, faint, so that it is never lost.
+  private ghost = new Lines({ color: "#888", width: 3, alpha: 0.3, depth: false, dash: 7 });
+  private path = new Lines({ color: "#888", width: 3.6, lift: 4e-5, passed: 0.55 });
+  private bends = new Dots({ color: "#000", radius: 3.4, lift: 5e-5 });
+  private rims = new Dots({ color: "#888", radius: 3.4, line: 1.8, lift: 6e-5 });
+  private stems = new Lines({ color: "#888", width: 1, alpha: 0.5, cap: false });
+  private ends = new Dots({ color: "#888", bright: "#888", radius: 6, lift: 7e-5, depth: false });
+  private ringed = new Dots({ color: "#888", radius: 10, line: 1.8, lift: 7e-5, depth: false });
+  private craft = drone();
+
+  private map: Plan | null = null;
+  private solids: (THREE.Mesh | null)[] = [];
+  private look: (typeof themes)["dark"] | (typeof themes)["light"] = themes.dark;
+  private inset = { l: 0, r: 0, t: 0, b: 0 };
+  private view: View = { x: 0, y: 0, z: 0, far: 100, turn: -0.6, tilt: 0.9, free: false };
+  private goal: View | null = null;
+  private asked = 0;
+  private last = 0;
+  private w = 1;
+  private h = 1;
+  private way: Way = [];
+  private track: number[][] | null = null;
+  private lit = new Set<number>();
+  private over: number | null = null;
+  private watch: ResizeObserver;
+  private touches = new Map<number, [number, number]>();
+  private busy: "pan" | "turn" | "tool" | null = null;
+
+  constructor(private host: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    const c = this.renderer.domElement;
+    c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline:none";
+    host.prepend(c);
+    this.eye.up.set(0, 0, 1);
+    this.flat.up.set(0, 1, 0);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0004;
+    this.ground.receiveShadow = true;
+    // Gold lies over everything else, and what comes later over what came before.
+    const order = [this.radii, this.steps, this.samples, this.twin, this.tree, this.tested, this.refused, this.tracks, this.many, this.tries, this.raw, this.stems, this.casing, this.ghost, this.path, this.bends, this.rims, this.ends, this.ringed];
+    order.forEach((o, i) => ((o.renderOrder = 10 + i), (o.visible = false)));
+    this.marks.add(...order, this.craft);
+    this.craft.visible = false;
+    this.scene.add(this.sky, this.sun, this.sun.target, this.ground, this.frame, this.bodies, this.marks);
+    this.watch = new ResizeObserver(() => this.resize());
+    this.watch.observe(host);
+    this.resize();
+    this.listen(c);
+  }
+
+  end() {
+    this.watch.disconnect();
+    cancelAnimationFrame(this.asked);
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+
+  // ---- what is shown
+
+  theme(name: "dark" | "light") {
+    const c = (this.look = themes[name]);
+    this.sky.color.set(c.sky);
+    this.sky.groundColor.set(c.ground);
+    this.sky.intensity = c.fill;
+    this.sun.intensity = c.sun;
+    this.ground.material.color.set(c.floor);
+    this.frame.set("color", c.rim);
+    for (const [m, k, b] of [
+      [this.tree, c.tree, c.fresh],
+      [this.twin, c.twin, c.fresh],
+      [this.samples, c.tree, c.fresh],
+      [this.steps, c.tree, c.tree],
+      [this.tested, c.good, c.good],
+      [this.refused, c.bad, c.bad],
+      [this.radii, c.ice, c.ice],
+      [this.tracks, c.moved, c.moved],
+      [this.many, c.many, c.many],
+      [this.tries, c.gold, c.gold],
+      [this.raw, c.many, c.many],
+      [this.casing, c.case, c.case],
+      [this.ghost, c.gold, c.gold],
+      [this.path, c.gold, c.gold],
+      [this.bends, c.case, c.case],
+      [this.rims, c.gold, c.gold],
+      [this.stems, c.gold, c.gold],
+      [this.ends, c.gold, c.gold],
+      [this.ringed, c.gold, c.gold],
+    ] as [Lines | Dots, string, string][]) {
+      m.set("color", k);
+      m.set("bright", b);
+    }
+    this.paint();
+    this.draw();
+  }
+
+  setMap(m: Plan) {
+    const old = this.map;
+    this.map = m;
+    // Bodies whose obstacle is the same object stay as they are: a map of thousands is edited one by one.
+    const kept = new Map<object, THREE.Mesh | null>();
+    if (old && old.dim === m.dim && old.area === m.area) old.obstacles.forEach((o, i) => kept.set(o, this.solids[i] ?? null));
+    const used = new Set<THREE.Mesh | null>();
+    this.solids = m.obstacles.map((o) => {
+      let b = kept.get(o);
+      if (b === undefined || used.has(b)) {
+        const g = body(m, o);
+        b = g && new THREE.Mesh(g, new THREE.MeshLambertMaterial());
+        if (b) {
+          b.castShadow = b.receiveShadow = true;
+          const e = new THREE.EdgesGeometry(g!, 24);
+          const p = e.getAttribute("position");
+          const line = new Lines({ color: "#888", width: 1, cap: true, lift: 1e-5 });
+          line.renderOrder = 5;
+          const f = new Float32Array((p.count / 2) * 8);
+          for (let i = 0; i < p.count; i++) f.set([p.getX(i), p.getY(i), p.getZ(i), 0], i * 4);
+          line.fill(f);
+          e.dispose();
+          b.add(line);
+        }
+      }
+      if (b) used.add(b);
+      return b;
+    });
+    for (const b of this.bodies.children.slice() as THREE.Mesh[])
+      if (!used.has(b)) {
+        b.geometry.dispose();
+        (b.children[0] as Lines).geometry.dispose();
+        this.bodies.remove(b);
+      }
+    this.solids.forEach((b, i) => {
+      if (!b) return;
+      b.userData.at = i;
+      if (b.parent !== this.bodies) this.bodies.add(b);
+    });
+
+    const [lo, hi] = m.area;
+    const z = floor(m);
+    this.ground.scale.set(hi[0]! - lo[0]!, hi[1]! - lo[1]!, 1);
+    this.ground.position.set((lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, z);
+    const p = [lo[0]!, lo[1]!, hi[0]!, hi[1]!];
+    const ring = (h: number) => [
+      [p[0]!, p[1]!, h],
+      [p[2]!, p[1]!, h],
+      [p[2]!, p[3]!, h],
+      [p[0]!, p[3]!, h],
+      [p[0]!, p[1]!, h],
+    ];
+    const posts = m.dim === 3 ? [0, 1, 2, 3].map((i) => [ring(z)[i]!, ring(hi[2]!)[i]!]) : [];
+    this.frame.chains(m.dim === 3 ? [ring(z), ring(hi[2]!), ...posts] : [ring(0)]);
+    this.frame.set("alpha", m.dim === 3 ? 0.55 : 1);
+    // Marks of a flat map lie on the bodies' tops, where nothing hides them.
+    this.marks.position.z = m.dim === 2 ? side(m) * 0.0225 : 0;
+
+    const mid = this.ground.position;
+    const r = Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, m.dim === 3 ? hi[2]! - z : 0) / 2;
+    this.sun.position.set(mid.x - r * 0.9, mid.y + r * 0.55, mid.z + r * 2);
+    this.sun.target.position.copy(mid);
+    const s = this.sun.shadow.camera;
+    [s.left, s.right, s.top, s.bottom, s.near, s.far] = [-r * 1.05, r * 1.05, r * 1.05, -r * 1.05, r * 0.2, r * 5];
+    s.updateProjectionMatrix();
+    this.sun.shadow.normalBias = r * 0.002;
+
+    const from = [...m.start, 0].slice(0, 3);
+    const to = [...m.goal, 0].slice(0, 3);
+    const at = new Float32Array([...from, 0, ...to, 0]);
+    this.ends.fill(at.slice(4));
+    this.ringed.fill(at, new Float32Array(6));
+    if (m.dim === 3) this.stems.chains([[from, [from[0]!, from[1]!, z]], [to, [to[0]!, to[1]!, z]]]);
+    else this.stems.visible = false;
+    this.tracks.chains(
+      m.obstacles.flatMap((o) => {
+        if (!o.motion || !moving(m)) return [];
+        const q = plan(o);
+        const c = [0, 1].map((d) => (Math.min(...q.map((x) => x[d]!)) + Math.max(...q.map((x) => x[d]!))) / 2);
+        const h = m.dim === 3 ? (span(m, o)[0] + span(m, o)[1]) / 2 : 0;
+        const ts = "velocity" in o.motion ? [0, m.duration!] : [0, ...o.motion.path.map((k) => k.t).filter((t) => t > 0 && t < m.duration!), m.duration!];
+        return [ts.map((t) => offset(o.motion, t)).map((d) => [c[0]! + d[0], c[1]! + d[1], h + d[2]])];
+      }),
+    );
+    // Things near the time that is shown stand out within a tenth of the whole time.
+    shared.fade.value = moving(m) ? m.duration! / 10 : 0;
+    this.path.set("passed", moving(m) ? 0.55 : 0);
+    this.paint();
+    this.move();
+    if (!old || old.dim !== m.dim) this.view.free = m.dim === 3;
+    if (!old) this.fit(false);
+    this.draw();
+  }
+
+  setLayers(l: Layers) {
+    const has = (o: Lines | Dots) => o.geometry.instanceCount > 0;
+    this.tree.visible = l.tree && has(this.tree);
+    this.twin.visible = l.tree && has(this.twin);
+    this.samples.visible = l.samples && has(this.samples);
+    this.steps.visible = l.samples && has(this.steps);
+    this.tested.visible = l.checks && has(this.tested);
+    this.refused.visible = l.checks && has(this.refused);
+    this.radii.visible = l.radii && has(this.radii);
+    this.tries.visible = l.tries && has(this.tries);
+    this.tracks.visible = l.motion && has(this.tracks);
+    this.draw();
+  }
+
+  // The record of a run; step is the greatest length of a branch.
+  setTrace(t: Trace | null, step = 0) {
+
+    const none = new Float32Array(0);
+    if (!t) {
+      for (const l of [this.tree, this.twin, this.tested, this.refused]) l.fill(none);
+      for (const d of [this.samples, this.steps, this.radii]) d.fill(none);
+      return this.draw();
+    }
+    // Two trees in two tones, tested lines by their result.
+    const split = (e: Float32Array, k: number, of: Float32Array, life: (i: number) => [number, number, number]) => {
+      const n = e.length / 8;
+      let a = 0;
+      for (let i = 0; i < n; i++) a += of[i * k + k - 1]! > 0.5 ? 0 : 1;
+      const out = [new Float32Array(a * 8), new Float32Array(a * 3), new Float32Array((n - a) * 8), new Float32Array((n - a) * 3)] as const;
+      const at = [0, 0];
+      for (let i = 0; i < n; i++) {
+        const s = of[i * k + k - 1]! > 0.5 ? 1 : 0;
+        out[s * 2]!.set(e.subarray(i * 8, i * 8 + 8), at[s]! * 8);
+        out[s * 2 + 1]!.set(life(i), at[s]!++ * 3);
+      }
+      return out;
+    };
+    const [a, al, b, bl] = split(t.ends, 3, t.life, (i) => [t.life[i * 3]!, t.life[i * 3 + 1]!, 0]);
+    this.tree.fill(a, al);
+    this.twin.fill(b, bl);
+    const [c, cl, d, dl] = split(t.checks, 2, t.checked, (i) => [t.checked[i * 2]!, 2e9, 0]);
+    this.refused.fill(c, cl);
+    this.tested.fill(d, dl);
+    const n = t.sampled.length;
+    const life = new Float32Array(n * 3);
+    const wide = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      life[i * 3] = wide[i * 3] = t.sampled[i]!;
+      wide[i * 3 + 1] = step;
+    }
+    this.samples.fill(t.samples, life);
+    // The circle of a step lies around the node that the new branch grows from.
+    const m = t.life.length / 3;
+    const from = new Float32Array(m * 4);
+    const born = new Float32Array(m * 3);
+    for (let i = 0; i < m; i++) {
+      from.set(t.ends.subarray(i * 8, i * 8 + 4), i * 4);
+      born[i * 3] = t.life[i * 3]!;
+      born[i * 3 + 1] = step;
+    }
+    if (step > 0) this.steps.fill(from, born);
+    else this.steps.fill(none);
+    const r = new Float32Array((t.ringed.length / 2) * 3);
+    for (let i = 0; i < t.ringed.length / 2; i++) (r[i * 3] = t.ringed[i * 2]!), (r[i * 3 + 1] = t.ringed[i * 2 + 1]!);
+    this.radii.fill(t.rings, r);
+    this.draw();
+  }
+
+  // The moment that is shown; passing marks are kept for a number of moments, or all at the end.
+  setMoment(at: number, keep: number) {
+    shared.now.value = at;
+    since.value = at - keep;
+    this.draw();
+  }
+
+  setPath(p: Way, raw: Way = [], tries: Way[] = []) {
+    this.way = p;
+    for (const l of [this.casing, this.ghost, this.path]) l.chain(p);
+    this.raw.chain(raw);
+    this.tries.chains(tries);
+    // Inner corners only, and none where there are so many that they would hide the line.
+    const n = p.length > 80 ? 0 : Math.max(0, p.length - 2);
+    const at = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) at.set([p[i + 1]![0]!, p[i + 1]![1]!, p[i + 1]![2] ?? 0, 0], i * 4);
+    this.bends.fill(at);
+    this.rims.fill(at);
+    this.move();
+    this.draw();
+  }
+
+  setMany(p: Way[]) {
+    this.many.chains(p);
+    this.many.set("alpha", Math.max(0.12, Math.min(0.5, 6 / Math.max(1, p.length))));
+    this.draw();
+  }
+
+  setTrack(t: number[][] | null) {
+    this.track = t;
+    this.move();
+    this.draw();
+  }
+
+  setClock(t: number) {
+    shared.clock.value = t;
+    this.move();
+    this.draw();
+  }
+
+  pick(list: Iterable<number>) {
+    this.lit = new Set(list);
+    this.paint();
+    this.draw();
+  }
+
+  // ---- the view
+
+  fit(smooth = true) {
+    const m = this.map;
+    if (!m) return;
+    const [lo, hi] = m.area;
+    const [w, h] = [this.w - this.inset.l - this.inset.r, this.h - this.inset.t - this.inset.b];
+    const [x, y] = [hi[0]! - lo[0]!, hi[1]! - lo[1]!];
+    const v = { ...this.view, x: (lo[0]! + hi[0]!) / 2, y: (lo[1]! + hi[1]!) / 2, z: floor(m) };
+    if (v.free) {
+      // The circle around the map in the narrower direction of the free part of the window.
+      const r = Math.hypot(x, y) / 2;
+      const f = (this.eye.fov * Math.PI) / 360;
+      v.far = Math.max((r * 0.9) / Math.tan(f) / (h / this.h) , (r * 1.02) / Math.tan(f) / (w / this.h));
+      if (m.dim === 3) v.z += (hi[2]! - lo[2]!) * 0.2;
+      if (m.dim === 3) (v.turn = -0.62), (v.tilt = 0.72);
+    } else {
+      // far is the number of units over the height of the window.
+      v.far = Math.max(y / (h - 48), x / (w - 48)) * this.h;
+      v.turn = 0;
+    }
+    this.go(v, smooth);
+  }
+
+  setFree(free: boolean) {
+    if (this.view.free === free) return;
+    this.view.free = free;
+    this.view.tilt = 0.8;
+    this.fit(false);
+  }
+
+  get free() {
+    return this.view.free;
+  }
+
+  insets(i: Partial<{ l: number; r: number; t: number; b: number }>) {
+    const old = JSON.stringify(this.inset);
+    Object.assign(this.inset, i);
+    if (JSON.stringify(this.inset) !== old) this.fit(this.last > 0);
+  }
+
+  zoom(by: number, x = this.w / 2 + (this.inset.l - this.inset.r) / 2, y = this.h / 2 + (this.inset.t - this.inset.b) / 2) {
+    const v = this.goal ?? this.view;
+    const a = this.onGround(x, y);
+    const far = Math.min(1e7, Math.max(side(this.map!) * 1e-3, v.far * by));
+    const k = 1 - far / v.far;
+    // What is under the pointer stays there.
+    this.go({ ...v, far, x: v.x + (a[0] - v.x) * k, y: v.y + (a[1] - v.y) * k }, false);
+  }
+
+  private go(v: View, smooth: boolean) {
+    if (smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches) this.goal = v;
+    else {
+      this.goal = null;
+      this.view = v;
+    }
+    this.draw();
+  }
+
+  // Where a point of the map is in the window.
+  project(p: ArrayLike<number>): [number, number] {
+    const q = new THREE.Vector3(p[0], p[1], p[2] ?? 0);
+    if (this.map?.dim === 2) q.z += this.marks.position.z;
+    q.project(this.camera);
+    return [((q.x + 1) / 2) * this.w, ((1 - q.y) / 2) * this.h];
+  }
+
+  // The place on the floor, or at a height, that is seen at a point of the window.
+  onGround(x: number, y: number, z = this.map ? (this.map.dim === 2 ? this.marks.position.z : floor(this.map)) : 0): [number, number] {
+    const r = this.ray(x, y).ray;
+    const t = (z - r.origin.z) / r.direction.z;
+    // Over the horizon there is no floor; far away is good enough.
+    const k = Number.isFinite(t) && t > 0 ? t : this.view.far * 10;
+    return [r.origin.x + r.direction.x * k, r.origin.y + r.direction.y * k];
+  }
+
+  // Pixels per unit of the map at a point.
+  scale(p: ArrayLike<number>): number {
+    if (!this.view.free) return this.h / this.view.far;
+    const [a, b] = [this.project(p), this.project([p[0]! + this.view.far * 0.01, p[1]!, p[2] ?? 0])];
+    return Math.hypot(a[0] - b[0], a[1] - b[1]) / (this.view.far * 0.01);
+  }
+
+  private get camera() {
+    return this.view.free ? this.eye : this.flat;
+  }
+
+  private caster = new THREE.Raycaster();
+  private ray(x: number, y: number) {
+    this.caster.setFromCamera(new THREE.Vector2((x / this.w) * 2 - 1, 1 - (y / this.h) * 2), this.camera);
+    return this.caster;
+  }
+
+  bodyAt(x: number, y: number): number | null {
+    const h = this.ray(x, y).intersectObjects(this.bodies.children, false)[0];
+    return h ? (h.object.userData.at as number) : null;
+  }
+
+  // For every moment of a flight (t, x, y, z): the top of what stands under the vehicle, and the underside of what
+  // hangs over it.
+  heights(track: number[][], n: number): { under: [number, number][]; over: [number, number][] } {
+    const m = this.map!;
+    const [top, low] = [m.area[1][2]! + side(m), floor(m)];
+    const out = { under: [] as [number, number][], over: [] as [number, number][] };
+    const ray = new THREE.Raycaster();
+    const boxes = this.solids.map((b) => (b ? (b.geometry.computeBoundingBox(), b.geometry.boundingBox!) : null));
+    const was = this.solids.map((b) => b?.position.clone());
+    for (let k = 0; k <= n; k++) {
+      const [t, x, y, z] = track[Math.round((k / n) * (track.length - 1))] as [number, number, number, number];
+      const near = this.solids.filter((b, i) => {
+        if (!b) return false;
+        const d = moving(m) ? offset(m.obstacles[i]!.motion, t) : [0, 0, 0];
+        const q = boxes[i]!;
+        if (x < q.min.x + d[0]! || x > q.max.x + d[0]! || y < q.min.y + d[1]! || y > q.max.y + d[1]!) return false;
+        b.position.set(d[0]!, d[1]!, d[2]!);
+        b.updateMatrixWorld();
+        return true;
+      }) as THREE.Mesh[];
+      let [u, o] = [low, Infinity];
+      // From the vehicle down, and up; the faces are seen from both sides.
+      near.forEach((b) => ((b.material as THREE.Material).side = THREE.DoubleSide));
+      ray.set(new THREE.Vector3(x, y, z), new THREE.Vector3(0, 0, -1));
+      const a = ray.intersectObjects(near, false)[0];
+      if (a) u = Math.max(low, a.point.z);
+      ray.set(new THREE.Vector3(x, y, z), new THREE.Vector3(0, 0, 1));
+      const c = ray.intersectObjects(near, false)[0];
+      if (c) o = c.point.z;
+      near.forEach((b) => ((b.material as THREE.Material).side = THREE.FrontSide));
+      out.under.push([t, u]);
+      if (o < top) out.over.push([t, o]);
+    }
+    this.solids.forEach((b, i) => b && was[i] && (b.position.copy(was[i]!), b.updateMatrixWorld()));
+    return out;
+  }
+
+  // ---- drawing
+
+  draw() {
+    this.asked ||= requestAnimationFrame((t) => this.render(t));
+  }
+
+  private resize() {
+    const r = this.host.getBoundingClientRect();
+    [this.w, this.h] = [Math.max(1, r.width), Math.max(1, r.height)];
+    // Above two device pixels nothing gets sharper, only slower.
+    const dpr = Math.min(2, devicePixelRatio);
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(this.w, this.h, false);
+    shared.dpr.value = dpr;
+    shared.size.value.set(this.w * dpr, this.h * dpr);
+    if (this.map) this.fit(false);
+    // Without this a resized window shows an empty canvas for one picture.
+    this.render(performance.now());
+  }
+
+  private aim() {
+    const { x, y, z, far, turn, tilt, free } = this.view;
+    const [dx, dy] = [(this.inset.r - this.inset.l) / 2, (this.inset.b - this.inset.t) / 2];
+    if (free) {
+      const c = this.eye;
+      c.aspect = this.w / this.h;
+      c.near = far * 0.02;
+      c.far = far * 6 + 1;
+      const s = Math.sin(tilt);
+      c.position.set(x + far * s * Math.sin(turn), y - far * s * Math.cos(turn), z + far * Math.cos(tilt));
+      c.lookAt(x, y, z);
+      c.setViewOffset(this.w, this.h, dx, dy, this.w, this.h);
+    } else {
+      const c = this.flat;
+      const [hh, hw] = [far / 2, ((far / 2) * this.w) / this.h];
+      [c.left, c.right, c.top, c.bottom] = [-hw, hw, hh, -hh];
+      const top = this.map ? side(this.map) * 4 : 100;
+      c.position.set(x, y, top);
+      c.near = 0;
+      c.far = top * 2;
+      c.lookAt(x, y, 0);
+      c.setViewOffset(this.w, this.h, dx, dy, this.w, this.h);
+    }
+    this.camera.updateMatrixWorld();
+  }
+
+  private render(t: number) {
+    this.asked = 0;
+    const dt = Math.min(50, t - this.last);
+    this.last = t;
+    if (this.goal) {
+      // Halfway every 55 ms.
+      const k = 1 - 0.5 ** (dt / 55);
+      const [v, g] = [this.view, this.goal];
+      for (const n of ["x", "y", "z", "far", "turn", "tilt"] as const) v[n] += (g[n] - v[n]) * k;
+      if (Math.abs(v.far / g.far - 1) + (Math.hypot(v.x - g.x, v.y - g.y) / g.far) * 4 + Math.abs(v.turn - g.turn) + Math.abs(v.tilt - g.tilt) < 1e-3) {
+        this.view = g;
+        this.goal = null;
+      } else this.draw();
+    }
+    this.aim();
+    if (this.craft.visible) this.sizeCraft();
+    this.renderer.render(this.scene, this.camera);
+    this.drawn.forEach((f) => f());
+  }
+
+  // A picture of what is seen, as large as asked for.
+  async picture(width: number, back: string | null): Promise<Blob> {
+    const [w, h, r] = [this.w, this.h, this.renderer];
+    const k = width / w;
+    this.scene.background = back ? new THREE.Color(back) : null;
+    r.setPixelRatio(k);
+    r.setSize(w, h, false);
+    shared.dpr.value = k;
+    shared.size.value.set(w * k, h * k);
+    this.aim();
+    r.render(this.scene, this.camera);
+    const b = await new Promise<Blob | null>((f) => r.domElement.toBlob(f, "image/png"));
+    this.scene.background = null;
+    this.resize();
+    if (!b) throw new Error("the picture is too large for this browser");
+    return b;
+  }
+
+  private paint() {
+    const c = this.look;
+    this.solids.forEach((b, i) => {
+      if (!b) return;
+      const moves = !!this.map?.obstacles[i]?.motion && moving(this.map);
+      const on = this.lit.has(i);
+      (b.material as THREE.MeshLambertMaterial).color.set(moves ? c.moving : c.still);
+      const l = b.children[0] as Lines;
+      l.set("color", on ? c.ice : moves ? c.moved : c.edge);
+      l.set("width", on ? 2.4 : 1);
+      l.set("alpha", on || this.over === i ? 1 : 0.6);
+    });
+  }
+
+  // Bodies and the vehicle at the time that is shown.
+  private move() {
+    const m = this.map;
+    if (!m) return;
+    const t = shared.clock.value;
+    if (moving(m)) this.solids.forEach((b, i) => b?.position.set(...offset(m.obstacles[i]!.motion, t)));
+    else this.solids.forEach((b) => b?.position.set(0, 0, 0));
+    this.renderer.shadowMap.needsUpdate = true;
+    const track = this.track;
+    const p = track ?? (this.way as number[][]);
+    // Without times a vehicle has no place on a path.
+    this.craft.visible = p.length > 1 && (!!track || moving(m));
+    if (!this.craft.visible) return;
+    const at = track ? 1 : 0;
+    const [a, b, s] = along(p, t, (q) => (track ? q[0]! : (q[3] ?? 0)));
+    const q = [0, 1, 2].map((d) => (a[at + d] ?? 0) + s * ((b[at + d] ?? 0) - (a[at + d] ?? 0)));
+    this.craft.position.set(q[0]!, q[1]!, q[2]!);
+    const [dx, dy] = [b[at]! - a[at]!, b[at + 1]! - a[at + 1]!];
+    if (dx || dy) this.craft.rotation.z = Math.atan2(dy, dx);
+  }
+
+  private sizeCraft() {
+    const px = this.scale(this.craft.position.toArray());
+    this.craft.scale.setScalar(Math.max(this.map!.vehicle.radius, 13 / px));
+  }
+
+  // ---- hands
+
+  private hit(e: PointerEvent | MouseEvent): Hit {
+    const r = this.host.getBoundingClientRect();
+    const [x, y] = [e.clientX - r.left, e.clientY - r.top];
+    return { x, y, ground: this.onGround(x, y), body: this.bodyAt(x, y), button: e.button, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey };
+  }
+
+  private listen(c: HTMLCanvasElement) {
+    let [px, py] = [0, 0];
+    let spread = 0;
+    const pan = (dx: number, dy: number) => {
+      const v = this.goal ?? this.view;
+      const [x, y] = [this.w / 2 + (this.inset.l - this.inset.r) / 2, this.h / 2 + (this.inset.t - this.inset.b) / 2];
+      const [a, b] = [this.onGround(x, y), this.onGround(x + dx, y + dy)];
+      this.go({ ...v, x: v.x + a[0] - b[0], y: v.y + a[1] - b[1] }, false);
+    };
+    const turn = (dx: number, dy: number) => {
+      const v = this.goal ?? this.view;
+      this.go({ ...v, turn: v.turn - dx * 0.006, tilt: Math.min(1.5, Math.max(0.02, v.tilt - dy * 0.006)) }, false);
+    };
+    c.addEventListener("pointerdown", (e) => {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      c.setPointerCapture(e.pointerId);
+      this.touches.set(e.pointerId, [e.clientX, e.clientY]);
+      [px, py] = [e.clientX, e.clientY];
+      if (this.touches.size === 2) {
+        this.busy = "pan";
+        spread = 0;
+        return;
+      }
+      const h = this.hit(e);
+      if (e.button === 0 && this.hands.down?.(h)) this.busy = "tool";
+      // With the main button the free view turns and the plan moves; the other buttons do the other.
+      else this.busy = this.view.free && (e.button === 0 ? !e.shiftKey : e.button === 2) ? "turn" : "pan";
+      c.style.cursor = this.busy === "tool" ? (this.hands.cursor ?? "") : "grabbing";
+    });
+    c.addEventListener("pointermove", (e) => {
+      if (!this.busy) {
+        const h = this.hit(e);
+        if (this.over !== h.body) {
+          this.over = h.body;
+          this.paint();
+          this.draw();
+        }
+        this.hands.hover?.(h);
+        c.style.cursor = this.hands.cursor ?? "";
+        return;
+      }
+      if (this.touches.has(e.pointerId)) this.touches.set(e.pointerId, [e.clientX, e.clientY]);
+      if (this.touches.size === 2) {
+        const [a, b] = [...this.touches.values()] as [[number, number], [number, number]];
+        const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        if (spread) {
+          pan(mx - px, my - py);
+          this.zoom(spread / d, mx, my);
+        }
+        [spread, px, py] = [d, mx, my];
+        return;
+      }
+      if (this.busy === "tool") this.hands.move?.(this.hit(e));
+      else (this.busy === "pan" ? pan : turn)(e.clientX - px, e.clientY - py);
+      [px, py] = [e.clientX, e.clientY];
+    });
+    const up = (e: PointerEvent) => {
+      this.touches.delete(e.pointerId);
+      if (this.busy === "tool") this.hands.up?.(this.hit(e));
+      this.busy = null;
+      c.style.cursor = this.hands.cursor ?? "";
+    };
+    c.addEventListener("pointerup", up);
+    c.addEventListener("pointercancel", up);
+    c.addEventListener("pointerleave", () => {
+      if (this.over === null) return;
+      this.over = null;
+      this.paint();
+      this.draw();
+    });
+    c.addEventListener("dblclick", (e) => this.hands.twice?.(this.hit(e)));
+    c.addEventListener("contextmenu", (e) => e.preventDefault());
+    c.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        const r = this.host.getBoundingClientRect();
+        // Lines of a wheel, pixels of a touch pad.
+        const d = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
+        this.zoom(Math.exp(Math.max(-240, Math.min(240, d)) * (e.ctrlKey ? 0.008 : 0.0016)), e.clientX - r.left, e.clientY - r.top);
+      },
+      { passive: false },
+    );
+  }
+}

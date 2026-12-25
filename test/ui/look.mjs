@@ -1,0 +1,77 @@
+// Pictures of the app for the eye. `node look.mjs <folder> [name ...]`; the server must run at URL.
+import { chromium, firefox, webkit } from "playwright";
+import { mkdirSync } from "node:fs";
+
+const url = process.env.URL ?? "http://localhost:8797";
+const out = process.argv[2] ?? "shots";
+const only = process.argv.slice(3);
+mkdirSync(out, { recursive: true });
+
+const kind = { chromium, firefox, webkit }[process.env.BROWSER ?? "chromium"];
+const browser = await kind.launch({ args: process.env.BROWSER ? [] : ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"] });
+
+async function page(theme, lang, size = [1440, 900]) {
+  const c = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1, colorScheme: theme, locale: lang === "ko" ? "ko-KR" : "en-US" });
+  await c.addInitScript(([t, l]) => (localStorage.setItem("theme", t), localStorage.setItem("lang", l)), [theme, lang]);
+  const p = await c.newPage();
+  const said = new Set();
+  p.on("console", (m) => !said.has(m.text().slice(-60)) && said.add(m.text().slice(-60)) && ["error", "warning"].includes(m.type()) && !m.text().includes("GPU stall") && console.log(`  ${m.type()}: ${m.text().slice(0, 300)}`));
+  p.on("pageerror", (e) => console.log("  page error:", e.message));
+  await p.goto(url);
+  await p.waitForSelector("header");
+  await p.waitForTimeout(1500);
+  return p;
+}
+
+const shots = {
+  async plan(p) {},
+  async tree(p) {
+    await p.getByRole("button", { name: "Planner" }).click();
+    await p.getByRole("option", { name: "Quick-RRT*-Connect", exact: false }).click();
+    await p.getByRole("switch", { name: "Stop at the first path" }).click();
+    await p.getByRole("button", { name: "Plan", exact: true }).click();
+    await p.waitForTimeout(1500);
+  },
+  async charts(p) {
+    await p.getByRole("radio", { name: "Charts" }).click();
+    await p.getByRole("radio", { name: "Time", exact: true }).click();
+    await p.waitForTimeout(700);
+  },
+  async map(p) {
+    await p.getByRole("radio", { name: "Map" }).click();
+    await p.waitForTimeout(500);
+    await p.getByRole("button", { name: "tower" }).click();
+    await p.waitForTimeout(500);
+  },
+  async compare(p) {
+    await p.getByRole("radio", { name: "Compare" }).click();
+    await p.waitForTimeout(300);
+    const b = p.getByRole("button", { name: "Compare", exact: true });
+    if (await b.count()) await b.click();
+    await p.waitForTimeout(4000);
+  },
+};
+
+for (const theme of (process.env.THEMES ?? "dark,light").split(","))
+  for (const [name, f] of Object.entries(shots)) {
+    if (only.length && !only.includes(name)) continue;
+    const p = await page(theme, process.env.UILANG ?? "en");
+    try {
+      await f(p);
+      await p.screenshot({ path: `${out}/${name}-${theme}.png` });
+      console.log(name, theme, "ok");
+    } catch (e) {
+      console.log(name, theme, "failed:", e.message.split("\n")[0]);
+      await p.screenshot({ path: `${out}/${name}-${theme}.png` });
+    }
+    await p.context().close();
+  }
+if (!process.env.BROWSER) {
+  const p = await browser.newPage();
+  console.log(await p.evaluate(() => {
+    const g = document.createElement("canvas").getContext("webgl2");
+    const x = g?.getExtension("WEBGL_debug_renderer_info");
+    return g ? g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER) : "no WebGL";
+  }));
+}
+await browser.close();
