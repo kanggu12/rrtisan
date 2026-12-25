@@ -1,0 +1,116 @@
+//! The simulated vehicle against what is known without it: weight, drag, impacts, and the size of the steps.
+
+use rrtisan_engine::fly::fly;
+use rrtisan_engine::math::{V3, ev, v3};
+use rrtisan_engine::physics::{Aim, DT, G, Sim, Wind};
+use rrtisan_engine::scene::{Motion, Obstacle, Pt, Scene};
+
+fn space(radius: f64) -> Scene {
+    let mut s = Scene::empty(3, v3(100.0, 60.0, 40.0));
+    (s.vehicle.radius, s.vehicle.margin, s.vehicle.speed, s.vehicle.accel) = (radius, 0.5, 12.0, 12.0);
+    (s.start, s.goal) = (Pt(v3(10., 30., 20.)), Pt(v3(90., 30., 20.)));
+    s
+}
+
+fn wall(x: f64) -> Obstacle {
+    Obstacle { outline: vec![[x, 0.], [x + 2., 0.], [x + 2., 60.], [x, 60.]], z: Some([0., 40.]), ..Default::default() }
+}
+
+#[test]
+fn hovering_takes_the_power_that_theory_gives() {
+    // Mass, disc area and thus the ideal power of the reference vehicle, over its figure of merit.
+    let s = space(0.27);
+    let q = s.start.0;
+    let mut sim = Sim::new(&s, q, V3::ZERO, Wind::default());
+    let n = (10.0 / DT) as usize;
+    (0..n).for_each(|_| sim.step(&s, &Aim { q, ..Default::default() }));
+    assert!((sim.place() - q).len() < 1e-6, "{:?}", sim.place());
+    let thrust = 0.5 * G / 4.0;
+    let ideal = 4.0 * thrust * (thrust / (2.0 * 1.225 * std::f64::consts::PI * 0.01)).sqrt();
+    assert!((sim.energy / 10.0 / (ideal / 0.6) - 1.0).abs() < 1e-3, "{} W", sim.energy / 10.0);
+}
+
+#[test]
+fn wind_leans_the_vehicle_and_does_not_carry_it_off() {
+    let s = space(0.4);
+    let q = s.start.0;
+    let wind = Wind { speed: 8.0, to: 90.0, gusts: 0.0, seed: 1 };
+    let mut sim = Sim::new(&s, q, V3::ZERO, wind);
+    for _ in 0..(6.0 / DT) as usize {
+        sim.step(&s, &Aim { q, ..Default::default() });
+    }
+    assert!((sim.place() - q).len() < 0.01, "{:?}", sim.place());
+    // Twenty metres up the wind is stronger than at ten by the power law.
+    let air = sim.air();
+    assert!((air.y - 8.0 * 2f64.powf(1.0 / 7.0)).abs() < 1e-3 && air.x.abs() < 1e-9, "{air:?}");
+    // The body leans against it: the rotors push towards negative y.
+    let r = sim.attitude();
+    let up = v3(2.0 * (r[0] * r[2] + r[3] * r[1]), 2.0 * (r[1] * r[2] - r[3] * r[0]), 1.0 - 2.0 * (r[0] * r[0] + r[1] * r[1]));
+    assert!(up.y < -0.1 && up.x.abs() < 1e-6 && up.z > 0.7, "{up:?}");
+}
+
+#[test]
+fn a_wall_stops_what_flies_into_it() {
+    let mut s = space(0.4);
+    s.obstacles.push(wall(50.0));
+    let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)], Wind::default()).unwrap();
+    let hit = &f.contacts[0];
+    // The drum of the vehicle is a little narrower than its ball.
+    assert!((hit.at[0] - (50.0 - 0.39)).abs() < 0.15 && hit.obstacle == Some(0), "{hit:?}");
+    assert!((hit.speed - 12.0).abs() < 1.5 && f.broken == Some(hit.t) && !f.arrived, "{hit:?}");
+    assert!(f.track.iter().all(|q| q[1] < 50.0), "it went through the wall");
+    // The wreck lies on the ground at the end.
+    let end = f.track[f.track.len() - 1];
+    assert!(end[3] < 1.0 && v3(end[4], end[5], end[6]).len() < 12.0, "{end:?}");
+}
+
+#[test]
+fn a_moving_wall_hits_with_its_own_speed() {
+    let mut s = space(0.4);
+    s.duration = Some(10.0);
+    s.obstacles.push(Obstacle { motion: Some(Motion::Velocity(Pt(v3(-6., 0., 0.)))), ..wall(70.0) });
+    let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 10.0)], Wind::default()).unwrap();
+    let hit = &f.contacts[0];
+    // Eight metres per second against six: they meet after (70 - 10 - 0.4) / 14 seconds.
+    assert!((hit.t - 59.6 / 14.0).abs() < 0.05 && (hit.speed - 14.0).abs() < 0.5, "{hit:?}");
+    assert!(f.broken.is_some());
+}
+
+#[test]
+fn half_the_step_gives_the_same_flight() {
+    let mut s = space(0.4);
+    s.obstacles.push(Obstacle { outline: vec![[45., 28.], [55., 28.], [55., 60.], [45., 60.]], z: Some([0., 40.]), ..Default::default() });
+    let run = |dt: f64| {
+        let mut sim = Sim::with_step(&s, s.start.0, V3::ZERO, Wind::default(), dt);
+        for k in 0..(4.0 / dt).round() as usize {
+            // A steady turn with a change of the height.
+            let t = k as f64 * dt;
+            let (c, z) = (v3((t * 1.2).cos(), (t * 1.2).sin(), 0.0), v3(0.0, 0.0, 1.0));
+            let u = z.cross(c);
+            let r = 5.0;
+            let q = s.start.0 + c * r - v3(r, 0.0, 0.0) + z * (0.5 * t);
+            sim.step(&s, &Aim { q, v: u * (r * 1.2) + z * 0.5, a: c * (-r * 1.44), j: u * (-r * 1.728) });
+        }
+        sim.place()
+    };
+    let (a, b) = (run(DT), run(DT / 2.0));
+    assert!((a - b).len() < 0.01, "{:?}", a - b);
+}
+
+#[test]
+fn gusts_have_the_strength_of_the_model() {
+    let s = space(0.4);
+    let q = v3(10., 30., 10.0);
+    let wind = Wind { speed: 10.0, to: 0.0, gusts: 1.0, seed: 3 };
+    let mut sim = Sim::new(&s, q, V3::ZERO, wind);
+    let (mut sum, mut sq, n) = (0.0, 0.0, (400.0 / DT) as usize);
+    for _ in 0..n {
+        sim.step(&s, &Aim { q, ..Default::default() });
+        let x = sim.air().x;
+        (sum, sq) = (sum + x, sq + x * x);
+    }
+    let mean = sum / n as f64;
+    let sigma = (sq / n as f64 - mean * mean).sqrt();
+    // At ten metres Dryden's model has about 1.9 m/s along a wind of ten.
+    assert!((mean - 10.0).abs() < 0.7 && (sigma - 1.9).abs() < 0.5, "{mean} {sigma}");
+}

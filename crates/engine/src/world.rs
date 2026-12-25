@@ -596,21 +596,8 @@ fn prism(g: &Region, z: Option<[f64; 2]>, dim: usize, lo: V3, hi: V3) -> Solid {
             planes.extend([Plane { n: v3(0., 0., 1.), d: z1 }, Plane { n: v3(0., 0., -1.), d: -z0 }]);
             hard.extend([1.0, 1.0]);
         }
-        // Corners of the piece: where two of its lines meet inside all others.
-        let mut pts = Vec::new();
-        for (i, a) in f.iter().enumerate() {
-            for b in &f[i + 1..] {
-                let det = a.n[0] * b.n[1] - a.n[1] * b.n[0];
-                if det.abs() < 1e-12 {
-                    continue;
-                }
-                let p = [(a.d * b.n[1] - b.d * a.n[1]) / det, (a.n[0] * b.d - b.n[0] * a.d) / det];
-                if f.iter().all(|l| l.n[0] * p[0] + l.n[1] * p[1] <= l.d + 1e-6 * (1.0 + l.d.abs())) {
-                    let ends = if dim == 2 { [0.0, 0.0] } else { [z0, z1] };
-                    pts.extend(ends.map(|z| v3(p[0], p[1], z)));
-                }
-            }
-        }
+        let ends = if dim == 2 { [0.0, 0.0] } else { [z0, z1] };
+        let pts: Vec<V3> = crate::physics::corners(&f).into_iter().flat_map(|p| ends.map(|z| v3(p[0], p[1], z))).collect();
         if !pts.is_empty() {
             parts.push(part(planes, hard, &pts));
         }

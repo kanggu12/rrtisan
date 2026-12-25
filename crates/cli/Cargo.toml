@@ -13,7 +13,7 @@ path = "src/main.rs"
 [dependencies]
 rrtisan-engine = { path = "../engine" }
 clap = { version = "4.6.10", features = ["derive"] }
-serde_json = "1.0.157"
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 # A small HTTP server without a runtime around it: the program serves one person at a time.
 tiny_http = "0.12.0"
 # The web app inside the program, so that one file is all there is to install.

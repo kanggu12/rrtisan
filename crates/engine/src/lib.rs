@@ -9,6 +9,7 @@ pub mod image;
 pub mod kd;
 pub mod math;
 pub mod net;
+pub mod physics;
 pub mod planner;
 pub mod polygon;
 pub mod random;

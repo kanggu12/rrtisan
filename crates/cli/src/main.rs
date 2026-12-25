@@ -4,11 +4,13 @@ mod bench;
 mod drill;
 mod lessons;
 mod serve;
+mod wind;
 
 use clap::{Args, Parser, Subcommand};
 use rrtisan_engine::planner::{PLANNERS, Settings, info, run};
 use rrtisan_engine::scene::Scene;
 use rrtisan_engine::world::World;
+use rrtisan_engine::physics::Wind;
 use rrtisan_engine::{fly, image, polygon};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -32,6 +34,8 @@ enum What {
     Bench(bench::Bench),
     /// Fly a map whose obstacles change their course, and plan again at every cycle
     Fly(drill::Fly),
+    /// Fly the paths of planners in stronger and stronger wind
+    Wind(wind::Wind),
     /// Write what the ranking network learns from (see train/rank.py)
     #[command(hide = true)]
     Lessons(lessons::Lessons),
@@ -122,12 +126,36 @@ struct RunArgs {
     seed: u64,
     #[command(flatten)]
     tune: Tune,
-    /// Also fly the path with the vehicle of the map
+    /// Also fly the path with the vehicle of the map, as a body with mass, rotors and drag
     #[arg(long)]
     fly: bool,
+    #[command(flatten)]
+    air: Air,
     /// Print the whole result as JSON
     #[arg(long)]
     json: bool,
+}
+
+/// Wind for flights.
+#[derive(Args)]
+pub struct Air {
+    /// Mean wind ten metres above the ground, in metres per second; includes --fly
+    #[arg(long, value_name = "SPEED")]
+    wind: Option<f64>,
+    /// Where the wind blows to, in degrees counterclockwise from the x axis
+    #[arg(long, value_name = "DEGREES", default_value_t = 0.0, allow_negative_numbers = true)]
+    wind_to: f64,
+    /// Strength of the gusts, 1 being usual for the wind
+    #[arg(long, value_name = "FACTOR", default_value_t = 1.0)]
+    gusts: f64,
+    #[arg(long, default_value_t = 1)]
+    wind_seed: u64,
+}
+
+impl Air {
+    pub fn wind(&self) -> Wind {
+        Wind { speed: self.wind.unwrap_or(0.0), to: self.wind_to, gusts: self.gusts, seed: self.wind_seed }
+    }
 }
 
 impl Tune {
@@ -171,6 +199,7 @@ fn main() -> ExitCode {
         Some(What::Run(a)) => plan(&a),
         Some(What::Bench(b)) => bench::bench(&b),
         Some(What::Fly(f)) => drill::fly(&f),
+        Some(What::Wind(w)) => wind::wind(&w),
         Some(What::Lessons(l)) => lessons::write(&l),
         Some(What::Planners { json }) => planners(json),
         Some(What::Map { what }) => map(&what),
@@ -207,7 +236,7 @@ fn plan(a: &RunArgs) -> Result<bool, String> {
     let w = World::new(&s)?;
     let t = Instant::now();
     let (r, _) = run(&s, &w, &set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_| true)?;
-    let flight = if a.fly { fly::fly(&s, &r.path) } else { None };
+    let flight = if a.fly || a.air.wind.is_some() { fly::fly(&s, &r.path, a.air.wind()) } else { None };
     if a.json {
         let v = serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "run": r, "flight": flight });
         say(&format!("{}\n", serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?));
@@ -239,7 +268,18 @@ fn plan(a: &RunArgs) -> Result<bool, String> {
     }
     if let Some(f) = flight {
         let near = f.clearance.map_or("no obstacles".into(), |c| format!("clearance {c:.4} at {:.2} s", f.closest_at));
-        line("flight", format!("{:.2} s, up to {:.4} off the path, {near}{}", f.seconds, f.off, if f.hit { ", hits an obstacle" } else { "" }));
+        line("flight", format!("{:.2} s, up to {:.4} off the path, {near}", f.seconds, f.off));
+        if let (Some(tilt), Some(e)) = (f.top_tilt, f.energy) {
+            line("", format!("tilted by up to {tilt:.1} degrees, {:.1} kJ", e / 1e3));
+        }
+        line(
+            "",
+            match f.broken {
+                Some(t) => format!("broken by an impact at {t:.2} s"),
+                None if f.arrived => format!("arrived, {} contacts", f.contacts.len()),
+                None => "not at the goal at the end".into(),
+            },
+        );
     }
     line("run", r.hash.clone());
     say(&out);

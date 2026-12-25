@@ -121,7 +121,22 @@ pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
     v
 }
 
-/// Distance between a point at a time and the nearest obstacle as drawn; negative inside.
+/// All obstacles as drawn, for many questions about distances.
+pub struct Drawn<'a>(&'a Scene, Vec<(Shape, &'a Obstacle)>);
+
+impl<'a> Drawn<'a> {
+    pub fn new(s: &'a Scene) -> Drawn<'a> {
+        Drawn(s, s.obstacles.iter().filter_map(|o| Some((Shape::of(s, o)?, o))).collect())
+    }
+
+    /// Distance between a point at a time and the nearest obstacle; negative inside.
+    pub fn distance(&self, e: Event) -> Option<f64> {
+        let t = if self.0.moving() { e.t } else { 0.0 };
+        self.1.iter().map(|(g, o)| g.point(e.q - o.offset(t))).min_by(f64::total_cmp)
+    }
+}
+
+/// The same for a single question.
 pub fn distance_at(s: &Scene, e: Event) -> Option<f64> {
     s.obstacles.iter().filter_map(|o| distance_to(s, o, e)).min_by(f64::total_cmp)
 }

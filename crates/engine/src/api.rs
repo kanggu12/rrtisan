@@ -5,6 +5,7 @@
 
 use crate::check::judge;
 use crate::math::{Event, ev, v3};
+use crate::physics::Wind;
 use crate::planner::cycle::{Drill, drill};
 use crate::planner::{Ctx, PLANNERS, Settings, Values, refuses, run};
 use crate::polygon::{Region, minus, union};
@@ -77,6 +78,11 @@ enum Ask {
     Fly {
         map: Scene,
         path: Vec<Vec<f64>>,
+        #[serde(default)]
+        wind: Wind,
+        /// Only what the flight came to, without its course.
+        #[serde(default)]
+        brief: bool,
     },
     Union {
         obstacles: Vec<Obstacle>,
@@ -203,9 +209,13 @@ pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx)
             )
         }
         Ask::Drill { map, settings, drill: d } => plain(json!({ "flown": drill(&map, &settings, &d, clock, go)? })),
-        Ask::Fly { map, path: p } => {
+        Ask::Fly { map, path: p, wind, brief } => {
             map.check()?;
-            plain(json!({ "flight": fly::fly(&map, &path(&p)?) }))
+            let mut f = fly::fly(&map, &path(&p)?, wind);
+            if let Some(f) = f.as_mut().filter(|_| brief) {
+                f.forget();
+            }
+            plain(json!({ "flight": f }))
         }
         Ask::Union { obstacles } => plain(json!({ "obstacles": shapes(union(&regions(&obstacles)?)) })),
         Ask::Subtract { from, cut } => plain(json!({ "obstacles": shapes(minus(&regions(&from)?, &regions(&cut)?)) })),

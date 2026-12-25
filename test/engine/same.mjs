@@ -1,5 +1,5 @@
 // The browser and the terminal must give the same runs, bit for bit: every planner on every example, by the hash
-// of the run. `node test/engine/same.mjs` after both programs are built.
+// of the run, and the flight of its path in wind by everything that the physics gives. `node test/engine/same.mjs` after both programs are built.
 import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 
@@ -25,7 +25,11 @@ function ask(request) {
   return answer;
 }
 
-let [same, other] = [0, 0];
+// Numbers of a flight that would show the smallest difference in any step of it.
+const told = (f) => f && [f.seconds, f.off, f.clearance, f.closest_at, f.top_speed, f.top_accel, f.top_tilt, f.energy, f.jerk, f.broken, f.arrived, f.contacts.length].join(" ");
+const wind = { speed: 5, to: 137.5, gusts: 1, seed: 3 };
+
+let [same, other, flown, apart] = [0, 0, 0, 0];
 for (const file of readdirSync(`${root}examples`).filter((f) => f.endsWith(".rrtmap"))) {
   const { map } = ask({ op: "read", text: readFileSync(`${root}examples/${file}`, "utf8") });
   const { refused } = ask({ op: "inspect", map, settings: {} });
@@ -36,11 +40,17 @@ for (const file of readdirSync(`${root}examples`).filter((f) => f.endsWith(".rrt
       const here = ask({ op: "run", map, settings }).run;
       const args = ["run", `${root}examples/${file}`, "-p", id, "--seed", seed, "--samples", 1500, "--json", ...(seed === 1 ? [] : ["--all-samples"])];
       // It ends with 1 when there is no path, which is an answer as well.
-      const there = JSON.parse(spawnSync(program, args.map(String), { maxBuffer: 1 << 28 }).stdout).run;
+      const fly = ["--fly", "--wind", wind.speed, "--wind-to", wind.to, "--gusts", wind.gusts, "--wind-seed", wind.seed];
+      const said = JSON.parse(spawnSync(program, [...args, ...fly].map(String), { maxBuffer: 1 << 28 }).stdout);
+      const there = said.run;
       if (here.hash === there.hash && here.cost === there.cost) same++;
       else (other++, console.log(`${file} ${id} seed ${seed}: ${here.cost} here, ${there.cost} there`));
+      if (here.path.length < 2) continue;
+      const [a, b] = [told(ask({ op: "fly", map, path: here.path, wind, brief: true }).flight), told(said.flight)];
+      if (a === b) flown++;
+      else (apart++, console.log(`${file} ${id} seed ${seed}, flight:\n  ${a}\n  ${b}`));
     }
   }
 }
-console.log(`${same} runs are the same, ${other} differ`);
-process.exit(other ? 1 : 0);
+console.log(`${same} runs are the same, ${other} differ; ${flown} flights are the same, ${apart} differ`);
+process.exit(other + apart ? 1 : 0);

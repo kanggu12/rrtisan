@@ -356,7 +356,8 @@ pub fn each<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) -> R +
             }
         };
         let all: Vec<_> = (0..threads).map(|_| s.spawn(work)).collect();
-        all.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
+        // Results of a thread that has failed must not go missing without a word.
+        all.into_iter().flat_map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
     });
     parts.sort_by_key(|p| p.0);
     parts.into_iter().flat_map(|p| p.1).collect()

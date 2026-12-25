@@ -1,27 +1,28 @@
-//! Flight along a finished path with limited acceleration and a delayed thrust.
+//! Flight along a finished path by a vehicle with mass, in still air or in wind.
 //!
-//! Planned paths turn at a point, which no vehicle can do. Every corner becomes an arc of constant acceleration,
-//! and a simulated vehicle follows the result: a point mass whose acceleration obeys its command with a first-order
-//! delay, as that of a multicopter does while it tilts, integrated by the classical Runge-Kutta method. Obstacles
-//! stand where they really are at every moment, and the distance to them is measured with the shapes as drawn.
+//! Planned paths turn at a point, which no vehicle can do. Every corner becomes an arc of constant acceleration, the
+//! arcs are blurred a little so that the acceleration has no jumps, and the simulated vehicle of `physics.rs` follows
+//! the result. Obstacles stand where they really are at every moment, and the distance to them is measured with the
+//! shapes as drawn. Whether they touch the vehicle, and what that does to it, is up to the physics engine.
 
-use crate::check::distance_at;
+use crate::check::Drawn;
 use crate::math::{Event, V3};
+use crate::physics::{self, Aim, Contact, DT, Sim, Wind};
 use crate::scene::Scene;
 use serde::Serialize;
 
-/// Step of the integration in seconds. Halving it changes the results below by less than a millimetre per metre.
-const DT: f64 = 0.002;
-/// Time in which the thrust follows its command, typical for small multicopters.
-const LAG: f64 = 0.06;
-
 #[derive(Clone, Debug, Serialize)]
 pub struct Flight {
-    /// `t, x, y, z, vx, vy, vz` about fifty times per second.
-    pub track: Vec<[f64; 7]>,
-    /// Acceleration, and distance to the nearest obstacle, at the moments of the track.
+    pub wind: Wind,
+    /// `t, x, y, z, vx, vy, vz` and the attitude `qx, qy, qz, qw`, about fifty times per second.
+    pub track: Vec<[f64; 11]>,
+    /// At the moments of the track: the acceleration, the distance to the nearest obstacle, that to the path, the
+    /// thrust of each rotor over its greatest one, and the wind at the vehicle.
     pub accel: Vec<f64>,
     pub near: Vec<Option<f64>>,
+    pub apart: Vec<f64>,
+    pub thrust: Vec<[f64; 4]>,
+    pub air: Vec<[f64; 3]>,
     pub seconds: f64,
     /// Greatest distance from the path: on maps with motion from its place at the same time.
     pub off: f64,
@@ -30,7 +31,31 @@ pub struct Flight {
     pub closest_at: f64,
     pub top_speed: f64,
     pub top_accel: f64,
+    /// Greatest tilt in degrees; none on flat maps.
+    pub top_tilt: Option<f64>,
+    /// Energy of the rotors in joules; none on flat maps, whose vehicles have no weight.
+    pub energy: Option<f64>,
+    /// Integral of the squared change of the acceleration, the usual measure for how smooth a flight is.
+    pub jerk: f64,
+    /// The ball of the vehicle has cut into an obstacle.
     pub hit: bool,
+    /// Every time that the vehicle itself began to touch something, and when that broke it.
+    pub contacts: Vec<Contact>,
+    pub broken: Option<f64>,
+    /// Unbroken, and within the size of the vehicle and its margin of the goal at the end.
+    pub arrived: bool,
+}
+
+impl Flight {
+    /// Drops what is told for every moment.
+    pub fn forget(&mut self) {
+        self.track.clear();
+        self.accel.clear();
+        self.near.clear();
+        self.apart.clear();
+        self.thrust.clear();
+        self.air.clear();
+    }
 }
 
 /// A stretch of constant acceleration.
@@ -42,63 +67,52 @@ struct Piece {
 }
 
 /// Flies a path. On maps without motion the times come from the speed and acceleration of the vehicle.
-pub fn fly(s: &Scene, path: &[Event]) -> Option<Flight> {
+pub fn fly(s: &Scene, path: &[Event], wind: Wind) -> Option<Flight> {
     let mut p: Vec<Event> = path.to_vec();
     p.dedup_by(|b, a| (b.q - a.q).len2() < 1e-18 && (b.t - a.t).abs() < 1e-9);
     if p.len() < 2 {
         return None;
     }
-    let acc = s.vehicle.accel;
-    let (pieces, end) = if s.moving() { plan_timed(&p, acc) } else { plan_still(s, &p) };
-    let at = |t: f64| -> (V3, V3, V3) {
-        let i = pieces.partition_point(|k| k.t0 <= t).max(1) - 1;
-        let k = &pieces[i];
-        let d = t - k.t0;
-        (k.q + k.v * d + k.a * (0.5 * d * d), k.v + k.a * d, k.a)
-    };
     // The vehicle is on its way already on maps with motion, and starts from rest on the others.
-    let (mut q, mut v, mut a) = (p[0].q, at(0.0).1, V3::ZERO);
-    // Poles of the closed loop well below the bandwidth of the thrust.
-    let w = 4.0;
-    let (kp, kd) = (w * w, 2.0 * 0.9 * w);
-    let steps = ((end / DT).ceil() as usize).clamp(1, 2_000_000);
-    let dt = end / steps as f64;
-    let every = ((0.02 / dt) as usize).max(1);
+    let blur = BLUR * physics::pace(s);
+    let (plan, end) = Plan::new(s, &p, blur);
+    let mut sim = Sim::new(s, p[0].q, plan.at(0.0).1, wind);
+    // The attitude answers late, so the plan is read a little ahead.
+    let ahead = if s.dim == 2 { 0.06 } else { AHEAD * physics::pace(s) };
+    let steps = ((end / DT).round() as usize).clamp(1, 2_000_000);
+    let every = 10;
     let mut f = Flight {
+        wind,
         track: Vec::new(),
         accel: Vec::new(),
         near: Vec::new(),
+        apart: Vec::new(),
+        thrust: Vec::new(),
+        air: Vec::new(),
         seconds: end,
         off: 0.0,
         clearance: None,
         closest_at: 0.0,
         top_speed: 0.0,
         top_accel: 0.0,
+        top_tilt: (s.dim == 3).then_some(0.0),
+        energy: None,
+        jerk: 0.0,
         hit: false,
+        contacts: Vec::new(),
+        broken: None,
+        arrived: false,
     };
-    let rate = |t: f64, q: V3, v: V3, a: V3| -> (V3, V3, V3) {
-        // The command looks ahead by the delay of the thrust.
-        let (rq, rv, _) = at(t);
-        let ahead = at((t + LAG).min(end)).2;
-        let mut c = ahead + (rq - q) * kp + (rv - v) * kd;
-        // Some reserve over the planned acceleration is what makes control possible at all.
-        let most = 1.5 * acc;
-        if c.len() > most {
-            c = c * (most / c.len());
-        }
-        (v, a, (c - a) / LAG)
-    };
+    let drawn = Drawn::new(s);
     let mut skip = 0usize;
     // The line of the path that the vehicle is on.
     let mut leg = 0usize;
+    let mut before: Option<(V3, V3)> = None;
+    let mut last = V3::ZERO;
     for k in 0..=steps {
-        let t = k as f64 * dt;
-        if k % every == 0 || k == steps {
-            f.track.push([t, q.x, q.y, q.z, v.x, v.y, v.z]);
-            f.accel.push(a.len());
-            f.near.push(distance_at(s, Event { q, t }).map(|d| d - s.vehicle.radius));
-        }
-        f.off = f.off.max(if s.moving() {
+        let t = k as f64 * DT;
+        let (q, v) = (sim.place(), sim.velocity());
+        let apart = if s.moving() {
             while leg + 2 < p.len() && p[leg + 1].t <= t {
                 leg += 1;
             }
@@ -111,11 +125,39 @@ pub fn fly(s: &Scene, path: &[Event]) -> Option<Flight> {
                 leg += 1;
             }
             far(leg)
-        });
+        };
+        f.off = f.off.max(apart);
         f.top_speed = f.top_speed.max(v.len());
-        f.top_accel = f.top_accel.max(a.len());
+        if k % every == 0 || k == steps {
+            let r = sim.attitude();
+            f.track.push([t, q.x, q.y, q.z, v.x, v.y, v.z, r[0], r[1], r[2], r[3]]);
+            // Over a fiftieth of a second: what the vehicle feels, without the trembling of single steps.
+            let a = before.map_or(V3::ZERO, |b| (v - b.0) / (DT * every as f64));
+            // The first acceleration has nothing before it that it could differ from.
+            if let Some(b) = before.filter(|_| f.accel.len() > 1) {
+                f.jerk += (a - b.1).len2() / (DT * every as f64);
+            }
+            // Of the first moment nothing is known yet; the second one tells it.
+            if f.accel.len() == 1 {
+                f.accel[0] = a.len();
+            }
+            before = Some((v, a));
+            last = q;
+            f.accel.push(a.len());
+            f.top_accel = f.top_accel.max(a.len());
+            f.near.push(drawn.distance(Event { q, t }).map(|d| d - s.vehicle.radius));
+            f.apart.push(apart);
+            f.thrust.push(sim.thrust());
+            let w = sim.air();
+            f.air.push([w.x, w.y, w.z]);
+            if let Some(m) = &mut f.top_tilt {
+                // The third component of the body's own axis.
+                let up = 1.0 - 2.0 * (r[0] * r[0] + r[1] * r[1]);
+                *m = m.max(libm::acos(up.clamp(-1.0, 1.0)).to_degrees());
+            }
+        }
         if skip == 0 {
-            if let Some(d) = distance_at(s, Event { q, t }) {
+            if let Some(d) = drawn.distance(Event { q, t }) {
                 let d = d - s.vehicle.radius;
                 if f.clearance.is_none_or(|c| d < c) {
                     f.clearance = Some(d);
@@ -123,25 +165,89 @@ pub fn fly(s: &Scene, path: &[Event]) -> Option<Flight> {
                 }
                 // Nothing can come close within the time that this distance lasts; no need to look until then.
                 let near = f.clearance.unwrap_or(0.0);
-                let closing = s.vehicle.speed * 1.5 + fastest(s);
-                skip = (((d - near) / (closing * dt)) as usize).min(1000);
+                let closing = s.vehicle.speed.max(v.len()) * 1.5 + fastest(s);
+                skip = (((d - near) / (closing * DT)) as usize).min(1000);
             }
         } else {
             skip -= 1;
         }
-        if k == steps {
-            break;
+        if k < steps {
+            sim.step(s, &plan.aim(t + ahead, t, blur));
         }
-        let k1 = rate(t, q, v, a);
-        let k2 = rate(t + dt / 2.0, q + k1.0 * (dt / 2.0), v + k1.1 * (dt / 2.0), a + k1.2 * (dt / 2.0));
-        let k3 = rate(t + dt / 2.0, q + k2.0 * (dt / 2.0), v + k2.1 * (dt / 2.0), a + k2.2 * (dt / 2.0));
-        let k4 = rate(t + dt, q + k3.0 * dt, v + k3.1 * dt, a + k3.2 * dt);
-        q += (k1.0 + (k2.0 + k3.0) * 2.0 + k4.0) * (dt / 6.0);
-        v += (k1.1 + (k2.1 + k3.1) * 2.0 + k4.1) * (dt / 6.0);
-        a += (k1.2 + (k2.2 + k3.2) * 2.0 + k4.2) * (dt / 6.0);
     }
     f.hit = f.clearance.is_some_and(|c| c < 0.0);
+    f.energy = (s.dim == 3).then_some(sim.energy);
+    f.broken = sim.broken;
+    // A vehicle without size and margin has arrived when it is as close as a small one would have to be.
+    let near = (s.vehicle.radius + s.vehicle.margin).max(0.003 * (s.area[1].0 - s.area[0].0).len());
+    f.arrived = f.broken.is_none() && (last - s.goal.0).len() <= near;
+    f.contacts = std::mem::take(&mut sim.contacts);
     Some(f)
+}
+
+/// Width of the blur over the plan at the scale of the reference vehicle, in seconds, and how far ahead of the time
+/// the acceleration is read.
+const BLUR: f64 = 0.18;
+const AHEAD: f64 = 0.04;
+
+struct Plan {
+    pieces: Vec<Piece>,
+    /// Rests before its start and after its end.
+    still: bool,
+}
+
+impl Plan {
+    /// Every arc cuts its corner, towards the obstacle that the path bends around. Corners are therefore moved out by
+    /// half of what would be cut: the greatest distance from the path is then half as large, and the same on both sides.
+    fn new(s: &Scene, p: &[Event], blur: f64) -> (Plan, f64) {
+        let mut moved = p.to_vec();
+        for round in 0.. {
+            let (pieces, end, turns) = if s.moving() { plan_timed(&moved, s.vehicle.accel) } else { plan_still(s, &moved) };
+            let plan = Plan { pieces, still: !s.moving() };
+            if round == 4 {
+                return (plan, end);
+            }
+            for k in 1..p.len() - 1 {
+                let cut = p[k].q - plan.aim(turns[k], turns[k], blur).q;
+                moved[k].q = p[k].q + (moved[k].q - p[k].q + cut) * 0.5;
+            }
+        }
+        unreachable!()
+    }
+
+    fn at(&self, t: f64) -> (V3, V3, V3) {
+        if self.still && t < 0.0 {
+            return (self.pieces[0].q, V3::ZERO, V3::ZERO);
+        }
+        let i = self.pieces.partition_point(|k| k.t0 <= t).max(1) - 1;
+        let k = &self.pieces[i];
+        let d = t - k.t0;
+        (k.q + k.v * d + k.a * (0.5 * d * d), k.v + k.a * d, k.a)
+    }
+
+    /// The plan averaged over `w` seconds to both sides with weights that fall off linearly: its acceleration is
+    /// continuous and changes at a limited rate. Place and velocity belong to `t`, what the attitude has to prepare
+    /// to `lead`.
+    fn aim(&self, lead: f64, t: f64, w: f64) -> Aim {
+        let sum = |t: f64| {
+            let (mut q, mut v, mut all) = (V3::ZERO, V3::ZERO, 0.0);
+            // Simpson's rule on each side of the peak.
+            for i in -4i32..=4 {
+                let r = f64::from(i) / 4.0;
+                let k = (1.0 - r.abs()) * if i % 2 != 0 { 4.0 } else { 2.0 };
+                let x = self.at(t + r * w);
+                q += x.0 * k;
+                v += x.1 * k;
+                all += k;
+            }
+            (q / all, v / all)
+        };
+        let (q, v) = sum(t);
+        // Second differences of place and velocity are exactly the averages of acceleration and jerk.
+        let (a, b, c) = (self.at(lead - w), self.at(lead), self.at(lead + w));
+        let k = 1.0 / (w * w);
+        Aim { q, v, a: (c.0 - b.0 * 2.0 + a.0) * k, j: (c.1 - b.1 * 2.0 + a.1) * k }
+    }
 }
 
 fn to_line(q: V3, a: V3, b: V3) -> f64 {
@@ -154,12 +260,20 @@ fn fastest(s: &Scene) -> f64 {
     s.obstacles.iter().flat_map(|o| o.legs()).map(|l| l.3.len()).fold(0.0, f64::max)
 }
 
+/// The acceleration a plan may use in a direction. Rotors only push, so nothing falls faster than gravity pulls it;
+/// a part of that is kept to steer with. Flat maps have no height, and no such limit.
+fn allowed(acc: f64, to: V3) -> f64 {
+    let down = -to.unit().z;
+    if down > 1e-9 { acc.min(0.6 * crate::physics::G / down) } else { acc }
+}
+
 /// Motion along a path without times: as fast as the vehicle can, from rest to rest, but slow enough at corners to
-/// turn within a small arc. Returns the pieces and the duration.
-fn plan_still(s: &Scene, p: &[Event]) -> (Vec<Piece>, f64) {
+/// turn within a small arc. Returns the pieces, the duration, and when it is at each corner.
+fn plan_still(s: &Scene, p: &[Event]) -> (Vec<Piece>, f64, Vec<f64>) {
     let (vmax, acc) = (s.vehicle.speed, s.vehicle.accel);
     let side = (s.area[1].0 - s.area[0].0).len();
-    // How far the arc may cut the corner.
+    // How far the arc may cut the corner. Half of that is left when the corner is moved, and the rest of the margin
+    // is for the errors of the flight.
     let cut = if s.vehicle.margin > 0.0 {
         0.8 * s.vehicle.margin
     } else if s.vehicle.radius > 0.0 {
@@ -170,14 +284,18 @@ fn plan_still(s: &Scene, p: &[Event]) -> (Vec<Piece>, f64) {
     let n = p.len();
     let dir: Vec<V3> = p.windows(2).map(|w| (w[1].q - w[0].q).unit()).collect();
     let len: Vec<f64> = p.windows(2).map(|w| (w[1].q - w[0].q).len()).collect();
+    // What the vehicle can do on each line and at each corner: speeding up, slowing down, turning.
+    let up: Vec<f64> = dir.iter().map(|&u| allowed(acc, u)).collect();
+    let down: Vec<f64> = dir.iter().map(|&u| allowed(acc, u * -1.0)).collect();
     let mut v = vec![0.0; n];
     // Part of the lines before and after a corner that its arc takes, per squared speed.
     let mut share = vec![0.0; n];
     for k in 1..n - 1 {
         // An arc over the jump dv lasts dv / acc and misses the corner by dv^2 / (8 acc).
         let jump = (dir[k] - dir[k - 1]).len();
-        v[k] = if jump > 1e-9 { vmax.min((8.0 * acc * cut).sqrt() / jump) } else { vmax };
-        share[k] = jump / (2.0 * acc);
+        let turn = if jump > 1e-9 { allowed(acc, dir[k] - dir[k - 1]) } else { acc };
+        v[k] = if jump > 1e-9 { vmax.min((8.0 * turn * cut).sqrt() / jump) } else { vmax };
+        share[k] = jump / (2.0 * turn);
         // Two arcs must fit on one line.
         let room = 0.4 * len[k - 1].min(len[k]);
         if share[k] * v[k] * v[k] > room {
@@ -188,13 +306,14 @@ fn plan_still(s: &Scene, p: &[Event]) -> (Vec<Piece>, f64) {
     // Speeds that the vehicle can reach from both sides. The arcs change with them, hence a few rounds.
     for _ in 0..4 {
         for k in 1..n - 1 {
-            v[k] = v[k].min((v[k - 1] * v[k - 1] + 2.0 * acc * straight(k - 1, &v)).sqrt());
+            v[k] = v[k].min((v[k - 1] * v[k - 1] + 2.0 * up[k - 1] * straight(k - 1, &v)).sqrt());
         }
         for k in (1..n - 1).rev() {
-            v[k] = v[k].min((v[k + 1] * v[k + 1] + 2.0 * acc * straight(k, &v)).sqrt());
+            v[k] = v[k].min((v[k + 1] * v[k + 1] + 2.0 * down[k] * straight(k, &v)).sqrt());
         }
     }
     let mut out = Vec::new();
+    let mut turns = vec![0.0; n];
     let (mut t, mut q) = (0.0, p[0].q);
     let mut add = |t: &mut f64, q: &mut V3, v: V3, a: V3, d: f64| {
         if d > 1e-12 {
@@ -207,23 +326,25 @@ fn plan_still(s: &Scene, p: &[Event]) -> (Vec<Piece>, f64) {
         let l = straight(k, &v);
         let (a, b, u) = (v[k], v[k + 1], dir[k]);
         // Up to the top speed of this line, along, and down to that of the next corner.
-        let top = vmax.min(((a * a + b * b) / 2.0 + acc * l).sqrt()).max(a).max(b);
-        let ramps = (2.0 * top * top - a * a - b * b) / (2.0 * acc);
-        add(&mut t, &mut q, u * a, u * acc, (top - a) / acc);
+        let (x, y) = (0.5 / up[k], 0.5 / down[k]);
+        let top = vmax.min(((l + a * a * x + b * b * y) / (x + y)).sqrt()).max(a).max(b);
+        let ramps = (top * top - a * a) * x + (top * top - b * b) * y;
+        add(&mut t, &mut q, u * a, u * up[k], (top - a) / up[k]);
         add(&mut t, &mut q, u * top, V3::ZERO, (l - ramps).max(0.0) / top.max(1e-9));
-        add(&mut t, &mut q, u * top, u * -acc, (top - b) / acc);
+        add(&mut t, &mut q, u * top, u * -down[k], (top - b) / down[k]);
         if k + 1 < n - 1 {
             let d = 2.0 * share[k + 1] * b;
+            turns[k + 1] = t + d / 2.0;
             add(&mut t, &mut q, u * b, (dir[k + 1] - u) * (b / d.max(1e-12)), d);
         }
     }
     // At rest at the goal.
     out.push(Piece { t0: t, q: p[n - 1].q, v: V3::ZERO, a: V3::ZERO });
-    (out, t)
+    (out, t, turns)
 }
 
 /// A path with times as stretches of constant speed, and arcs in place of the corners.
-fn plan_timed(p: &[Event], acc: f64) -> (Vec<Piece>, f64) {
+fn plan_timed(p: &[Event], acc: f64) -> (Vec<Piece>, f64, Vec<f64>) {
     let n = p.len();
     let v: Vec<V3> = p.windows(2).map(|w| (w[1].q - w[0].q) / (w[1].t - w[0].t).max(1e-9)).collect();
     let mut out = Vec::new();
@@ -232,7 +353,7 @@ fn plan_timed(p: &[Event], acc: f64) -> (Vec<Piece>, f64) {
         let dv = v[k] - v[k - 1];
         let room = (p[k].t - p[k - 1].t).min(p[k + 1].t - p[k].t);
         // If the corners are too close for the vehicle, the arc is as long as it can be and too sharp.
-        let half = (dv.len() / acc / 2.0).min(0.48 * room);
+        let half = (dv.len() / allowed(acc, dv) / 2.0).min(0.48 * room);
         if half < 1e-9 {
             continue;
         }
@@ -248,7 +369,7 @@ fn plan_timed(p: &[Event], acc: f64) -> (Vec<Piece>, f64) {
     let last = p[n - 1];
     // The rest leads exactly to the last point.
     out.push(Piece { t0: t, q, v: (last.q - q) / (last.t - t).max(1e-9), a: V3::ZERO });
-    (out, last.t)
+    (out, last.t, p.iter().map(|e| e.t).collect())
 }
 
 #[cfg(test)]
@@ -264,7 +385,7 @@ mod tests {
         s.obstacles.push(Obstacle { outline: vec![[40., 0.], [60., 0.], [60., 50.], [40., 50.]], ..Default::default() });
         (s.start, s.goal) = (Pt(v3(5., 10., 0.)), Pt(v3(95., 10., 0.)));
         let p: Vec<Event> = [[5., 10.], [39.4, 50.7], [60.6, 50.7], [95., 10.]].iter().map(|q| ev(v3(q[0], q[1], 0.0), 0.0)).collect();
-        let f = fly(&s, &p).unwrap();
+        let f = fly(&s, &p, Wind::default()).unwrap();
         let last = f.track[f.track.len() - 1];
         assert!((v3(last[1], last[2], 0.0) - s.goal.0).len() < 0.3 && v3(last[4], last[5], 0.0).len() < 0.8, "{last:?}");
         assert!(f.off < 0.4 && !f.hit && f.top_speed < 13.5, "{} {:?} {}", f.off, f.clearance, f.top_speed);
