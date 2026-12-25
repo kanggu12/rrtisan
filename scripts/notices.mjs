@@ -10,7 +10,9 @@ const cargo = (...a) => execFileSync("cargo", a, { cwd: root, encoding: "utf8", 
 
 // ---- crates: what is linked into the program or the WebAssembly on any system, without tools of the build
 const systems = ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl", "x86_64-apple-darwin", "aarch64-apple-darwin", "x86_64-pc-windows-msvc"];
-const list = new Set(systems.flatMap((s) => cargo("tree", "-p", "rrtisan", "-e", "normal", "--target", s, "--prefix", "none", "-f", "{p}").split("\n")));
+const list = new Set(
+  systems.flatMap((s) => cargo("tree", "--locked", "-p", "rrtisan", "-e", "normal", "--target", s, "--prefix", "none", "-f", "{p}").split("\n")),
+);
 const names = new Set([...list].map((l) => l.trim().split(" ").slice(0, 2).join(" ")));
 const crates = JSON.parse(cargo("metadata", "--format-version", "1", "--locked"))
   .packages.filter((p) => p.source && names.has(`${p.name} v${p.version}`))

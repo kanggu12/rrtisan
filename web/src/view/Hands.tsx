@@ -1,7 +1,7 @@
 // The tools of the map editor: what the pointer and the keys do on the map, and the handles over it.
 import { useEffect, useRef, useState } from "react";
 import type { Map, Motion, Obstacle, P2 } from "../engine/types";
-import { cell, clock, edit, kept, map, picked, seal, use } from "../store";
+import { cell, clock, drop, edit, kept, map, picked, seal, use } from "../store";
 import { num } from "../words";
 import { stage } from "./Canvas";
 import { box, clean, moving, offset, plan, side, span, tidy, warp } from "./shape";
@@ -19,13 +19,14 @@ export const inside = cell<number | null>(null);
 type Draft = { kind: "polygon"; p: P2[]; to: P2 | null } | { kind: "box" | "round"; a: P2; b: P2 } | { kind: "frame"; a: P2; b: P2 };
 const draft = cell<Draft | null>(null);
 const guides = cell<{ x?: number; y?: number }>({});
+// Ends the drag that is going on and takes back what it did.
+let cancel: (() => void) | null = null;
 
 // ---- changes of the map
 
 export function add(o: Obstacle) {
-  const m = map.get();
-  edit((n) => ({ ...n, obstacles: [...n.obstacles, clean(n, o)] }));
-  picked.set([m.obstacles.length]);
+  const n = map.get().obstacles.length;
+  edit((m) => ({ ...m, obstacles: [...m.obstacles, clean(m, o)] }), "", false, [n]);
 }
 
 // With `anew` a change with the same name as the last one takes its place, see edit() in store.ts.
@@ -37,9 +38,8 @@ export function change(f: (o: Obstacle, i: number) => Obstacle, name = "", anew 
 export function remove() {
   const on = new Set(picked.get());
   if (!on.size) return;
-  picked.set([]);
   inside.set(null);
-  edit((m) => ({ ...m, obstacles: m.obstacles.filter((_, i) => !on.has(i)) }));
+  edit((m) => ({ ...m, obstacles: m.obstacles.filter((_, i) => !on.has(i)) }), "", false, []);
 }
 
 export function copy() {
@@ -47,20 +47,18 @@ export function copy() {
   const on = picked.get();
   if (!on.length) return;
   const d = side(m) * 0.02;
-  picked.set([]);
-  edit((n) => ({
-    ...n,
-    obstacles: [
-      ...n.obstacles,
-      ...on.map((i) =>
-        clean(
-          n,
-          warp({ ...n.obstacles[i]! }, (p) => [p[0] + d, p[1] - d]),
-        ),
-      ),
-    ],
-  }));
-  picked.set(on.map((_, i) => m.obstacles.length + i));
+  const more = on.map((i) =>
+    clean(
+      m,
+      warp({ ...m.obstacles[i]! }, (p) => [p[0] + d, p[1] - d]),
+    ),
+  );
+  edit(
+    (n) => ({ ...n, obstacles: [...n.obstacles, ...more] }),
+    "",
+    false,
+    more.map((_, i) => m.obstacles.length + i),
+  );
 }
 
 // The box around the chosen obstacles where they are now.
@@ -72,6 +70,16 @@ export function around(m: Map, on: readonly number[], time: number): [P2, P2] | 
     return plan(o).map((q) => [q[0] + d[0]!, q[1] + d[1]!] as P2);
   });
   return p.length ? box(p) : null;
+}
+
+// Gives a body another height: its upper end is moved, never to below the lower one. A body from points has no such
+// end, and goes up or down as a whole, by as much as its middle does.
+export function raise(m: Map, o: Obstacle, to: (z: number) => number): Obstacle {
+  const [a, b] = span(m, o);
+  if (o.outline) return { ...o, z: [a, Math.max(a + side(m) * 1e-3, Math.min(m.area[1][2]!, to(b)))] };
+  const r = tidy(m);
+  const by = to((a + b) / 2) - (a + b) / 2;
+  return { ...o, points: o.points!.map((p) => [p[0], p[1], r(p[2] + by)]) };
 }
 
 export const shift = (o: Obstacle, dx: number, dy: number) => warp(o, (p) => [p[0] + dx, p[1] + dy]);
@@ -262,6 +270,8 @@ export function useHands() {
           toggle: h.shift && had && picked.get().length > 1 ? h.body! : undefined,
           box: around(map.get(), [...all], clock.get()),
         };
+        const old = map.get();
+        cancel = () => ((drag = null), guides.set({}), drop(old));
         return true;
       },
       hover: (h) => {
@@ -316,7 +326,7 @@ export function useHands() {
           }
         } else if (d?.kind === "box" || d?.kind === "round") finish();
         else if (drag && !drag.moved && drag.toggle !== undefined) picked.set(picked.get().filter((i) => i !== drag!.toggle));
-        drag = null;
+        drag = cancel = null;
         guides.set({});
         seal();
       },
@@ -350,8 +360,18 @@ export function useHands() {
       const on = picked.get();
       const d = draft.get();
       const done = () => e.preventDefault();
+      // The keys with which a switch or a slider is worked are its own.
+      if (k.startsWith("arrow") && (e.target as HTMLElement).closest("[role=radiogroup], [role=slider], [role=menu], [role=separator]")) return;
       if (k === "escape")
-        return void (d ? draft.set(null) : inside.get() !== null ? inside.set(null) : tool.get() !== "select" ? tool.set("select") : picked.set([]));
+        return void (cancel
+          ? (cancel(), (cancel = null))
+          : d
+            ? draft.set(null)
+            : inside.get() !== null
+              ? inside.set(null)
+              : tool.get() !== "select"
+                ? tool.set("select")
+                : picked.set([]));
       if (d?.kind === "polygon") {
         if (k === "enter") return (done(), finish());
         if (k === "backspace") return (done(), draft.set(d.p.length > 1 ? { ...d, p: d.p.slice(0, -1) } : null));
@@ -423,11 +443,14 @@ export function Handles() {
     el.setPointerCapture(e.pointerId);
     grab.current = (n) => f(n, n.clientX, n.clientY);
     const move = (n: Event) => grab.current?.(n as PointerEvent);
+    const old = map.get();
     const up = () => {
       el.removeEventListener("pointermove", move);
+      cancel = null;
       guides.set({});
       seal();
     };
+    cancel = () => (el.removeEventListener("pointermove", move), guides.set({}), drop(old));
     el.addEventListener("pointermove", move);
     el.addEventListener("lostpointercapture", up, { once: true });
   };
@@ -482,27 +505,20 @@ export function Handles() {
       };
     })(),
   );
-  const lift = hold(
-    (() => {
-      const old = map.get();
-      return (_: PointerEvent, __: number, y: number) => {
-        const p: P2 = b ? [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2] : [0, 0];
-        const [lo, hi] = [old.area[0][2]!, old.area[1][2]!];
-        const [low, high] = [s.project([...p, lo])[1], s.project([...p, hi])[1]];
-        const z = lo + ((y + 26 - low) / (high - low)) * (hi - lo);
-        const r = magnet.get() ? (x: number) => Math.round(x / grain(old)) * grain(old) : tidy(old);
-        edit(
-          (n) => ({
-            ...n,
-            obstacles: n.obstacles.map((o, k) =>
-              on.includes(k) && o.outline ? { ...o, z: [span(old, o)[0], Math.max(span(old, o)[0] + side(old) * 1e-3, Math.min(hi, r(z)))] } : o,
-            ),
-          }),
-          "lift",
-        );
-      };
-    })(),
-  );
+  // Up and down from where the pointer has begun. A body with an outline gets another upper end, one made of points
+  // moves as it is.
+  const lift = (e: React.PointerEvent) => {
+    const from = e.clientY;
+    const old = map.get();
+    const p: P2 = b ? [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2] : [0, 0];
+    const [lo, hi] = [old.area[0][2]!, old.area[1][2]!];
+    const [low, high] = [s.project([...p, lo])[1], s.project([...p, hi])[1]];
+    hold((n, _, y) => {
+      const by = ((y - from) / (high - low || -1)) * (hi - lo);
+      const r = magnet.get() && !n.altKey ? (x: number) => Math.round(x / grain(old)) * grain(old) : tidy(old);
+      edit((m) => ({ ...m, obstacles: old.obstacles.map((o, k) => (on.includes(k) ? raise(old, o, (z) => r(z + by)) : o)) }), "lift");
+    })(e);
+  };
 
   const ring = deep !== null ? m.obstacles[deep] : undefined;
   const rings = ring ? [ring.outline ?? [], ...(ring.holes ?? [])] : [];
@@ -554,6 +570,9 @@ export function Handles() {
     });
 
   const size = b && [b[1][0] - b[0][0], b[1][1] - b[0][1]];
+  // How long the two sides of the box are on the screen.
+  const apart = (p: P2, q: P2) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  const [wide, deepness] = b ? [apart(see(b[0]), see([b[1][0], b[0][1]])), apart(see(b[0]), see([b[0][0], b[1][1]]))] : [0, 0];
   // The size is written under the lowest corner that is seen, where no handle is.
   const under = b && [...rect(b[0], b[1]).map((p) => see(p)), ...rect(b[0], b[1]).map((p) => see(p, foot))];
   const low = under && Math.max(...under.map((p) => p[1]));
@@ -572,9 +591,9 @@ export function Handles() {
             [-1, 0, 1].map((j) => {
               if (!i && !j) return null;
               const p = see([b[i < 0 ? 0 : 1][0] * (i ? 1 : 0.5) + (i ? 0 : b[0][0] * 0.5), b[j < 0 ? 0 : 1][1] * (j ? 1 : 0.5) + (j ? 0 : b[0][1] * 0.5)]);
-              // On a thin body the handles of the short sides would lie over each other.
-              const [w, h] = [see(b[1])[0] - see(b[0])[0], see(b[0])[1] - see(b[1])[1]];
-              if (!s.free && ((!i && w < 36) || (!j && h < 36))) return null;
+              // Handles that would lie over each other are not shown: those in the middle of a short side, and all of them
+              // on a body that is small in this view. There they would take every press, and it could not be moved.
+              if ((!i && wide < 36) || (!j && deepness < 36) || Math.min(wide, deepness) < 9 || Math.max(wide, deepness) < 24) return null;
               const cur = !i ? "ns-resize" : !j ? "ew-resize" : i * j > 0 ? "nesw-resize" : "nwse-resize";
               return (
                 <rect key={`${i}${j}`} className={knob} style={{ cursor: cur }} x={p[0] - 4} y={p[1] - 4} width="8" height="8" onPointerDown={stretch(i, j)} />
@@ -589,10 +608,17 @@ export function Handles() {
                 {!s.free && <path className={line} d={`M${q[0]} ${q[1] - 5}V${q[1] - 20}`} />}
                 <circle className={knob} style={{ cursor: "grab" }} cx={q[0]} cy={q[1] - 25} r="5" onPointerDown={rotate} />
                 {s.free && m.dim === 3 && (
-                  <g style={{ cursor: "ns-resize" }} className="pointer-events-auto" onPointerDown={lift}>
-                    <path className={line} d={`M${c[0]} ${c[1]}V${c[1] - 20}`} strokeWidth="1.5" />
-                    <path className="fill-[var(--accent)]" d={`M${c[0] - 6} ${c[1] - 20}h12l-6 -9z`} />
-                    <rect className="fill-transparent" x={c[0] - 10} y={c[1] - 32} width="20" height="34" />
+                  <g
+                    style={{ cursor: "ns-resize" }}
+                    className="pointer-events-auto"
+                    // On a small body it stands beside the round handle.
+                    transform={`translate(${c[0] + (apart(q, c) < 34 ? 26 : 0)} ${c[1]})`}
+                    onPointerDown={lift}
+                  >
+                    <path className={`${line} pointer-events-none`} d="M0 0V-20" strokeWidth="1.5" />
+                    <path className="fill-[var(--accent)]" d="M-6 -20h12l-6 -9z" />
+                    {/* Only the head is taken: what lies under the shaft is the body, which can be moved there. */}
+                    <rect className="fill-transparent" x="-11" y="-34" width="22" height="20" />
                   </g>
                 )}
                 {size && (
@@ -689,15 +715,36 @@ export function Handles() {
             // They only show where the corners are: a click on the first one is for the map, which closes the outline.
             return <circle key={i} className="fill-[var(--panel)] stroke-[var(--accent)] stroke-[1.5]" cx={q[0]} cy={q[1]} r={i ? 3 : 5} />;
           })}
-          {d.to && <Tag p={see(d.to, 0)} text={`${num(Math.hypot(d.to[0] - d.p[d.p.length - 1]![0], d.to[1] - d.p[d.p.length - 1]![1]), 4)}`} />}
+          {d.to &&
+            (() => {
+              // Beside the middle of the side, where it lies on no corner; a short side has no room for it.
+              const l = d.p[d.p.length - 1]!;
+              const [a, b] = [see(l, 0), see(d.to, 0)];
+              const [w, h] = [b[0] - a[0], b[1] - a[1]];
+              const k = Math.hypot(w, h);
+              if (k < 48) return null;
+              // Above the side, or at its right if it is steep.
+              const up = w < 0 || (w === 0 && h > 0) ? -1 : 1;
+              const steep = Math.abs(h) > Math.abs(w);
+              const p: P2 = [(a[0] + b[0]) / 2 + ((up * h) / k) * 10 - 14, (a[1] + b[1]) / 2 - ((up * w) / k) * 10 - 20 + (steep ? 4 : 0)];
+              return <Tag p={p} middle={!steep} text={num(Math.hypot(d.to[0] - l[0], d.to[1] - l[1]), 4)} />;
+            })()}
         </>
       )}
     </svg>
   );
 }
 
-const Tag = ({ p, text }: { p: P2; text: string }) => (
-  <text x={p[0] + 14} y={p[1] + 20} className="fill-[var(--ink)] font-mono text-[11px]" paintOrder="stroke" stroke="var(--desk)" strokeWidth="3">
+const Tag = ({ p, text, middle }: { p: P2; text: string; middle?: boolean }) => (
+  <text
+    x={p[0] + 14}
+    y={p[1] + 20}
+    textAnchor={middle ? "middle" : "start"}
+    className="fill-[var(--ink)] font-mono text-[11px]"
+    paintOrder="stroke"
+    stroke="var(--desk)"
+    strokeWidth="3"
+  >
     {text}
   </text>
 );

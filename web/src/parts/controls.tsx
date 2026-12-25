@@ -3,6 +3,7 @@ import { Check, ChevronDown, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject, type PointerEvent as Pointing } from "react";
 import { cell, use } from "../store";
+import type { Look } from "./Swatch";
 import { t } from "../words";
 
 // ---- numbers
@@ -49,6 +50,13 @@ export function NumberField({
     return Number.isFinite(x) && x >= min && x <= max && (!whole || Number.isInteger(x)) ? x : NaN;
   };
   const bad = text !== null && Number.isNaN(read(text));
+  // What the field takes, while something else is typed.
+  const takes =
+    Number.isFinite(min) && Number.isFinite(max) && max < 1e9
+      ? t(whole ? "a whole number from {0} to {1}" : "from {0} to {1}", plain(min), plain(max))
+      : Number.isFinite(min)
+        ? t(whole ? "a whole number from {0} on" : "from {0} on", plain(min))
+        : t("a number");
   const set = (s: string) => {
     setText(s);
     const x = read(s);
@@ -84,6 +92,11 @@ export function NumberField({
         onKeyDown={keys}
       />
       {unit && <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-xs text-ink-3">{unit}</span>}
+      {bad && (
+        <span className="tip pointer-events-none !absolute top-full left-0 z-10 mt-1 whitespace-nowrap" role="alert">
+          {takes}
+        </span>
+      )}
     </div>
   );
   if (!label) return box;
@@ -420,10 +433,12 @@ export function Dialog({
   );
 }
 
-// A question before something is lost. Resolves to the answer.
-type Question = { title: string; text: string; yes: string; done: (v: boolean) => void };
+// A question before something is lost. Resolves to the answer. `first` is what can be done before the answer is yes.
+type First = { label: string; run: () => Promise<boolean> };
+type Question = { title: string; text: string; yes: string; first?: First; done: (v: boolean) => void };
 const question = cell<Question | null>(null);
-export const askUser = (title: string, text: string, yes: string) => new Promise<boolean>((done) => question.set({ title, text, yes, done }));
+export const askUser = (title: string, text: string, yes: string, first?: First) =>
+  new Promise<boolean>((done) => question.set({ title, text, yes, first, done }));
 export function Questions() {
   const q = use(question);
   if (!q) return null;
@@ -431,16 +446,21 @@ export function Questions() {
   return (
     <Dialog
       title={q.title}
-      width={400}
+      width={440}
       onClose={() => end(false)}
       foot={
         <>
           <button type="button" className="btn" onClick={() => end(false)}>
             {t("Cancel")}
           </button>
-          <button type="button" className="btn btn-main" onClick={() => end(true)}>
+          <button type="button" className={q.first ? "btn" : "btn btn-main"} onClick={() => end(true)}>
             {q.yes}
           </button>
+          {q.first && (
+            <button type="button" className="btn btn-main" onClick={async () => end(await q.first!.run())}>
+              {q.first.label}
+            </button>
+          )}
         </>
       }
     >
@@ -493,7 +513,7 @@ export function Tips() {
 export function Tick({
   on,
   onChange,
-  color,
+  look: { color, style },
   tip,
   hint,
   disabled,
@@ -501,7 +521,7 @@ export function Tick({
 }: {
   on: boolean;
   onChange: (on: boolean) => void;
-  color: string;
+  look: Look;
   tip?: string;
   hint?: string;
   disabled?: boolean;
@@ -511,11 +531,18 @@ export function Tick({
     <button type="button" role="checkbox" aria-checked={on} disabled={disabled} className="row !min-h-7 !px-4" data-tip={tip} onClick={() => onChange(!on)}>
       <span
         className="grid size-4 flex-none place-items-center border"
-        style={on ? { background: color, borderColor: color } : { borderColor: "var(--field-line)", background: "var(--field)" }}
+        // Full, open or half full, as the square beside its name is.
+        style={
+          !on
+            ? { borderColor: "var(--field-line)", background: "var(--field)" }
+            : style
+              ? { borderColor: color, background: "var(--field)", borderWidth: 2, borderStyle: style > 1 ? "dotted" : "solid" }
+              : { borderColor: color, background: color }
+        }
       >
         {on && (
           <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M1.5 5.2 4 7.7 8.5 2.6" fill="none" stroke="#fff" strokeWidth="2" />
+            <path d="M1.5 5.2 4 7.7 8.5 2.6" fill="none" stroke={style ? "var(--ink)" : "#fff"} strokeWidth="2" />
           </svg>
         )}
       </span>
@@ -543,7 +570,7 @@ export function Dial({ label, value, onChange }: { label: string; value: number;
       aria-valuemax={359}
       aria-valuenow={value}
       aria-valuetext={`${value}°`}
-      className="grid size-[72px] flex-none cursor-grab touch-none place-items-center rounded-full border border-[var(--field-line)] bg-[var(--field)] active:cursor-grabbing"
+      className="relative mb-5 grid size-[72px] flex-none cursor-grab touch-none place-items-center rounded-full border border-[var(--field-line)] bg-[var(--field)] active:cursor-grabbing"
       onPointerDown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), pull(e))}
       onPointerMove={(e) => e.buttons && pull(e)}
       onKeyDown={(e) => {
@@ -559,6 +586,7 @@ export function Dial({ label, value, onChange }: { label: string; value: number;
         ))}
         <path d="M-20 0H18M10 -6.5 19 0 10 6.5" transform={`rotate(${-value})`} fill="none" stroke="var(--ink)" strokeWidth="2.25" strokeLinecap="square" />
       </svg>
+      <span className="mono absolute top-full left-1/2 mt-1 -translate-x-1/2 text-xs text-ink-2">{`${value}°`}</span>
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { Shuffle } from "lucide-react";
 import { useState } from "react";
 import { ask } from "../engine/client";
 import type { Map } from "../engine/types";
-import { leave } from "../files";
+import { leave, named } from "../files";
 import { Dialog, NumberField, Select } from "../parts/controls";
 import { dirty, kept, map, mode, open, plan, say, use } from "../store";
 import { t } from "../words";
@@ -30,7 +30,7 @@ export function Random({ onClose }: { onClose: () => void }) {
     try {
       const { kind, count, moving, seed } = made.get();
       const { map: m } = await ask<{ map: Map }>({ op: "random", kind, seed, count, moving: moving / 100 });
-      open(m);
+      open({ ...m, name: named(m.name) });
       last = map.get();
       dirty.set(true);
       if (mode.get() === "plan") void plan();

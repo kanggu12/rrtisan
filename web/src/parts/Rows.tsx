@@ -4,6 +4,7 @@ import { duel, labels, quantile, ticks, type Seen } from "../stats";
 import { fixed, t } from "../words";
 import { Figure, useWidth } from "./Chart";
 import { Paper, useInk } from "./paper";
+import { Swatch } from "./Swatch";
 
 // What can be read off a run: its name, its value, whether less is better, and whether it spans decades.
 export type Measure<T> = {
@@ -15,7 +16,7 @@ export type Measure<T> = {
   more?: boolean;
   say: (x: number) => string;
 };
-export type Line<T> = { key: string; name: string; color: string; runs: T[]; of: number };
+export type Line<T> = { key: string; name: string; color: string; style?: number; runs: T[]; of: number };
 
 export const spread = <T,>(rows: T[], m: Measure<T>) => rows.flatMap((r) => (m.of(r) === null ? [] : [m.of(r)!])).sort((a, b) => a - b);
 
@@ -102,7 +103,7 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
             onPointerLeave={() => onKey(null)}
           >
             <span className="flex min-w-0 items-center gap-2">
-              <span className="size-2 flex-none" style={{ background: r.color }} />
+              <Swatch color={r.color} style={r.style} />
               <span className="truncate">{r.name}</span>
             </span>
             <div ref={i ? undefined : box} className={`h-[30px] ${strip}`}>
@@ -175,7 +176,7 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
 }
 
 // On how many of the common seeds the planner of the row has the better path. Blue for more than half, red for less.
-type Side = { key: string; name: string; color: string; once: boolean; seen: Seen[] };
+type Side = { key: string; name: string; color: string; style?: number; once: boolean; seen: Seen[] };
 export function Duels({ rows, on }: { rows: Side[]; on: string | null }) {
   return (
     <Figure
@@ -190,19 +191,26 @@ export function Duels({ rows, on }: { rows: Side[]; on: string | null }) {
 function Field({ rows, on: lit }: { rows: Side[]; on: string | null }) {
   const on = useContext(Paper) ? null : lit;
   const ink = useInk();
+  const many = rows.length > 9;
   return (
     <>
-      <div className="grid gap-[2px] text-xs" style={{ gridTemplateColumns: `minmax(0,160px) repeat(${rows.length}, minmax(0,1fr))` }}>
+      <div
+        className={`grid gap-[2px] ${many ? "text-[11px]" : "text-xs"}`}
+        style={{ gridTemplateColumns: `minmax(0,${many ? 150 : 170}px) repeat(${rows.length}, minmax(0,1fr))` }}
+      >
         <span />
-        {rows.map((b) => (
-          <span key={b.key} className="flex h-6 items-end justify-center pb-1" data-tip={b.name}>
-            <span className="size-2.5" style={{ background: b.color }} />
+        {/* Names have no room over the columns. The numbers are those of the rows. */}
+        {rows.map((b, i) => (
+          <span key={b.key} className="flex h-9 flex-col items-center justify-end gap-1 pb-1" data-tip={b.name}>
+            <span className="leading-3 text-ink-3 tabular-nums">{i + 1}</span>
+            <Swatch color={b.color} style={b.style} />
           </span>
         ))}
-        {rows.map((a) => (
+        {rows.map((a, i) => (
           <div key={a.key} className="contents">
             <span className="flex h-7 min-w-0 items-center gap-1.5 pr-2" style={{ opacity: on && on !== a.key ? 0.45 : 1 }}>
-              <span className="size-2.5 flex-none" style={{ background: a.color }} />
+              <span className={`${rows.length > 9 ? "w-3.5" : "w-2"} flex-none text-right text-ink-3 tabular-nums`}>{i + 1}</span>
+              <Swatch color={a.color} style={a.style} />
               <span className="truncate">{a.name}</span>
             </span>
             {rows.map((b) => {

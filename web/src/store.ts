@@ -2,12 +2,13 @@
 // dragged or played; only what reads a cell is drawn again.
 import { cell, kept, stored, use, type Cell } from "./cell";
 import { Gone, ask, lanes } from "./engine/client";
-import type { Drill, Flight, Flown, Info, Inspect, Map, P4, Run, Settings, Trace, Wind } from "./engine/types";
+import type { Drill, Flight, Flown, Info, Inspect, Map, Obstacle, P4, Run, Settings, Trace, Wind } from "./engine/types";
+import type { Look } from "./parts/Swatch";
 import type { Layers, Radii } from "./view/stage";
 import { clocked, middling, type By, type Tick } from "./race";
 import { t, told } from "./words";
 
-export { cell, kept, use, type Cell };
+export { cell, kept, stored, use, type Cell };
 
 export type Mode = "plan" | "map" | "compare" | "flight";
 export const mode = cell<Mode>("plan");
@@ -47,7 +48,7 @@ export const empty = (dim: 2 | 3): Map =>
           [0, 0, 0],
           [200, 120, 60],
         ],
-        vehicle: { margin: 0, radius: 1, speed: 15, accel: 20 },
+        vehicle: { margin: 1, radius: 1, speed: 15, accel: 20 },
         start: [12, 60, 10],
         goal: [188, 60, 10],
         obstacles: [],
@@ -60,19 +61,41 @@ export const undo = cell<{ past: Map[]; future: Map[] }>({ past: [], future: [] 
 export const dirty = cell(false);
 
 let step = "";
+// What was chosen when a map was left: taking a change back chooses it again. By its number alone it would be another
+// obstacle, once some have gone or come.
+const chose = new WeakMap<Map, readonly number[]>();
+function swap(m: Map, on: readonly number[]) {
+  // First nothing, so that nobody looks for an obstacle that the new map does not have.
+  picked.set([]);
+  map.set(m);
+  picked.set(on.filter((i) => i < m.obstacles.length));
+}
 // Changes the map. Changes with the same name in a row are one step of undoing: a drag, or typing in one field. With
 // `anew` each of them starts from the map as it was before the first one: what is typed in between leaves no trace.
-export function edit(f: (m: Map) => Map, name = "", anew = false) {
+// `on` tells what is chosen after it, if that is something else than before.
+export function edit(f: (m: Map) => Map, name = "", anew = false, on?: readonly number[]) {
   const old = map.get();
   const m = f(anew && name && name === step ? undo.get().past[undo.get().past.length - 1]! : old);
   if (m === old) return;
-  if (!name || name !== step) undo.set({ past: [...undo.get().past.slice(-199), old], future: [] });
+  if (!name || name !== step) {
+    chose.set(old, picked.get());
+    undo.set({ past: [...undo.get().past.slice(-199), old], future: [] });
+  }
   step = name;
   dirty.set(true);
-  map.set(m);
+  if (on) swap(m, on);
+  else map.set(m);
 }
 // Ends a step, at the end of a drag.
 export const seal = () => (step = "");
+// Takes back a drag that has not ended yet, as if it had never begun. `old` is the map as it was then.
+export function drop(old: Map) {
+  if (map.get() === old) return;
+  const { past, future } = undo.get();
+  if (past[past.length - 1] === old) undo.set({ past: past.slice(0, -1), future });
+  step = "";
+  map.set(old);
+}
 
 // Counts the maps that were opened. Another map is looked at as a whole; an edit leaves the view where it is.
 export const opened = cell(0);
@@ -95,6 +118,21 @@ const print = (m: Map) => {
   return s;
 };
 export const alike = (a: Map | null, b: Map | null) => a === b || (!!a && !!b && print(a) === print(b));
+// The same question for a map and what an edit made of it, whose parts are the same objects where nothing changed. It
+// is asked on every step of a drag, also on maps with thousands of obstacles.
+const bare = (x: object) => Object.entries(x).filter(([k]) => k !== "name" && k !== "note" && k !== "kind" && k !== "obstacles");
+const equal = <T extends object>(a: T, b: T) => {
+  const [p, q] = [bare(a), bare(b)];
+  return p.length === q.length && q.every(([k, v]) => a[k as keyof T] === v);
+};
+const renamed = (a: Map, b: Map) =>
+  a === b ||
+  (equal(a, b) &&
+    a.obstacles.length === b.obstacles.length &&
+    a.obstacles.every((o, i) => {
+      const p: Obstacle = b.obstacles[i]!;
+      return o === p || equal(o, p);
+    }));
 
 export function back(by: -1 | 1) {
   const { past, future } = undo.get();
@@ -104,9 +142,9 @@ export function back(by: -1 | 1) {
   const now = map.get();
   undo.set(by < 0 ? { past: past.slice(0, -1), future: [...future, now] } : { past: [...past, now], future: future.slice(0, -1) });
   step = "";
-  picked.set(picked.get().filter((i) => i < m.obstacles.length));
+  chose.set(now, picked.get());
   dirty.set(true);
-  map.set(m);
+  swap(m, chose.get(m) ?? []);
 }
 
 // ---- the planner
@@ -217,10 +255,21 @@ wind.on(() => {
   }, 60);
 });
 
-// What belongs to another map is gone.
+// What belongs to another map is gone. Under another name it is still the same one, and keeps its results.
+let last = map.get();
 map.on(() => {
+  const [old, now] = [last, map.get()];
+  last = now;
+  if (renamed(old, now)) {
+    const move = <T extends { of: Map }>(d: T) => (d.of === old ? { ...d, of: now } : d);
+    const d = shown.get();
+    if (runs.get().length) runs.set(runs.get().map(move));
+    if (d) shown.set(move(d));
+    return;
+  }
   stopper?.abort();
   if (!live.get() || mode.get() !== "map") clear();
+  else void follow();
 });
 export function clear() {
   runs.set([]);
@@ -249,7 +298,7 @@ export async function plan() {
   };
   try {
     await Promise.all(Array.from({ length: n }, (_, i) => one(i)));
-    if (map.get() !== of) return;
+    if (!renamed(of, map.get())) return;
     got.sort((a, b) => a.run.settings.seed - b.run.settings.seed);
     const best = got.reduce((a, b) => ((b.run.cost ?? Infinity) < (a.run.cost ?? Infinity) ? b : a));
     // The same run once more takes the place of the first one: only its time may differ.
@@ -332,7 +381,6 @@ export async function follow() {
     running.set(false);
   }
 }
-map.on(() => mode.get() === "map" && live.get() && void follow());
 
 // ---- comparing
 
@@ -361,8 +409,7 @@ export const order = kinds.flatMap((g) => g[1]);
 // Planners that look for the earliest arrival. Their cost can rise while their arrival improves.
 export const early = new Set(["st-rrt-star", "sipp"]);
 
-// A planner keeps its color for as long as it is chosen; more than six at once cannot be told apart by color, so
-// the others are gray and carry their names.
+// A planner keeps its place for as long as it is chosen, and with it its color and the form of its line.
 export const slots = kept<Record<string, number>>(
   "slots",
   {
@@ -374,7 +421,10 @@ export const slots = kept<Record<string, number>>(
   },
   { whole: true },
 );
-export const tint = (id: string) => (slots.get()[id] ? `var(--p${slots.get()[id]})` : "var(--ink-3)");
+const COLORS = 6;
+const looks = (n?: number): Look => (n ? { color: `var(--p${((n - 1) % COLORS) + 1})`, style: Math.floor((n - 1) / COLORS) } : { color: "var(--ink-3)" });
+export const face = (id: string) => looks(slots.get()[id]);
+export const tint = (id: string) => face(id).color;
 export function choose(id: string, on: boolean) {
   const c = chosen.get();
   const list = on ? [...c.list, id] : c.list.filter((x) => x !== id);
@@ -384,8 +434,11 @@ export function choose(id: string, on: boolean) {
 function tints(list: string[], had: Record<string, number>): Record<string, number> {
   const s = Object.fromEntries(Object.entries(had).filter(([k]) => list.includes(k)));
   for (const x of list) {
-    const free = [1, 2, 3, 4, 5, 6].find((n) => !Object.values(s).includes(n));
-    if (!s[x] && free) s[x] = free;
+    if (s[x]) continue;
+    const taken = new Set(Object.values(s));
+    let n = 1;
+    while (taken.has(n)) n++;
+    s[x] = n;
   }
   return s;
 }
@@ -523,6 +576,8 @@ export async function compare() {
     await Promise.all(Array.from({ length: lanes }, lane));
   } catch (e) {
     jobs.length = 0;
+    // What was stopped counts the runs that were made.
+    rows.forEach((r) => (r.of = r.runs.length));
     if ((e as Error).name !== "AbortError") say((e as Error).message, true);
   } finally {
     draw();
@@ -564,7 +619,7 @@ export const drills = kept<{
   },
   { numbers: ["change"] },
 );
-export const hue = (id: string) => (drills.get().slots[id] ? `var(--p${drills.get().slots[id]})` : "var(--ink-3)");
+export const faceOf = (way: string) => looks(drills.get().slots[way]);
 export function chooseWay(id: string, on: boolean) {
   const c = drills.get();
   const list = on ? [...c.list, id] : c.list.filter((x) => x !== id);
@@ -589,11 +644,12 @@ export async function flyAll() {
   const refused = s?.ok ? s.is.refused : {};
   const rows = ways.filter((w) => c.list.includes(w.id) && !refused[w.planner]).map((w) => ({ w, way: w.id, runs: [] as Sortie[], of: c.seeds }));
   const jobs = Array.from({ length: c.seeds }, (_, i) => rows.map((r) => ({ r, seed: c.first + i }))).flat();
+  const total = jobs.length;
   const shared = settings.get();
   let done = 0;
   const draw = () => {
     sorties.set(rows.map((r) => ({ way: r.way, of: r.of, runs: [...r.runs].sort((a, b) => a.seed - b.seed) })));
-    flying.set({ done, of: rows.length * c.seeds });
+    flying.set({ done, of: total });
   };
   sortiesOf.set(of);
   seen.set(null);
@@ -613,8 +669,8 @@ export async function flyAll() {
       const one = { way: j.r.way, seed: j.seed, flown };
       j.r.runs.push(one);
       done++;
-      // The first flight that is done is the one to look at.
-      if (!seen.get()) void showFlight(one);
+      // The first flight of the first way is the one to look at, whichever of them is done first.
+      if (!seen.get() && j.r === rows[0]) void showFlight(one);
       if (performance.now() - drawn > 120) ((drawn = performance.now()), draw());
     }
   };
@@ -622,9 +678,13 @@ export async function flyAll() {
     await Promise.all(Array.from({ length: lanes }, lane));
   } catch (e) {
     jobs.length = 0;
+    // What was stopped counts the flights that took place.
+    rows.forEach((r) => (r.of = r.runs.length));
     if ((e as Error).name !== "AbortError") say((e as Error).message, true);
   } finally {
     draw();
+    const any = rows.find((r) => r.runs.length)?.runs[0];
+    if (!seen.get() && any) void showFlight(any);
     if (land === mine) {
       land = null;
       flying.set(null);
@@ -719,7 +779,8 @@ export async function blow() {
         done++;
       }
       r.tried++;
-      if (!held.get() && r.runs.length) void hold(r.runs.find((b) => b.wind.speed === gust.get()) ?? r.runs[0]!);
+      // Of the first planner in the list, whichever of them is done first.
+      if (!held.get() && r === rows[0] && r.runs.length) void hold(r.runs.find((b) => b.wind.speed === gust.get()) ?? r.runs[0]!);
       if (performance.now() - drawn > 150) ((drawn = performance.now()), draw());
     }
   };
@@ -730,6 +791,9 @@ export async function blow() {
     if ((e as Error).name !== "AbortError") say((e as Error).message, true);
   } finally {
     draw();
+    // The first planner may have no path at all.
+    const any = rows.find((r) => r.runs.length)?.runs[0];
+    if (!held.get() && any) void hold(any);
     if (calm === mine) {
       calm = null;
       blowing.set(null);
@@ -765,9 +829,10 @@ export async function test(m: Map, path: P4[], speeds: number[], flights: number
 export type Note = { id: number; text: string; bad: boolean };
 export const notes = cell<Note[]>([]);
 export const forget = (id: number) => notes.set(notes.get().filter((n) => n.id !== id));
-export function say(what: string, bad = false) {
+// `of` is what it is about, such as the name of a file.
+export function say(what: string, bad = false, of = "") {
   const id = ++ids;
-  const text = bad ? told(what) : t(what);
+  const text = `${of && `${of}: `}${bad ? told(what) : t(what)}`;
   // The same thing twice is one message.
   const others = notes.get().filter((n) => n.text !== text);
   notes.set([...others.slice(-2), { id, text, bad }]);

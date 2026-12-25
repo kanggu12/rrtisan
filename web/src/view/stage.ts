@@ -123,12 +123,15 @@ function storeys() {
   return k;
 }
 
+// How much the camera sees from top to bottom, in degrees.
+const LENS = 32;
+
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly drawn = new Set<() => void>();
   hands: Hands = {};
   private scene = new THREE.Scene();
-  private eye = new THREE.PerspectiveCamera(32, 1, 0.1, 1000);
+  private eye = new THREE.PerspectiveCamera(LENS, 1, 0.1, 1000);
   private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1000);
   private sun = new THREE.DirectionalLight("#ffffff", 2);
   private sky = new THREE.HemisphereLight("#ffffff", "#888888", 1);
@@ -166,6 +169,10 @@ export class Stage {
   // Where the vehicle is, seen through whatever stands before it.
   private here = new Dots({ color: "#fff", radius: 12, line: 1.1, alpha: 0.8, lift: 8e-5, depth: false });
   private reach = Infinity;
+  // How much of the ground the branches of the tree cover.
+  private faint = 0.42;
+  // Whether there is a vehicle to show at this time.
+  private flies = false;
   // Whether the corridor of the vehicle is wanted.
   private wide = false;
   private wrecks = new Dots({ color: "#a00", radius: 3.6, alpha: 0.8, lift: 8e-5, depth: false });
@@ -451,7 +458,8 @@ export class Stage {
     twin.fill(b, bl);
     // The more lines there are, the fainter each: a tree stays a texture behind the path.
     const n = t.life.length / 3;
-    for (const l of [tree, twin]) l.set("alpha", Math.max(0.2, Math.min(0.42, 0.42 * (700 / Math.max(1, n)) ** 0.4)));
+    this.faint = Math.max(0.2, Math.min(0.42, 0.42 * (700 / Math.max(1, n)) ** 0.4));
+    for (const l of [tree, twin]) l.set("alpha", this.faint);
   }
 
   // `playing` while a moment of the search is shown: then the radii belong to the nodes that are being made.
@@ -553,9 +561,11 @@ export class Stage {
     this.draw();
   }
 
+  // Over a tree the paths of other runs are clearly lighter than its branches, which step back for them.
   setMany(p: Way[]) {
     this.many.chains(p);
-    this.many.set("alpha", Math.max(0.12, Math.min(0.5, 6 / Math.max(1, p.length))));
+    this.many.set("alpha", Math.max(0.16, Math.min(0.7, 12 / Math.max(1, p.length))));
+    for (const l of [this.tree, this.twin]) l.set("alpha", this.faint * (p.length ? 0.45 : 1));
     this.draw();
   }
 
@@ -666,16 +676,34 @@ export class Stage {
     const { w, h } = this.room;
     const [x, y] = [hi[0]! - lo[0]!, hi[1]! - lo[1]!];
     const v = { ...this.view, x: (lo[0]! + hi[0]!) / 2, y: (lo[1]! + hi[1]!) / 2, z: floor(m) };
+    // What stays free around the map, on both sides together.
+    const edge = this.into ? 20 : 48;
     if (v.free) {
-      // The circle around the map in the narrower direction of the free part of the window.
-      const r = Math.hypot(x, y) / 2;
-      const f = (this.eye.fov * Math.PI) / 360;
-      v.far = Math.max((r * 0.9) / Math.tan(f) / (h / this.h), (r * 1.02) / Math.tan(f) / (w / this.h));
-      if (m.dim === 3) v.z += (hi[2]! - lo[2]!) * 0.2;
       if (m.dim === 3) ((v.turn = -0.62), (v.tilt = 0.72));
+      // The camera as near as all corners of the map allow: each of them, seen from the middle in the directions of the
+      // camera, says how far to the side and how far back it has to be.
+      const [ct, st, cs, ss] = [Math.cos(v.turn), Math.sin(v.turn), Math.cos(v.tilt), Math.sin(v.tilt)];
+      const right = [ct, st, 0];
+      const up = [-cs * st, cs * ct, ss];
+      const back = [ss * st, -ss * ct, cs];
+      const by = (a: number[], b: number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+      const tall = m.dim === 3 ? hi[2]! - lo[2]! : 0;
+      const all = [-x / 2, x / 2].flatMap((a) => [-y / 2, y / 2].flatMap((b) => [0, tall].map((c) => [a, b, c])));
+      const lens = Math.tan((LENS * Math.PI) / 360) / this.h;
+      const [i, j] = [right, up].map((d, k) => {
+        const wide = lens * Math.max(40, (k ? h : w) - edge);
+        const a = Math.max(...all.map((p) => by(p, d) + wide * by(p, back)));
+        const b = Math.min(...all.map((p) => by(p, d) - wide * by(p, back)));
+        return { far: (a - b) / (2 * wide), at: (a + b) / 2 };
+      }) as [{ far: number; at: number }, { far: number; at: number }];
+      const off = right.map((r, k) => r * i.at + up[k]! * j.at);
+      // The camera turns about a point on the floor: the one it looks at, along its own line.
+      const s = -off[2]! / back[2]!;
+      v.x += off[0]! + back[0]! * s;
+      v.y += off[1]! + back[1]! * s;
+      v.far = Math.max(i.far, j.far) - s;
     } else {
       // far is the number of units over the height of the window.
-      const edge = this.into ? 20 : 48;
       v.far = Math.max(y / (h - edge), x / (w - edge)) * this.h;
       v.turn = 0;
     }
@@ -829,7 +857,7 @@ export class Stage {
     if (free) {
       const c = this.eye;
       // From behind the vehicle a wide lens shows more of the street, and how fast it goes by.
-      c.fov = this.chase ? 64 : 32;
+      c.fov = this.chase ? 64 : LENS;
       c.aspect = this.w / this.h;
       c.near = far * 0.02;
       c.far = Math.max(far * 6, this.map ? side(this.map) * 2 : 0) + 1;
@@ -894,7 +922,7 @@ export class Stage {
     if (!this.boxes.length || !this.tiles.length) {
       this.aim();
       this.sizePads();
-      if (this.craft.visible) this.sizeCraft();
+      if (this.flies) this.sizeCraft();
       this.clear();
       return r.render(this.scene, this.camera);
     }
@@ -967,9 +995,9 @@ export class Stage {
     const f = this.flight;
     const p = f?.track ?? (this.way as number[][]);
     // Without times a vehicle has no place on a path.
-    this.craft.visible = p.length > 1 && (!!f || moving(m));
+    this.craft.visible = this.flies = p.length > 1 && (!!f || moving(m));
     this.here.visible = false;
-    if (!this.craft.visible) return;
+    if (!this.flies) return;
     const at = f ? 1 : 0;
     const when = (q: number[]) => (f ? q[0]! : (q[3] ?? 0));
     const [a, b, s] = along(p, t, when);
@@ -1030,14 +1058,21 @@ export class Stage {
     for (const p of this.pads) p.scale.setScalar(Math.min(side(this.map) * 0.06, (19 * this.small) / this.scale(p.position.toArray())));
   }
 
-  // Where the vehicle stands on the start or the goal it is seen itself, and the stone makes room for it.
+  // Where the vehicle stands on the start or the goal only one of the two is drawn: seen from near the vehicle, and from
+  // far away, where it is no larger than the stone, the stone.
   private clear() {
     const m = this.map;
     if (!m) return;
+    const near = !!this.chase || this.craft.scale.x * this.scale(this.craft.position.toArray()) > 15;
+    let home = false;
     [m.start, m.goal].forEach((p, i) => {
       const off = this.craft.position.distanceTo(new THREE.Vector3(p[0], p[1], p[2] ?? 0));
-      this.ends.size(i, this.craft.visible && off < this.craft.scale.x * 1.3 ? 0 : STONES[i]! * this.small);
+      const on = this.flies && off < this.craft.scale.x * 1.3;
+      home ||= on;
+      this.ends.size(i, on && near ? 0 : STONES[i]! * this.small);
     });
+    this.craft.visible = this.flies && (near || !home);
+    if (home && !near) this.here.visible = false;
   }
 
   private sizeCraft() {

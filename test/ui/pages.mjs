@@ -132,7 +132,8 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await p.keyboard.press("Tab");
   await p.keyboard.press("Space");
   is("and presses the button that the keyboard went to", await p.locator(".drop").isVisible());
-  for (let i = 0; i < 40 && (await p.locator(".drop").count()); i++) await p.keyboard.press("Tab");
+  // Backwards, as Firefox does not go on from the last entry to the start of the page.
+  await p.keyboard.press("Shift+Tab");
   is("a menu closes when the keyboard leaves it", (await p.locator(".drop").count()) === 0);
   await p.evaluate(() => {
     const d = new DataTransfer();

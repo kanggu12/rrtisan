@@ -4,8 +4,8 @@ import type { Post, Settings as Set } from "../engine/types";
 import { reveal } from "../parts/Columns";
 import { NumberField, Segments, Select, Switch } from "../parts/controls";
 import { kinds, map, plan, planners, repeat, settings, state, stop, use, work } from "../store";
-import { num, t, told } from "../words";
-import { modes, posts, rankings } from "./shared";
+import { meters, num, per, t, told } from "../words";
+import { Hurdle, modes, posts, rankings, useHurdle } from "./shared";
 
 // Why a planner cannot take the map, in a few words.
 export function no(id: string, refused: Record<string, string>): string | undefined {
@@ -30,6 +30,7 @@ export function Settings() {
   const v = st?.ok ? st.is.values : undefined;
   const refused = st?.ok ? st.is.refused : {};
   const why = refused[s.planner];
+  const hurdle = useHurdle();
   const field = { step: v?.step, gamma: v?.gamma, reach: v?.reach, epsilon: v?.epsilon, cell: v?.cell, speed: v?.speed, pace: v?.pace };
   return (
     <section className="pane" aria-label={t("Planner")}>
@@ -72,6 +73,7 @@ export function Settings() {
           {has("step") && (
             <NumberField
               label={t("Step length")}
+              unit={meters(m)}
               value={s.step}
               auto={field.step}
               onChange={(step) => set({ step })}
@@ -82,6 +84,7 @@ export function Settings() {
           {has("reach") && (
             <NumberField
               label={t("Greatest radius")}
+              unit={meters(m)}
               value={s.reach}
               auto={field.reach}
               onChange={(reach) => set({ reach })}
@@ -125,6 +128,7 @@ export function Settings() {
           {has("cell") && (
             <NumberField
               label={t("Cell size")}
+              unit={meters(m)}
               value={s.cell}
               auto={field.cell}
               onChange={(cell) => set({ cell })}
@@ -135,6 +139,7 @@ export function Settings() {
           {has("speed") && (
             <NumberField
               label={t("Speed")}
+              unit={per(m)}
               value={s.speed}
               auto={field.speed}
               onChange={(speed) => set({ speed })}
@@ -144,7 +149,8 @@ export function Settings() {
           )}
           {has("pace") && (m.duration ?? 0) > 0 && (
             <NumberField
-              label={t("Length per second")}
+              label={t("1 s counts as")}
+              unit={meters(m)}
               value={s.pace}
               auto={field.pace}
               onChange={(pace) => set({ pace })}
@@ -179,7 +185,7 @@ export function Settings() {
           )}
           {has("edges") && (
             <NumberField
-              label={t("Beside edges")}
+              label={t("Samples at edges")}
               value={+(s.edges * 100).toFixed(4)}
               onChange={(x) => set({ edges: x! / 100 })}
               min={0}
@@ -193,10 +199,10 @@ export function Settings() {
         {has("ranking") && (
           <div className="mt-3">
             <div className="label" data-tip={t("Which path of a round is pulled tight.")}>
-              {t("Choice of the candidate")}
+              {t("Chosen candidate")}
             </div>
             <Select<Set["ranking"]>
-              label={t("Choice of the candidate")}
+              label={t("Chosen candidate")}
               value={s.ranking}
               onChange={(ranking) => set({ ranking })}
               options={rankings.map((o) => ({ ...o, label: t(o.label) }))}
@@ -252,17 +258,7 @@ export function Settings() {
         )}
       </div>
       <div className="pane-foot flex-col !gap-2">
-        {(why || (st && !st.ok) || (st?.ok && st.is.blocked.length > 0)) && (
-          <p className="text-xs text-bad">
-            {st && !st.ok
-              ? told(st.fault)
-              : why
-                ? told(why)
-                : st?.ok && st.is.blocked.includes("start")
-                  ? t("The start lies inside an obstacle.")
-                  : t("The goal lies inside an obstacle.")}
-          </p>
-        )}
+        {hurdle ? <Hurdle /> : why && <p className="text-xs text-bad">{told(why)}</p>}
         <div className="flex gap-2">
           {has("seed") && (
             <>

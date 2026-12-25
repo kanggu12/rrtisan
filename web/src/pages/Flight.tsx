@@ -1,6 +1,7 @@
 // Flights in which the obstacles change their course: how each way of replanning copes with it.
 import { Play, Square, X } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Map } from "../engine/types";
 import { save } from "../files";
 import { Curves, Figure, type Curve } from "../parts/Chart";
 import { Columns, reveal } from "../parts/Columns";
@@ -18,7 +19,7 @@ import {
   flyAll,
   flying,
   gale,
-  hue,
+  faceOf,
   map,
   planners,
   seen,
@@ -32,10 +33,10 @@ import {
   ways,
   type Sortie,
 } from "../store";
-import { fixed, lang, ms, num, t } from "../words";
+import { fixed, full, lang, meters, ms, num, per, t } from "../words";
 import { Saves } from "./Compare";
 import { Playback } from "./Playback";
-import { Shared, told } from "./shared";
+import { Hurdle, Shared, headOf, told, useHurdle } from "./shared";
 import { View } from "./View";
 import { Trials, WindReport, WindSetup } from "./Wind";
 
@@ -57,15 +58,15 @@ const ideas: Record<string, string> = {
 };
 
 const worst = (s: Sortie) => Math.max(...s.flown.steps.slice(1).map((q) => q.ms), 0);
-const measures: Measure<Sortie>[] = [
+const measuresOf = (m: Map): Measure<Sortie>[] => [
   {
     id: "over",
     label: () => t("Cost over hindsight"),
     unit: "%",
     of: (s) => (s.flown.verdict.ok && s.flown.hindsight ? (s.flown.cost / s.flown.hindsight - 1) * 100 : null),
-    say: (x) => `${num(x, 3)} %`,
+    say: (x) => `${fixed(x, 2)} %`,
   },
-  { id: "cost", label: () => t("Cost"), of: (s) => (s.flown.verdict.ok ? s.flown.cost : null), say: (x) => num(x, 5) },
+  { id: "cost", label: () => t("Cost"), of: (s) => (s.flown.verdict.ok ? s.flown.cost : null), say: (x) => full(x, 5) },
   {
     id: "ms",
     label: () => t("Planning time per cycle"),
@@ -79,7 +80,7 @@ const measures: Measure<Sortie>[] = [
     say: ms,
   },
   { id: "worst", label: () => t("Longest cycle"), unit: "ms", of: (s) => worst(s) || null, log: true, say: ms },
-  { id: "near", label: () => t("Clearance"), of: (s) => s.flown.verdict.clearance, more: true, say: (x) => num(x, 3) },
+  { id: "near", label: () => t("Clearance"), unit: meters(m), of: (s) => s.flown.verdict.clearance, more: true, say: (x) => full(x, 3) },
 ];
 
 export function FlightPage() {
@@ -106,6 +107,7 @@ function Setup() {
   const st = use(state);
   const now = use(flying);
   const name = useName();
+  const hurdle = useHurdle();
   const refused = st?.ok ? st.is.refused : {};
   const set = (x: Partial<typeof c>) => drills.set({ ...drills.get(), ...x });
   const some = ways.some((w) => c.list.includes(w.id) && !refused[w.planner]);
@@ -120,7 +122,7 @@ function Setup() {
               <Tick
                 key={w.id}
                 on={c.list.includes(w.id)}
-                color={hue(w.id)}
+                look={faceOf(w.id)}
                 tip={t(ideas[w.id] ?? "Plans from nothing at every cycle.")}
                 onChange={(on) => chooseWay(w.id, on)}
               >
@@ -156,6 +158,7 @@ function Setup() {
             onChange={(x) => set({ change: x })}
             min={0}
             step={defaultChange(m) / 2}
+            unit={per(m)}
             tip={t("The greatest one at a cycle.")}
           />
           <NumberField label={t("Samples per cycle")} value={c.samples} onChange={(x) => set({ samples: x! })} min={1} max={1_000_000} whole step={500} />
@@ -173,20 +176,16 @@ function Setup() {
         </div>
         <Shared ids={ways.filter((w) => c.list.includes(w.id) && !refused[w.planner]).map((w) => w.planner)} improve={false} />
       </div>
-      <div className="pane-foot">
+      <div className="pane-foot flex-col !gap-2">
+        {!now && <Hurdle />}
         {now ? (
-          <button type="button" className="btn relative flex-1 overflow-hidden" onClick={endFlights}>
+          <button type="button" className="btn relative w-full overflow-hidden" onClick={endFlights}>
             <span className="absolute inset-y-0 left-0 bg-[var(--accent-soft)]" style={{ width: `${(now.done / now.of) * 100}%` }} />
             <Square className="relative" />
             <span className="relative">{t("Stop ({0} of {1})", now.done, now.of)}</span>
           </button>
         ) : (
-          <button
-            type="button"
-            className="btn btn-main flex-1"
-            disabled={!some || !st?.ok || st.is.blocked.length > 0}
-            onClick={() => (reveal("right"), void flyAll())}
-          >
+          <button type="button" className="btn btn-main w-full" disabled={!some || !st?.ok || !!hurdle} onClick={() => (reveal("right"), void flyAll())}>
             <Play />
             {t("Fly")}
           </button>
@@ -212,10 +211,11 @@ function Report() {
   const [what, setWhat] = useState("over");
   const [key, setKey] = useState<string | null>(null);
   const on = key ?? null;
+  const measures = measuresOf(m);
   const by = measures.find((q) => q.id === what)!;
-  const lines: Line<Sortie>[] = rows.map((r) => ({ key: r.way, name: name(r.way), color: hue(r.way), runs: r.runs, of: r.of }));
+  const lines: Line<Sortie>[] = rows.map((r) => ({ key: r.way, name: name(r.way), ...faceOf(r.way), runs: r.runs, of: r.of }));
   const some = lines.filter((r) => r.runs.length);
-  const keys = some.map((r) => ({ key: r.key, name: r.name, color: r.color }));
+  const keys = some.map((r) => ({ key: r.key, name: r.name, color: r.color, style: r.style }));
   const end = m.duration ?? 0;
   const axis = { label: t("time"), unit: "s", from: 0, to: end };
   // The flights with the changes that the map shows.
@@ -224,6 +224,7 @@ function Report() {
     key: r.key,
     name: r.name,
     color: r.color,
+    style: r.style,
     step: true,
     p: q.flown.steps.map((s) => [s.t, spent(q, s.t) + s.rest] as [number, number]),
   }));
@@ -240,7 +241,7 @@ function Report() {
             p.push([x, quantile(v, 0.5)]);
             band.push([x, quantile(v, 0.25), quantile(v, 0.75)]);
           }
-          return { key: r.key, name: r.name, color: r.color, p, band };
+          return { key: r.key, name: r.name, color: r.color, style: r.style, p, band };
         })
         .filter((c) => c.p.length && c.key !== "contact:once"),
     [rows, speech],
@@ -252,7 +253,7 @@ function Report() {
     <About value={m.name || ""}>
       <section className="pane" aria-label={t("Result")}>
         <div className="pane-head">
-          <h2 className="flex-1 truncate">{stale ? t("Result for an earlier state of the map") : t("Result")}</h2>
+          <h2 className="flex-1 truncate">{headOf(was, now)}</h2>
           <Saves
             items={[
               [t("All flights as CSV"), () => save(`${file}.csv`, csv(rows.flatMap((r) => r.runs)), "text/csv")],
@@ -343,8 +344,8 @@ function Report() {
             </Figure>
             {mended && (
               <Figure
-                title={t("Corners that were rewired")}
-                note={t("Of all corners that the rest of the path had at a cycle.")}
+                title={t("Corners that were rewired, flight {0}", one!.seed)}
+                note={t("By {0}, of all corners that the rest of the path had at a cycle.", name("contact"))}
                 keys={[
                   { key: "r", name: t("rewired"), color: "var(--p1)", box: true },
                   { key: "k", name: t("kept"), color: "var(--track)", box: true },
@@ -354,16 +355,20 @@ function Report() {
               </Figure>
             )}
             {some.length > 1 && (
-              <Duels
-                rows={some.map((r) => ({
-                  key: r.key,
-                  name: r.name,
-                  color: r.color,
-                  once: false,
-                  seen: r.runs.map((q) => ({ seed: q.seed, cost: q.flown.verdict.ok ? q.flown.cost : null })),
-                }))}
-                on={on}
-              />
+              // Many columns need the whole width.
+              <div className={some.length > 8 ? "@[640px]:col-span-2" : ""}>
+                <Duels
+                  rows={some.map((r) => ({
+                    key: r.key,
+                    name: r.name,
+                    color: r.color,
+                    style: r.style,
+                    once: false,
+                    seen: r.runs.map((q) => ({ seed: q.seed, cost: q.flown.verdict.ok ? q.flown.cost : null })),
+                  }))}
+                  on={on}
+                />
+              </div>
             )}
           </div>
         </div>
@@ -459,7 +464,10 @@ function Bars({ of, end, at }: { of: Sortie; end: number; at: number }) {
               <rect x={x(s.t) - each / 2} y={y(s.rewired)} width={each} height={y(0) - y(s.rewired)} fill="var(--p1)" />
             </g>
           ))}
-          <path d={`M${x(at)} ${top - 4}V${h - b}`} className="stroke-[var(--ink)]" strokeWidth="1.5" />
+          <text x={0} y={9} className={text}>
+            {t("corners")}
+          </text>
+          <path data-live d={`M${x(at)} ${top - 4}V${h - b}`} className="stroke-[var(--ink)]" strokeWidth="1.5" />
           {[0, end / 2, end].map((v) => (
             <text key={v} x={x(v)} y={h - b + 14} textAnchor={v === end ? "end" : "middle"} className={text}>
               {num(v, 3)}

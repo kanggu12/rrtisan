@@ -41,7 +41,7 @@ export function told(s: string): string {
   if (lang.get() === "en") {
     // The names of settings stay as they are.
     const w = /^[a-z]+(?![\w.])/.test(s) ? s[0]!.toUpperCase() + s.slice(1) : s;
-    return /[.?!:)]$/.test(w) || !w ? w : `${w}.`;
+    return /[.?!:]$/.test(w) || !w ? w : `${w}.`;
   }
   const f = faults.find(([p]) => p.test(s));
   return f ? joined(s.replace(f[0], f[1])) : t(s);
@@ -54,6 +54,16 @@ export function num(x: number | null | undefined, digits = 4): string {
   const d = a === 0 ? 0 : Math.max(0, digits - 1 - Math.max(0, Math.floor(Math.log10(a))));
   return x.toLocaleString("en-US", { maximumFractionDigits: a < 1 ? digits : d, minimumFractionDigits: 0, signDisplay: "negative" });
 }
+// The same with the zeros at its end, for numbers below each other.
+export function full(x: number, digits: number): string {
+  const a = Math.abs(x);
+  return fixed(x, a === 0 ? 0 : Math.min(digits + 1, Math.max(0, digits - 1 - Math.floor(Math.log10(a) + 1e-9))));
+}
+// Maps with a height are in meters. Flat ones have units of their own, without a name.
+type Sized = { dim: number };
+export const meters = (m: Sized) => (m.dim === 3 ? "m" : undefined);
+export const per = (m: Sized) => (m.dim === 3 ? "m/s" : "/s");
+export const far = (m: Sized, s: string) => (m.dim === 3 ? `${s} m` : s);
 export const fixed = (x: number, d: number) => x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d, signDisplay: "negative" });
 export const ms = (x: number | null | undefined) =>
   x === null || x === undefined || !Number.isFinite(x)

@@ -6,7 +6,7 @@ import { layers, map, mode, planners, radii, say, settings, shown, state, theme,
 import { save } from "../files";
 import { stage } from "../view/Canvas";
 import type { Layers, Radii as Kinds } from "../view/stage";
-import { num, t } from "../words";
+import { far, num, t } from "../words";
 
 export function View({ trace, race = false }: { trace: boolean; race?: boolean }) {
   const l = use(layers);
@@ -37,7 +37,7 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
             {trace && row("samples", t("All samples"))}
             {trace && row("checks", t("Collision checks"))}
             {trace && row("tries", t("Paths on the way"))}
-            {(m.duration ?? 0) > 0 && row("motion", t("Ways of moving obstacles"))}
+            {(m.duration ?? 0) > 0 && row("motion", t("Paths of the moving obstacles"))}
             {!trace && !race && !m.duration && <p className="px-3 py-1 text-ink-3">{t("Nothing to show or hide here")}</p>}
           </div>
         )}
@@ -107,7 +107,7 @@ function Radii({ className }: { className: string }) {
           {row(
             "room",
             t("Vehicle and margin"),
-            both > 0 ? `${num(m.vehicle.radius, 3)} + ${num(m.vehicle.margin, 3)}` : "0",
+            both > 0 ? far(m, `${num(m.vehicle.radius, 3)} + ${num(m.vehicle.margin, 3)}`) : "0",
             <>
               <rect x="0" y="3" width="16" height="10" fill="var(--gold)" fillOpacity="0.2" />
               <path d="M0 3.5H16M0 12.5H16" stroke="var(--gold)" strokeOpacity="0.6" />
@@ -115,8 +115,8 @@ function Radii({ className }: { className: string }) {
             </>,
             both <= 0,
           )}
-          {search && row("step", t("Step length"), uses.includes("step") && v ? num(v.step, 4) : "–", ring("var(--ink-2)"), !uses.includes("step"))}
-          {search && row("search", t("Search radius"), last ? num(last, 4) : "–", ring("var(--accent)"), !uses.includes("gamma") && !uses.includes("reach"))}
+          {search && row("step", t("Step length"), uses.includes("step") && v ? far(m, num(v.step, 4)) : "–", ring("var(--ink-2)"), !uses.includes("step"))}
+          {search && row("search", t("Search radius"), last ? far(m, num(last, 4)) : "–", ring("var(--accent)"), !uses.includes("reach"))}
           {search &&
             row("region", t("Where a better path can be"), "", <ellipse cx="8" cy="8" rx="7" ry="4.5" fill="none" stroke="var(--ink)" strokeWidth="1.4" />)}
           {page === "plan" && (

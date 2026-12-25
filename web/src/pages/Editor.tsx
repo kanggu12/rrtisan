@@ -2,13 +2,14 @@
 import { Circle, Combine, Copy, Flag, Magnet, MapPin, MousePointer2, Pentagon, Plus, Redo2, Scissors, Square, Trash2, Undo2, X } from "lucide-react";
 import { useMemo, useRef, type ReactNode } from "react";
 import { ask } from "../engine/client";
-import type { Key, Map, Obstacle } from "../engine/types";
+import type { Key, Map, Obstacle, P2 } from "../engine/types";
 import { Drop, NumberField, Segments, Switch, TextField } from "../parts/controls";
-import { back, clock, edit, live, map, picked, planners, running, say, seal, settings, shown, state, undo, use } from "../store";
-import { change, copy, corners, Handles, inside, magnet, remove, shift, tall, tool, useHands, type Tool } from "../view/Hands";
+import { back, clock, edit, follow, live, map, picked, planners, running, say, seal, settings, shown, state, undo, use } from "../store";
+import { change, copy, corners, Handles, inside, magnet, raise, remove, shift, tall, tool, useHands, type Tool } from "../view/Hands";
 import { stage } from "../view/Canvas";
-import { area, box, clean, moving, offset, plan, side, span, tidy, warp } from "../view/shape";
-import { ms, num, t, told } from "../words";
+import { area, box, clean, moving, offset, plan, side, span, tidy, warp, within } from "../view/shape";
+import { far, meters, ms, num, per, t } from "../words";
+import { useHurdle } from "./shared";
 
 export function EditorLayer() {
   useHands();
@@ -52,7 +53,8 @@ export function Tools() {
           <Drop
             label={t("Next obstacle")}
             className="btn btn-quiet !px-2"
-            button={<span className="mono">{now === "round" ? t("{0} corners", n) : `${num(h.lo * 100, 3)}–${num(h.hi * 100, 3)} %`}</span>}
+            tip={m.dim === 3 ? t("Shape and height of the next obstacle") : t("Corners of the next obstacle")}
+            button={now === "round" ? t("{0} corners", n) : t("Height {0} %", `${num(h.lo * 100, 3)}–${num(h.hi * 100, 3)}`)}
           >
             {() => (
               <div className="grid w-56 grid-cols-2 gap-3 p-3">
@@ -124,6 +126,9 @@ export function Tools() {
 export function MapPane() {
   const m = use(map);
   const st = use(state);
+  const why = useHurdle();
+  // Without moving obstacles a map has no time. Switched on again it has the one from before.
+  const time = useRef(m.duration);
   const on = use(live);
   const d = use(shown);
   const busy = use(running);
@@ -133,6 +138,11 @@ export function MapPane() {
   const three = m.dim === 3;
   const size = (i: number, x: number) => edit((n) => ({ ...n, area: [n.area[0], n.area[1].map((v, k) => (k === i ? n.area[0][k]! + x : v))] }), `size${i}`);
   const put = (e: "start" | "goal", i: number, x: number) => edit((n) => ({ ...n, [e]: n[e].map((v, k) => (k === i ? x : v)) }), `${e}${i}`);
+  // Enough for a detour at an easy speed.
+  const enough = () => {
+    const x = (1.6 * Math.hypot(...m.start.map((v, i) => v - m.goal[i]!))) / m.vehicle.speed;
+    return x > 10 && x < 1e5 ? Math.ceil(+x.toPrecision(3)) : 10;
+  };
   const car = (k: "radius" | "margin" | "speed" | "accel", x: number) => edit((n) => ({ ...n, vehicle: { ...n.vehicle, [k]: x } }), k);
   const point = (e: "start" | "goal", label: string) => (
     <div>
@@ -152,14 +162,22 @@ export function MapPane() {
       <div className="pane-body grid gap-3" onBlur={seal}>
         <TextField label={t("Name")} value={m.name ?? ""} onChange={(v) => edit((n) => ({ ...n, name: v }), "name")} />
         <div className={`grid gap-3 ${three ? "grid-cols-3" : "grid-cols-2"}`}>
-          <NumberField label={t("Width")} value={hi[0]! - lo[0]!} onChange={(x) => size(0, x!)} min={1e-6} max={1e7} />
-          <NumberField label={t("Depth")} value={hi[1]! - lo[1]!} onChange={(x) => size(1, x!)} min={1e-6} max={1e7} />
-          {three && <NumberField label={t("Height")} value={hi[2]! - lo[2]!} onChange={(x) => size(2, x!)} min={1e-6} max={1e7} />}
+          <NumberField label={t("Width")} unit={meters(m)} value={hi[0]! - lo[0]!} onChange={(x) => size(0, x!)} min={1e-6} max={1e7} />
+          <NumberField label={t("Depth")} unit={meters(m)} value={hi[1]! - lo[1]!} onChange={(x) => size(1, x!)} min={1e-6} max={1e7} />
+          {three && <NumberField label={t("Height")} unit={meters(m)} value={hi[2]! - lo[2]!} onChange={(x) => size(2, x!)} min={1e-6} max={1e7} />}
         </div>
         {point("start", t("Start"))}
         {point("goal", t("Goal"))}
         <div className="part !mt-1 grid gap-3">
-          <Switch label={t("Obstacles move")} on={moving(m)} onChange={(v) => (clock.set(0), edit((n) => ({ ...n, duration: v ? 10 : undefined })))} />
+          <Switch
+            label={t("Obstacles move")}
+            on={moving(m)}
+            onChange={(v) => {
+              clock.set(0);
+              if (!v) time.current = m.duration;
+              edit((n) => ({ ...n, duration: v ? (time.current ?? enough()) : undefined }));
+            }}
+          />
           {moving(m) && (
             <NumberField
               label={t("Time from start to goal")}
@@ -174,17 +192,18 @@ export function MapPane() {
         <div className="part !mt-1">
           <h3 className="mb-2">{t("Vehicle")}</h3>
           <div className="grid grid-cols-2 gap-3">
-            <NumberField label={t("Radius")} value={m.vehicle.radius} onChange={(x) => car("radius", x!)} min={0} max={1e6} />
+            <NumberField label={t("Radius")} unit={meters(m)} value={m.vehicle.radius} onChange={(x) => car("radius", x!)} min={0} max={1e6} />
             <NumberField
               label={t("Margin")}
+              unit={meters(m)}
               value={m.vehicle.margin}
               onChange={(x) => car("margin", x!)}
               min={0}
               max={1e6}
               tip={t("Distance that a planned path keeps from the obstacles beyond the radius, as room for the arcs in which the vehicle turns.")}
             />
-            <NumberField label={t("Top speed")} value={m.vehicle.speed} onChange={(x) => car("speed", x!)} min={1e-6} max={1e7} />
-            <NumberField label={t("Acceleration")} value={m.vehicle.accel} onChange={(x) => car("accel", x!)} min={1e-6} max={1e7} />
+            <NumberField label={t("Top speed")} unit={per(m)} value={m.vehicle.speed} onChange={(x) => car("speed", x!)} min={1e-6} max={1e7} />
+            <NumberField label={t("Acceleration")} unit={`${per(m)}²`} value={m.vehicle.accel} onChange={(x) => car("accel", x!)} min={1e-6} max={1e7} />
           </div>
         </div>
         {/* What makes two maps comparable: how full they are, and how far one gets in them. */}
@@ -200,9 +219,9 @@ export function MapPane() {
                 "From a free place chosen by chance, in a direction chosen by chance, to the first obstacle or the edge. The share is that of the way in an empty map.",
               )}
             >
-              {t("Mean free way")}
+              {t("Free line of sight")}
             </dt>
-            <dd className="mono text-right">{t("{0} ({1} %)", num(st.is.open.way, 3), num(st.is.open.share * 100, 3))}</dd>
+            <dd className="mono text-right">{t("{0} ({1} %)", far(m, num(st.is.open.way, 3)), num(st.is.open.share * 100, 3))}</dd>
           </dl>
         )}
       </div>
@@ -210,23 +229,18 @@ export function MapPane() {
         <Switch
           label={t("Plan while editing")}
           on={on}
-          onChange={(v) => (live.set(v), v ? edit((n) => ({ ...n })) : shown.set(null))}
+          onChange={(v) => (live.set(v), v ? void follow() : shown.set(null))}
           tip={t("After every change {0} plans again.", name)}
         />
-        <p className={`min-h-4 text-xs ${st && !st.ok ? "text-bad" : "text-ink-3"}`}>
-          {st && !st.ok
-            ? told(st.fault)
-            : st?.ok && st.is.blocked.length
-              ? st.is.blocked.includes("start")
-                ? t("The start lies inside an obstacle.")
-                : t("The goal lies inside an obstacle.")
-              : on && d
-                ? d.run.cost === null
-                  ? t("{0}: no path", name)
-                  : `${name}: ${num(d.run.cost, 6)}, ${ms(d.run.counts.plan_ms + d.run.counts.post_ms)}`
-                : busy
-                  ? t("Planning")
-                  : ""}
+        <p className={`min-h-4 text-xs ${why ? "text-bad" : "text-ink-3"}`}>
+          {why ||
+            (on && d
+              ? d.run.cost === null
+                ? t("{0}: no path", name)
+                : `${name}: ${num(d.run.cost, 6)}, ${ms(d.run.counts.plan_ms + d.run.counts.post_ms)}`
+              : busy
+                ? t("Planning")
+                : "")}
         </p>
       </div>
     </section>
@@ -253,27 +267,52 @@ export function ObstaclePane() {
   const one = on.length === 1 ? m.obstacles[on[0]!] : undefined;
   const all = on.map((i) => m.obstacles[i]!).filter(Boolean);
   const flat = all.length > 0 && all.every((o) => o.outline);
-  const merge = async (op: "union" | "subtract") => {
-    const [keep, last] = [all.slice(0, -1), all[all.length - 1]!];
-    try {
-      const { obstacles } = await ask<{ obstacles: Obstacle[] }>(op === "union" ? { op, obstacles: all } : { op, from: keep, cut: [last] });
-      const gone = new Set(on);
-      const like = (o: Obstacle): Obstacle => ({
-        ...(all[0]!.name ? { name: all[0]!.name } : {}),
-        ...o,
-        ...(m.dim === 3 ? { z: span(m, all[0]!) } : {}),
-        ...(all[0]!.motion ? { motion: all[0]!.motion } : {}),
-      });
-      const fresh = obstacles.map((o) => clean(m, like(o)));
-      picked.set([]);
-      edit((n) => ({ ...n, obstacles: [...n.obstacles.filter((_, i) => !gone.has(i)), ...fresh] }));
-      picked.set(fresh.map((_, i) => m.obstacles.length - on.length + i));
-    } catch (e) {
-      say((e as Error).message, true);
-    }
+  const put = (gone: number[], fresh: Obstacle[]) =>
+    edit(
+      (n) => ({ ...n, obstacles: [...n.obstacles.filter((_, i) => !gone.includes(i)), ...fresh] }),
+      "",
+      false,
+      fresh.map((_, i) => m.obstacles.length - gone.length + i),
+    );
+  // What two bodies have in common apart from their outlines.
+  const same = (a: Obstacle, b: Obstacle) => JSON.stringify(a.motion ?? null) === JSON.stringify(b.motion ?? null);
+  const dressed = (x: Obstacle, like: Obstacle, z: P2) => {
+    const { outline: _, holes: __, z: ___, ...rest } = like;
+    return clean(m, { ...rest, ...x, ...(m.dim === 3 ? { z } : {}) });
   };
-  const act = (icon: ReactNode, label: string, f: () => void, off = false, bad = false) => (
-    <button type="button" className={`btn btn-icon ${bad ? "btn-bad" : ""}`} aria-label={label} data-tip={label} disabled={off} onClick={f}>
+  // Bodies that meet become one, from the lowest lower end to the highest upper end. Those that meet none stay.
+  const join = async () => {
+    const { obstacles } = await ask<{ obstacles: Obstacle[] }>({ op: "union", obstacles: all });
+    const [gone, fresh]: [number[], Obstacle[]] = [[], []];
+    for (const x of obstacles) {
+      const of = on.filter((i) => within(x.outline!, core(m.obstacles[i]!)) && !(x.holes ?? []).some((h) => within(h, core(m.obstacles[i]!))));
+      const parts = of.map((i) => m.obstacles[i]!);
+      if (parts.length < 2) continue;
+      if (!parts.every((p) => same(p, parts[0]!))) return say("Obstacles that move differently cannot be joined.", true);
+      const z = parts.map((p) => span(m, p));
+      gone.push(...of);
+      fresh.push(dressed(x, parts.find((p) => p.name) ?? parts[0]!, [Math.min(...z.map((q) => q[0])), Math.max(...z.map((q) => q[1]))]));
+    }
+    if (!gone.length) return say("These obstacles do not meet, so there is nothing to join.");
+    put(gone, fresh);
+  };
+  // The last one is cut out of each of the others, through its whole height. What it does not meet stays as it is.
+  const cut = async () => {
+    const last = on[on.length - 1]!;
+    const size = (x: Obstacle) => Math.abs(area(x.outline!)) - (x.holes ?? []).reduce((s, h) => s + Math.abs(area(h)), 0);
+    const [gone, fresh]: [number[], Obstacle[]] = [[last], []];
+    for (const i of on.slice(0, -1)) {
+      const o = m.obstacles[i]!;
+      const { obstacles } = await ask<{ obstacles: Obstacle[] }>({ op: "subtract", from: [o], cut: [m.obstacles[last]!] });
+      if (obstacles.length === 1 && Math.abs(size(obstacles[0]!) - size(o)) <= 1e-9 * size(o)) continue;
+      gone.push(i);
+      fresh.push(...obstacles.map((x) => dressed(x, o, span(m, o))));
+    }
+    put(gone, fresh);
+  };
+  const merge = (f: () => Promise<void>) => void f().catch((e: Error) => say(e.message, true));
+  const act = (icon: ReactNode, label: string, f: () => void, off = false, bad = false, down?: boolean) => (
+    <button type="button" className={`btn btn-icon ${bad ? "btn-bad" : ""}`} aria-label={label} aria-pressed={down} data-tip={label} disabled={off} onClick={f}>
       {icon}
     </button>
   );
@@ -298,12 +337,15 @@ export function ObstaclePane() {
         {on.length > 0 && (
           <div className="mb-4 flex gap-2">
             {act(<Copy />, t("Duplicate (Ctrl D)"), copy)}
-            {act(<Pentagon />, t("Move single corners (double click)"), () => inside.set(deep === null ? on[0]! : null), !one?.outline)}
-            {act(<Combine />, t("Join into one"), () => void merge("union"), !(flat && on.length > 1))}
-            {act(<Scissors />, t("Cut the last one out of the others"), () => void merge("subtract"), !(flat && on.length > 1))}
+            {act(<Pentagon />, t("Move single corners (double click)"), () => inside.set(deep === null ? on[0]! : null), !one?.outline, false, deep !== null)}
+            {act(<Combine />, t("Join into one"), () => merge(join), !(flat && on.length > 1))}
+            {act(<Scissors />, t("Cut the last one out of the others, through their whole height"), () => merge(cut), !(flat && on.length > 1))}
             <span className="flex-1" />
             {act(<Trash2 />, t("Remove (Delete)"), remove, false, true)}
           </div>
+        )}
+        {deep !== null && (
+          <p className="mb-3 text-xs text-ink-3">{t("Drag a corner to move it, or a dot between two to add one. Alt and a click take a corner away.")}</p>
         )}
         {one ? <One key={on[0]} o={one} i={on[0]!} m={m} /> : on.length ? <Many all={all} m={m} /> : <List m={m} />}
       </div>
@@ -340,7 +382,10 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
   const setKind = (k: string) =>
     change((x) => {
       if (k === "none") return (({ motion: _, ...rest }) => rest)(x);
-      const end = offset(x.motion, T).slice(0, three ? 3 : 2);
+      // A velocity has more digits than a map needs, and its way until the end is a place on the map.
+      const end = offset(x.motion, T)
+        .slice(0, three ? 3 : 2)
+        .map(r);
       const far = end.some((v) => v) ? end : [r(side(m) * 0.2), ...zero.slice(1)];
       return {
         ...x,
@@ -362,15 +407,18 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
     <div className="grid gap-3" onBlur={seal}>
       <TextField label={t("Name")} value={o.name ?? ""} placeholder={title(o, i)} onChange={(name) => change((x) => ({ ...x, name }), "name")} />
       <div className="grid grid-cols-2 gap-3">
-        <NumberField label={t("Middle x")} value={mid[0]} onChange={(x) => move(x! - mid[0]!, 0)} />
-        <NumberField label={t("Middle y")} value={mid[1]} onChange={(x) => move(0, x! - mid[1]!)} />
-        <NumberField label={t("Width")} value={r(b[0] - a[0])} onChange={(x) => size(0, x!)} min={side(m) * 1e-6} />
-        <NumberField label={t("Depth")} value={r(b[1] - a[1])} onChange={(x) => size(1, x!)} min={side(m) * 1e-6} />
+        <NumberField label={t("Middle x")} unit={meters(m)} value={mid[0]} onChange={(x) => move(x! - mid[0]!, 0)} />
+        <NumberField label={t("Middle y")} unit={meters(m)} value={mid[1]} onChange={(x) => move(0, x! - mid[1]!)} />
+        <NumberField label={t("Width")} unit={meters(m)} value={r(b[0] - a[0])} onChange={(x) => size(0, x!)} min={side(m) * 1e-6} />
+        <NumberField label={t("Depth")} unit={meters(m)} value={r(b[1] - a[1])} onChange={(x) => size(1, x!)} min={side(m) * 1e-6} />
         {three && o.outline && (
           <>
-            <NumberField label={t("Lower end")} value={z[0]} onChange={(x) => change(end(m, 0, x!), "z0", true)} />
-            <NumberField label={t("Upper end")} value={z[1]} onChange={(x) => change(end(m, 1, x!), "z1", true)} />
+            <NumberField label={t("Lower end")} unit={meters(m)} value={z[0]} onChange={(x) => change(end(m, 0, x!), "z0", true)} />
+            <NumberField label={t("Upper end")} unit={meters(m)} value={z[1]} onChange={(x) => change(end(m, 1, x!), "z1", true)} />
           </>
+        )}
+        {three && o.points && (
+          <NumberField label={t("Middle z")} unit={meters(m)} value={r((z[0] + z[1]) / 2)} onChange={(x) => change((q) => raise(m, q, () => x!), "z", true)} />
         )}
       </div>
       {moving(m) && (
@@ -449,7 +497,11 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
                     const p = l[l.length - 2];
                     // On in the same direction, for as long as the stretch before.
                     const dt = p ? e.t - p.t : T / 4;
-                    return [...l, { t: +(e.t + dt).toPrecision(9), by: e.by.map((v, d) => r(v + (p ? v - p.by[d]! : side(m) * 0.1))) }];
+                    // At the end of the time there is no later one: it goes between the last two, on the line that joins them.
+                    if (p && e.t >= T - 1e-9)
+                      return [...l.slice(0, -1), { t: +((p.t + e.t) / 2).toPrecision(9), by: e.by.map((v, d) => r((v + p.by[d]!) / 2)) }, e];
+                    const k = Math.min(1, (T - e.t) / dt);
+                    return [...l, { t: +(e.t + k * dt).toPrecision(9), by: e.by.map((v, d) => r(v + k * (p ? v - p.by[d]! : side(m) * 0.1))) }];
                   })
                 }
               >
@@ -468,6 +520,21 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
       </p>
     </div>
   );
+}
+
+// A place inside an outline and outside its holes: the middle of the first stretch in which a line across is inside.
+function core(o: Obstacle): P2 {
+  const rings = [o.outline!, ...(o.holes ?? [])];
+  const ys = [...new Set(rings.flat().map((p) => p[1]))].sort((a, b) => a - b);
+  const y = (ys[0]! + ys[1]!) / 2;
+  const xs = rings.flatMap((r) =>
+    r.flatMap((a, i) => {
+      const b = r[(i + 1) % r.length]!;
+      return a[1] > y !== b[1] > y ? [a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1])] : [];
+    }),
+  );
+  xs.sort((a, b) => a - b);
+  return [(xs[0]! + xs[1]!) / 2, y];
 }
 
 // One end of a body at another height. The other end stays, unless it would then lie on the wrong side: a lower end
@@ -496,8 +563,8 @@ function Many({ all, m }: { all: Obstacle[]; m: Map }) {
     );
   return (
     <div className="grid grid-cols-2 gap-3" onBlur={seal}>
-      <NumberField label={t("Lower end")} value={same(0)} onChange={(x) => x !== undefined && change(end(m, 0, x), "z0", true)} />
-      <NumberField label={t("Upper end")} value={same(1)} onChange={(x) => x !== undefined && change(end(m, 1, x), "z1", true)} />
+      <NumberField label={t("Lower end")} unit={meters(m)} value={same(0)} onChange={(x) => x !== undefined && change(end(m, 0, x), "z0", true)} />
+      <NumberField label={t("Upper end")} unit={meters(m)} value={same(1)} onChange={(x) => x !== undefined && change(end(m, 1, x), "z1", true)} />
     </div>
   );
 }
@@ -518,7 +585,7 @@ function List({ m }: { m: Map }) {
           key={i}
           type="button"
           className="row !min-h-7 !px-4"
-          onClick={(e) => picked.set(e.shiftKey ? [...picked.get(), i] : [i])}
+          onClick={() => picked.set([i])}
           onPointerEnter={() => s?.pick([i])}
           onPointerLeave={() => s?.pick(picked.get())}
         >

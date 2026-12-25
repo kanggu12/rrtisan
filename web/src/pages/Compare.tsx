@@ -2,7 +2,7 @@
 import { ArrowUpRight, Download, Play, Square, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ask } from "../engine/client";
-import type { Run } from "../engine/types";
+import type { Map, Run } from "../engine/types";
 import { Curves, Figure, Scatter, type Axis, type Curve } from "../parts/Chart";
 import { Columns, reveal } from "../parts/Columns";
 import { Drop, NumberField, Segments, Select, Switch, Tick } from "../parts/controls";
@@ -14,7 +14,7 @@ import {
   alike,
   choose,
   chosen,
-  tint,
+  face,
   compare,
   compared,
   comparing,
@@ -22,33 +22,32 @@ import {
   early,
   endCompare,
   map,
-  mode,
-  moment,
   order,
   pinned,
-  plan,
   planners,
-  repeat,
   race,
   say,
-  settings,
   slots,
   state,
   tables,
   use,
+  usesSeed,
   type Table,
 } from "../store";
 import { singled } from "../view/Canvas";
-import { fixed, int, ms, num, t } from "../words";
+import { fixed, full, int, meters, ms, num, t } from "../words";
 import { Race } from "./Race";
 import { no } from "./Settings";
-import { Shared, csv } from "./shared";
+import { Hurdle, Shared, csv, headOf, openRun, useHurdle } from "./shared";
+import { View } from "./View";
 
-const n5 = (x: number) => num(x, 5);
-const measures: Measure<Run>[] = [
-  { id: "cost", label: () => t("Cost"), of: (r) => r.cost, say: n5 },
-  { id: "length", label: () => t("Length"), of: (r) => (r.cost === null ? null : r.verdict.length), say: n5 },
-  { id: "arrival", label: () => t("Arrival"), unit: "s", of: (r) => (r.cost === null ? null : r.verdict.duration || null), say: (x) => `${num(x, 4)} s` },
+const n5 = (x: number) => full(x, 5);
+// What can be read off a run on this map.
+const measuresOf = (m: Map): Measure<Run>[] => [
+  // On still maps the cost is the length.
+  { id: "cost", label: () => t("Cost"), unit: m.duration ? undefined : meters(m), of: (r) => r.cost, say: n5 },
+  { id: "length", label: () => t("Length"), unit: meters(m), of: (r) => (r.cost === null ? null : r.verdict.length), say: n5 },
+  { id: "arrival", label: () => t("Arrival"), unit: "s", of: (r) => (r.cost === null ? null : r.verdict.duration || null), say: (x) => `${full(x, 4)} s` },
   { id: "time", label: () => t("Planning time"), unit: "ms", of: (r) => r.counts.plan_ms + r.counts.post_ms, log: true, say: ms },
   { id: "first", label: () => t("Time to the first path"), unit: "ms", of: (r) => r.counts.first_ms, log: true, say: ms },
   { id: "checks", label: () => t("Collision checks"), of: (r) => r.counts.checks, log: true, say: int },
@@ -56,9 +55,10 @@ const measures: Measure<Run>[] = [
   {
     id: "clearance",
     label: () => t("Clearance"),
+    unit: meters(m),
     of: (r) => (r.cost === null ? null : r.verdict.clearance === null ? null : Math.max(0, r.verdict.clearance)),
     more: true,
-    say: (x) => num(x, 3),
+    say: (x) => full(x, 3),
   },
 ];
 
@@ -73,9 +73,10 @@ export function Compare() {
       names={[t("Planners"), t("Result")]}
       left={setup}
       right={rows.length > 0 && <Report rows={rows} />}
-      // In a narrower window the result takes all the room: next to it the map would be too small to see anything.
+      // In a narrower window the result takes all the room, or the map does: beside each other both would be too small.
       cover
-      width="min-w-0 flex-1 min-[1360px]:w-[clamp(480px,56vw,1080px)] min-[1360px]:flex-none"
+      tools={<View trace={false} />}
+      width="w-[clamp(480px,56vw,1080px)] flex-none"
     />
   );
 }
@@ -87,6 +88,7 @@ function Setup() {
   const now = use(comparing);
   const how = use(contest);
   const racing = how.what === "race";
+  const hurdle = useHurdle();
   use(slots);
   const refused = st?.ok ? st.is.refused : {};
   const set = (x: Partial<typeof c>) => chosen.set({ ...chosen.get(), ...x });
@@ -117,7 +119,7 @@ function Setup() {
                 key={p.id}
                 on={on}
                 disabled={!!why}
-                color={tint(p.id)}
+                look={face(p.id)}
                 tip={t(p.idea)}
                 hint={why ?? (early.has(p.id) ? t("earliest arrival") : undefined)}
                 onChange={(v) => choose(p.id, v)}
@@ -140,9 +142,10 @@ function Setup() {
         </div>
         <Shared ids={all.filter((p) => c.list.includes(p.id) && !refused[p.id]).map((p) => p.id)} />
       </div>
-      <div className="pane-foot">
+      <div className="pane-foot flex-col !gap-2">
+        {!now && <Hurdle />}
         {now ? (
-          <button type="button" className="btn relative flex-1 overflow-hidden" onClick={endCompare}>
+          <button type="button" className="btn relative w-full overflow-hidden" onClick={endCompare}>
             <span className="absolute inset-y-0 left-0 bg-[var(--accent-soft)]" style={{ width: `${(now.done / now.of) * 100}%` }} />
             <Square className="relative" />
             <span className="relative">{t("Stop ({0} of {1})", now.done, now.of)}</span>
@@ -150,8 +153,8 @@ function Setup() {
         ) : (
           <button
             type="button"
-            className="btn btn-main flex-1"
-            disabled={!some || !st?.ok}
+            className="btn btn-main w-full"
+            disabled={!some || !st?.ok || !!hurdle}
             onClick={() => (reveal(racing ? "map" : "right"), void (racing ? race() : compare()))}
           >
             <Play />
@@ -179,6 +182,7 @@ function Report({ rows }: { rows: Table[] }) {
   const held = use(pinned);
   const setOn = (k: string | null) => singled.set(k ? { planner: k, seed: best(rows.find((r) => r.planner === k)?.runs ?? [])?.settings.seed ?? -1 } : null);
   const name = (id: string) => list.find((p) => p.id === id)?.name ?? id;
+  const measures = measuresOf(m);
   const by = measures.find((q) => q.id === what && (what !== "arrival" || (m.duration ?? 0) > 0)) ?? measures[0]!;
   const cost = (m.duration ?? 0) > 0 ? t("action") : t("length");
   const some = rows.filter((r) => r.runs.length);
@@ -206,20 +210,20 @@ function Report({ rows }: { rows: Table[] }) {
             p.map((q) => q[k]).sort((a, b) => a - b),
             0.5,
           );
-        return { key: r.planner, name: name(r.planner), color: tint(r.planner), p, mid: p.length ? ([mid("x"), mid("y")] as [number, number]) : undefined };
+        return { key: r.planner, name: name(r.planner), ...face(r.planner), p, mid: p.length ? ([mid("x"), mid("y")] as [number, number]) : undefined };
       }),
     [rows, list, held],
   );
   const curves = useMemo(() => some.map((r) => progress(r, name(r.planner), x)).filter((c) => c.p.length), [rows, list, x]);
   const share = useMemo(() => some.map((r) => solved(r, name(r.planner), x)), [rows, list, x]);
   const axis: Axis = x === "ms" ? { label: t("planning time"), unit: "ms", log: true } : { label: t("samples"), log: true };
-  const keys = some.map((r) => ({ key: r.planner, name: name(r.planner), color: tint(r.planner) }));
-  const table: Line<Run>[] = rows.map((r) => ({ key: r.planner, name: name(r.planner), color: tint(r.planner), runs: r.runs, of: r.of }));
+  const keys = some.map((r) => ({ key: r.planner, name: name(r.planner), ...face(r.planner) }));
+  const table: Line<Run>[] = rows.map((r) => ({ key: r.planner, name: name(r.planner), ...face(r.planner), runs: r.runs, of: r.of }));
   return (
     <About value={m.name || ""}>
       <section className="pane" aria-label={t("Result")}>
         <div className="pane-head">
-          <h2 className="flex-1 truncate">{stale ? t("Result for an earlier state of the map") : t("Result")}</h2>
+          <h2 className="flex-1 truncate">{headOf(was, now)}</h2>
           <Exports rows={some} name={name} file={m.name || "comparison"} />
           <button
             type="button"
@@ -260,7 +264,7 @@ function Report({ rows }: { rows: Table[] }) {
                 <span className="font-semibold">{name(run.settings.planner)}</span> <span className="text-ink-3">{`#${run.settings.seed}`}</span>{" "}
                 <span className="mono">{run.cost === null ? t("no path") : num(run.cost, 6)}</span>
               </span>
-              <button type="button" className="btn btn-quiet !h-[26px] !px-2" disabled={stale} onClick={() => open(run)}>
+              <button type="button" className="btn btn-quiet !h-[26px] !px-2" disabled={stale} onClick={() => openRun(run)}>
                 <ArrowUpRight />
                 {t("Open on the Plan page")}
               </button>
@@ -276,9 +280,16 @@ function Report({ rows }: { rows: Table[] }) {
             </div>
           )}
           <div className="mt-6 grid gap-x-7 gap-y-6 @[640px]:grid-cols-2">
-            <Figure title={t("What a better path costs")} note={t("Every run as a dot, the medians with their names. Down and to the left is better.")}>
+            <Figure
+              title={t("What a better path costs")}
+              note={t("Every run as a dot, the medians as larger ones. Down and to the left is better.")}
+              keys={keys.map((k) => ({ ...k, box: true }))}
+              on={on}
+              onKey={setOn}
+            >
               <Scatter
                 name={t("What a better path costs")}
+                height={Math.max(190, 230 - 20 * Math.ceil(keys.length / 3))}
                 clouds={clouds}
                 ax={{ label: t("planning time"), unit: "ms", log: true }}
                 ay={{ label: cost }}
@@ -309,7 +320,7 @@ function Report({ rows }: { rows: Table[] }) {
             >
               <Curves
                 name={t("Cost over the search")}
-                height={230 - 20 * Math.ceil((keys.length + 1) / 3)}
+                height={Math.max(190, 230 - 20 * Math.ceil((keys.length + 1) / 3))}
                 curves={curves}
                 ax={axis}
                 ay={{ label: cost }}
@@ -321,33 +332,26 @@ function Report({ rows }: { rows: Table[] }) {
               <Curves name={t("Share of runs with a path")} height={190} curves={share} ax={axis} ay={{ label: "", unit: "%", from: 0, to: 104 }} on={on} />
             </Figure>
             {some.length > 1 && (
-              <Duels
-                rows={some.map((r) => ({
-                  key: r.planner,
-                  name: name(r.planner),
-                  color: tint(r.planner),
-                  once: r.of === 1,
-                  seen: r.runs.map((x) => ({ seed: x.settings.seed, cost: x.verdict.ok ? x.cost : null })),
-                }))}
-                on={on}
-              />
+              // Many columns need the whole width.
+              <div className={some.length > 8 ? "@[640px]:col-span-2" : ""}>
+                <Duels
+                  rows={some.map((r) => ({
+                    key: r.planner,
+                    name: name(r.planner),
+                    ...face(r.planner),
+                    // Without a seed there is one run, and it stands for all of them.
+                    once: !usesSeed(r.planner),
+                    seen: r.runs.map((x) => ({ seed: x.settings.seed, cost: x.verdict.ok ? x.cost : null })),
+                  }))}
+                  on={on}
+                />
+              </div>
             )}
           </div>
         </div>
       </section>
     </About>
   );
-}
-
-// Makes a run of the comparison again on the Plan page, where its search can be played and its path flown.
-function open(r: Run) {
-  settings.set({ ...r.settings, prove: false, threads: 0 });
-  // This run alone, however many the button "Plan" makes otherwise.
-  repeat.set(1);
-  mode.set("plan");
-  reveal("map");
-  moment.set(Infinity);
-  void plan();
 }
 
 const best = (r: Run[]) => r.reduce<Run | null>((a, b) => (b.cost !== null && (a === null || b.cost < a.cost!) ? b : a), null);
@@ -357,7 +361,7 @@ function progress(r: Table, name: string, x: "ms" | "samples"): Curve {
   const g = r.runs.map((q) => q.gains.map((k) => [Math.max(x === "ms" ? 1e-3 : 1, k[x]), k.cost] as const));
   const end = Math.max(...r.runs.map((q) => (x === "ms" ? q.counts.plan_ms : q.counts.samples)), 1e-3);
   const from = Math.min(...g.flatMap((k) => (k[0] ? [k[0][0]] : [])));
-  const out: Curve = { key: r.planner, name, color: tint(r.planner), p: [], band: [], step: true };
+  const out: Curve = { key: r.planner, name, ...face(r.planner), p: [], band: [], step: true };
   if (!Number.isFinite(from)) return out;
   const n = 140;
   for (let i = 0; i <= n; i++) {
@@ -381,7 +385,7 @@ function progress(r: Table, name: string, x: "ms" | "samples"): Curve {
 
 function solved(r: Table, name: string, x: "ms" | "samples"): Curve {
   const v = r.runs.flatMap((q) => (q.gains[0] ? [Math.max(x === "ms" ? 1e-3 : 1, q.gains[0][x])] : [])).sort((a, b) => a - b);
-  return { key: r.planner, name, color: tint(r.planner), step: true, p: v.map((a, i) => [a, ((i + 1) / r.runs.length) * 100]) };
+  return { key: r.planner, name, ...face(r.planner), step: true, p: v.map((a, i) => [a, ((i + 1) / r.runs.length) * 100]) };
 }
 
 // The runs as a benchmark log of OMPL, which its own statistics and Planner Arena read.
@@ -418,6 +422,7 @@ async function omplLog(rows: Table[], name: (id: string) => string, file: string
 }
 
 function Exports({ rows, name, file }: { rows: Table[]; name: (id: string) => string; file: string }) {
+  const measures = measuresOf(use(map));
   const line = (r: Table) => {
     const q = (m: Measure<Run>, p: number) => quantile(spread(r.runs, m), p);
     const [c, time, checks] = ["cost", "time", "checks"].map((k) => measures.find((q) => q.id === k)!) as [Measure<Run>, Measure<Run>, Measure<Run>];

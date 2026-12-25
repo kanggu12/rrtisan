@@ -5,8 +5,9 @@ import { Download } from "lucide-react";
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { save } from "../files";
-import { num, t } from "../words";
+import { fixed, t } from "../words";
 import { About, Paper, figure, useInk } from "./paper";
+import { Swatch, dashes } from "./Swatch";
 
 // ---- scales
 
@@ -56,7 +57,7 @@ export function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
 
 // The copy of a figure that becomes a file. The widths in it are measured after it has been laid out for the first
 // time, so it is read two pictures later.
-function Print({ name, done, children }: { name: string; done: () => void; children: ReactNode }) {
+export function Print({ name, done, children }: { name: string; done: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let id = requestAnimationFrame(() => {
@@ -75,7 +76,21 @@ function Print({ name, done, children }: { name: string; done: () => void; child
   );
 }
 
-export type Key = { key: string; name: string; color: string; dash?: boolean; box?: boolean };
+// `style` is the form of a line that shares its color with another one; `dash` marks a level, which is no planner.
+export type Key = { key: string; name: string; color: string; style?: number; dash?: boolean; box?: boolean };
+// The button that writes a figure into a file.
+export const SaveFigure = ({ onClick }: { onClick: () => void }) => (
+  <button
+    type="button"
+    className="btn btn-quiet btn-icon !h-[26px] !w-[26px] opacity-55 hover:opacity-100 focus-visible:opacity-100"
+    aria-label={t("Save this chart as SVG")}
+    data-tip={t("Save this chart as SVG")}
+    onClick={onClick}
+  >
+    <Download className="!size-3.5" />
+  </button>
+);
+
 type Framed = {
   title: string;
   // Stands on the page in place of the title, such as a list to choose what is measured.
@@ -85,10 +100,12 @@ type Framed = {
   on?: string | null;
   onKey?: (k: string | null) => void;
   tools?: ReactNode;
+  // Nothing is drawn yet that a file could show.
+  empty?: boolean;
   children: ReactNode;
 };
 export function Figure(p: Framed) {
-  const { title, head, note, keys = [], onKey, tools, children } = p;
+  const { title, head, note, keys = [], onKey, tools, empty, children } = p;
   const paper = useContext(Paper);
   const about = useContext(About);
   const on = paper ? null : p.on;
@@ -109,15 +126,7 @@ export function Figure(p: Framed) {
             </span>
           )}
           {tools}
-          <button
-            type="button"
-            className="btn btn-quiet btn-icon !h-[26px] !w-[26px] opacity-55 hover:opacity-100 focus-visible:opacity-100"
-            aria-label={t("Save this chart as SVG")}
-            data-tip={t("Save this chart as SVG")}
-            onClick={() => setOut(true)}
-          >
-            <Download className="!size-3.5" />
-          </button>
+          {!empty && <SaveFigure onClick={() => setOut(true)} />}
         </figcaption>
       )}
       {keys.length > 1 && (
@@ -132,10 +141,10 @@ export function Figure(p: Framed) {
               onPointerLeave={() => onKey?.(null)}
             >
               {k.box ? (
-                <span className="size-2" style={{ background: k.color }} />
+                <Swatch color={k.color} style={k.style} />
               ) : (
-                <svg width="14" height="4" aria-hidden="true">
-                  <path d="M0 2H14" stroke={k.color} strokeWidth="2.5" strokeDasharray={k.dash ? "4 3" : undefined} />
+                <svg width={k.style ? 20 : 14} height="4" aria-hidden="true" className="flex-none">
+                  <path d={`M0 2H${k.style ? 20 : 14}`} stroke={k.color} strokeWidth="2.5" strokeDasharray={k.dash ? "4 3" : dashes[k.style ?? 0]} />
                 </svg>
               )}
               {k.name}
@@ -210,13 +219,17 @@ function Axes({
   );
 }
 
-function Said({ x, w, head, rows }: { x: number; w: number; head: string; rows: { name?: string; color?: string; value: string }[] }) {
+function Said({ x, w, head, rows }: { x: number; w: number; head: string; rows: { name?: string; color?: string; style?: number; value: string }[] }) {
   return (
     <div className="tip !absolute top-3 !z-10 !animate-none whitespace-nowrap" style={x > w / 2 ? { right: w - x + 10 } : { left: x + 10 }}>
       <div className="text-ink-3">{head}</div>
       {rows.map((r, i) => (
         <div key={i} className="flex items-center gap-1.5">
-          {r.color && <span className="h-[2.5px] w-3" style={{ background: r.color }} />}
+          {r.color && (
+            <svg width={r.style ? 20 : 12} height="4" aria-hidden="true">
+              <path d={`M0 2H${r.style ? 20 : 12}`} stroke={r.color} strokeWidth="2.5" strokeDasharray={dashes[r.style ?? 0]} />
+            </svg>
+          )}
           <span className="font-semibold tabular-nums">{r.value}</span>
           {r.name && <span className="text-ink-3">{r.name}</span>}
         </div>
@@ -374,7 +387,7 @@ export function Curves({
                   stroke={c.color}
                   strokeWidth={c.width ?? 2}
                   strokeLinejoin="round"
-                  strokeDasharray={c.dash ? "5 4" : undefined}
+                  strokeDasharray={c.dash ? "5 4" : dashes[c.style ?? 0]}
                 />
                 {c.dots && c.p.map(([a, v]) => Number.isFinite(v) && <circle key={a} cx={x(a)} cy={y(v)} r="3.2" fill={c.color} />)}
               </g>
@@ -418,6 +431,7 @@ export function Curves({
           rows={curves.map((c) => ({
             name: curves.length > 1 ? c.name : undefined,
             color: c.color,
+            style: c.style,
             value: value(c, seen) === null ? "–" : read(ay, y, value(c, seen)!),
           }))}
         />
@@ -482,23 +496,24 @@ export function Scatter({
       onKey?.(next?.c.key ?? null);
     }
   };
-  // Names beside the medians: at the first free place around the dot, and none where all are taken.
+  // Names beside the medians, right or left of the dot, where no other one is nearer to them. The others are found by
+  // their color, over the chart.
   const names = useMemo(() => {
     const mids = clouds.filter((c) => c.mid).map((c) => ({ c, mx: x(c.mid![0]), my: y(c.mid![1]) }));
     const put: { x: number; y: number; w: number }[] = mids.map((m) => ({ x: m.mx - 7, y: m.my + 4, w: 14 }));
     return mids.map((m) => {
       const len = m.c.name.length * 6.1;
       const free = (q: { x: number; y: number; w: number }) =>
+        mids.every((o) => o === m || Math.hypot(Math.max(q.x - o.mx, 0, o.mx - q.x - q.w), o.my + 4 - q.y) > 16) &&
         q.x >= l &&
         q.x + q.w <= w &&
         q.y >= top &&
         q.y <= height - b - 3 &&
         !put.some((o) => Math.abs(o.y - q.y) < 13 && q.x < o.x + o.w + 3 && o.x < q.x + q.w + 3);
-      const at = [0, -12, 12, -20, 20, -30, 30]
+      const at = [0, -8, 8]
         .flatMap((d) => [
           { x: m.mx + 10, y: m.my + 4 + d, w: len },
           { x: m.mx - 10 - len, y: m.my + 4 + d, w: len },
-          ...(Math.abs(d) > 14 ? [{ x: m.mx - len / 2, y: m.my + 4 + d, w: len }] : []),
         ])
         .find(free);
       if (at) put.push(at);
@@ -532,6 +547,9 @@ export function Scatter({
           {names.map(({ c, mx, my, at }) => (
             <g key={c.key} style={{ opacity: on && on !== c.key ? 0.25 : 1 }} className="transition-opacity">
               <circle cx={mx} cy={my} r="6" fill={c.color} className="stroke-[var(--panel)] stroke-2" />
+              {/* The form of its line, inside the dot. */}
+              {c.style === 1 && <circle cx={mx} cy={my} r="2.4" className="fill-[var(--panel)]" />}
+              {(c.style ?? 0) > 1 && <path d={`M${mx - 5} ${my}h10`} className="stroke-[var(--panel)]" strokeWidth="2" />}
               {at && (
                 <text
                   x={at.x}
@@ -686,7 +704,7 @@ export function Split({
           {parts.map((p) => {
             const [from, len] = [at, sum > 0 ? (p.value / sum) * w : 0];
             at += len;
-            const label = bare ? say(p.value) : `${num((p.value / sum) * 100, 2)} %`;
+            const label = bare ? say(p.value) : `${fixed((p.value / sum) * 100, 1)} %`;
             return (
               p.value > 0 && (
                 <g key={p.name} data-tip={bare ? `${p.name}: ${say(p.value)}` : undefined}>

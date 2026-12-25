@@ -1,5 +1,4 @@
 target
-_work
 web/dist
 web/node_modules
 test/ui/node_modules

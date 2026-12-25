@@ -9,3 +9,5 @@ cd web
 [ -d node_modules ] || npm ci --no-audit --no-fund
 npx tsc --noEmit -p .
 npx vite build --logLevel warn
+# Whoever gets the pages gets the licenses of what is in them, from the program as well, which carries them.
+cat ../LICENSE ../docs/THIRD_PARTY_NOTICES.md > dist/licenses.txt

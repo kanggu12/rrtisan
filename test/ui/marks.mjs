@@ -33,6 +33,7 @@ const seen = () =>
       stones: Array.from({ length: 2 }, (_, i) => s.ends.geometry.getAttribute("kind").getX(i)),
       head: u.head.value,
       bends: s.bends.geometry.instanceCount,
+      craft: s.craft.visible,
     };
   });
 const menu = () => p.getByRole("button", { name: "Radii" }).click();
@@ -41,15 +42,24 @@ const tick = (name) => p.getByRole("checkbox", { name });
 await p.goto(url);
 await p.waitForSelector("header");
 await p.waitForFunction(() => window.stage?.map && window.stage.path.visible);
+// The first picture takes seconds where the processor draws it.
+await p.waitForFunction(() => window.stage.ends.geometry.getAttribute("kind").getX(0) > 0);
 await p.waitForTimeout(1500);
 let s = await seen();
-is("the vehicle on the start is seen instead of its stone", s.stones[0] === 0 && s.stones[1] > 0, s.stones);
+is("from far away the start has its stone, and no vehicle over it", s.stones[0] > 0 && s.stones[1] > 0 && !s.craft, s);
+await p.evaluate(() => window.stage.setChase(true));
+await p.waitForTimeout(300);
+s = await seen();
+is("from near the vehicle is seen instead of the stone", s.stones[0] === 0 && s.craft, s);
+await p.evaluate(() => window.stage.setChase(false));
+await p.waitForTimeout(900);
+s = await seen();
 is("the room of the vehicle lies along the path", s.room[0] === 0.6 && s.room[1] === 0.8, s.room);
 is("one step is drawn around both roots", s.step.length === 2 && s.step.every((r) => Math.abs(r - 13) < 1e-4), s.step);
 await menu();
 await tick(/better path/).click();
 s = await seen();
-is("in space-time the region is a row of circles", s.region === 11 * 96, s.region);
+is("at the ends of the time the region is the body that all its balls fill", s.region === 5 * 96, s.region);
 is("a planner without a search radius offers none", await tick(/Search radius/).isDisabled());
 await p.keyboard.press("Escape");
 

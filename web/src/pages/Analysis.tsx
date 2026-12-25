@@ -8,7 +8,7 @@ import { About } from "../parts/paper";
 import { clock, tint, map, moment, say, show, speedsOf, test, use, wind, type Done } from "../store";
 import { bar, stage, stride } from "../view/Canvas";
 import { moving } from "../view/shape";
-import { fixed, int, ms, num, t } from "../words";
+import { fixed, int, meters, ms, num, per, t } from "../words";
 
 export function Analysis({ d, group }: { d: Done; group: Done[] }) {
   const m = use(map);
@@ -18,6 +18,8 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
   const s = use(stage);
   const { run, trace, flight } = d;
   const cost = run.verdict.action !== null ? t("action") : t("length");
+  // An action is no length.
+  const still = run.verdict.action !== null ? undefined : meters(m);
 
   // ---- the search
   const search = useMemo(() => {
@@ -85,8 +87,8 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
     clock.set(x);
   };
   const time = { label: t("time"), unit: "s", from: 0 };
-  // Maps with a height are in meters. Flat ones have units of their own.
-  const per = m.dim === 3 ? "m/s" : "/s";
+  const pace = per(m);
+  const metre = meters(m);
   const live = which === "flight" ? now : undefined;
   const solved = group.filter((g) => g.run.cost !== null);
   // Far below the cost it would only flatten the curve.
@@ -113,7 +115,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
                 { key: "best", name: t("best path"), color: "var(--gold)", p: search.best, step: true },
               ]}
               ax={{ label: t("step"), from: 0, to: trace!.moments }}
-              ay={{ label: cost }}
+              ay={{ label: cost, unit: still }}
               lines={bound ? [{ y: run.bound, label: "" }] : []}
               at={Number.isFinite(at) ? at : undefined}
               onPick={(x) => (bar.set("search"), stride.set(Math.max(1, trace!.moments / 400)), moment.set(x >= trace!.moments ? Infinity : Math.round(x)))}
@@ -127,7 +129,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
               height={130}
               curves={[{ key: "near", name: t("distance"), color: "var(--ink-2)", p: fly.near, fill: true }]}
               ax={time}
-              ay={{ label: t("distance"), from: Math.min(0, ...fly.near.map((p) => p[1])) }}
+              ay={{ label: t("distance"), unit: metre, from: Math.min(0, ...fly.near.map((p) => p[1])) }}
               lines={flight!.hit ? [{ y: 0, label: t("contact") }] : []}
               at={live}
               onPick={seek}
@@ -148,7 +150,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
               height={120}
               curves={[{ key: "off", name: t("distance"), color: "var(--ink-2)", p: fly.apart, fill: true }]}
               ax={time}
-              ay={{ label: t("distance"), from: 0 }}
+              ay={{ label: t("distance"), unit: metre, from: 0 }}
               lines={m.vehicle.margin > 0 ? [{ y: m.vehicle.margin, label: t("margin {0}", num(m.vehicle.margin, 3)) }] : []}
               at={live}
               onPick={seek}
@@ -173,7 +175,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
                 { key: "h", name: t("vehicle"), color: "var(--gold)", p: fly.height },
               ]}
               ax={time}
-              ay={{ label: t("height"), from: m.area[0][2] }}
+              ay={{ label: t("height"), unit: metre, from: m.area[0][2] }}
               at={live}
               onPick={seek}
             />
@@ -186,7 +188,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
               height={120}
               curves={[{ key: "v", name: t("speed"), color: "var(--ink-2)", p: fly.speed }]}
               ax={time}
-              ay={{ label: "", unit: per, from: 0 }}
+              ay={{ label: "", unit: pace, from: 0 }}
               lines={[{ y: m.vehicle.speed, label: t("top speed {0}", num(m.vehicle.speed, 3)) }]}
               at={live}
               onPick={seek}
@@ -200,8 +202,8 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
               height={120}
               curves={[{ key: "a", name: t("acceleration"), color: "var(--ink-2)", p: fly.accel }]}
               ax={time}
-              ay={{ label: "", unit: `${per}²`, from: 0 }}
-              lines={[{ y: m.vehicle.accel, label: t("greatest {0}", num(m.vehicle.accel, 3)) }]}
+              ay={{ label: "", unit: `${pace}²`, from: 0 }}
+              lines={[{ y: m.vehicle.accel, label: t("in the plan, at most {0}", num(m.vehicle.accel, 3)) }]}
               at={live}
               onPick={seek}
             />
@@ -243,14 +245,14 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
               height={120}
               curves={[{ key: "air", name: t("wind"), color: "var(--blue)", p: fly.air }]}
               ax={time}
-              ay={{ label: "", unit: per, from: 0 }}
+              ay={{ label: "", unit: pace, from: 0 }}
               at={live}
               onPick={seek}
             />
           </Figure>
         )}
         {run.verdict.ok && <Stands key={run.hash} d={d} />}
-        {turns.out.length > 0 && <Turns {...turns} />}
+        {turns.out.length > 0 && <Turns {...turns} metre={metre} />}
         {(c.plan_ms > 0 || checks) && (
           <Figure title={t("Where the work went")}>
             <div className="grid gap-3">
@@ -261,7 +263,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
                   { name: t("until the first path"), value: until, color: "var(--ink-3)" },
                   { name: t("improving it"), value: Math.max(0, c.plan_ms - until), color: "var(--p1)" },
                   { name: t("after the search"), value: c.post_ms, color: "var(--p4)" },
-                ].filter((p) => p.value > 0)}
+                ].filter((p) => p.value >= 0.0005)}
               />
               {checks && (
                 <Split
@@ -283,7 +285,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
 }
 
 // Angles as stems where they are on the way.
-function Turns({ out, along }: { out: [number, number][]; along: number }) {
+function Turns({ out, along, metre }: { out: [number, number][]; along: number; metre?: string }) {
   const sum = out.reduce((s, p) => s + p[1], 0);
   return (
     <Figure title={t("Turns")} note={t("{0} corners, {1}° in all", out.length, fixed(sum, 0))}>
@@ -306,7 +308,7 @@ function Turns({ out, along }: { out: [number, number][]; along: number }) {
             ),
           },
         ]}
-        ax={{ label: t("along the path"), from: 0, to: along }}
+        ax={{ label: t("along the path"), unit: metre, from: 0, to: along }}
         ay={{ label: "", unit: "°", from: 0 }}
       />
     </Figure>
@@ -388,7 +390,7 @@ function Stands({ d }: { d: Done }) {
     };
   }, [got]);
   return (
-    <Figure title={t("How much wind it stands")} note={t("{0} flights at each speed, with wind from all sides.", n)}>
+    <Figure empty={!curves} title={t("How much wind it stands")} note={t("{0} flights at each speed, with wind from all sides.", n)}>
       {curves ? (
         <div className="grid gap-3">
           <Curves
@@ -403,7 +405,7 @@ function Stands({ d }: { d: Done }) {
             height={130}
             curves={[{ key: "near", name: t("closest"), color: "var(--ink-2)", p: curves.near, band: curves.band, dots: true }]}
             ax={axis}
-            ay={{ label: t("closest") }}
+            ay={{ label: t("closest"), unit: meters(m) }}
             lines={[{ y: 0, label: t("contact") }]}
           />
         </div>

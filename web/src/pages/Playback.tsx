@@ -2,8 +2,9 @@
 import { ChevronDown, Flag, Pause, Play, SkipBack, SkipForward, Video, Wind as Air } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Dial, Drop, NumberField, Segments } from "../parts/controls";
+import { useWidth } from "../parts/Chart";
 import { free } from "../parts/keys";
-import { clock, map, mode, moment, held, seen, shown, trial, trialOf, use, wind, type Done } from "../store";
+import { alike, clock, gale, map, mode, moment, held, seen, shown, sortiesOf, trial, trialOf, use, wind, type Done } from "../store";
 import type { Flight } from "../engine/types";
 import { bar, known, stage, stride } from "../view/Canvas";
 import { fixed, int, num, t } from "../words";
@@ -83,18 +84,29 @@ export function useTicks(on: boolean, f: (dt: number) => void) {
   }, [on]);
 }
 
-export const Key = ({ label, onClick, children, on }: { label: string; onClick: () => void; children: ReactNode; on?: boolean }) => (
+export const Key = ({ label, onClick, children, on, off }: { label: string; onClick: () => void; children: ReactNode; on?: boolean; off?: boolean }) => (
   <button
     type="button"
     className={`btn btn-quiet ${typeof children === "string" ? "!px-2" : "btn-icon"}`}
     aria-label={label}
     data-tip={label}
     aria-pressed={on}
+    disabled={off}
     onClick={onClick}
   >
     {children}
   </button>
 );
+
+// The pane of the bar, which tells what is in it how much room there is.
+function Bar({ children }: { children: (w: number) => ReactNode }) {
+  const [box, w] = useWidth();
+  return (
+    <div ref={box} className="pane pointer-events-auto">
+      {children(w)}
+    </div>
+  );
+}
 
 export function Playback() {
   const d = use(shown);
@@ -103,54 +115,62 @@ export function Playback() {
   const page = use(mode);
   const moving = (m.duration ?? 0) > 0;
   const plan = page === "plan" && !!d;
-  const [sortie, blown] = [use(seen), use(held)];
+  const [seen_, blown] = [use(seen), use(held)];
+  const [of, storm] = [use(sortiesOf), use(gale)];
   use(trial);
   const what = trialOf(m);
+  // Flights over another map are not to be seen on this one, and so not to be played.
+  const sortie = page === "flight" && what === "again" && alike(of, m) ? seen_ : null;
   // A flight that was only summed up has no course to play.
-  const got = page === "flight" ? (what === "again" ? sortie?.flight : blown?.flight) : undefined;
+  const got = page !== "flight" ? undefined : what === "again" ? sortie?.flight : alike(storm?.of ?? null, m) ? blown?.flight : undefined;
   const other = got && got.track.length > 1 ? got : undefined;
   if (!plan && !moving && !other) return null;
   // Without a run there is only the time of the map.
   const flight = !plan || which === "flight";
   return (
-    <div className="pane @container pointer-events-auto">
-      {/* In a narrow window the scale and its numbers get a row of their own. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
-        {plan && (
-          <div className="w-40 flex-none">
-            <Segments
-              label={t("Time bar")}
-              value={which}
-              onChange={(v) => bar.set(v)}
-              options={[
-                { value: "search", label: t("Search"), tip: t("How the planner searched") },
-                {
-                  value: "flight",
-                  label: moving ? t("Time") : t("Flight"),
-                  tip: moving ? t("The map and the vehicle at every second") : t("The vehicle on the path"),
-                },
-              ]}
-            />
+    <Bar>
+      {(w) => (
+        <>
+          {/* In a narrow window the scale and its numbers get a row of their own. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+            {plan && (
+              <div className="w-40 flex-none">
+                <Segments
+                  label={t("Time bar")}
+                  value={which}
+                  onChange={(v) => bar.set(v)}
+                  options={[
+                    { value: "search", label: t("Search"), tip: t("How the planner searched") },
+                    {
+                      value: "flight",
+                      label: moving ? t("Time") : t("Flight"),
+                      tip: moving ? t("The map and the vehicle at every second") : t("The vehicle on the path"),
+                    },
+                  ]}
+                />
+              </div>
+            )}
+            {/* What does not fit moves into a menu, by the width of the bar itself: it lies between two panes. */}
+            {flight ? (
+              <Way
+                f={plan ? d?.flight : other}
+                cycles={sortie?.flown.steps.map((q) => q.t)}
+                windy={plan || !!sortie}
+                tight={w < 460}
+                moving={moving}
+                duration={m.duration ?? 0}
+              />
+            ) : (
+              <Search d={d!} tight={w < 540} />
+            )}
           </div>
-        )}
-        {/* What does not fit is left out by the width of the bar itself: it lies between two panes. */}
-        {flight ? (
-          <Way
-            f={plan ? d?.flight : other}
-            cycles={page === "flight" && what === "again" ? sortie?.flown.steps.map((q) => q.t) : undefined}
-            windy={plan || (page === "flight" && what === "again" && !!sortie)}
-            moving={moving}
-            duration={m.duration ?? 0}
-          />
-        ) : (
-          <Search d={d!} />
-        )}
-      </div>
-    </div>
+        </>
+      )}
+    </Bar>
   );
 }
 
-function Search({ d }: { d: Done }) {
+function Search({ d, tight }: { d: Done; tight: boolean }) {
   const at = use(moment);
   const [on, setOn] = useState(false);
   const [custom, setCustom] = useState(500);
@@ -170,8 +190,10 @@ function Search({ d }: { d: Done }) {
     if (exact.current >= end) setOn(false);
   });
   useEffect(() => setOn(false), [d.id]);
+  // A path that needed no search, such as the straight way, has no steps to go through.
+  const none = end === 0;
   const play = () => {
-    if (on) return setOn(false);
+    if (on || none) return setOn(false);
     exact.current = now >= end ? 0 : now;
     if (now >= end) go(0, 1);
     setOn(true);
@@ -193,28 +215,27 @@ function Search({ d }: { d: Done }) {
   }, [best, end]);
   const cost = useMemo(() => known(d, at).cost, [d, at]);
   const first = best[0]?.[2];
+  const steps = [1, 10, 100, custom].map((n, i) => (
+    <Key key={i} off={none} label={n === 1 ? t("One step") : t("{0} steps", int(n))} onClick={() => step(n)}>{`+${n}`}</Key>
+  ));
   return (
     <>
       <div className="flex flex-none items-center">
-        <Key label={t("To the beginning")} onClick={() => (setOn(false), go(0, 1))}>
+        <Key off={none} label={t("To the beginning")} onClick={() => (setOn(false), go(0, 1))}>
           <SkipBack />
         </Key>
-        <Key label={on ? t("Pause") : t("Play")} onClick={play}>
+        <Key off={none} label={on ? t("Pause") : t("Play")} onClick={play}>
           {on ? <Pause /> : <Play />}
         </Key>
-        <Key label={t("To the end")} onClick={() => (setOn(false), go(end, 1))}>
+        <Key off={none} label={t("To the end")} onClick={() => (setOn(false), go(end, 1))}>
           <SkipForward />
         </Key>
-        <span className="mx-1 h-5 w-px bg-line @max-[740px]:hidden" />
-        <div className="flex @max-[740px]:hidden">
-          {[1, 10, 100].map((n) => (
-            <Key key={n} label={n === 1 ? t("One step") : t("{0} steps", n)} onClick={() => step(n)}>{`+${n}`}</Key>
-          ))}
-          <Key label={t("{0} steps", custom)} onClick={() => step(custom)}>{`+${custom}`}</Key>
-        </div>
-        <Drop label={t("Playing")} className="btn btn-quiet btn-icon !w-6" tip={t("Step and speed")} button={<ChevronDown />}>
+        {!tight && <span className="mx-1 h-5 w-px bg-line" />}
+        {!tight && steps}
+        <Drop label={t("Step and speed")} className="btn btn-quiet btn-icon !w-6" tip={t("Step and speed")} button={<ChevronDown />}>
           {() => (
             <div className="grid w-52 gap-3 p-3">
+              {tight && <div className="-mx-2 flex justify-between">{steps}</div>}
               <NumberField label={t("Own step")} value={custom} onChange={(x) => setCustom(x!)} min={1} max={5_000_000} whole />
               <NumberField label={t("Whole search in")} value={seconds} onChange={(x) => setSeconds(x!)} min={0.5} max={600} step={1} unit="s" />
             </div>
@@ -232,7 +253,7 @@ function Search({ d }: { d: Done }) {
           <path d={curve} fill="none" stroke="var(--gold)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
         </Scrub>
         <div className="mono w-32 flex-none text-right leading-4">
-          <div>{end ? `${int(now)} / ${int(end)}` : t("Loading")}</div>
+          <div>{d.trace ? `${int(now)} / ${int(end)}` : t("Loading")}</div>
           <div className="text-gold-ink">{cost === null ? <span className="text-ink-3">{t("no path yet")}</span> : num(cost, 6)}</div>
         </div>
       </div>
@@ -240,7 +261,21 @@ function Search({ d }: { d: Done }) {
   );
 }
 
-function Way({ f, cycles, windy, moving, duration }: { f?: Flight; cycles?: number[]; windy: boolean; moving: boolean; duration: number }) {
+function Way({
+  f,
+  cycles,
+  windy,
+  tight,
+  moving,
+  duration,
+}: {
+  f?: Flight;
+  cycles?: number[];
+  windy: boolean;
+  tight: boolean;
+  moving: boolean;
+  duration: number;
+}) {
   const at = use(clock);
   const [on, setOn] = useState(false);
   const [rate, setRate] = useState(1);
@@ -279,15 +314,14 @@ function Way({ f, cycles, windy, moving, duration }: { f?: Flight; cycles?: numb
           {on ? <Pause /> : <Play />}
         </Key>
         <span className="mx-1 h-5 w-px bg-line" />
-        <div className="flex @max-[740px]:hidden">
-          {[0.25, 1, 4].map((r) => (
-            <Key key={r} label={t("{0} times as fast", r)} on={rate === r} onClick={() => setRate(r)}>{`${r}×`}</Key>
-          ))}
-        </div>
-        {/* In a narrow bar one key goes round them. */}
-        <div className="hidden w-11 justify-center @max-[740px]:flex">
-          <Key label={t("{0} times as fast", rate)} onClick={() => setRate(rate === 1 ? 4 : rate === 4 ? 0.25 : 1)}>{`${rate}×`}</Key>
-        </div>
+        {tight ? (
+          // One key goes round them.
+          <div className="flex w-11 justify-center">
+            <Key label={t("{0} times as fast", rate)} onClick={() => setRate(rate === 1 ? 4 : rate === 4 ? 0.25 : 1)}>{`${rate}×`}</Key>
+          </div>
+        ) : (
+          [0.25, 1, 4].map((r) => <Key key={r} label={t("{0} times as fast", r)} on={rate === r} onClick={() => setRate(r)}>{`${r}×`}</Key>)
+        )}
         {windy && <Weather />}
         {f && <Follow />}
       </div>

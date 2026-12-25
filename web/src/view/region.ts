@@ -31,11 +31,11 @@ export function ellipse(m: Map, cost: number): number[][][] {
 }
 
 // Among moving obstacles the ball at a time through which a path of no more action can pass. At both ends it is a point,
-// so there all of them are shown as they follow each other.
+// so there all of them are shown together: a path of action A that takes the time T is no longer than sqrt(2 T A), and
+// the balls of all times fill just the ellipse of that length.
 export function balls(m: Map, cost: number, t: number): number[][][] {
   const T = m.duration!;
-  if (t > T * 0.01 && t < T * 0.99) return ball(m, cost, t);
-  return Array.from({ length: 11 }, (_, i) => ball(m, cost, (T * (i + 1)) / 12)[0]).filter((x) => x !== undefined);
+  return t > T * 0.01 && t < T * 0.99 ? ball(m, cost, t) : ellipse(m, Math.sqrt(2 * T * cost));
 }
 
 function ball(m: Map, cost: number, t: number): number[][][] {

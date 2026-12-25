@@ -7,10 +7,12 @@ const keys: [string, [string[], string][]][] = [
   [
     "Everywhere",
     [
-      [["Enter"], "Plan"],
-      [["Space"], "Play or pause"],
-      [["Ctrl", "O"], "Open a map or a picture"],
+      [["Ctrl", "O"], "Open a map, a picture or a path"],
       [["Ctrl", "S"], "Save the map"],
+      [["Ctrl", "Z"], "Undo"],
+      [["Ctrl", "Y"], "Redo"],
+      [["Space"], "Play or pause"],
+      [["Enter"], "Plan, on the page Plan"],
       [["Wheel"], "Closer or farther"],
       [["Right button"], "Move the view, or turn it"],
     ],
@@ -25,7 +27,7 @@ const keys: [string, [string[], string][]][] = [
       [["5"], "Place the start"],
       [["6"], "Place the goal"],
       [["Alt"], "Do not snap"],
-      [["Shift"], "Straight, square, or one more"],
+      [["Shift"], "Right angles and equal sides"],
       [["Enter"], "Finish a polygon"],
       [["Backspace"], "Take back its last corner"],
     ],
@@ -33,6 +35,7 @@ const keys: [string, [string[], string][]][] = [
   [
     "Map: what is chosen",
     [
+      [["Shift", "Click"], "Choose one more"],
       [["W", "A", "S", "D"], "Move"],
       [["Q", "E"], "Turn"],
       [["Z", "X"], "Less or more width"],
@@ -42,10 +45,9 @@ const keys: [string, [string[], string][]][] = [
       [["Ctrl", "D"], "Duplicate"],
       [["Delete"], "Remove"],
       [["Double click"], "Move single corners"],
+      [["Alt", "Click"], "Remove a corner"],
       [["Ctrl", "A"], "Choose all"],
       [["Esc"], "Cancel, or choose nothing"],
-      [["Ctrl", "Z"], "Undo"],
-      [["Ctrl", "Y"], "Redo"],
     ],
   ],
 ];
@@ -78,7 +80,12 @@ export function Help({ onClose }: { onClose: () => void }) {
             "rrtisan plans paths with RRT and its relatives, in the plane, in space, and among moving obstacles. Every path is checked by a second program part against the drawn shapes, and equal settings give equal runs on every machine.",
           )}
         </p>
-        <p className="mt-2 text-xs text-ink-3">{`rrtisan ${version}, © 2026 J.-G. Kang, MIT`}</p>
+        <p className="mt-2 text-xs text-ink-3">
+          {`rrtisan ${version}, © 2026 J.-G. Kang, MIT, `}
+          <a href="./licenses.txt" target="_blank" rel="noreferrer" className="text-ink-2 underline underline-offset-2 hover:text-ink">
+            {t("licenses")}
+          </a>
+        </p>
       </div>
     </Dialog>
   );

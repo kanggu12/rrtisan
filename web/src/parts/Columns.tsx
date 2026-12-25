@@ -6,9 +6,15 @@ import { stage } from "../view/Canvas";
 import { t } from "../words";
 import { Segments } from "./controls";
 
-const slim = matchMedia("(max-width: 899px)");
-const narrow = cell(slim.matches);
-slim.addEventListener("change", () => narrow.set(slim.matches));
+const under = (px: number) => {
+  const q = matchMedia(`(max-width: ${px - 1}px)`);
+  const is = cell(q.matches);
+  q.addEventListener("change", () => is.set(q.matches));
+  return is;
+};
+const narrow = under(900);
+// Below this a wide result and the map take turns.
+const close = under(1360);
 
 type Part = "left" | "map" | "right";
 const part = cell<Part>("map");
@@ -32,7 +38,7 @@ export function Columns({
   width: string;
   tools?: ReactNode;
   below?: ReactNode;
-  // The right pane may take all the room, and then there is no map.
+  // The right pane is so wide that the map has no room beside it in a window of middle width.
   cover?: boolean;
   // Stands between the tools and the time bar, where otherwise the map is seen.
   children?: ReactNode;
@@ -40,7 +46,9 @@ export function Columns({
   const s = use(stage);
   const one = use(narrow);
   const want = use(part);
-  const now = want === "right" && !right ? "map" : want;
+  // The left pane stays, and the result and the map take turns beside it.
+  const two = use(close) && !one && !!cover && !!right;
+  const now = want === "right" && !right ? "map" : two && want === "left" ? "right" : want;
   const [a, b, c] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
   const has = !!right;
   useLayoutEffect(() => {
@@ -51,43 +59,48 @@ export function Columns({
       document.documentElement.style.setProperty("--below", `${under}px`);
       if (!s) return;
       s.insets({ l: w(a) + 12, r: w(b) + 12, t: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--top")), b: under });
-      s.show(one ? now === "map" : !cover || w(a) + w(b) + 36 < innerWidth);
+      s.show(!(one || two) || now === "map");
     };
     const o = new ResizeObserver(fit);
     [a, b, c].forEach((r) => r.current && o.observe(r.current));
     fit();
     return () => (o.disconnect(), s?.show(true));
-  }, [s, has, one, now, cover]);
-  const gone = (p: Part) => (one && now !== p ? "hidden" : "");
+  }, [s, has, one, two, now]);
+  const gone = (p: Part) => ((one || (two && p !== "left")) && now !== p ? "hidden" : "");
+  const turns = (
+    <div className={`pane pointer-events-auto flex-none p-1.5 ${two ? "w-72" : ""}`}>
+      <Segments<Part>
+        label={t("Part of the page")}
+        value={now}
+        onChange={reveal}
+        options={[
+          ...(two ? [] : [{ value: "left" as const, label: names[0] }]),
+          ...(two ? [{ value: "right" as const, label: names[1] }] : []),
+          { value: "map", label: two ? t("Map") : t("View") },
+          ...(two ? [] : [{ value: "right" as const, label: names[1], disabled: !right }]),
+        ]}
+      />
+    </div>
+  );
   return (
     <div className="pointer-events-none fixed inset-x-3 top-[var(--top)] bottom-3 flex flex-col gap-3">
-      {one && (
-        <div className="pane pointer-events-auto flex-none p-1.5">
-          <Segments<Part>
-            label={t("Part of the page")}
-            value={now}
-            onChange={reveal}
-            options={[
-              { value: "left", label: names[0] },
-              { value: "map", label: t("View") },
-              { value: "right", label: names[1], disabled: !right },
-            ]}
-          />
-        </div>
-      )}
+      {one && turns}
       <div className="flex min-h-0 flex-1 justify-between gap-3 *:pointer-events-auto">
         <div ref={a} className={`flex flex-col ${one ? "min-w-0 flex-1" : "w-[292px] flex-none"} ${gone("left")}`}>
           {left}
         </div>
-        {(one || !(cover && has)) && (
-          <div className={`!pointer-events-none flex min-w-0 flex-1 flex-col justify-between *:pointer-events-auto ${gone("map")}`}>
-            <div className="!pointer-events-none flex flex-wrap justify-end gap-3 *:pointer-events-auto">{tools}</div>
-            {children}
-            <div ref={c}>{below}</div>
+        <div className={`!pointer-events-none flex min-w-0 flex-1 flex-col justify-between *:pointer-events-auto ${gone("map")}`}>
+          <div className="!pointer-events-none flex flex-wrap items-start justify-end gap-3 *:pointer-events-auto">
+            {two && turns}
+            {two && <span className="!pointer-events-none flex-1" />}
+            {tools}
           </div>
-        )}
+          {children}
+          <div ref={c}>{below}</div>
+        </div>
         {right && (
-          <div ref={b} className={`flex flex-col ${one ? "min-w-0 flex-1" : width} ${gone("right")}`}>
+          <div ref={b} className={`flex flex-col gap-3 ${one || two ? "min-w-0 flex-1" : width} ${gone("right")}`}>
+            {two && turns}
             {right}
           </div>
         )}

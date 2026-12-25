@@ -1,22 +1,22 @@
 // Paths in stronger and stronger wind: how many of the flights arrive, how close they come, and where they end.
 import { Play, Square, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import type { Wind } from "../engine/types";
+import type { Map, Wind } from "../engine/types";
 import { save } from "../files";
 import { Curves, Figure, Split, type Curve } from "../parts/Chart";
 import { reveal } from "../parts/Columns";
 import { NumberField, Segments, Select, Tick } from "../parts/controls";
 import { About } from "../parts/paper";
 import { Rows, type Line, type Measure } from "../parts/Rows";
+import { Swatch } from "../parts/Swatch";
 import { quantile } from "../stats";
 import {
-  alike,
   blow,
   blowing,
   choose,
   chosen,
   clock,
-  tint,
+  face,
   endGale,
   gale,
   gust,
@@ -36,9 +36,9 @@ import {
   type Blown,
   type Gale,
 } from "../store";
-import { int, num, t } from "../words";
+import { full, int, meters, num, t } from "../words";
 import { Saves } from "./Compare";
-import { Shared, told } from "./shared";
+import { Hurdle, Shared, headOf, told, useHurdle } from "./shared";
 
 // Which of the two trials the page is about; without moving obstacles there is only one.
 export function Trials() {
@@ -73,6 +73,7 @@ export function WindSetup() {
   const list = use(planners);
   const on = use(chosen).list;
   use(slots);
+  const hurdle = useHurdle();
   const refused = st?.ok ? st.is.refused : {};
   const set = (x: Partial<typeof c>) => storm.set({ ...storm.get(), ...x });
   const name = (id: string) => list.find((p) => p.id === id)?.name ?? id;
@@ -84,7 +85,7 @@ export function WindSetup() {
       <div className="pane-body">
         <div className="-mx-4">
           {can.map((id) => (
-            <Tick key={id} on={on.includes(id)} color={tint(id)} onChange={(x) => choose(id, x)}>
+            <Tick key={id} on={on.includes(id)} look={face(id)} onChange={(x) => choose(id, x)}>
               {name(id)}
             </Tick>
           ))}
@@ -134,9 +135,10 @@ export function WindSetup() {
         </div>
         <Shared ids={can.filter((id) => on.includes(id))} />
       </div>
-      <div className="pane-foot">
+      <div className="pane-foot flex-col !gap-2">
+        {!now && <Hurdle />}
         {now ? (
-          <button type="button" className="btn relative flex-1 overflow-hidden" onClick={endGale}>
+          <button type="button" className="btn relative w-full overflow-hidden" onClick={endGale}>
             <span className="absolute inset-y-0 left-0 bg-[var(--accent-soft)]" style={{ width: `${(now.done / now.of) * 100}%` }} />
             <Square className="relative" />
             <span className="relative">{t("Stop ({0} of {1})", now.done, now.of)}</span>
@@ -144,8 +146,8 @@ export function WindSetup() {
         ) : (
           <button
             type="button"
-            className="btn btn-main flex-1"
-            disabled={!can.some((id) => on.includes(id)) || !st?.ok || st.is.blocked.length > 0}
+            className="btn btn-main w-full"
+            disabled={!can.some((id) => on.includes(id)) || !st?.ok || !!hurdle}
             onClick={() => (reveal("right"), void blow())}
           >
             <Play />
@@ -158,18 +160,18 @@ export function WindSetup() {
 }
 
 const flew = (b: Blown) => b.flight.arrived;
-const measures: Measure<Blown>[] = [
-  { id: "near", label: () => t("Closest to an obstacle"), of: (b) => b.flight.clearance, more: true, say: (x) => num(x, 3) },
-  { id: "off", label: () => t("Farthest off the path"), of: (b) => (flew(b) ? b.flight.off : null), say: (x) => num(x, 3) },
-  { id: "tilt", label: () => t("Greatest tilt"), unit: "°", of: (b) => (flew(b) ? b.flight.top_tilt : null), say: (x) => `${num(x, 3)}°` },
+const measuresOf = (m: Map): Measure<Blown>[] => [
+  { id: "near", label: () => t("Closest to an obstacle"), unit: meters(m), of: (b) => b.flight.clearance, more: true, say: (x) => full(x, 3) },
+  { id: "off", label: () => t("Farthest off the path"), unit: meters(m), of: (b) => (flew(b) ? b.flight.off : null), say: (x) => full(x, 3) },
+  { id: "tilt", label: () => t("Greatest tilt"), unit: "°", of: (b) => (flew(b) ? b.flight.top_tilt : null), say: (x) => `${full(x, 3)}°` },
   {
     id: "energy",
     label: () => t("Energy of the rotors"),
     unit: "kJ",
     of: (b) => (flew(b) && b.flight.energy !== null ? b.flight.energy / 1000 : null),
-    say: (x) => `${num(x, 3)} kJ`,
+    say: (x) => `${full(x, 3)} kJ`,
   },
-  { id: "seconds", label: () => t("Flight time"), unit: "s", of: (b) => (flew(b) ? b.flight.seconds : null), say: (x) => `${num(x, 3)} s` },
+  { id: "seconds", label: () => t("Flight time"), unit: "s", of: (b) => (flew(b) ? b.flight.seconds : null), say: (x) => `${full(x, 3)} s` },
 ];
 
 export function WindReport() {
@@ -183,10 +185,10 @@ export function WindReport() {
   const [what, setWhat] = useState("near");
   const flat = g.of.dim === 2;
   // On maps with times every flight takes as long as the path says, and flat vehicles neither lean nor hover.
+  const measures = measuresOf(g.of);
   const some = measures.filter((q) => !(flat && (q.id === "tilt" || q.id === "energy")) && !(q.id === "seconds" && (g.of.duration ?? 0) > 0));
   const by = some.find((q) => q.id === what) ?? some[0]!;
   const name = (id: string) => list.find((p) => p.id === id)?.name ?? id;
-  const stale = !alike(g.of, m);
   const say = `${num(at, 3)} ${flat ? "/s" : "m/s"}`;
   const pick = (x: number) => {
     const near = g.speeds.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a));
@@ -197,11 +199,11 @@ export function WindReport() {
   const lines: Line<Blown>[] = g.rows.map((r) => ({
     key: r.planner,
     name: name(r.planner),
-    color: tint(r.planner),
+    ...face(r.planner),
     runs: r.runs.filter((b) => b.wind.speed === at),
     of: r.tried,
   }));
-  const keys = g.rows.map((r) => ({ key: r.planner, name: name(r.planner), color: tint(r.planner) }));
+  const keys = g.rows.map((r) => ({ key: r.planner, name: name(r.planner), ...face(r.planner) }));
   // For every planner and speed: a value of its flights at that speed.
   const over = (f: (runs: Blown[], tried: number) => [number, number, number]): Curve[] =>
     g.rows
@@ -222,7 +224,7 @@ export function WindReport() {
         return {
           key: r.planner,
           name: name(r.planner),
-          color: tint(r.planner),
+          ...face(r.planner),
           dots: true,
           p: p.map((q) => [q[0], q[1]] as [number, number]),
           band: p.map((q) => [q[0], q[2], q[3]] as [number, number, number]),
@@ -244,7 +246,7 @@ export function WindReport() {
     <About value={g.of.name || ""}>
       <section className="pane" aria-label={t("Result")}>
         <div className="pane-head">
-          <h2 className="flex-1 truncate">{stale ? t("Result for an earlier state of the map") : t("Result")}</h2>
+          <h2 className="flex-1 truncate">{headOf(g.of, m)}</h2>
           <Saves
             items={[
               [t("All flights as CSV"), () => save(`${file}.csv`, csv(g), "text/csv")],
@@ -302,7 +304,7 @@ export function WindReport() {
                 lines={g.rows.map((r) => ({
                   key: r.planner,
                   name: name(r.planner),
-                  color: tint(r.planner),
+                  ...face(r.planner),
                   tried: r.tried,
                   runs: r.runs.filter((b) => b.wind.speed === at),
                 }))}
@@ -323,7 +325,7 @@ export function WindReport() {
                 height={190}
                 curves={near}
                 ax={axis}
-                ay={{ label: t("distance") }}
+                ay={{ label: t("distance"), unit: meters(g.of) }}
                 lines={[{ y: 0, label: t("contact") }]}
                 on={on}
                 at={at}
@@ -342,7 +344,7 @@ export function WindReport() {
                 height={190}
                 curves={off}
                 ax={axis}
-                ay={{ label: t("distance"), from: 0 }}
+                ay={{ label: t("distance"), unit: meters(g.of), from: 0 }}
                 on={on}
                 at={at}
                 onPick={pick}
@@ -394,7 +396,7 @@ function csv(g: Gale): string {
 }
 
 // How the flights ended, one bar for each planner.
-function Ends({ lines, on }: { lines: { key: string; name: string; color: string; tried: number; runs: Blown[] }[]; on: string | null }) {
+function Ends({ lines, on }: { lines: { key: string; name: string; color: string; style?: number; tried: number; runs: Blown[] }[]; on: string | null }) {
   const kinds: { name: string; color: string; is: (b: Blown) => boolean }[] = [
     { name: t("arrived without a touch"), color: "var(--ok-dot)", is: (b) => flew(b) && !b.flight.hit },
     { name: t("touched and went on"), color: "var(--warn-dot)", is: (b) => flew(b) && b.flight.hit },
@@ -413,7 +415,7 @@ function Ends({ lines, on }: { lines: { key: string; name: string; color: string
         {lines.map((r) => (
           <div key={r.key} className="contents" style={{ opacity: on && on !== r.key ? 0.45 : 1 }}>
             <span className="flex min-w-0 items-center gap-2">
-              <span className="size-2 flex-none" style={{ background: r.color }} />
+              <Swatch color={r.color} style={r.style} />
               <span className="truncate">{r.name}</span>
             </span>
             <Split

@@ -184,7 +184,7 @@
     font-size: 14px;
     line-height: 20px;
     font-weight: 650;
-    letter-spacing: -0.01em;
+    word-spacing: 0.04em;
   }
   h3 {
     font-size: 12px;

@@ -8,9 +8,9 @@ const files = readdirSync(src, { recursive: true }).filter((f) => /\.tsx?$/.test
 const code = files.map((f) => readFileSync(src + f, "utf8")).join("\n");
 const known = new Set(Object.keys(ko));
 
-// The strings in the first argument of every t(...): a choice between two words counts as both.
+// The strings in the first argument of every t(...) and of every short message: a choice between two words counts as both.
 const used = new Set();
-for (const m of code.matchAll(/\bt\(/g)) {
+for (const m of code.matchAll(/\b(?:t|say)\((?!`)/g)) {
   let deep = 0;
   for (let i = m.index + m[0].length; i < code.length; i++) {
     const c = code[i];

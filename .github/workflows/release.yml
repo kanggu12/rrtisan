@@ -43,7 +43,7 @@ jobs:
         with:
           name: web
           path: web/dist
-          retention-days: 1
+          retention-days: 7
 
   archive:
     name: ${{ matrix.system }}
@@ -89,7 +89,7 @@ jobs:
           path: |
             dist/*.tar.gz
             dist/*.zip
-          retention-days: 1
+          retention-days: 7
 
   release:
     needs: [ci, archive]

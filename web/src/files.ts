@@ -2,9 +2,9 @@
 import { ask } from "./engine/client";
 import type { Map, Obstacle } from "./engine/types";
 import { askUser } from "./parts/controls";
-import { adopt, dirty, map, open, say } from "./store";
+import { adopt, dirty, map, open, say, stored } from "./store";
 import { bar } from "./view/Canvas";
-import { t } from "./words";
+import { setLang, t, type Lang } from "./words";
 
 export function save(name: string, data: string | Blob, type = "application/octet-stream") {
   const a = document.createElement("a");
@@ -14,20 +14,45 @@ export function save(name: string, data: string | Blob, type = "application/octe
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
-export async function saveMap() {
+export async function saveMap(): Promise<boolean> {
   try {
     const m = map.get();
     const { text } = await ask<{ text: string }>({ op: "write", map: m });
     save(`${m.name || "map"}.rrtmap`, text, "application/json");
     dirty.set(false);
+    return true;
   } catch (e) {
     say((e as Error).message, true);
+    return false;
   }
 }
 
 // Changes that were not saved are asked about once.
 export async function leave(): Promise<boolean> {
-  return !dirty.get() || (await askUser(t("Leave this map?"), t("It has changes that are not saved."), t("Leave it")));
+  const save = { label: t("Save it"), run: saveMap };
+  return !dirty.get() || (await askUser(t("Leave this map?"), t("It has changes that are not saved."), t("Leave without saving"), save));
+}
+
+// A map with changes that are not saved is there again when the page is loaded once more, as far as the browser has room.
+const DRAFT = stored("draft");
+export function keep() {
+  try {
+    if (dirty.get()) sessionStorage.setItem(DRAFT, JSON.stringify(map.get()));
+    else sessionStorage.removeItem(DRAFT);
+  } catch {
+    // Too large, or a window that keeps nothing: then the question of the browser was the last word.
+  }
+}
+export async function draft(): Promise<boolean> {
+  try {
+    const text = sessionStorage.getItem(DRAFT);
+    if (!text) return false;
+    await openText(text);
+    dirty.set(true);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function openText(text: string, name = "") {
@@ -52,7 +77,7 @@ export async function openFile(f: File) {
     const why = (e as Error).message;
     // What a parser expected helps the one who writes a map by hand, and nobody who picked the wrong file.
     const other = (why.startsWith("not a map") && !/"format"/.test(await f.text())) || (why.startsWith("the .jgk map") && !/\.jgk$/i.test(f.name));
-    say(other ? "This file is neither a map nor a path." : why, true);
+    say(other ? "This file is neither a map nor a path." : why, true, f.name);
   }
 }
 
@@ -144,6 +169,16 @@ export const titles: Record<string, string> = {
   clutter: "Clutter",
   maze: "Maze",
 };
+// The names that the program gives to maps, in the language of the page. When that changes, they change with it.
+const given = [...Object.values(titles), "City", "Traffic"];
+export const named = (name = "") => name.replace(/^(.*?)( \d+)?$/, (_, a: string, b = "") => t(a) + b);
+export function speak(l: Lang) {
+  const m = map.get();
+  const [, head, tail = ""] = /^(.*?)( \d+)?$/.exec(m.name ?? "") ?? [];
+  const mine = given.find((x) => t(x) === head);
+  setLang(l);
+  if (mine) map.set({ ...m, name: t(mine) + tail });
+}
 // Under its name in the language of the page, which is from then on the name of the map.
 export async function example(id: string) {
   const e = examples.find((x) => x.id === id);

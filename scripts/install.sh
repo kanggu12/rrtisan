@@ -55,7 +55,7 @@ main() {
   case $(uname -s) in
     Linux) system=linux ;;
     Darwin) system=macos ;;
-    *) fail "there is no build for $(uname -s); docs/install.md tells how to build it" ;;
+    *) fail "there is no build for $(uname -s); https://github.com/$repo/blob/main/docs/install.md tells how to build it" ;;
   esac
   machine=$(uname -m)
   # A shell that runs under Rosetta says x86_64 on Apple silicon.
@@ -63,7 +63,7 @@ main() {
   case $machine in
     x86_64 | amd64) machine=x64 ;;
     aarch64 | arm64) machine=arm64 ;;
-    *) fail "there is no build for $machine; docs/install.md tells how to build it" ;;
+    *) fail "there is no build for $machine; https://github.com/$repo/blob/main/docs/install.md tells how to build it" ;;
   esac
 
   tmp=$(mktemp -d)

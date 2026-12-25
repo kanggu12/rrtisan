@@ -102,7 +102,7 @@ function next(m: WebAssembly.Module) {
     };
     one.onerror = (e) => {
       end(false);
-      task.fail(new Error(e.message || "the engine did not start"));
+      task.fail(new Error(e.message || "the engine did not start; load the page again"));
     };
     one.postMessage(task.data, [task.data]);
   }

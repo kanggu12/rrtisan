@@ -6,8 +6,9 @@ import { Analysis } from "./Analysis";
 import { charts, clear, edit, map, plan, planners, runs, seal, show, shown, use, usesSeed, type Done } from "../store";
 import type { Flight } from "../engine/types";
 import { Strip } from "../parts/Strip";
-import { fixed, int, ms, num, t, told } from "../words";
+import { far, fixed, int, meters, ms, num, per, t, told } from "../words";
 import { save } from "../files";
+import { side } from "../view/shape";
 import { csv } from "./shared";
 
 const Row = ({ k, v, tip }: { k: string; v: string; tip?: string }) => (
@@ -109,9 +110,10 @@ function Group({ g, on, name, range }: { g: Done[]; on: Done; name: string; rang
   );
 }
 
-// How much farther away the path must be for the flight not to touch, with a fifth to spare, in two digits.
+// How far away the path must be for the flight not to touch, with a fifth to spare, in two digits.
 function room(d: Done): number {
-  const x = (map.get().vehicle.margin + Math.max(0, -(d.flight?.clearance ?? 0))) * 1.2;
+  // For a point there is nothing to add a fifth to, so it begins with a small part of the map.
+  const x = Math.max((map.get().vehicle.margin + Math.max(0, -(d.flight?.clearance ?? 0))) * 1.2, side(map.get()) * 0.004);
   const k = 10 ** (Math.floor(Math.log10(x)) - 1);
   return +(Math.ceil(x / k) * k).toPrecision(2);
 }
@@ -121,18 +123,19 @@ const isExact = (r: Done["run"]) => /\bexact( for the grown outlines)?:/.test(r.
 const grown = (r: Done["run"]) => r.note.includes("exact for the grown outlines:");
 
 function RunHead({ d }: { d: Done }) {
+  const m = use(map);
   const r = d.run;
   const exact = isExact(r);
   return (
     <>
       <div className="flex items-baseline gap-2">
         <span className={`text-[28px] leading-[34px] font-semibold tracking-tight ${r.cost === null ? "" : "text-gold-ink"}`}>
-          {r.cost === null ? t("No path") : num(r.cost, 6)}
+          {r.cost === null ? (d.file ? t("Not a valid path") : t("No path")) : num(r.cost, 6)}
         </span>
-        {r.cost !== null && <span className="text-ink-3">{r.verdict.action !== null ? t("action") : t("length")}</span>}
+        {r.cost !== null && <span className="text-ink-3">{r.verdict.action !== null ? t("action") : [meters(m), t("length")].filter(Boolean).join(" ")}</span>}
       </div>
       {r.cost === null && r.counts.samples > 0 && <p className="text-xs text-ink-3">{t("{0} samples did not lead to one.", int(r.counts.samples))}</p>}
-      {r.cost !== null && (
+      {(r.cost !== null || d.file) && (
         <p
           className={`mt-1 flex items-start gap-1.5 text-xs ${r.verdict.ok ? "text-ok" : "text-bad"}`}
           data-tip={
@@ -144,7 +147,11 @@ function RunHead({ d }: { d: Done }) {
           }
         >
           {r.verdict.ok ? <Check size={14} className="mt-px flex-none" /> : <TriangleAlert size={14} className="mt-px flex-none" />}
-          {r.verdict.ok ? (exact ? t("Checked, and no path is better") : t("Checked against the drawn shapes")) : told(r.verdict.fault)}
+          {r.verdict.ok
+            ? exact
+              ? t("Checked, and no path is better")
+              : t("Checked against the drawn shapes")
+            : told(r.note.startsWith("the grid would") ? r.note : r.verdict.fault)}
         </p>
       )}
     </>
@@ -155,16 +162,17 @@ function Numbers({ d }: { d: Done }) {
   const r = d.run;
   const c = r.counts;
   const exact = isExact(r);
+  const m = use(map);
   const over = r.cost && r.bound > 0 ? (r.cost / r.bound - 1) * 100 : 0;
   return (
     <>
       <dl className="mt-3 grid gap-1">
-        {r.cost !== null && !exact && (
+        {r.verdict.ok && !exact && (
           <Row k={t("Above the bound")} v={`${fixed(over, 1)} %`} tip={t("No path of this map can cost less than {0}.", num(r.bound, 6))} />
         )}
-        {r.verdict.action !== null && <Row k={t("Length")} v={num(r.verdict.length, 5)} />}
+        {r.verdict.action !== null && <Row k={t("Length")} v={far(m, num(r.verdict.length, 5))} />}
         {r.verdict.clearance !== null && r.cost !== null && (
-          <Row k={t("Clearance")} v={num(Math.max(0, r.verdict.clearance), 3)} tip={t("The least distance between the vehicle and an obstacle.")} />
+          <Row k={t("Clearance")} v={far(m, num(Math.max(0, r.verdict.clearance), 3))} tip={t("The least distance between the vehicle and an obstacle.")} />
         )}
         {(!d.file || c.plan_ms > 0) && <Row k={t("Planning time")} v={ms(c.plan_ms + c.post_ms)} />}
         {c.first_ms !== null && !d.file && <Row k={t("First path after")} v={ms(c.first_ms)} />}
@@ -189,32 +197,33 @@ function Flown({ d, f }: { d: Done; f: Flight }) {
         : f.hit
           ? t("It touches an obstacle after {0} s", fixed(f.closest_at, 2))
           : t("It arrives without a touch");
-  const from = m.dim === 3 ? "m/s" : "/s";
   return (
     <div className="part">
-      <h3>{f.wind.speed > 0 ? t("Flight in wind of {0}", `${num(f.wind.speed, 3)} ${from}`) : t("Flight in still air")}</h3>
+      <h3>{f.wind.speed > 0 ? t("Flight in wind of {0}", `${num(f.wind.speed, 3)} ${per(m)}`) : t("Flight in still air")}</h3>
       <p className={`mt-1 flex items-start gap-1.5 text-xs ${good ? "text-ok" : f.broken !== null || f.hit ? "text-bad" : "text-[var(--warn)]"}`}>
         {good ? <Check size={14} className="mt-px flex-none" /> : <TriangleAlert size={14} className="mt-px flex-none" />}
         {said}
       </p>
       <dl className="mt-2 grid gap-1">
-        <Row k={t("Flight time")} v={`${fixed(f.seconds, 2)} s`} />
-        {f.clearance !== null && <Row k={t("Closest to an obstacle")} v={num(f.clearance, 3)} tip={t("From the surface of the vehicle; negative inside.")} />}
+        {f.broken === null && <Row k={t("Flight time")} v={`${fixed(f.seconds, 2)} s`} />}
+        {f.clearance !== null && (
+          <Row k={t("Closest to an obstacle")} v={far(m, num(f.clearance, 3))} tip={t("From the surface of the vehicle; negative inside.")} />
+        )}
         <Row
           k={t("Farthest off the path")}
-          v={num(f.off, 3)}
+          v={far(m, num(f.off, 3))}
           tip={(m.duration ?? 0) > 0 ? t("From the place on the path at the same time.") : t("The vehicle cannot turn on the spot, and the air pushes it.")}
         />
         {f.top_tilt !== null && <Row k={t("Greatest tilt")} v={`${fixed(f.top_tilt, 0)}°`} />}
         {f.energy !== null && <Row k={t("Energy of the rotors")} v={`${num(f.energy / 1000, 3)} kJ`} />}
       </dl>
-      {f.hit && f.broken === null && m.vehicle.radius + m.vehicle.margin > 0 && (
+      {(f.hit || f.broken !== null) && (
         <button
           type="button"
           className="btn mt-2 w-full"
           onClick={() => (edit((n) => ({ ...n, vehicle: { ...n.vehicle, margin: room(d) } })), seal(), void plan())}
         >
-          {t("Plan with a margin of {0}", room(d))}
+          {t("Plan with a margin of {0}", far(m, String(room(d))))}
         </button>
       )}
     </div>

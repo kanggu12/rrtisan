@@ -1,6 +1,6 @@
 import { CircleHelp, Dices, FilePlus, FolderOpen, Moon, Save, Sun, X } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { choose, example, examples, leave, openFile, saveMap, titles } from "./files";
+import { choose, draft, example, examples, keep, leave, openFile, saveMap, speak, titles } from "./files";
 import { Compare } from "./pages/Compare";
 import { EditorLayer, MapPane, ObstaclePane, Tools } from "./pages/Editor";
 import { FlightPage } from "./pages/Flight";
@@ -16,7 +16,7 @@ import { free } from "./parts/keys";
 import { Mark } from "./parts/Logo";
 import { back, charts, dirty, empty, forget, fresh, map, mode, notes, open, plan, settings, shown, state, theme, use, type Mode } from "./store";
 import { Canvas } from "./view/Canvas";
-import { lang, setLang, t } from "./words";
+import { lang, t } from "./words";
 import { version } from "./version";
 
 export function App() {
@@ -32,6 +32,8 @@ export function App() {
       const typing = (e.target as HTMLElement).closest("input, textarea");
       const cmd = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
+      // Behind an open window nothing changes.
+      if (document.querySelector("[aria-modal=true]") && !(cmd && k === "s")) return;
       if (cmd && k === "s") void saveMap();
       else if (cmd && k === "o") choose();
       else if (cmd && k === "z" && !typing) back(e.shiftKey ? 1 : -1);
@@ -52,16 +54,19 @@ export function App() {
     const all = ["dragover", "dragleave", "drop"] as const;
     addEventListener("keydown", key);
     addEventListener("beforeunload", quit);
+    addEventListener("pagehide", keep);
     all.forEach((n) => addEventListener(n, drag));
     return () => {
       removeEventListener("keydown", key);
       removeEventListener("beforeunload", quit);
+      removeEventListener("pagehide", keep);
       all.forEach((n) => removeEventListener(n, drag));
     };
   }, []);
   // The first picture is a finished plan on a map that has something to show.
   useEffect(() => {
-    void example("city").then(() => {
+    void draft().then(async (mine) => {
+      if (!mine) await example("city");
       const off = state.on(() => {
         const s = state.get();
         if (!s?.ok) return;
@@ -191,7 +196,7 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
         }}
       </Drop>
       <div className="ml-auto flex flex-none items-center">
-        <button type="button" className="btn btn-quiet" onClick={() => setLang(korean ? "en" : "ko")}>
+        <button type="button" className="btn btn-quiet" onClick={() => speak(korean ? "en" : "ko")}>
           {korean ? "English" : "한국어"}
         </button>
         <button

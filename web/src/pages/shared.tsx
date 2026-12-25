@@ -1,8 +1,44 @@
 // Settings that are made on the Plan page and count for every trial: their names, and what differs from the start.
 import { RotateCcw } from "lucide-react";
-import type { Run, Settings } from "../engine/types";
-import { fresh, map, planners, settings, use } from "../store";
-import { num, t } from "../words";
+import type { Map, Run, Settings } from "../engine/types";
+import { reveal } from "../parts/Columns";
+import { alike, fresh, map, mode, moment, plan, planners, repeat, settings, state, use } from "../store";
+import { num, t, told as fault } from "../words";
+
+// Why no planner can find a path on the map as it is now; empty if nothing is known against one. Asked by every page.
+export function useHurdle(): string {
+  const [m, st] = [use(map), use(state)];
+  if (!st) return "";
+  if (!st.ok) return fault(st.fault);
+  if (st.is.blocked.includes("start")) return t("The start lies inside an obstacle.");
+  if (st.is.blocked.length) return t("The goal lies inside an obstacle.");
+  const [far, time] = [Math.hypot(...m.start.map((x, i) => x - m.goal[i]!)), m.duration ?? 0];
+  return time > 0 && far > m.vehicle.speed * time * (1 + 1e-9)
+    ? t("The goal is {0} s away at top speed, and the map gives {1} s.", num(far / m.vehicle.speed, 3), num(time, 4))
+    : "";
+}
+// The same as a line over the button that it takes the use of.
+export function Hurdle() {
+  const why = useHurdle();
+  return why && <p className="text-xs text-bad">{why}</p>;
+}
+
+// The head of a result: that of the map as it is, of an earlier state of it, or of another one, which is named.
+export function headOf(was: Map | null, now: Map): string {
+  if (alike(was, now)) return t("Result");
+  return was?.name && was.name !== now.name ? t("Result for {0}", was.name) : t("Result for an earlier state of the map");
+}
+
+// Makes a run of a comparison again on the Plan page, where its search can be played and its path flown: with all the
+// settings that it had, and alone, however many the button "Plan" makes otherwise.
+export function openRun(r: Run) {
+  settings.set({ ...r.settings, prove: false, threads: 0 });
+  repeat.set(1);
+  mode.set("plan");
+  reveal("map");
+  moment.set(Infinity);
+  void plan();
+}
 
 export const posts: { value: Settings["post"]; label: string; hint?: string }[] = [
   { value: "none", label: "Leave it as it is" },
@@ -31,13 +67,13 @@ const knobs: [keyof Settings, string, (x: unknown) => string][] = [
   ["gamma", "γ", plain],
   ["depth", "Ancestors", plain],
   ["goal_bias", "Goal bias", percent],
-  ["pace", "Length per second", plain],
+  ["pace", "1 s counts as", plain],
   ["cell", "Cell size", plain],
   ["speed", "Speed", plain],
   ["per_batch", "Samples per batch", plain],
   ["batch", "Candidates", plain],
-  ["edges", "Beside edges", percent],
-  ["ranking", "Choice of the candidate", word(rankings)],
+  ["edges", "Samples at edges", percent],
+  ["ranking", "Chosen candidate", word(rankings)],
   ["skip_blocked", "Skip samples inside obstacles", () => ""],
   ["informed", "Sample only where a shorter path fits", () => ""],
 ];

@@ -132,11 +132,16 @@ for (const [lang, w] of Object.entries(words))
     await p.waitForTimeout(700);
     const go = (n) => p.getByRole("radio", { name: n, exact: true }).click();
     const parts = p.getByRole("radiogroup", { name: w.part }).getByRole("radio");
-    const open = async (i) => (await parts.count()) && parts.nth(i).click();
+    // Three parts take turns in a narrow window; in one of middle width the result and the map do, and the left stays.
+    const names = async () => ({ 2: ["right", "view"], 3: ["left", "view", "right"] })[await parts.count()] ?? [];
+    const open = async (n) => {
+      const i = (await names()).indexOf(n);
+      if (i >= 0) await parts.nth(i).click();
+    };
     // In a narrow window everything that can be opened is looked at.
     const see = async (what) => {
       if (!(await parts.count())) return look1(what);
-      for (const [i, n] of ["left", "view", "right"].entries())
+      for (const [i, n] of (await names()).entries())
         if (await parts.nth(i).isEnabled()) {
           await parts.nth(i).click();
           await look1(`${what} ${n}`);
@@ -148,37 +153,44 @@ for (const [lang, w] of Object.entries(words))
       if (out) await p.screenshot({ path: `${out}/${lang.slice(0, 2)}-${width}-${what.replaceAll(" ", "-")}.png`, timeout: 40000 });
       console.log(`${said.length ? "FAIL" : "ok  "} ${lang} ${width} x ${height}, ${what}, ${panes} panes`);
       for (const s of said) console.log(`       ${s}`);
+      // A message on the page may be what lies on something, and it says what went wrong.
+      if (said.length) console.log(`       messages: ${await p.getByRole("status").allTextContents()}`);
       bad += said.length;
     };
     await see("plan");
-    await open(2);
+    await open("right");
     await go(w.charts);
     await see("plan charts");
     await go(w.map);
     await see("map");
-    await open(2);
+    await open("right");
     await p.getByText(w.obstacle).first().click();
     await see("map obstacle");
     await go(w.compare);
     // Each trial before it is made, and with its results.
     const run = async (what) => {
       await see(what);
-      await open(0);
+      await open("left");
       await p.locator(".pane .btn-main").first().click();
       await p.waitForTimeout(400);
-      await p.waitForFunction(() => document.querySelector(".pane .btn-main") && document.querySelectorAll("[data-chart], .lane").length > 0, null, {
-        timeout: 90000,
-      });
+      // The button counts while it runs.
+      await p.waitForFunction(
+        () => /^\D+$/.test(document.querySelector(".pane .btn-main")?.textContent ?? "1") && document.querySelectorAll("[data-chart], .lane").length > 0,
+        null,
+        {
+          timeout: 90000,
+        },
+      );
       await p.waitForTimeout(900);
       await see(`${what} done`);
     };
     await run("compare");
-    await open(0);
+    await open("left");
     await go(w.race);
     await run("race");
     await go(w.flight);
     await run("flight");
-    await open(0);
+    await open("left");
     await go(w.wind);
     await run("wind");
     await c.close();
