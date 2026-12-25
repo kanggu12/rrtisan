@@ -1,5 +1,6 @@
 // The engine, wherever it runs: in the program that serves this page, which has all threads of the machine, or in
 // workers of the browser. Both give the same results.
+import { stored } from "../cell";
 import wasm from "./rrtisan.wasm?url";
 import type { Trace } from "./types";
 
@@ -18,17 +19,23 @@ function pack(ask: object, bytes?: Uint8Array): ArrayBuffer {
   return b.buffer;
 }
 
-// Is there a program behind the page? Asked once.
-const native: Promise<boolean> = fetch("./api", { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"op":"planners"}' })
-  .then((r) => r.ok && r.headers.get("Content-Type") === "application/json")
+// Is there a program behind the page? Asked once, and once more if the question got lost on its way.
+const knock = () =>
+  fetch("./api", { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"op":"planners"}' }).then(
+    (r) => r.ok && r.headers.get("Content-Type") === "application/json",
+  );
+const wait = (ms: number) => new Promise((f) => setTimeout(f, ms));
+const native: Promise<boolean> = knock()
+  .catch(() => wait(300).then(knock))
   .catch(() => false);
 
 // Without the program the page asks for a finer clock (see public/sw.js). It is loaded once more for that, before
 // anything has been done in it, and never twice.
 void native.then(async (is) => {
-  if (is || crossOriginIsolated || !navigator.serviceWorker || sessionStorage.getItem("clock")) return;
-  sessionStorage.setItem("clock", "1");
+  if (is || crossOriginIsolated || !navigator.serviceWorker) return;
   try {
+    if (sessionStorage.getItem(stored("clock"))) return;
+    sessionStorage.setItem(stored("clock"), "1");
     const r = await navigator.serviceWorker.register("./sw.js");
     const w = r.installing ?? r.waiting;
     if (w) await new Promise<void>((f) => w.addEventListener("statechange", () => w.state === "activated" && f()));
@@ -122,17 +129,43 @@ async function send(data: ArrayBuffer, signal?: AbortSignal, progress?: (p: Prog
   // Without an answer it is asked once more: equal requests have equal answers, so nothing happens twice.
   const again = async (e: Error) => {
     if (signal?.aborted) throw e;
-    await new Promise((f) => setTimeout(f, 300));
+    await wait(300);
     return post().catch((e) => {
       throw signal?.aborted ? e : new Gone("The program does not answer. Is it still running?");
     });
   };
+  let over = false;
+  if (progress) void follow(id, progress, () => over);
   try {
     const r = await post().catch(again);
-    if (!r.ok) throw new Error(await r.text());
+    if (!r.ok) throw new Error(await why(r));
     return await r.arrayBuffer();
   } finally {
+    over = true;
     signal?.removeEventListener("abort", stop);
+  }
+}
+
+// Asks how far a run is, until it is done. Most are done before the first question.
+async function follow(id: string, tell: (p: Progress) => void, over: () => boolean) {
+  for (;;) {
+    await wait(250);
+    if (over()) return;
+    const p = await fetch(`./api/progress?${id}`).then(
+      (r) => (r.status === 200 ? (r.json() as Promise<Progress>) : null),
+      () => null,
+    );
+    if (!over() && p?.samples) tell({ samples: p.samples, best: p.best ?? Infinity });
+  }
+}
+
+// An answer that is not one: the program says why in a JSON object or in plain words.
+async function why(r: Response): Promise<string> {
+  const text = await r.text();
+  try {
+    return JSON.parse(text).error ?? text;
+  } catch {
+    return text || `the program answered with ${r.status}`;
   }
 }
 

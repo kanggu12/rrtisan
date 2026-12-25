@@ -29,7 +29,10 @@ const strings = new Set([...code.matchAll(/"(?:[^"\\\n]|\\.)*"/g)].map((m) => JS
 const engine = readFileSync(new URL("../../crates/engine/src/planner/mod.rs", import.meta.url), "utf8");
 let bad = 0;
 for (const w of used) if (!known.has(w)) (bad++, console.log("no Korean:", w));
-for (const m of engine.matchAll(/idea: "([^"]*)"/g)) if (!known.has(m[1])) (bad++, console.log("no Korean:", m[1]));
+// The list of planners has the id, the name, the source and the idea of each; the idea is shown.
+const ideas = [...engine.matchAll(/info!\((?:"[^"]*", ){3}"([^"]*)"/g)].map((m) => m[1]);
+if (ideas.length < 16) (bad++, console.log("the ideas of the planners were not found"));
+for (const w of ideas) if (!known.has(w)) (bad++, console.log("no Korean:", w));
 for (const w of known) if (!strings.has(w) && !engine.includes(`"${w}"`)) (bad++, console.log("not used:", w));
 console.log(bad ? `${bad} words are wrong` : `${known.size} words`);
 process.exit(bad ? 1 : 0);

@@ -2,13 +2,16 @@
 import { useEffect, useRef, useState } from "react";
 import {
   cell,
+  alike,
   clock,
   compared,
   layers,
   map,
   mode,
   moment,
+  opened,
   picked,
+  pinned,
   gale,
   held,
   runs,
@@ -41,7 +44,7 @@ export const stage = cell<Stage | null>(null);
 export const bar = cell<"search" | "flight">("search");
 // How many moments one step of the time bar has just gone.
 export const stride = cell(1);
-// A run of the comparison whose path stands out.
+// The run of the comparison under the pointer.
 export const singled = cell<{ planner: string; seed: number } | null>(null);
 
 const END = 1e8;
@@ -93,8 +96,8 @@ export function Canvas() {
     stage.set(s);
     (window as { stage?: Stage }).stage = s;
     // The flight that is looked at, on the map as it is.
-    const sortie = () => (mode.get() === "flight" && trialOf(map.get()) === "again" && sortiesOf.get() === map.get() ? seen.get() : null);
-    const blown = () => (mode.get() === "flight" && trialOf(map.get()) === "wind" && gale.get()?.of === map.get() ? held.get() : null);
+    const sortie = () => (mode.get() === "flight" && trialOf(map.get()) === "again" && alike(sortiesOf.get(), map.get()) ? seen.get() : null);
+    const blown = () => (mode.get() === "flight" && trialOf(map.get()) === "wind" && alike(gale.get()?.of ?? null, map.get()) ? held.get() : null);
     let cycle = -1;
     // The way flown so far and the plan of the cycle; behind it what the cycle before had planned.
     const drawCycle = (again: boolean) => {
@@ -111,7 +114,7 @@ export function Canvas() {
     };
     // Where the flights at the chosen wind ended, of all planners or of the one that is pointed at.
     const drawWrecks = () => {
-      const g = mode.get() === "flight" && trialOf(map.get()) === "wind" && gale.get()?.of === map.get() ? gale.get() : null;
+      const g = mode.get() === "flight" && trialOf(map.get()) === "wind" && alike(gale.get()?.of ?? null, map.get()) ? gale.get() : null;
       const of =
         g?.rows
           .filter((r) => !lone.get() || r.planner === lone.get())
@@ -158,7 +161,7 @@ export function Canvas() {
     // The race: one box for each planner, all at the same place on the bar.
     let tiled: unknown = null;
     const drawTiles = () => {
-      const list = mode.get() === "compare" && contest.get().what === "race" && raced.get() === map.get() ? racers.get() : [];
+      const list = mode.get() === "compare" && contest.get().what === "race" && alike(raced.get(), map.get()) ? racers.get() : [];
       if (list !== tiled && (list.length || tiled)) {
         s.setTiles(list.map((r) => r.trace));
         tiled = list.length ? list : null;
@@ -204,12 +207,13 @@ export function Canvas() {
       const d = compare ? null : shown.get();
       const same = d ? runs.get().filter((r) => r.group === d.group) : [];
       if (compare) {
-        const one = singled.get();
-        const rows = compared.get() === map.get() ? tables.get() : [];
-        const of = one ? rows.filter((r) => r.planner === one.planner) : rows;
+        const [over, one] = [singled.get(), singled.get() ?? pinned.get()];
+        const rows = alike(compared.get(), map.get()) ? tables.get() : [];
+        // The planner that is pointed at is alone on the map; a run that is held lies on the paths of all.
+        const of = over ? rows.filter((r) => r.planner === over.planner) : rows;
         const list = of.flatMap((r) => r.runs).filter((r) => r.path.length);
         const best = one
-          ? list.find((r) => r.settings.seed === one.seed)
+          ? list.find((r) => r.settings.planner === one.planner && r.settings.seed === one.seed)
           : list.reduce<(typeof list)[number] | null>((a, b) => (!a || b.cost! < a.cost! ? b : a), null);
         s.setTrace(null);
         s.setMany(list.map((r) => r.path));
@@ -259,7 +263,9 @@ export function Canvas() {
       }),
       ...[racers, contest].map((c) => c.on(() => mode.get() === "compare" && drawRun())),
       lap.on(drawTiles),
-      singled.on(() => mode.get() === "compare" && drawRun()),
+      ...[singled, pinned].map((c) => c.on(() => mode.get() === "compare" && drawRun())),
+      // Another map is seen as a whole, whatever part of the last one was looked at.
+      opened.on(() => s.fit(false)),
       ...[seen, held, trial].map((c) => c.on(() => mode.get() === "flight" && drawRun())),
       ...[gale, gust, lone].map((c) => c.on(() => mode.get() === "flight" && drawWrecks())),
       moment.on(drawMoment),

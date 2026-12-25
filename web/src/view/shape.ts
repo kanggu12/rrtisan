@@ -87,13 +87,15 @@ export function warp(o: Obstacle, f: (p: P2) => P2): Obstacle {
 }
 
 // Corners from as many decimals as the map needs: a millionth of its size.
-export function tidy(m: Map): (x: number) => number {
-  const k = 10 ** Math.max(0, 5 - Math.floor(Math.log10(side(m))));
-  return (x) => Math.round(x * k) / k;
-}
+const decimals = (size: number) => Math.min(12, Math.max(0, 5 - Math.floor(Math.log10(size))));
+const rounded = (k: number) => (x: number) => Math.round(x * k) / k;
+export const tidy = (m: Map): ((x: number) => number) => rounded(10 ** decimals(side(m)));
 
+// A body that is small for its map needs more of them, or its corners would fall together.
 export const clean = (m: Map, o: Obstacle): Obstacle => {
-  const r = tidy(m);
+  const [a, b] = box(plan(o));
+  const least = Math.min(b[0] - a[0], b[1] - a[1]);
+  const r = rounded(10 ** Math.max(decimals(side(m)), least > 0 ? decimals(least) - 2 : 0));
   return warp(o, (p) => [r(p[0]), r(p[1])]);
 };
 

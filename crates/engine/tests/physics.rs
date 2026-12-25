@@ -40,10 +40,10 @@ fn wind_leans_the_vehicle_and_does_not_carry_it_off() {
         sim.step(&s, &Aim { q, ..Default::default() });
     }
     assert!((sim.place() - q).len() < 0.01, "{:?}", sim.place());
-    // Twenty metres up the wind is stronger than at ten by the power law.
+    // Twenty meters up the wind is stronger than at ten by the power law.
     let air = sim.air();
     assert!((air.y - 8.0 * 2f64.powf(1.0 / 7.0)).abs() < 1e-3 && air.x.abs() < 1e-9, "{air:?}");
-    // The body leans against it: the rotors push towards negative y.
+    // The body leans against it: the rotors push toward negative y.
     let r = sim.attitude();
     let up = v3(2.0 * (r[0] * r[2] + r[3] * r[1]), 2.0 * (r[1] * r[2] - r[3] * r[0]), 1.0 - 2.0 * (r[0] * r[0] + r[1] * r[1]));
     assert!(up.y < -0.1 && up.x.abs() < 1e-6 && up.z > 0.7, "{up:?}");
@@ -71,7 +71,7 @@ fn a_moving_wall_hits_with_its_own_speed() {
     s.obstacles.push(Obstacle { motion: Some(Motion::Velocity(Pt(v3(-6., 0., 0.)))), ..wall(70.0) });
     let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 10.0)], Wind::default()).unwrap();
     let hit = &f.contacts[0];
-    // Eight metres per second against six: they meet after (70 - 10 - 0.4) / 14 seconds.
+    // Eight meters per second against six: they meet after (70 - 10 - 0.4) / 14 seconds.
     assert!((hit.t - 59.6 / 14.0).abs() < 0.05 && (hit.speed - 14.0).abs() < 0.5, "{hit:?}");
     assert!(f.broken.is_some());
 }
@@ -111,6 +111,6 @@ fn gusts_have_the_strength_of_the_model() {
     }
     let mean = sum / n as f64;
     let sigma = (sq / n as f64 - mean * mean).sqrt();
-    // At ten metres Dryden's model has about 1.9 m/s along a wind of ten.
+    // At ten meters Dryden's model has about 1.9 m/s along a wind of ten.
     assert!((mean - 10.0).abs() < 0.7 && (sigma - 1.9).abs() < 0.5, "{mean} {sigma}");
 }

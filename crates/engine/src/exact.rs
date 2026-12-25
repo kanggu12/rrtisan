@@ -1,6 +1,6 @@
 //! Proof of the global optimum by a search over the order in which a path touches the edges.
 //!
-//! For a fixed order the least action is a convex problem. Two neighbouring contacts must see each other's edge
+//! For a fixed order the least action is a convex problem. Two neighboring contacts must see each other's edge
 //! as part of the outline of the obstacle, which adds linear conditions. An interior-point method solves the
 //! problem, and its multipliers give a lower bound that holds at any accuracy. An order whose bound is not below
 //! the best known path is closed, together with every longer order that contains it.
@@ -22,7 +22,7 @@ const MOST: usize = 3_000_000;
 const PRESS: f64 = 20.0;
 /// How often a contact may be moved out of a body before the search gives up on its order.
 const WALLS: usize = 8;
-/// Price of violating a condition between neighbours; it keeps every problem solvable.
+/// Price of violating a condition between neighbors; it keeps every problem solvable.
 const M: f64 = 60.0;
 
 /// An edge together with the face over which the path arrives and the one over which it leaves.
@@ -94,7 +94,7 @@ impl<'a> Order<'a> {
     fn within(mut self, walls: &[Wall]) -> Order<'a> {
         for &(m, n, d, u) in walls {
             let l = &self.l[m];
-            // The walls press harder than neighbours do, so a violation costs more here.
+            // The walls press harder than neighbors do, so a violation costs more here.
             self.c[m].push([n.dot(l.w) - d, n.dot(l.e), n.dot(l.u - u)].map(|x| x * PRESS));
         }
         self

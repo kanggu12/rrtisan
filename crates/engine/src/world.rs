@@ -832,7 +832,7 @@ fn prism(g: &Region, z: Option<[f64; 2]>, dim: usize, lo: V3, hi: V3) -> Solid {
     Solid { parts, edges, verts, faces }
 }
 
-/// Edges at a corner in order around it: neighbours in the list share a face.
+/// Edges at a corner in order around it: neighbors in the list share a face.
 fn around(edges: &[Edge], v: usize) -> Vec<usize> {
     let mut left: Vec<usize> = (0..edges.len()).filter(|&i| edges[i].ends.contains(&v)).collect();
     let mut out: Vec<usize> = Vec::new();
@@ -846,7 +846,7 @@ fn around(edges: &[Edge], v: usize) -> Vec<usize> {
         face = if edges[i].f[0] == face { edges[i].f[1] } else { edges[i].f[0] };
         out.push(i);
     }
-    // At a corner that is cut by the border of the area some neighbours are missing.
+    // At a corner that is cut by the border of the area some neighbors are missing.
     out.extend(left);
     out
 }

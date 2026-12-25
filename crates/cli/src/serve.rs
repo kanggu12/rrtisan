@@ -26,8 +26,21 @@ pub struct Serve {
     no_open: bool,
 }
 
-/// Runs in progress by the name that the page gave them, with the word to end them.
-static RUNS: Mutex<Option<HashMap<String, Arc<AtomicBool>>>> = Mutex::new(None);
+/// A run in progress: the word to end it, and how far it is.
+#[derive(Default)]
+struct Live {
+    stop: AtomicBool,
+    samples: AtomicU64,
+    /// The bits of the best cost so far.
+    best: AtomicU64,
+}
+
+/// By the name that the page gave them.
+static RUNS: Mutex<Option<HashMap<String, Arc<Live>>>> = Mutex::new(None);
+
+fn live(name: &str) -> Option<Arc<Live>> {
+    RUNS.lock().ok()?.as_ref()?.get(name).cloned()
+}
 
 const PORT: u16 = 8797;
 /// The greatest request: a picture of 64 million pixels with room to spare.
@@ -73,20 +86,30 @@ fn answer(r: &mut Request, port: u16) -> Reply {
     let post = r.method == "POST";
     match r.path.as_str() {
         "/api/stop" if post => {
-            if let Some(stop) = RUNS.lock().ok().as_mut().and_then(|m| m.get_or_insert_default().get(&r.query).cloned()) {
-                stop.store(true, Ordering::Relaxed);
+            if let Some(run) = live(&r.query) {
+                run.stop.store(true, Ordering::Relaxed);
             }
             Reply::text(204, "")
         }
+        "/api/progress" if r.method == "GET" => match live(&r.query) {
+            Some(run) => {
+                let best = f64::from_bits(run.best.load(Ordering::Relaxed));
+                // Zero stands for a run that has said nothing yet, and there is no number for a cost that is not there.
+                let best = if best > 0.0 && best.is_finite() { best.to_string() } else { "null".into() };
+                Reply::new(200, "application/json", format!("{{\"samples\":{},\"best\":{best}}}", run.samples.load(Ordering::Relaxed)).into_bytes())
+            }
+            None => Reply::text(404, "there is no run with this name"),
+        },
         "/api" if post => api(r),
         "/api" | "/api/stop" => Reply::text(405, "the API takes POST"),
+        "/api/progress" => Reply::text(405, "progress is read with GET"),
         _ if r.method != "GET" && r.method != "HEAD" => Reply::text(405, "pages are read with GET"),
         path => page(path.trim_start_matches('/')),
     }
 }
 
 /// A name for a run is there while it runs, also if that ends in a crash.
-struct Named(Option<String>, Arc<AtomicBool>);
+struct Named(Option<String>, Arc<Live>);
 
 impl Drop for Named {
     fn drop(&mut self) {
@@ -105,11 +128,11 @@ fn api(r: &mut Request) -> Reply {
     // Plain JSON for people and scripts, the packed form for the app.
     let packed = r.header("Content-Type") == Some("application/octet-stream");
     // Known before the body has come, so that no stop is lost.
-    let stop = Arc::new(AtomicBool::new(false));
+    let run = Arc::new(Live::default());
     if let (Some(n), Ok(mut m)) = (&name, RUNS.lock()) {
-        m.get_or_insert_default().insert(n.clone(), stop.clone());
+        m.get_or_insert_default().insert(n.clone(), run.clone());
     }
-    let _named = Named(name, stop.clone());
+    let _named = Named(name, run.clone());
     let mut body = match r.body(MOST) {
         Ok(b) => b,
         Err(why) => return why,
@@ -117,12 +140,14 @@ fn api(r: &mut Request) -> Reply {
     let t = Instant::now();
     // A closed page or an interrupted script does not wait for its answer. One thread looks for that now and then.
     let (watch, seen) = (r.watch(), AtomicU64::new(0));
-    let go = |_: usize, _: f64| {
+    let go = |samples: usize, best: f64| {
+        run.samples.fetch_max(samples as u64, Ordering::Relaxed);
+        run.best.store(best.to_bits(), Ordering::Relaxed);
         let (now, last) = (t.elapsed().as_millis() as u64, seen.load(Ordering::Relaxed));
         if now >= last + 200 && seen.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_ok() && watch.gone() {
-            stop.store(true, Ordering::Relaxed);
+            run.stop.store(true, Ordering::Relaxed);
         }
-        !stop.load(Ordering::Relaxed)
+        !run.stop.load(Ordering::Relaxed)
     };
     if !packed {
         let mut b = (body.len() as u32).to_le_bytes().to_vec();

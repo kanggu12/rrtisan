@@ -4,12 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Curves, Figure, Histogram, Scatter, Split } from "../parts/Chart";
 import type { Flight } from "../engine/types";
 import { quantile } from "../stats";
-import { clock, colour, map, moment, say, show, speedsOf, test, use, wind, type Done } from "../store";
+import { About } from "../parts/paper";
+import { clock, tint, map, moment, say, show, speedsOf, test, use, wind, type Done } from "../store";
 import { bar, stage, stride } from "../view/Canvas";
 import { moving } from "../view/shape";
 import { fixed, int, ms, num, t } from "../words";
-
-const sec = (x: number) => `${num(x, 3)}`;
 
 export function Analysis({ d, group }: { d: Done; group: Done[] }) {
   const m = use(map);
@@ -81,202 +80,205 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
     return n ? { free, blocked: n - free } : null;
   }, [trace]);
 
-  const seek = (x: number | null) => {
-    if (x === null) return;
+  const seek = (x: number) => {
     bar.set("flight");
     clock.set(x);
   };
-  const time = { label: t("second"), from: 0, say: sec };
+  const time = { label: t("time"), unit: "s", from: 0 };
+  // Maps with a height are in meters. Flat ones have units of their own.
+  const per = m.dim === 3 ? "m/s" : "/s";
   const live = which === "flight" ? now : undefined;
   const solved = group.filter((g) => g.run.cost !== null);
   // Far below the cost it would only flatten the curve.
   const bound = run.bound > 0 && run.bound > run.cost! * 0.8;
   return (
-    <div className="mt-4 grid gap-5">
-      {solved.length > 2 && <Repeats group={group} solved={solved} cost={cost} on={d} />}
-      {search && (
-        <Figure
-          title={t("Cost during the search")}
-          note={t("Press into the chart to go to a step.")}
-          // The bound is named here: in the chart its line may lie right under the curve.
-          keys={[
-            ...(search.work.length || bound ? [{ key: "best", name: t("best path"), color: "var(--gold)" }] : []),
-            ...(search.work.length ? [{ key: "work", name: t("path in progress"), color: "var(--ink-3)" }] : []),
-            ...(bound ? [{ key: "bound", name: t("bound {0}", num(run.bound, 5)), color: "var(--ink-2)", dash: true }] : []),
-          ]}
-        >
-          <Curves
-            name={t("Cost during the search")}
-            curves={[
-              ...(search.work.length ? [{ key: "work", name: t("path in progress"), color: "var(--ink-3)", p: search.work, step: true, width: 1.5 }] : []),
-              { key: "best", name: t("best path"), color: "var(--gold)", p: search.best, step: true },
+    <About value={m.name || ""}>
+      <div className="mt-4 grid gap-5">
+        {solved.length > 2 && <Repeats group={group} solved={solved} cost={cost} on={d} />}
+        {search && (
+          <Figure
+            title={t("Cost during the search")}
+            note={t("Press into the chart to go to a step.")}
+            // The bound is named here: in the chart its line may lie right under the curve.
+            keys={[
+              ...(search.work.length || bound ? [{ key: "best", name: t("best path"), color: "var(--gold)" }] : []),
+              ...(search.work.length ? [{ key: "work", name: t("path in progress"), color: "var(--ink-3)" }] : []),
+              ...(bound ? [{ key: "bound", name: t("bound {0}", num(run.bound, 5)), color: "var(--ink-2)", dash: true }] : []),
             ]}
-            ax={{ label: t("step"), from: 0, to: trace!.moments, say: int }}
-            ay={{ label: cost }}
-            lines={bound ? [{ y: run.bound, label: "" }] : []}
-            at={Number.isFinite(at) ? at : undefined}
-            onPick={(x) => (bar.set("search"), stride.set(Math.max(1, trace!.moments / 400)), moment.set(x >= trace!.moments ? Infinity : Math.round(x)))}
-          />
-        </Figure>
-      )}
-      {fly && fly.near.length > 0 && (
-        <Figure title={t("Distance to the nearest obstacle")} note={t("Measured from the surface of the vehicle to the drawn shapes, while it flies.")}>
-          <Curves
-            name={t("Distance to the nearest obstacle")}
-            height={130}
-            curves={[{ key: "near", name: t("distance"), color: "var(--ink-2)", p: fly.near, fill: true }]}
-            ax={time}
-            ay={{ label: t("distance"), from: Math.min(0, ...fly.near.map((p) => p[1])) }}
-            lines={flight!.hit ? [{ y: 0, label: t("contact") }] : []}
-            at={live}
-            onAt={seek}
-          />
-        </Figure>
-      )}
-      {fly && (
-        <Figure
-          title={t("Distance from the path")}
-          note={
-            moving(m)
-              ? t("From the place on the path at the same time. Corners and gusts push the vehicle off it.")
-              : t("Corners and gusts push the vehicle off it.")
-          }
-        >
-          <Curves
-            name={t("Distance from the path")}
-            height={120}
-            curves={[{ key: "off", name: t("distance"), color: "var(--ink-2)", p: fly.apart, fill: true }]}
-            ax={time}
-            ay={{ label: t("distance"), from: 0 }}
-            lines={m.vehicle.margin > 0 ? [{ y: m.vehicle.margin, label: t("margin {0}", num(m.vehicle.margin, 3)) }] : []}
-            at={live}
-            onAt={seek}
-          />
-        </Figure>
-      )}
-      {fly && land && (
-        <Figure
-          title={t("Height over the ground")}
-          keys={[
-            { key: "h", name: t("vehicle"), color: "var(--gold)" },
-            { key: "u", name: t("under it"), color: "var(--ink-3)" },
-            ...(land.over.some((p) => Number.isFinite(p[1])) ? [{ key: "o", name: t("over it"), color: "var(--blue)" }] : []),
-          ]}
-        >
-          <Curves
-            name={t("Height over the ground")}
-            height={140}
-            curves={[
-              { key: "u", name: t("under it"), color: "var(--ink-3)", p: land.under, fill: true, width: 1.5 },
-              ...(land.over.some((p) => Number.isFinite(p[1])) ? [{ key: "o", name: t("over it"), color: "var(--blue)", p: land.over, width: 1.5 }] : []),
-              { key: "h", name: t("vehicle"), color: "var(--gold)", p: fly.height },
-            ]}
-            ax={time}
-            ay={{ label: t("height"), from: m.area[0][2] }}
-            at={live}
-            onAt={seek}
-          />
-        </Figure>
-      )}
-      {fly && (
-        <Figure title={t("Speed")}>
-          <Curves
-            name={t("Speed")}
-            height={120}
-            curves={[{ key: "v", name: t("speed"), color: "var(--ink-2)", p: fly.speed }]}
-            ax={time}
-            ay={{ label: t("per second"), from: 0 }}
-            lines={[{ y: m.vehicle.speed, label: t("top speed {0}", num(m.vehicle.speed, 3)) }]}
-            at={live}
-            onAt={seek}
-          />
-        </Figure>
-      )}
-      {fly && (
-        <Figure title={t("Acceleration")} note={t("Corners of the path need it; a taut path has few.")}>
-          <Curves
-            name={t("Acceleration")}
-            height={120}
-            curves={[{ key: "a", name: t("acceleration"), color: "var(--ink-2)", p: fly.accel }]}
-            ax={time}
-            ay={{ label: t("per second²"), from: 0 }}
-            lines={[{ y: m.vehicle.accel, label: t("greatest {0}", num(m.vehicle.accel, 3)) }]}
-            at={live}
-            onAt={seek}
-          />
-        </Figure>
-      )}
-      {fly && m.dim === 3 && (
-        <Figure title={t("Tilt")} note={t("A multirotor accelerates by leaning, and leans against the air it flies through.")}>
-          <Curves
-            name={t("Tilt")}
-            height={120}
-            curves={[{ key: "tilt", name: t("tilt"), color: "var(--ink-2)", p: fly.tilt }]}
-            ax={time}
-            ay={{ label: t("degrees"), from: 0, say: (x) => `${num(x, 3)}°` }}
-            at={live}
-            onAt={seek}
-          />
-        </Figure>
-      )}
-      {fly && m.dim === 3 && (
-        <Figure
-          title={t("Thrust of the rotors")}
-          note={t("Mean of the four, with a band from the weakest to the strongest. At 100 % nothing is left to correct with.")}
-        >
-          <Curves
-            name={t("Thrust of the rotors")}
-            height={120}
-            curves={[{ key: "thrust", name: t("mean"), color: "var(--ink-2)", p: fly.thrust, band: fly.spread }]}
-            ax={time}
-            ay={{ label: "%", from: 0, to: 104, say: (x) => num(x, 3) }}
-            at={live}
-            onAt={seek}
-          />
-        </Figure>
-      )}
-      {fly && flight!.wind.speed > 0 && (
-        <Figure title={t("Wind at the vehicle")}>
-          <Curves
-            name={t("Wind at the vehicle")}
-            height={120}
-            curves={[{ key: "air", name: t("wind"), color: "var(--blue)", p: fly.air }]}
-            ax={time}
-            ay={{ label: t("per second"), from: 0 }}
-            at={live}
-            onAt={seek}
-          />
-        </Figure>
-      )}
-      {run.verdict.ok && <Stands key={run.hash} d={d} />}
-      {turns.out.length > 0 && <Turns {...turns} />}
-      {(c.plan_ms > 0 || checks) && (
-        <Figure title={t("Where the work went")}>
-          <div className="grid gap-3">
-            <Split
-              name={t("Time")}
-              say={ms}
-              parts={[
-                { name: t("until the first path"), value: until, color: "var(--ink-3)" },
-                { name: t("improving it"), value: Math.max(0, c.plan_ms - until), color: "var(--p1)" },
-                { name: t("after the search"), value: c.post_ms, color: "var(--p4)" },
-              ].filter((p) => p.value > 0)}
+          >
+            <Curves
+              name={t("Cost during the search")}
+              curves={[
+                ...(search.work.length ? [{ key: "work", name: t("path in progress"), color: "var(--ink-3)", p: search.work, step: true, width: 1.5 }] : []),
+                { key: "best", name: t("best path"), color: "var(--gold)", p: search.best, step: true },
+              ]}
+              ax={{ label: t("step"), from: 0, to: trace!.moments }}
+              ay={{ label: cost }}
+              lines={bound ? [{ y: run.bound, label: "" }] : []}
+              at={Number.isFinite(at) ? at : undefined}
+              onPick={(x) => (bar.set("search"), stride.set(Math.max(1, trace!.moments / 400)), moment.set(x >= trace!.moments ? Infinity : Math.round(x)))}
             />
-            {checks && (
+          </Figure>
+        )}
+        {fly && fly.near.length > 0 && (
+          <Figure title={t("Distance to the nearest obstacle")} note={t("Measured from the surface of the vehicle to the drawn shapes, while it flies.")}>
+            <Curves
+              name={t("Distance to the nearest obstacle")}
+              height={130}
+              curves={[{ key: "near", name: t("distance"), color: "var(--ink-2)", p: fly.near, fill: true }]}
+              ax={time}
+              ay={{ label: t("distance"), from: Math.min(0, ...fly.near.map((p) => p[1])) }}
+              lines={flight!.hit ? [{ y: 0, label: t("contact") }] : []}
+              at={live}
+              onPick={seek}
+            />
+          </Figure>
+        )}
+        {fly && (
+          <Figure
+            title={t("Distance from the path")}
+            note={
+              moving(m)
+                ? t("From the place on the path at the same time. Corners and gusts push the vehicle off it.")
+                : t("Corners and gusts push the vehicle off it.")
+            }
+          >
+            <Curves
+              name={t("Distance from the path")}
+              height={120}
+              curves={[{ key: "off", name: t("distance"), color: "var(--ink-2)", p: fly.apart, fill: true }]}
+              ax={time}
+              ay={{ label: t("distance"), from: 0 }}
+              lines={m.vehicle.margin > 0 ? [{ y: m.vehicle.margin, label: t("margin {0}", num(m.vehicle.margin, 3)) }] : []}
+              at={live}
+              onPick={seek}
+            />
+          </Figure>
+        )}
+        {fly && land && (
+          <Figure
+            title={t("Height over the ground")}
+            keys={[
+              { key: "h", name: t("vehicle"), color: "var(--gold)" },
+              { key: "u", name: t("under it"), color: "var(--ink-3)" },
+              ...(land.over.some((p) => Number.isFinite(p[1])) ? [{ key: "o", name: t("over it"), color: "var(--blue)" }] : []),
+            ]}
+          >
+            <Curves
+              name={t("Height over the ground")}
+              height={140}
+              curves={[
+                { key: "u", name: t("under it"), color: "var(--ink-3)", p: land.under, fill: true, width: 1.5 },
+                ...(land.over.some((p) => Number.isFinite(p[1])) ? [{ key: "o", name: t("over it"), color: "var(--blue)", p: land.over, width: 1.5 }] : []),
+                { key: "h", name: t("vehicle"), color: "var(--gold)", p: fly.height },
+              ]}
+              ax={time}
+              ay={{ label: t("height"), from: m.area[0][2] }}
+              at={live}
+              onPick={seek}
+            />
+          </Figure>
+        )}
+        {fly && (
+          <Figure title={t("Speed")}>
+            <Curves
+              name={t("Speed")}
+              height={120}
+              curves={[{ key: "v", name: t("speed"), color: "var(--ink-2)", p: fly.speed }]}
+              ax={time}
+              ay={{ label: "", unit: per, from: 0 }}
+              lines={[{ y: m.vehicle.speed, label: t("top speed {0}", num(m.vehicle.speed, 3)) }]}
+              at={live}
+              onPick={seek}
+            />
+          </Figure>
+        )}
+        {fly && (
+          <Figure title={t("Acceleration")} note={t("Corners of the path need it; a taut path has few.")}>
+            <Curves
+              name={t("Acceleration")}
+              height={120}
+              curves={[{ key: "a", name: t("acceleration"), color: "var(--ink-2)", p: fly.accel }]}
+              ax={time}
+              ay={{ label: "", unit: `${per}²`, from: 0 }}
+              lines={[{ y: m.vehicle.accel, label: t("greatest {0}", num(m.vehicle.accel, 3)) }]}
+              at={live}
+              onPick={seek}
+            />
+          </Figure>
+        )}
+        {fly && m.dim === 3 && (
+          <Figure title={t("Tilt")} note={t("A multirotor accelerates by leaning, and leans against the air it flies through.")}>
+            <Curves
+              name={t("Tilt")}
+              height={120}
+              curves={[{ key: "tilt", name: t("tilt"), color: "var(--ink-2)", p: fly.tilt }]}
+              ax={time}
+              ay={{ label: "", unit: "°", from: 0 }}
+              at={live}
+              onPick={seek}
+            />
+          </Figure>
+        )}
+        {fly && m.dim === 3 && (
+          <Figure
+            title={t("Thrust of the rotors")}
+            note={t("Mean of the four, with a band from the weakest to the strongest. At 100 % nothing is left to correct with.")}
+          >
+            <Curves
+              name={t("Thrust of the rotors")}
+              height={120}
+              curves={[{ key: "thrust", name: t("mean"), color: "var(--ink-2)", p: fly.thrust, band: fly.spread }]}
+              ax={time}
+              ay={{ label: "", unit: "%", from: 0, to: 104 }}
+              at={live}
+              onPick={seek}
+            />
+          </Figure>
+        )}
+        {fly && flight!.wind.speed > 0 && (
+          <Figure title={t("Wind at the vehicle")}>
+            <Curves
+              name={t("Wind at the vehicle")}
+              height={120}
+              curves={[{ key: "air", name: t("wind"), color: "var(--blue)", p: fly.air }]}
+              ax={time}
+              ay={{ label: "", unit: per, from: 0 }}
+              at={live}
+              onPick={seek}
+            />
+          </Figure>
+        )}
+        {run.verdict.ok && <Stands key={run.hash} d={d} />}
+        {turns.out.length > 0 && <Turns {...turns} />}
+        {(c.plan_ms > 0 || checks) && (
+          <Figure title={t("Where the work went")}>
+            <div className="grid gap-3">
               <Split
-                name={t("Collision checks")}
-                say={int}
+                name={t("Time")}
+                say={ms}
                 parts={[
-                  { name: t("lines that were free"), value: checks.free, color: "var(--ok-dot)", dark: true },
-                  { name: t("lines that were blocked"), value: checks.blocked, color: "var(--bad-dot)" },
-                ]}
+                  { name: t("until the first path"), value: until, color: "var(--ink-3)" },
+                  { name: t("improving it"), value: Math.max(0, c.plan_ms - until), color: "var(--p1)" },
+                  { name: t("after the search"), value: c.post_ms, color: "var(--p4)" },
+                ].filter((p) => p.value > 0)}
               />
-            )}
-          </div>
-        </Figure>
-      )}
-      {!moving(m) && !fly && !search && <p className="text-ink-3">{t("There is nothing to draw for this run.")}</p>}
-    </div>
+              {checks && (
+                <Split
+                  name={t("Collision checks")}
+                  say={int}
+                  parts={[
+                    { name: t("lines that were free"), value: checks.free, color: "var(--ok-dot)" },
+                    { name: t("lines that were blocked"), value: checks.blocked, color: "var(--bad-dot)" },
+                  ]}
+                />
+              )}
+            </div>
+          </Figure>
+        )}
+        {!moving(m) && !fly && !search && <p className="text-ink-3">{t("There is nothing to draw for this run.")}</p>}
+      </div>
+    </About>
   );
 }
 
@@ -305,7 +307,7 @@ function Turns({ out, along }: { out: [number, number][]; along: number }) {
           },
         ]}
         ax={{ label: t("along the path"), from: 0, to: along }}
-        ay={{ label: t("degrees"), from: 0, say: (x) => `${num(x, 3)}°` }}
+        ay={{ label: "", unit: "°", from: 0 }}
       />
     </Figure>
   );
@@ -321,7 +323,7 @@ function Repeats({ group, solved, cost, on }: { group: Done[]; solved: Done[]; c
           name={t("Costs of all {0} runs", group.length)}
           values={v}
           ax={{ label: cost }}
-          color={colour(on.run.settings.planner)}
+          color={tint(on.run.settings.planner)}
           mark={{ x: on.run.cost!, label: t("shown run") }}
         />
       </Figure>
@@ -333,7 +335,7 @@ function Repeats({ group, solved, cost, on }: { group: Done[]; solved: Done[]; c
             {
               key: "all",
               name: t("run"),
-              color: colour(on.run.settings.planner),
+              color: tint(on.run.settings.planner),
               p: solved.map((g) => ({
                 x: g.run.counts.plan_ms + g.run.counts.post_ms,
                 y: g.run.cost!,
@@ -342,7 +344,7 @@ function Repeats({ group, solved, cost, on }: { group: Done[]; solved: Done[]; c
               })),
             },
           ]}
-          ax={{ label: "ms", log: true }}
+          ax={{ label: t("planning time"), unit: "ms", log: true }}
           ay={{ label: cost }}
         />
       </Figure>
@@ -368,7 +370,7 @@ function Stands({ d }: { d: Done }) {
     }
     setNow(null);
   };
-  const label = m.dim === 3 ? "m/s" : t("per second");
+  const axis = { label: t("wind"), unit: m.dim === 3 ? "m/s" : "/s", from: 0 };
   const curves = useMemo(() => {
     if (!got) return null;
     const near = got.all.map((f) =>
@@ -393,14 +395,14 @@ function Stands({ d }: { d: Done }) {
             name={t("Flights that arrive")}
             height={130}
             curves={[{ key: "share", name: t("arrive"), color: "var(--gold)", p: curves.share, dots: true }]}
-            ax={{ label, from: 0 }}
-            ay={{ label: t("% arrive"), from: 0, to: 104, say: (x) => num(x, 3) }}
+            ax={axis}
+            ay={{ label: t("arrive"), unit: "%", from: 0, to: 104 }}
           />
           <Curves
             name={t("Closest to an obstacle")}
             height={130}
             curves={[{ key: "near", name: t("closest"), color: "var(--ink-2)", p: curves.near, band: curves.band, dots: true }]}
-            ax={{ label, from: 0 }}
+            ax={axis}
             ay={{ label: t("closest") }}
             lines={[{ y: 0, label: t("contact") }]}
           />

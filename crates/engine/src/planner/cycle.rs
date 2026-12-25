@@ -87,10 +87,10 @@ const POOL: usize = 8;
 pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Result<Flown, String> {
     let p = info(&set.planner).ok_or_else(|| format!("there is no planner \"{}\"", set.planner))?;
     if !["cycle", "again", "once"].contains(&d.how.as_str()) {
-        return Err(format!("there is no way to plan again called \"{}\"", d.how));
+        return Err(format!("there is no way of replanning called \"{}\"", d.how));
     }
     if d.how == "cycle" && p.id != "contact" {
-        return Err("only the contact planner keeps its paths; the others plan again".into());
+        return Err("only the contact planner keeps its paths; the others start anew".into());
     }
     let first = World::new(s)?;
     if !first.moving {

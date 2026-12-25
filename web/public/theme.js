@@ -2,7 +2,7 @@
 (function () {
   var get = function (k) {
     try {
-      return localStorage.getItem(k);
+      return localStorage.getItem("rrtisan." + k);
     } catch (e) {
       return null;
     }

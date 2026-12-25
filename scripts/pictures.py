@@ -31,7 +31,7 @@ for name in ["search", "map", "compare", "race", "flight", "wind"]:
     page.paste(shot, (x, y))
     page.save(out / f"readme-{name}-dark.webp", quality=88, method=6)
 
-# The drawing of how it works, on a page of either colour.
+# The drawing of how it works, on a page of either color.
 for theme in ["dark", "light"]:
     Image.open(shots / f"how-it-works-{theme}.png").convert("RGB").save(out / f"how-it-works-{theme}.webp", quality=90, method=6)
 

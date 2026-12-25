@@ -9,7 +9,7 @@ nowhere else, like a string that is pulled tight.
 - [Pulling a path tight](#pulling-a-path-tight)
 - [The planner around it](#the-planner-around-it)
 - [The proof](#the-proof)
-- [Planning again](#planning-again)
+- [Replanning](#replanning)
 - [What it does not do](#what-it-does-not-do)
 
 ## The law at a contact
@@ -75,11 +75,11 @@ path is the best one of the map, and the run says so.
 This can take minutes on a map with hundreds of edges in the way. It stops with the best bound it has when the time is
 up.
 
-## Planning again
+## Replanning
 
 When an obstacle changes its course, most of a path is still good. The contacts on that obstacle move with their edges,
 and only the part between the first and the last contact that the change has reached is pulled tight again. The planner
-keeps up to eight tight paths from cycle to cycle, and a few restarts compete with them. [Flight](flight.md#planning-again)
+keeps up to eight tight paths from cycle to cycle, and a few restarts compete with them. [Flight](flight.md#replanning)
 explains how this is compared.
 
 ## What it does not do

@@ -53,7 +53,7 @@ is("in space-time the region is a row of circles", s.region === 11 * 96, s.regio
 is("a planner without a search radius offers none", await tick(/Search radius/).isDisabled());
 await p.keyboard.press("Escape");
 
-// A flat map with a planner that looks for neighbours.
+// A flat map with a planner that looks for neighbors.
 await p.getByRole("button", { name: "Maps" }).click();
 await p.getByRole("button", { name: /^Clutter/ }).click();
 await p.waitForTimeout(600);

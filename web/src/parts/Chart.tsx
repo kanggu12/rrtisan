@@ -1,16 +1,22 @@
 // Charts: one frame with axes, a line under the pointer and a box that says every value there. What is drawn in it
 // is chosen by the question: curves for what develops, dots for two measures of the same runs, steps for shares.
-import { ticks } from "../stats";
+import { labels, reading, thin, ticks } from "../stats";
 import { Download } from "lucide-react";
-import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { save } from "../files";
 import { num, t } from "../words";
+import { About, Paper, figure, useInk } from "./paper";
 
 // ---- scales
 
-export type Axis = { label: string; log?: boolean; from?: number; to?: number; say?: (x: number) => string };
+// What an axis measures and in which unit. `say` writes the values in words of their own.
+export type Axis = { label: string; unit?: string; log?: boolean; from?: number; to?: number; say?: (x: number) => string };
 
-const short = (x: number) => (Math.abs(x) >= 10_000 ? `${num(x / 1000, 3)}K` : num(x, 3));
+const titled = (a: Axis) => (a.label && a.unit ? `${a.label} (${a.unit})` : a.label || a.unit || "");
+const united = (s: string, unit?: string) => (!unit ? s : unit === "°" ? `${s}°` : `${s} ${unit}`);
+const said_ = (a: Axis, v: number[]) => (a.say ? v.map(a.say) : labels(v, a.log));
+const read = (a: Axis, s: Scale, v: number) => united(a.say ? a.say(v) : reading(v, s.lo, s.hi, a.log), a.unit);
 
 type Scale = { (x: number): number; back: (y: number) => number; lo: number; hi: number };
 function scale(lo: number, hi: number, a: number, b: number, log = false): Scale {
@@ -48,75 +54,72 @@ export function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
 
 // ---- around a chart
 
-// A chart as a file of its own: every colour and size written into it, for a paper or a slide.
-function export_(svg: SVGSVGElement, name: string) {
-  const c = svg.cloneNode(true) as SVGSVGElement;
-  const from = [svg, ...svg.querySelectorAll<SVGElement>("*")];
-  const to = [c, ...c.querySelectorAll<SVGElement>("*")];
-  from.forEach((e, i) => {
-    const s = getComputedStyle(e);
-    for (const k of [
-      "fill",
-      "stroke",
-      "stroke-width",
-      "stroke-dasharray",
-      "stroke-linejoin",
-      "stroke-linecap",
-      "opacity",
-      "font-size",
-      "font-family",
-      "font-weight",
-      "text-anchor",
-    ])
-      to[i]!.setAttribute(k, s.getPropertyValue(k));
-    to[i]!.removeAttribute("class");
-    to[i]!.removeAttribute("style");
-  });
-  c.querySelectorAll("[data-live]").forEach((e) => e.remove());
-  c.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-  c.setAttribute("viewBox", `0 0 ${svg.clientWidth} ${svg.clientHeight}`);
-  save(`${name}.svg`, new XMLSerializer().serializeToString(c), "image/svg+xml");
+// The copy of a figure that becomes a file. The widths in it are measured after it has been laid out for the first
+// time, so it is read two pictures later.
+function Print({ name, done, children }: { name: string; done: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let id = requestAnimationFrame(() => {
+      id = requestAnimationFrame(() => {
+        save(`${name}.svg`, figure(box.current!), "image/svg+xml");
+        done();
+      });
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
+  return createPortal(
+    <div ref={box} data-theme="light" className="paper @container" aria-hidden="true">
+      <Paper value={true}>{children}</Paper>
+    </div>,
+    document.body,
+  );
 }
 
 export type Key = { key: string; name: string; color: string; dash?: boolean; box?: boolean };
-export function Figure({
-  title,
-  note,
-  keys = [],
-  on,
-  onKey,
-  tools,
-  children,
-}: {
+type Framed = {
   title: string;
+  // Stands on the page in place of the title, such as a list to choose what is measured.
+  head?: ReactNode;
   note?: string;
   keys?: Key[];
   on?: string | null;
   onKey?: (k: string | null) => void;
   tools?: ReactNode;
   children: ReactNode;
-}) {
-  const box = useRef<HTMLElement>(null);
+};
+export function Figure(p: Framed) {
+  const { title, head, note, keys = [], onKey, tools, children } = p;
+  const paper = useContext(Paper);
+  const about = useContext(About);
+  const on = paper ? null : p.on;
+  const [out, setOut] = useState(false);
   return (
-    <figure ref={box} className="min-w-0">
-      <figcaption className="mb-1 flex min-h-[30px] items-center gap-2">
-        <span className="min-w-0 flex-1 font-semibold" data-tip={note}>
-          {title}
-        </span>
-        {tools}
-        <button
-          type="button"
-          className="btn btn-quiet btn-icon !h-[26px] !w-[26px] opacity-55 hover:opacity-100 focus-visible:opacity-100"
-          aria-label={t("Save this chart as SVG")}
-          data-tip={t("Save this chart as SVG")}
-          onClick={() => {
-            const s = box.current?.querySelector<SVGSVGElement>("svg[data-chart]");
-            if (s) export_(s, title);
-          }}
-        >
-          <Download className="!size-3.5" />
-        </button>
-      </figcaption>
+    <figure className="min-w-0">
+      {paper ? (
+        <figcaption className="mb-1.5 text-[14px] font-semibold">{title}</figcaption>
+      ) : (
+        <figcaption className="mb-1 flex min-h-[30px] items-center gap-2">
+          {head ? (
+            <div className="min-w-0 flex-1">
+              <div className="max-w-[190px]">{head}</div>
+            </div>
+          ) : (
+            <span className="min-w-0 flex-1 font-semibold" data-tip={note}>
+              {title}
+            </span>
+          )}
+          {tools}
+          <button
+            type="button"
+            className="btn btn-quiet btn-icon !h-[26px] !w-[26px] opacity-55 hover:opacity-100 focus-visible:opacity-100"
+            aria-label={t("Save this chart as SVG")}
+            data-tip={t("Save this chart as SVG")}
+            onClick={() => setOut(true)}
+          >
+            <Download className="!size-3.5" />
+          </button>
+        </figcaption>
+      )}
       {keys.length > 1 && (
         <div className="mb-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2">
           {keys.map((k) => (
@@ -141,35 +144,67 @@ export function Figure({
         </div>
       )}
       {children}
+      {out && (
+        <Print name={about ? `${about}, ${title}` : title} done={() => setOut(false)}>
+          <Figure {...p} />
+        </Print>
+      )}
     </figure>
   );
 }
 
 const text = "fill-[var(--ink-3)] text-[11px] tabular-nums";
 
-function Axes({ x, y, ax, ay, w, h, l, b }: { x: Scale; y: Scale; ax: Axis; ay: Axis; w: number; h: number; l: number; b: number }) {
+// The ticks of the axis at the left, and the room that their numbers take.
+function upright(lo: number, hi: number, a: Axis, height: number, least = 46): { v: number[]; said: string[]; l: number } {
+  const v = ticks(lo, hi, Math.max(2, Math.floor(height / 34)), a.log);
+  const said = said_(a, v);
+  return { v, said, l: Math.max(least, Math.ceil(Math.max(...said.map((s) => s.length)) * 6.2) + 9) };
+}
+
+function Axes({
+  x,
+  y,
+  ax,
+  ay,
+  w,
+  h,
+  l,
+  b,
+  up,
+}: {
+  x: Scale;
+  y: Scale;
+  ax: Axis;
+  ay: Axis;
+  w: number;
+  h: number;
+  l: number;
+  b: number;
+  up: { v: number[]; said: string[] };
+}) {
   const xs = ticks(x.lo, x.hi, Math.max(2, Math.floor((w - l) / 64)), ax.log);
-  const ys = ticks(y.lo, y.hi, Math.max(2, Math.floor((h - b) / 34)), ay.log);
+  const said = said_(ax, xs);
   return (
     <>
-      {ys.map((v) => (
+      {up.v.map((v, i) => (
         <g key={v}>
           <path d={`M${l} ${Math.round(y(v)) + 0.5}H${w - 1}`} className="stroke-[var(--line)]" />
           <text x={l - 6} y={y(v) + 4} textAnchor="end" className={text}>
-            {(ay.say ?? short)(v)}
+            {up.said[i]}
           </text>
         </g>
       ))}
-      {xs.map((v) => (
+      {xs.map((v, i) => (
         <text key={v} x={x(v)} y={h - b + 15} textAnchor={x(v) > w - 16 ? "end" : "middle"} className={text}>
-          {(ax.say ?? short)(v)}
+          {said[i]}
         </text>
       ))}
       <text x={w - 1} y={h - 2} textAnchor="end" className={text}>
-        {ax.label}
+        {titled(ax)}
       </text>
       <text x={0} y={9} className={text}>
-        {ay.label}
+        {titled(ay)}
       </text>
     </>
   );
@@ -217,10 +252,9 @@ export function Curves({
   ay,
   lines = [],
   height = 150,
-  at,
-  onAt,
+  at: now,
   onPick,
-  on,
+  on: lit,
   name,
 }: {
   curves: Curve[];
@@ -228,8 +262,8 @@ export function Curves({
   ay: Axis;
   lines?: { y: number; label: string }[];
   height?: number;
+  // The moment that the map shows. A press into the chart asks for another one.
   at?: number;
-  onAt?: (x: number | null) => void;
   onPick?: (x: number) => void;
   on?: string | null;
   name: string;
@@ -237,7 +271,9 @@ export function Curves({
   const [box, w] = useWidth();
   const clip = useId();
   const [over, setOver] = useState<number | null>(null);
-  const [l, b, top] = [46, 32, 16];
+  const paper = useContext(Paper);
+  const [at, on] = paper ? [undefined, null] : [now, lit];
+  const [b, top] = [32, 16];
   const [xs, ys] = useMemo(() => {
     const all = curves.flatMap((c) => c.p);
     const band = curves.flatMap((c) => (c.band ?? []).flatMap((q) => [q[1], q[2]]));
@@ -249,28 +285,27 @@ export function Curves({
       domain([...all.map((p) => p[1]), ...band, ...lines.map((q) => q.y)], ay),
     ];
   }, [curves, ax, ay, lines]);
+  const up = upright(ys[0], ys[1], ay, height - b);
+  const l = up.l;
   const x = scale(xs[0], xs[1], l, Math.max(l + 1, w - 1), ax.log);
   const y = scale(ys[0], ys[1], height - b, top, ay.log);
   const path = (c: Curve) => {
-    let s = "";
-    let prev = 0;
-    let pen = false;
-    c.p.forEach(([a, v], i) => {
-      // A value that is not there leaves a gap.
-      if (!Number.isFinite(v)) return void (pen = false);
-      const [px, py] = [x(a), y(v)];
-      // More points than pixels are not drawn.
-      if (pen && i < c.p.length - 1 && !c.step && Math.abs(px - prev) < 0.6) return;
-      s += pen ? (c.step ? `H${px.toFixed(1)}V${py.toFixed(1)}` : `L${px.toFixed(1)} ${py.toFixed(1)}`) : `M${px.toFixed(1)} ${py.toFixed(1)}`;
-      prev = px;
-      pen = true;
-    });
-    return s;
+    // A value that is not there leaves a gap.
+    const parts: [number, number][][] = [[]];
+    for (const [a, v] of c.p)
+      if (Number.isFinite(v)) parts[parts.length - 1]!.push([x(a), y(v)]);
+      else if (parts[parts.length - 1]!.length) parts.push([]);
+    return parts
+      .map((q) =>
+        (c.step ? q : thin(q))
+          .map(([a, v], i) => (i ? (c.step ? `H${a.toFixed(1)}V${v.toFixed(1)}` : `L${a.toFixed(1)} ${v.toFixed(1)}`) : `M${a.toFixed(1)} ${v.toFixed(1)}`))
+          .join(""),
+      )
+      .join("");
   };
   const move = (e: PointerEvent<SVGSVGElement>) => {
     const v = Math.min(xs[1], Math.max(xs[0], x.back(e.clientX - e.currentTarget.getBoundingClientRect().left)));
     setOver(v);
-    onAt?.(v);
     if (e.buttons) onPick?.(v);
   };
   const seen = over ?? null;
@@ -310,12 +345,12 @@ export function Curves({
             (e.currentTarget.setPointerCapture(e.pointerId),
             onPick(Math.min(xs[1], Math.max(xs[0], x.back(e.clientX - e.currentTarget.getBoundingClientRect().left)))))
           }
-          onPointerLeave={() => (setOver(null), onAt?.(null))}
+          onPointerLeave={() => setOver(null)}
         >
           <clipPath id={clip}>
             <rect x={l} y={top - 4} width={Math.max(0, w - l)} height={height - b - top + 8} />
           </clipPath>
-          <Axes x={x} y={y} ax={ax} ay={ay} w={w} h={height} l={l} b={b} />
+          <Axes x={x} y={y} ax={ax} ay={ay} w={w} h={height} l={l} b={b} up={up} />
           <g clipPath={`url(#${clip})`}>
             {lines.map((q) => (
               <path key={q.label} d={`M${l} ${y(q.y)}H${w}`} className="stroke-[var(--ink-2)]" strokeWidth="1.5" strokeDasharray="6 4" />
@@ -379,11 +414,11 @@ export function Curves({
         <Said
           x={x(seen)}
           w={w}
-          head={`${ax.label} ${(ax.say ?? ((v) => num(v, 4)))(seen)}`}
+          head={ax.unit ? read(ax, x, seen) : `${ax.label} ${read(ax, x, seen)}`}
           rows={curves.map((c) => ({
             name: curves.length > 1 ? c.name : undefined,
             color: c.color,
-            value: value(c, seen) === null ? "–" : (ay.say ?? ((v) => num(v, 4)))(value(c, seen)!),
+            value: value(c, seen) === null ? "–" : read(ay, y, value(c, seen)!),
           }))}
         />
       )}
@@ -399,10 +434,10 @@ export function Scatter({
   ax,
   ay,
   height = 230,
-  on,
+  on: lit,
   onKey,
+  held,
   name,
-  line,
 }: {
   clouds: Cloud[];
   ax: Axis;
@@ -410,18 +445,26 @@ export function Scatter({
   height?: number;
   on?: string | null;
   onKey?: (k: string | null) => void;
+  // The dot of the run that the map shows, by its words.
+  held?: { key: string; say: string } | null;
   name: string;
-  line?: { y: number; label: string };
 }) {
   const [box, w] = useWidth();
   const [over, setOver] = useState<{ c: Cloud; i: number } | null>(null);
-  const [l, b, top] = [46, 32, 16];
+  const paper = useContext(Paper);
+  const on = paper ? null : lit;
+  const [b, top] = [32, 16];
   const all = clouds.flatMap((c) => c.p);
   const xs = domain(
     all.map((p) => p.x),
     ax,
   );
-  const ys = domain([...all.map((p) => p.y), ...(line ? [line.y] : [])], ay);
+  const ys = domain(
+    all.map((p) => p.y),
+    ay,
+  );
+  const up = upright(ys[0], ys[1], ay, height - b);
+  const l = up.l;
   const x = scale(xs[0], xs[1], l, Math.max(l + 1, w - 1), ax.log);
   const y = scale(ys[0], ys[1], height - b, top, ay.log);
   // The nearest dot is the one that is meant.
@@ -478,15 +521,7 @@ export function Scatter({
           onPointerLeave={() => (setOver(null), onKey?.(null))}
           onClick={() => p?.pick?.()}
         >
-          <Axes x={x} y={y} ax={ax} ay={ay} w={w} h={height} l={l} b={b} />
-          {line && (
-            <>
-              <path d={`M${l} ${y(line.y)}H${w}`} className="stroke-[var(--ink-2)]" strokeWidth="1.5" strokeDasharray="6 4" />
-              <text x={w - 2} y={y(line.y) - 5} textAnchor="end" className="fill-[var(--ink-2)] text-[11px]">
-                {line.label}
-              </text>
-            </>
-          )}
+          <Axes x={x} y={y} ax={ax} ay={ay} w={w} h={height} l={l} b={b} up={up} />
           {clouds.map((c) => (
             <g key={c.key} fill={c.color} style={{ opacity: on && on !== c.key ? 0.15 : 1 }} className="transition-opacity">
               {c.p.map((q, i) => (
@@ -512,6 +547,16 @@ export function Scatter({
               )}
             </g>
           ))}
+          {held &&
+            clouds.map((c) =>
+              c.p.map(
+                (q, i) =>
+                  c.key === held.key &&
+                  q.say === held.say && (
+                    <circle data-live key={`${c.key} ${i}`} cx={x(q.x)} cy={y(q.y)} r="5" fill={c.color} className="stroke-[var(--ink)] stroke-[1.5]" />
+                  ),
+              ),
+            )}
           {p && <circle data-live cx={x(p.x)} cy={y(p.y)} r="5" fill={over.c.color} className="stroke-[var(--ink)] stroke-[1.5]" />}
         </svg>
       )}
@@ -521,8 +566,8 @@ export function Scatter({
           w={w}
           head={`${over.c.name}, ${p.say}`}
           rows={[
-            { value: (ay.say ?? ((v) => num(v, 6)))(p.y), name: ay.label },
-            { value: (ax.say ?? ((v) => num(v, 4)))(p.x), name: ax.label },
+            { value: read(ay, y, p.y), name: ay.label },
+            { value: read(ax, x, p.x), name: ax.label },
           ]}
         />
       )}
@@ -549,7 +594,7 @@ export function Histogram({
 }) {
   const [box, w] = useWidth();
   const [over, setOver] = useState<number | null>(null);
-  const [l, b, top] = [30, 32, 16];
+  const [b, top] = [32, 16];
   const [lo, hi] = [Math.min(...values), Math.max(...values)];
   // Bins of a round width, about as many as Freedman and Diaconis propose.
   const v = [...values].sort((p, q) => p - q);
@@ -560,13 +605,16 @@ export function Histogram({
   const from = Math.floor(lo / s + 1e-9) * s;
   const bins = Array.from({ length: Math.max(1, Math.floor((hi - from) / s + 1e-9) + 1) }, () => 0);
   v.forEach((q) => bins[Math.min(bins.length - 1, Math.floor((q - from) / s + 1e-9))]!++);
+  const ay: Axis = { label: t("runs"), say: (q) => (Number.isInteger(q) ? String(q) : "") };
+  const up = upright(0, Math.max(...bins) * 1.08, ay, height - b, 30);
+  const l = up.l;
   const x = scale(from, from + bins.length * s, l, Math.max(l + 1, w - 1));
   const y = scale(0, Math.max(...bins) * 1.08, height - b, top);
   return (
     <div ref={box} className="relative" style={{ height }}>
       {w > 60 && (
         <svg data-chart width={w} height={height} role="img" aria-label={name} className="block" onPointerLeave={() => setOver(null)}>
-          <Axes x={x} y={y} ax={ax} ay={{ label: t("runs"), say: (q) => (Number.isInteger(q) ? String(q) : "") }} w={w} h={height} l={l} b={b} />
+          <Axes x={x} y={y} ax={ax} ay={ay} w={w} h={height} l={l} b={b} up={up} />
           {bins.map((n, i) => {
             const [p, q] = [x(from + i * s) + 1, x(from + (i + 1) * s) - 1];
             return (
@@ -605,7 +653,7 @@ export function Histogram({
         <Said
           x={x(from + (over + 0.5) * s)}
           w={w}
-          head={`${num(from + over * s, 5)} – ${num(from + (over + 1) * s, 5)}`}
+          head={labels([from + over * s, from + (over + 1) * s]).join(" – ")}
           rows={[{ value: String(bins[over]), name: t("runs") }]}
         />
       )}
@@ -623,12 +671,13 @@ export function Split({
   bare,
 }: {
   bare?: boolean;
-  parts: { name: string; value: number; color: string; dark?: boolean; quiet?: boolean }[];
+  parts: { name: string; value: number; color: string }[];
   say: (x: number) => string;
   name: string;
 }) {
   const sum = parts.reduce((s, p) => s + p.value, 0);
   const [box, w] = useWidth();
+  const ink = useInk();
   let at = 0;
   return (
     <div>
@@ -643,7 +692,7 @@ export function Split({
                 <g key={p.name} data-tip={bare ? `${p.name}: ${say(p.value)}` : undefined}>
                   <rect x={from} y={0} width={Math.max(1, len - 2)} height={24} fill={p.color} />
                   {len > label.length * 7 + 12 && (
-                    <text x={from + 7} y={16} className="text-[11px] font-semibold" fill={p.quiet ? "var(--ink-2)" : p.dark ? "#141414" : "#ffffff"}>
+                    <text x={from + 7} y={16} className="text-[11px] font-semibold" fill={ink(p.color)}>
                       {label}
                     </text>
                   )}

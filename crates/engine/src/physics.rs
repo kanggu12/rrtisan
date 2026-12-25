@@ -8,7 +8,7 @@
 //! its root, while accelerations stay. A large vehicle is therefore slower to answer, as real ones are.
 //!
 //! On a flat map the vehicle keeps its height. It pushes itself in the plane with the same delay, and the units of
-//! the map need not be metres; drag is then a share of what the vehicle can do.
+//! the map need not be meters; drag is then a share of what the vehicle can do.
 
 use crate::math::{Rng, V3, v3};
 use crate::scene::{Obstacle, Scene};
@@ -46,7 +46,7 @@ const BREAKS: f64 = 0.7;
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Wind {
-    /// Mean speed ten metres above the ground; on flat maps everywhere.
+    /// Mean speed ten meters above the ground; on flat maps everywhere.
     pub speed: f64,
     /// Where it blows to, in degrees counterclockwise from the x axis.
     pub to: f64,
@@ -405,7 +405,7 @@ impl Sim {
         v3(u.x * side, u.y * side, -u.z * (c.rotor[1] * turn + c.frame[1] * s))
     }
 
-    /// One step towards an aim, on the map that the simulation was made for.
+    /// One step toward an aim, on the map that the simulation was made for.
     pub fn step(&mut self, s: &Scene, aim: &Aim) {
         let (q, v) = (self.place(), self.velocity());
         // The gusts drift past with the speed of the vehicle through the air.

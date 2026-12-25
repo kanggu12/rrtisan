@@ -1,23 +1,27 @@
 // The words of the page. English stands in the code, Korean is looked up by it.
+import { cell, stored } from "./cell";
 import { faults, ko } from "./ko";
 
 export type Lang = "en" | "ko";
-export const lang: Lang = document.documentElement.lang === "ko" ? "ko" : "en";
+export const lang = cell<Lang>(document.documentElement.lang === "ko" ? "ko" : "en");
 
+// The page is drawn again with the other words, and everything in it stays.
 export function setLang(l: Lang) {
   try {
-    localStorage.setItem("lang", l);
+    localStorage.setItem(stored("lang"), l);
   } catch {
-    // Without storage the page keeps the language of the browser.
+    // Without storage the next visit begins with the language of the browser.
   }
-  location.reload();
+  document.documentElement.lang = l;
+  lang.set(l);
 }
 
 // {0}, {1} ... are filled in.
 export function t(s: string, ...v: (string | number)[]): string {
-  const w = lang === "ko" ? (ko[s] ?? told(s)) : s;
+  const korean = lang.get() === "ko";
+  const w = korean ? (ko[s] ?? s) : s;
   const out = v.length ? w.replace(/\{(\d)\}/g, (_, i) => String(v[+i])) : w;
-  return lang === "ko" ? joined(out) : out;
+  return korean ? joined(out) : out;
 }
 
 // Korean particles depend on how the word before them ends when it is spoken: 은(는), 이(가), 을(를), (으)로.
@@ -32,20 +36,25 @@ function joined(s: string): string {
   });
 }
 
-// What the engine reports. In English a sentence begins with a capital here and ends with a full stop.
-function told(s: string): string {
+// What the engine and the browser report. In English it becomes a sentence of this page: with a capital and a full stop.
+export function told(s: string): string {
+  if (lang.get() === "en") {
+    // The names of settings stay as they are.
+    const w = /^[a-z]+(?![\w.])/.test(s) ? s[0]!.toUpperCase() + s.slice(1) : s;
+    return /[.?!:)]$/.test(w) || !w ? w : `${w}.`;
+  }
   const f = faults.find(([p]) => p.test(s));
-  return f ? s.replace(f[0], f[1]) : s;
+  return f ? joined(s.replace(f[0], f[1])) : t(s);
 }
 
-// Numbers as they are read: as many digits as matter.
+// Numbers as they are read: as many digits as matter. What is nothing after rounding has no sign.
 export function num(x: number | null | undefined, digits = 4): string {
   if (x === null || x === undefined || !Number.isFinite(x)) return "–";
   const a = Math.abs(x);
   const d = a === 0 ? 0 : Math.max(0, digits - 1 - Math.max(0, Math.floor(Math.log10(a))));
-  return x.toLocaleString("en-US", { maximumFractionDigits: a < 1 ? digits : d, minimumFractionDigits: 0 });
+  return x.toLocaleString("en-US", { maximumFractionDigits: a < 1 ? digits : d, minimumFractionDigits: 0, signDisplay: "negative" });
 }
-export const fixed = (x: number, d: number) => x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
+export const fixed = (x: number, d: number) => x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d, signDisplay: "negative" });
 export const ms = (x: number | null | undefined) =>
   x === null || x === undefined || !Number.isFinite(x)
     ? "–"

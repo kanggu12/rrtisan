@@ -51,7 +51,8 @@ export async function openFile(f: File) {
   } catch (e) {
     const why = (e as Error).message;
     // What a parser expected helps the one who writes a map by hand, and nobody who picked the wrong file.
-    say(why.startsWith("not a map") && !/"format"/.test(await f.text()) ? t("This file is neither a map nor a path.") : why, true);
+    const other = (why.startsWith("not a map") && !/"format"/.test(await f.text())) || (why.startsWith("the .jgk map") && !/\.jgk$/i.test(f.name));
+    say(other ? "This file is neither a map nor a path." : why, true);
   }
 }
 
@@ -134,7 +135,23 @@ async function trace(f: File) {
 // In the page itself: they are small, and choosing one works without asking for a file.
 const files = import.meta.glob<string>("../../examples/*.rrtmap", { query: "?raw", import: "default", eager: true });
 export const examples = Object.keys(files).map((path) => ({ id: path.replace(/^.*\/|\.rrtmap$/g, ""), text: files[path]! }));
+export const titles: Record<string, string> = {
+  city: "City crossing",
+  "low-altitude-traffic": "Low-altitude traffic",
+  forest: "Forest",
+  lanes: "Eight lanes",
+  "drifting-clutter": "Drifting clutter",
+  clutter: "Clutter",
+  maze: "Maze",
+};
+// Under its name in the language of the page, which is from then on the name of the map.
 export async function example(id: string) {
   const e = examples.find((x) => x.id === id);
-  if (e) await openText(e.text).catch((why: Error) => say(why.message, true));
+  if (!e) return;
+  try {
+    const { map: m } = await ask<{ map: Map }>({ op: "read", text: e.text });
+    open({ ...m, name: t(titles[id] ?? m.name ?? id) });
+  } catch (why) {
+    say((why as Error).message, true);
+  }
 }

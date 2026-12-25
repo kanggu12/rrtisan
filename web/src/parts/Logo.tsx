@@ -1,4 +1,4 @@
-// A path pulled tight around a corner. The body takes the colour of the words beside it.
+// A path pulled tight around a corner. The body takes the color of the words beside it.
 export function Mark({ size = 22 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">

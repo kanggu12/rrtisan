@@ -31,14 +31,15 @@ export function duel(a: Seen[], b: Seen[], once: { a: boolean; b: boolean } = { 
 // Round numbers from lo to hi, about n of them and never fewer than two.
 export function ticks(lo: number, hi: number, n: number, log = false): number[] {
   if (!(hi > lo)) return [lo];
-  if (log) {
+  if (log && lo > 0) {
     const all: number[] = [];
     const wide = Math.log10(hi / lo) > 2.2;
     for (let e = Math.floor(Math.log10(lo)); 10 ** e <= hi; e++)
       for (const k of wide ? [1] : [1, 2, 5]) if (k * 10 ** e >= lo * 0.999 && k * 10 ** e <= hi * 1.001) all.push(k * 10 ** e);
     // At most as many as there is room for.
     const s = Math.ceil(all.length / n);
-    return all.filter((_, i) => i % s === 0);
+    if (all.length > 1) return all.filter((_, i) => i % s === 0);
+    // Less than a step of such an axis: there it is as good as an even one.
   }
   for (let raw = (hi - lo) / Math.max(1, n - 1); ; raw /= 2) {
     const k = 10 ** Math.floor(Math.log10(raw));
@@ -47,4 +48,41 @@ export function ticks(lo: number, hi: number, n: number, log = false): number[] 
     for (let i = Math.ceil(lo / s - 1e-9); i * s <= hi + s * 1e-9; i++) out.push(+(i * s).toPrecision(12));
     if (out.length > 1) return out;
   }
+}
+
+// The numbers at an axis: as many digits as tell neighbors apart, and thousands as K where nothing is lost by it.
+export function labels(v: number[], log = false): string[] {
+  const say = (x: number, d: number, all: boolean) => x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: all ? d : 0 });
+  if (log)
+    return v.map((x) => (x >= 10_000 && x % 100 === 0 ? `${say(x / 1000, 1, false)}K` : say(x, Math.max(0, 3 - Math.floor(Math.log10(x) + 1e-9)), false)));
+  const step = Math.min(...v.slice(1).map((x, i) => Math.abs(x - v[i]!)), Infinity);
+  const k = Math.max(...v.map(Math.abs)) >= 10_000 && step >= 100 ? 1000 : 1;
+  const near = Number.isFinite(step) ? step / k / 1000 : Math.abs(v[0] ?? 1) / 1000;
+  let d = 0;
+  while (d < 12 && v.some((x) => Math.abs(x / k - +(x / k).toFixed(d)) > near)) d++;
+  return v.map((x) => (x === 0 ? "0" : say(x / k, d, true) + (k > 1 ? "K" : "")));
+}
+
+// A value read off an axis from lo to hi, to about a thousandth of what the axis covers.
+export function reading(x: number, lo: number, hi: number, log = false): string {
+  const size = log ? Math.abs(x) : hi - lo;
+  const d = size > 0 ? Math.min(12, Math.max(0, (log ? 3 : 2) - Math.floor(Math.log10(size)))) : 3;
+  return x.toLocaleString("en-US", { maximumFractionDigits: d, signDisplay: "negative" });
+}
+
+// More points than pixels: of each column the first, the lowest, the highest and the last, so that no peak is lost.
+export function thin(p: [number, number][], wide = 1): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < p.length;) {
+    const col = Math.floor(p[i]![0] / wide);
+    let [lo, hi, j] = [i, i, i];
+    while (j + 1 < p.length && Math.floor(p[j + 1]![0] / wide) === col) {
+      j++;
+      if (p[j]![1] < p[lo]![1]) lo = j;
+      if (p[j]![1] > p[hi]![1]) hi = j;
+    }
+    for (const k of new Set([i, Math.min(lo, hi), Math.max(lo, hi), j])) out.push(p[k]!);
+    i = j + 1;
+  }
+  return out;
 }

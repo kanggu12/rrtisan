@@ -483,7 +483,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
         g.iter().fold(0.0, |m, v| m.max(v.abs()))
     }
 
-    /// Newton direction. The second derivatives couple only neighbours, so the system is solved in one pass.
+    /// Newton direction. The second derivatives couple only neighbors, so the system is solved in one pass.
     fn direction(&self, x: &Chain, g: &[f64]) -> Vec<f64> {
         type M = [f64; 4];
         let k = x.len() - 2;
@@ -726,7 +726,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
                 n += 1;
                 continue;
             }
-            // All neighbours at the same corner are replaced together.
+            // All neighbors at the same corner are replaced together.
             let here = |c: &Contact| c.body == i && (c.y.q - o.u * c.y.t - o.verts[v]).len() < 1e-4;
             let (mut m0, mut m1) = (n, n);
             while m0 > 1 && here(&x[m0 - 1]) {

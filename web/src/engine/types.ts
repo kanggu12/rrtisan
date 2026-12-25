@@ -40,6 +40,8 @@ export type Settings = {
   epsilon?: number;
   cell?: number;
   speed?: number;
+  // Length that counts as much as one second.
+  pace?: number;
   prove: boolean;
   batch: number;
   threads: number;
@@ -86,7 +88,7 @@ export type Inspect = {
   floor: number;
   open: { blocked: number; way: number; share: number };
 };
-// Mean wind ten metres up, where it blows to in degrees counterclockwise from the x axis, and its gusts.
+// Mean wind ten meters up, where it blows to in degrees counterclockwise from the x axis, and its gusts.
 export type Wind = { speed: number; to: number; gusts: number; seed: number };
 export type Contact = { t: number; at: P3; obstacle: number | null; speed: number };
 // How a vehicle with mass and rotors flew a path; crates/engine/src/fly.rs tells what each part is.

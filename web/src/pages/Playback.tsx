@@ -2,6 +2,7 @@
 import { ChevronDown, Flag, Pause, Play, SkipBack, SkipForward, Video, Wind as Air } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Dial, Drop, NumberField, Segments } from "../parts/controls";
+import { free } from "../parts/keys";
 import { clock, map, mode, moment, held, seen, shown, trial, trialOf, use, wind, type Done } from "../store";
 import type { Flight } from "../engine/types";
 import { bar, known, stage, stride } from "../view/Canvas";
@@ -225,12 +226,15 @@ function Search({ d }: { d: Done }) {
           </Key>
         )}
       </div>
-      <Scrub at={now} to={end} onChange={(v) => (setOn(false), go(v, end / 400))} label={t("Search")} value={t("Step {0} of {1}", int(now), int(end))}>
-        <path d={curve} fill="none" stroke="var(--gold)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-      </Scrub>
-      <div className="mono w-32 flex-none text-right leading-4">
-        <div>{end ? `${int(now)} / ${int(end)}` : t("Loading")}</div>
-        <div className="text-gold-ink">{cost === null ? <span className="text-ink-3">{t("no path yet")}</span> : num(cost, 6)}</div>
+      {/* The scale and its numbers stay together where they need a row of their own. */}
+      <div className="flex min-w-60 flex-1 items-center gap-3">
+        <Scrub at={now} to={end} onChange={(v) => (setOn(false), go(v, end / 400))} label={t("Search")} value={t("Step {0} of {1}", int(now), int(end))}>
+          <path d={curve} fill="none" stroke="var(--gold)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+        </Scrub>
+        <div className="mono w-32 flex-none text-right leading-4">
+          <div>{end ? `${int(now)} / ${int(end)}` : t("Loading")}</div>
+          <div className="text-gold-ink">{cost === null ? <span className="text-ink-3">{t("no path yet")}</span> : num(cost, 6)}</div>
+        </div>
       </div>
     </>
   );
@@ -287,27 +291,29 @@ function Way({ f, cycles, windy, moving, duration }: { f?: Flight; cycles?: numb
         {windy && <Weather />}
         {f && <Follow />}
       </div>
-      <Scrub at={at} to={end} onChange={(v) => (setOn(false), clock.set(v))} label={t("Time")} value={`${fixed(at, 2)} s`}>
-        {cycles && cycles.length < 200 && (
-          <path d={cycles.map((q) => `M${(q / end) * 100} 26V31`).join("")} stroke="var(--ink-3)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-        )}
-        <path d={curve} fill="none" stroke="var(--ink-3)" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
-        {f?.broken != null && end > 0 && (
-          <path d={`M${(f.broken / end) * 100} 0V31`} stroke="var(--bad-dot)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-        )}
-        {f?.clearance != null && f.broken === null && end > 0 && (
-          <path
-            d={`M${(f.closest_at / end) * 100} 3V28`}
-            stroke={f.hit ? "var(--bad-dot)" : "var(--ink-3)"}
-            strokeWidth="1.25"
-            strokeDasharray="2 2"
-            vectorEffect="non-scaling-stroke"
-          />
-        )}
-      </Scrub>
-      <div className="mono w-28 flex-none text-right leading-4">
-        <div>{`${fixed(at, 2)} / ${fixed(end, 2)} s`}</div>
-        {speed !== null && <div className="text-ink-3">{`${num(speed, 3)} ${map.get().dim === 3 ? "m/s" : "/s"}`}</div>}
+      <div className="flex min-w-60 flex-1 items-center gap-3">
+        <Scrub at={at} to={end} onChange={(v) => (setOn(false), clock.set(v))} label={t("Time")} value={`${fixed(at, 2)} s`}>
+          {cycles && cycles.length < 200 && (
+            <path d={cycles.map((q) => `M${(q / end) * 100} 26V31`).join("")} stroke="var(--ink-3)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+          )}
+          <path d={curve} fill="none" stroke="var(--ink-3)" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
+          {f?.broken != null && end > 0 && (
+            <path d={`M${(f.broken / end) * 100} 0V31`} stroke="var(--bad-dot)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          )}
+          {f?.clearance != null && f.broken === null && end > 0 && (
+            <path
+              d={`M${(f.closest_at / end) * 100} 3V28`}
+              stroke={f.hit ? "var(--bad-dot)" : "var(--ink-3)"}
+              strokeWidth="1.25"
+              strokeDasharray="2 2"
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+        </Scrub>
+        <div className="mono w-28 flex-none text-right leading-4">
+          <div>{`${fixed(at, 2)} / ${fixed(end, 2)} s`}</div>
+          {speed !== null && <div className="text-ink-3">{`${num(speed, 3)} ${map.get().dim === 3 ? "m/s" : "/s"}`}</div>}
+        </div>
       </div>
     </>
   );
@@ -343,7 +349,7 @@ function Weather() {
                 max={m.vehicle.speed * 2}
                 step={m.dim === 3 ? 1 : m.vehicle.speed / 20}
                 unit={m.dim === 3 ? "m/s" : "/s"}
-                tip={m.dim === 3 ? t("Mean speed ten metres above the ground. It grows with the height.") : t("Mean speed in units of the map.")}
+                tip={m.dim === 3 ? t("Mean speed ten meters above the ground. It grows with the height.") : t("Mean speed in units of the map.")}
               />
             </div>
           </div>
@@ -385,7 +391,7 @@ export function useSpace(f: () => void) {
   now.current = f;
   useEffect(() => {
     const key = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== " " || (e.target as HTMLElement).closest("button, input, textarea, [role=dialog]")) return;
+      if (e.key !== " " || !free(e)) return;
       e.preventDefault();
       now.current();
     };

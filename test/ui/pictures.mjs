@@ -78,7 +78,7 @@ const field = async (p, name, value) => {
 const ends = (label) => [([l]) => [...document.querySelectorAll(".pane-foot button")].some((b) => b.textContent.trim() === l), [label]];
 
 const shots = {
-  // A search in progress, with the circles in which a new node looks for neighbours.
+  // A search in progress, with the circles in which a new node looks for neighbors.
   async search(p) {
     await map(p, "Clutter");
     await planner(p, /^RRT\*/);

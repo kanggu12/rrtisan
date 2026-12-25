@@ -1,13 +1,25 @@
 /* rrtisan's look: the map fills the window, and panes of frosted glass lie over it.
-   Black, white and greys carry the page. Gold is the path and nothing else. Blue is what moves on
-   the map, an ice blue marks what is picked and has the focus, and every other colour is a status.
+   Black, white and grays carry the page. Gold is the path and nothing else. Blue is what moves on
+   the map, an ice blue marks what is picked and has the focus, and every other color is a status.
    Corners are 2px and square; only what is round by nature is round. Motion answers a change. */
 @import "tailwindcss";
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 @import "@fontsource/jetbrains-mono/400.css";
 @import "@fontsource/jetbrains-mono/500.css";
 
+/* Where the panes begin, under the bar with the pages, and what messages stand over at the lower edge. */
 :root {
+  --top: 60px;
+  --below: 12px;
+}
+@media (max-width: 719px) {
+  :root {
+    --top: 102px;
+  }
+}
+/* On an element of its own the light colors serve for figures that are written into a file. */
+:root,
+[data-theme="light"] {
   color-scheme: light;
   --desk: #dfe0e1;
   --desk-picture: url("../assets/desk-light.webp");
@@ -48,7 +60,7 @@
   --bad: oklch(0.47 0.18 27);
   --bad-dot: oklch(0.6 0.21 25);
   --warn: oklch(0.47 0.098 80);
-  /* Planners in charts. In this order neighbours stay apart also for colour-blind eyes; gold is the path's. */
+  /* Planners in charts. In this order neighbors stay apart also for color-blind eyes; gold is the path's. */
   --p1: #257de0;
   --p2: #f47230;
   --p3: #00b894;
@@ -153,6 +165,10 @@
   ::selection {
     background: var(--ring);
   }
+  /* Chrome puts a ring of its own around a drawing that was pressed with the mouse. */
+  svg:focus:not(:focus-visible) {
+    outline: none;
+  }
   :focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
@@ -234,6 +250,15 @@
     margin: 16px -16px 0;
     padding: 14px 16px 0;
     border-top: 1px solid var(--line);
+  }
+  /* The copy of a figure that becomes a file, outside of what is seen. */
+  .paper {
+    position: fixed;
+    top: 0;
+    left: -10000px;
+    width: 640px;
+    color: var(--ink);
+    background: var(--panel);
   }
   .bar {
     background: var(--glass-panel);

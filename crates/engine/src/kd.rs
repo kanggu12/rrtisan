@@ -1,4 +1,4 @@
-//! A k-d tree that grows one point at a time, for nearest neighbours in planar, spatial and space-time maps.
+//! A k-d tree that grows one point at a time, for nearest neighbors in planar, spatial and space-time maps.
 
 const NONE: u32 = u32::MAX;
 

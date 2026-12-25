@@ -11,7 +11,7 @@ use crate::math::Event;
 pub struct Kind {
     /// Two trees that run toward each other.
     pair: bool,
-    /// Best parent and rewiring among the neighbours.
+    /// Best parent and rewiring among the neighbors.
     star: bool,
     /// Generations of ancestors that are tried as parents.
     up: usize,
@@ -37,7 +37,7 @@ pub fn plan(c: &mut Ctx, id: &str) {
     if k.pair { two(c, k) } else { one(c, k) }
 }
 
-/// Radius in which a tree of this size looks for neighbours. It shrinks as the tree becomes dense.
+/// Radius in which a tree of this size looks for neighbors. It shrinks as the tree becomes dense.
 fn radius(c: &Ctx, t: &Tree) -> f64 {
     let n = t.e.len() as f64;
     let dim = (c.w.dim + c.w.moving as usize) as f64;
@@ -140,7 +140,7 @@ fn branch(c: &mut Ctx, t: &mut Tree, k: Kind, near: u32, to: Event) -> Option<(u
     let &(cost, parent) = from.iter().find(|&&(_, i)| i == near || t.free(c, t.e[i as usize], new))?;
     let id = t.add(c, new, parent, cost);
 
-    // The new node, and in Quick-RRT* its ancestors, may be better parents for the neighbours.
+    // The new node, and in Quick-RRT* its ancestors, may be better parents for the neighbors.
     let mut roots = vec![id];
     let mut j = parent;
     for _ in 0..k.up {
@@ -378,7 +378,7 @@ pub fn earliest(c: &mut Ctx) {
     }
 }
 
-/// Adds a node to the tree of the goal under the neighbour with the earliest arrival, and rewires by it.
+/// Adds a node to the tree of the goal under the neighbor with the earliest arrival, and rewires by it.
 fn branch_early(c: &mut Ctx, t: &mut Tree, near: u32, to: Event, last: f64) -> Option<(u32, bool)> {
     let from = t.e[near as usize];
     let (new, there) = steer(c, from, to);

@@ -153,7 +153,7 @@ struct RunArgs {
 /// Wind for flights.
 #[derive(Args)]
 pub struct Air {
-    /// Mean wind ten metres above the ground, in metres per second; includes --fly
+    /// Mean wind ten meters above the ground, in meters per second; includes --fly
     #[arg(long, value_name = "SPEED")]
     wind: Option<f64>,
     /// Where the wind blows to, in degrees counterclockwise from the x axis

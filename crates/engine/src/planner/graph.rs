@@ -167,7 +167,7 @@ pub fn grid(c: &mut Ctx, any_angle: bool) {
                 return;
             }
             let p = up[i] as usize;
-            // Theta*: straight from the ancestor if it can see the neighbour. The triangle inequality makes this
+            // Theta*: straight from the ancestor if it can see the neighbor. The triangle inequality makes this
             // the better way whenever it is free.
             let mut from = i;
             let mut cost = g[i] + (f.q - e.q).len();

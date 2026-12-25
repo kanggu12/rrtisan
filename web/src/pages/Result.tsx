@@ -3,11 +3,12 @@ import { Check, Download, Trash2, TriangleAlert } from "lucide-react";
 import { useMemo } from "react";
 import { Segments } from "../parts/controls";
 import { Analysis } from "./Analysis";
-import { charts, clear, edit, map, plan, planners, runs, seal, show, shown, use, type Done } from "../store";
+import { charts, clear, edit, map, plan, planners, runs, seal, show, shown, use, usesSeed, type Done } from "../store";
 import type { Flight } from "../engine/types";
 import { Strip } from "../parts/Strip";
-import { fixed, int, ms, num, t } from "../words";
+import { fixed, int, ms, num, t, told } from "../words";
 import { save } from "../files";
+import { csv } from "./shared";
 
 const Row = ({ k, v, tip }: { k: string; v: string; tip?: string }) => (
   <div className="flex justify-between gap-3" data-tip={tip}>
@@ -32,27 +33,7 @@ export function Result() {
   const costs = all.flatMap((r) => (r.run.cost === null ? [] : [r.run.cost]));
   const range: [number, number] = [Math.min(...costs), Math.max(...costs)];
   if (!d) return null;
-  const csv = () => {
-    const head = "planner,seed,solved,cost,length,clearance,first_ms,plan_ms,post_ms,samples,nodes,checks,hash";
-    const rows = all.map(({ run: x }) =>
-      [
-        x.settings.planner,
-        x.settings.seed,
-        x.verdict.ok,
-        x.cost ?? "",
-        x.verdict.length,
-        x.verdict.clearance ?? "",
-        x.counts.first_ms ?? "",
-        x.counts.plan_ms,
-        x.counts.post_ms,
-        x.counts.samples,
-        x.counts.nodes,
-        x.counts.checks,
-        x.hash,
-      ].join(","),
-    );
-    save(`${m.name || "runs"}.csv`, [head, ...rows].join("\n") + "\n", "text/csv");
-  };
+  const table = () => save(`${m.name || "runs"}.csv`, csv(all.map((r) => r.run)), "text/csv");
   return (
     <section className="pane" aria-label={t("Result")}>
       <div className="pane-head">
@@ -75,7 +56,13 @@ export function Result() {
         <div className="part !px-0 !pb-0">
           <div className="flex items-center pr-2 pl-4">
             <h3 className="flex-1">{t("Runs on this map")}</h3>
-            <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Save all runs as CSV")} data-tip={t("Save all runs as CSV")} onClick={csv}>
+            <button
+              type="button"
+              className="btn btn-quiet btn-icon"
+              aria-label={t("Save all runs as CSV")}
+              data-tip={t("Save all runs as CSV")}
+              onClick={table}
+            >
               <Download />
             </button>
             <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Remove all runs")} data-tip={t("Remove all runs")} onClick={clear}>
@@ -102,7 +89,7 @@ function Group({ g, on, name, range }: { g: Done[]; on: Done; name: string; rang
         {g.length > 1 ? (
           <span className="text-xs text-ink-3">{costs.length < g.length ? t("{0} of {1} solved", costs.length, g.length) : `× ${g.length}`}</span>
         ) : (
-          <span className="mono text-xs text-ink-3">{g[0]!.file ? t("file") : `#${g[0]!.run.settings.seed}`}</span>
+          <span className="mono text-xs text-ink-3">{g[0]!.file ? t("file") : usesSeed(g[0]!.run.settings.planner) ? `#${g[0]!.run.settings.seed}` : ""}</span>
         )}
         <span className="mono w-16 text-right">{num(costs[0], 5)}</span>
       </button>
@@ -129,7 +116,9 @@ function room(d: Done): number {
   return +(Math.ceil(x / k) * k).toPrecision(2);
 }
 
-const isExact = (r: Done["run"]) => r.note.includes("exact:");
+// What the note of a run says about the proof: exact for the map as it is drawn, or for outlines that stand in for arcs.
+const isExact = (r: Done["run"]) => /\bexact( for the grown outlines)?:/.test(r.note);
+const grown = (r: Done["run"]) => r.note.includes("exact for the grown outlines:");
 
 function RunHead({ d }: { d: Done }) {
   const r = d.run;
@@ -144,9 +133,18 @@ function RunHead({ d }: { d: Done }) {
       </div>
       {r.cost === null && r.counts.samples > 0 && <p className="text-xs text-ink-3">{t("{0} samples did not lead to one.", int(r.counts.samples))}</p>}
       {r.cost !== null && (
-        <p className={`mt-1 flex items-start gap-1.5 text-xs ${r.verdict.ok ? "text-ok" : "text-bad"}`}>
+        <p
+          className={`mt-1 flex items-start gap-1.5 text-xs ${r.verdict.ok ? "text-ok" : "text-bad"}`}
+          data-tip={
+            r.verdict.ok && grown(r)
+              ? t(
+                  "Among all paths around the outlines that the radius and the margin grow. Their corners are straight pieces in place of arcs, so a path along the true arcs may be a little shorter.",
+                )
+              : undefined
+          }
+        >
           {r.verdict.ok ? <Check size={14} className="mt-px flex-none" /> : <TriangleAlert size={14} className="mt-px flex-none" />}
-          {r.verdict.ok ? (exact ? t("Checked, and no path is better") : t("Checked against the drawn shapes")) : t(r.verdict.fault)}
+          {r.verdict.ok ? (exact ? t("Checked, and no path is better") : t("Checked against the drawn shapes")) : told(r.verdict.fault)}
         </p>
       )}
     </>

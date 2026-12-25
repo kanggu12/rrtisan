@@ -34,7 +34,7 @@ pub struct Settings {
     /// Greatest length of a new branch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub step: Option<f64>,
-    /// Factor of the shrinking radius in which a new node looks for neighbours.
+    /// Factor of the shrinking radius in which a new node looks for neighbors.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gamma: Option<f64>,
     /// Upper limit of that radius.
@@ -237,9 +237,9 @@ pub const PLANNERS: &[Info] = &[
     info!("rrt-connect", "RRT-Connect", "Kuffner and LaValle 2000", "Grows two trees, from start and goal, that run toward each other.", 1 1 1 1, PAIR),
     info!("tri-rrt", "Triangular RRT", "Kang et al. 2021", "RRT whose new nodes hang from the farthest ancestor they can see.", 1 1 1 1, TREE),
     info!("tri-rrt-connect", "Triangular RRT-Connect", "Kang et al. 2021", "RRT-Connect whose new nodes hang from the farthest ancestor they can see.", 1 1 1 1, PAIR),
-    info!("rrt-star", "RRT*", "Karaman and Frazzoli 2011", "RRT that picks the best parent nearby and rewires its neighbours.", 1 1 1 1, STAR),
+    info!("rrt-star", "RRT*", "Karaman and Frazzoli 2011", "RRT that picks the best parent nearby and rewires its neighbors.", 1 1 1 1, STAR),
     info!("rrt-star-connect", "RRT*-Connect", "Klemm et al. 2015", "Two RRT* trees that run toward each other.", 1 1 1 1, STAR_PAIR),
-    info!("quick-rrt-star", "Quick-RRT*", "Jeong, Lee and Kim 2019", "RRT* that also tries the ancestors of its neighbours as parents.", 1 1 1 1, QUICK),
+    info!("quick-rrt-star", "Quick-RRT*", "Jeong, Lee and Kim 2019", "RRT* that also tries the ancestors of its neighbors as parents.", 1 1 1 1, QUICK),
     info!("quick-rrt-star-connect", "Quick-RRT*-Connect", "Jeong, Lee and Kim 2019; Klemm et al. 2015", "Two Quick-RRT* trees that run toward each other.", 1 1 1 1, QUICK_PAIR),
     info!("informed-rrt-star", "Informed RRT*", "Gammell et al. 2014", "RRT* that samples only where a better path can pass.", 1 1 1 1, STAR),
     info!("bit-star", "BIT*", "Gammell et al. 2015", "Draws samples in batches and checks their lines in the order of the cost they promise.", 1 1 1 1, &["seed", "samples", "per_batch", "stop_at_goal", "pace"]),

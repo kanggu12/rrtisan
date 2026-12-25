@@ -1,9 +1,11 @@
 // The planner and everything that can be set about it, in one pane.
 import { Play, Shuffle, Square } from "lucide-react";
 import type { Post, Settings as Set } from "../engine/types";
+import { reveal } from "../parts/Columns";
 import { NumberField, Segments, Select, Switch } from "../parts/controls";
 import { kinds, map, plan, planners, repeat, settings, state, stop, use, work } from "../store";
-import { num, t } from "../words";
+import { num, t, told } from "../words";
+import { modes, posts, rankings } from "./shared";
 
 // Why a planner cannot take the map, in a few words.
 export function no(id: string, refused: Record<string, string>): string | undefined {
@@ -28,7 +30,7 @@ export function Settings() {
   const v = st?.ok ? st.is.values : undefined;
   const refused = st?.ok ? st.is.refused : {};
   const why = refused[s.planner];
-  const field = { step: v?.step, gamma: v?.gamma, reach: v?.reach, epsilon: v?.epsilon, cell: v?.cell, speed: v?.speed };
+  const field = { step: v?.step, gamma: v?.gamma, reach: v?.reach, epsilon: v?.epsilon, cell: v?.cell, speed: v?.speed, pace: v?.pace };
   return (
     <section className="pane" aria-label={t("Planner")}>
       <div className="pane-head">
@@ -84,7 +86,7 @@ export function Settings() {
               auto={field.reach}
               onChange={(reach) => set({ reach })}
               min={1e-9}
-              tip={t("A new node looks for neighbours no farther than this.")}
+              tip={t("A new node looks for neighbors no farther than this.")}
             />
           )}
           {has("gamma") && (
@@ -94,7 +96,7 @@ export function Settings() {
               auto={field.gamma}
               onChange={(gamma) => set({ gamma })}
               min={1e-9}
-              tip={t("The search radius shrinks as γ (log n / n)^(1/d). The value in grey is the least that keeps RRT* optimal, and a tenth more.")}
+              tip={t("The search radius shrinks as γ (log n / n)^(1/d). The value in gray is the least that keeps RRT* optimal, and a tenth more.")}
             />
           )}
           {has("depth") && (
@@ -138,6 +140,18 @@ export function Settings() {
               onChange={(speed) => set({ speed })}
               min={1e-9}
               tip={t("Speed of the vehicle on the grid.")}
+            />
+          )}
+          {has("pace") && (m.duration ?? 0) > 0 && (
+            <NumberField
+              label={t("Length per second")}
+              value={s.pace}
+              auto={field.pace}
+              onChange={(pace) => set({ pace })}
+              min={0}
+              tip={t(
+                "How much length counts as one second when a planner looks for the nodes nearby. More of it keeps together what happens at the same time.",
+              )}
             />
           )}
           {has("per_batch") && (
@@ -185,11 +199,7 @@ export function Settings() {
               label={t("Choice of the candidate")}
               value={s.ranking}
               onChange={(ranking) => set({ ranking })}
-              options={[
-                { value: "cost", label: t("Shortest when pulled tight") },
-                { value: "network", label: t("Transformer") },
-                { value: "random", label: t("At random") },
-              ]}
+              options={rankings.map((o) => ({ ...o, label: t(o.label) }))}
             />
           </div>
         )}
@@ -216,13 +226,7 @@ export function Settings() {
               label={t("Improve the path")}
               value={s.post}
               onChange={(post) => set({ post })}
-              options={[
-                { value: "none", label: t("Leave it as it is") },
-                { value: "shortcut", label: t("Shortcut"), hint: "PT" },
-                { value: "midpoint", label: t("Midpoint"), hint: "PTM" },
-                { value: "bisect", label: t("Bisection"), hint: "BPTM" },
-                { value: "contact", label: t("Pull it tight") },
-              ]}
+              options={posts.map((o) => ({ ...o, label: t(o.label) }))}
             />
             {["shortcut", "midpoint", "bisect"].includes(s.post) && (
               <div className="mt-3 grid gap-3">
@@ -230,11 +234,7 @@ export function Settings() {
                   label={t("How often")}
                   value={s.post_mode}
                   onChange={(post_mode) => set({ post_mode })}
-                  options={[
-                    { value: "once", label: t("Once") },
-                    { value: "repeat", label: t("Repeat"), tip: t("Until nothing gets shorter.") },
-                    { value: "fine", label: t("Fine"), tip: t("Repeats also after every new corner.") },
-                  ]}
+                  options={modes.map((o) => ({ ...o, label: t(o.label), tip: o.tip && t(o.tip) }))}
                 />
                 {s.post !== "shortcut" && (
                   <NumberField
@@ -255,9 +255,9 @@ export function Settings() {
         {(why || (st && !st.ok) || (st?.ok && st.is.blocked.length > 0)) && (
           <p className="text-xs text-bad">
             {st && !st.ok
-              ? t(st.fault)
+              ? told(st.fault)
               : why
-                ? t(why)
+                ? told(why)
                 : st?.ok && st.is.blocked.includes("start")
                   ? t("The start lies inside an obstacle.")
                   : t("The goal lies inside an obstacle.")}
@@ -267,14 +267,14 @@ export function Settings() {
           {has("seed") && (
             <>
               <div className="w-[88px]" data-tip={t("Runs with seeds that follow each other. All paths are drawn, the best in gold.")}>
-                <NumberField value={n} onChange={(x) => repeat.set(x!)} min={1} max={500} whole unit={t("runs")} />
+                <NumberField name={t("Runs")} value={n} onChange={(x) => repeat.set(x!)} min={1} max={500} whole unit={t("runs")} />
               </div>
               <button
                 type="button"
                 className="btn btn-icon"
                 aria-label={t("Another seed")}
                 data-tip={t("Another seed")}
-                onClick={() => (set({ seed: s.seed + Math.max(1, n) }), void plan())}
+                onClick={() => (set({ seed: s.seed + Math.max(1, n) }), reveal("map"), void plan())}
                 disabled={!!w || !st?.ok || !!why}
               >
                 <Shuffle />
@@ -287,7 +287,13 @@ export function Settings() {
               {w.of > 1 ? t("Stop ({0} of {1})", w.done, w.of) : Number.isFinite(w.best) ? t("Stop ({0})", num(w.best, 5)) : t("Stop")}
             </button>
           ) : (
-            <button type="button" className="btn btn-main flex-1" onClick={() => void plan()} disabled={!st?.ok || !!why || !m} data-tip={t("Enter")}>
+            <button
+              type="button"
+              className="btn btn-main flex-1"
+              onClick={() => (reveal("map"), void plan())}
+              disabled={!st?.ok || !!why || !m}
+              data-tip={t("Enter")}
+            >
               <Play />
               {t("Plan")}
             </button>

@@ -197,7 +197,7 @@ struct Plan {
 }
 
 impl Plan {
-    /// Every arc cuts its corner, towards the obstacle that the path bends around. Corners are therefore moved out by
+    /// Every arc cuts its corner, toward the obstacle that the path bends around. Corners are therefore moved out by
     /// half of what would be cut: the greatest distance from the path is then half as large, and the same on both sides.
     fn new(s: &Scene, p: &[Event], blur: f64) -> (Plan, f64) {
         let mut moved = p.to_vec();

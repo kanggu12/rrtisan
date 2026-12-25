@@ -87,7 +87,7 @@ rrt-connect                 4144.99    54.85%       0.06         6.49          -
 longest one. `rewired` is the share of the corners of the kept paths that a change reached and that were set anew.
 
 `--every` sets the seconds between changes, `--share` how many of the moving obstacles change, and `--change` by how much.
-[Planning again](flight.md#planning-again) explains the three ways.
+[Replanning](flight.md#replanning) explains the three ways.
 
 ## wind
 

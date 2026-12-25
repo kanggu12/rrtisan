@@ -28,9 +28,10 @@ export function add(o: Obstacle) {
   picked.set([m.obstacles.length]);
 }
 
-export function change(f: (o: Obstacle, i: number) => Obstacle, name = "") {
+// With `anew` a change with the same name as the last one takes its place, see edit() in store.ts.
+export function change(f: (o: Obstacle, i: number) => Obstacle, name = "", anew = false) {
   const on = new Set(picked.get());
-  edit((m) => ({ ...m, obstacles: m.obstacles.map((o, i) => (on.has(i) ? f(o, i) : o)) }), name && `${name} ${picked.get().join()}`);
+  edit((m) => ({ ...m, obstacles: m.obstacles.map((o, i) => (on.has(i) ? f(o, i) : o)) }), name && `${name} ${picked.get().join()}`, anew);
 }
 
 export function remove() {
@@ -432,7 +433,12 @@ export function Handles() {
   };
   const first = on.length === 1 ? m.obstacles[on[0]!] : undefined;
   const b = what === "select" && deep === null ? around(m, on, time) : null;
-  const top = m.dim === 3 && on.length ? Math.max(...on.map((i) => (m.obstacles[i] ? span(m, m.obstacles[i]!)[1] : 0))) : 0;
+  // The lowest and the highest place of what is chosen, where it is now.
+  const tops = on.flatMap((i) => {
+    const o = m.obstacles[i];
+    return o ? [span(m, o).map((z) => z + (moving(m) ? offset(o.motion, time)[2] : 0))] : [];
+  });
+  const [foot, top] = m.dim === 3 && tops.length ? [Math.min(...tops.map((z) => z[0]!)), Math.max(...tops.map((z) => z[1]!))] : [0, 0];
   const see = (p: P2, z = top): P2 => s.project([p[0], p[1], m.dim === 3 ? z : 0]);
   const ground = (x: number, y: number) => s.onGround(x, y, m.dim === 3 ? top : undefined);
 
@@ -549,7 +555,7 @@ export function Handles() {
 
   const size = b && [b[1][0] - b[0][0], b[1][1] - b[0][1]];
   // The size is written under the lowest corner that is seen, where no handle is.
-  const under = b && [...rect(b[0], b[1]).map((p) => see(p)), ...rect(b[0], b[1]).map((p) => see(p, 0))];
+  const under = b && [...rect(b[0], b[1]).map((p) => see(p)), ...rect(b[0], b[1]).map((p) => see(p, foot))];
   const low = under && Math.max(...under.map((p) => p[1]));
   const lows = under && under.filter((p) => p[1] > low! - 1);
   const line = "fill-none stroke-[var(--accent)]";

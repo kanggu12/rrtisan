@@ -26,6 +26,8 @@ const keys: [string, [string[], string][]][] = [
       [["6"], "Place the goal"],
       [["Alt"], "Do not snap"],
       [["Shift"], "Straight, square, or one more"],
+      [["Enter"], "Finish a polygon"],
+      [["Backspace"], "Take back its last corner"],
     ],
   ],
   [
@@ -33,14 +35,17 @@ const keys: [string, [string[], string][]][] = [
     [
       [["W", "A", "S", "D"], "Move"],
       [["Q", "E"], "Turn"],
-      [["Z", "X"], "Narrower or wider"],
-      [["F", "R"], "Lower or higher"],
+      [["Z", "X"], "Less or more width"],
+      [["F", "R"], "Less or more depth"],
       [["N", "M"], "Smaller or larger"],
       [["Shift"], "Twenty steps at once"],
       [["Ctrl", "D"], "Duplicate"],
       [["Delete"], "Remove"],
       [["Double click"], "Move single corners"],
+      [["Ctrl", "A"], "Choose all"],
+      [["Esc"], "Cancel, or choose nothing"],
       [["Ctrl", "Z"], "Undo"],
+      [["Ctrl", "Y"], "Redo"],
     ],
   ],
 ];

@@ -31,13 +31,16 @@ onmessage = async (m: MessageEvent<ArrayBuffer | WebAssembly.Module>) => {
     const e = (await ready)!;
     last = performance.now();
     const input = new Uint8Array(m.data);
-    const at = e.room(input.length);
+    // Places beyond two gigabytes come as negative numbers.
+    const at = e.room(input.length) >>> 0;
     // The memory may have moved: look at it anew after every call.
     new Uint8Array(e.memory.buffer, at, input.length).set(input);
-    const n = e.call();
-    const out = e.memory.buffer.slice(e.answer(), e.answer() + n);
+    const n = e.call() >>> 0;
+    const from = e.answer() >>> 0;
+    const out = e.memory.buffer.slice(from, from + n);
     postMessage(out, { transfer: [out] });
   } catch (x) {
-    postMessage({ failed: String(x) });
+    // What a browser says of a broken module helps nobody: it is nearly always the memory.
+    postMessage({ failed: x instanceof WebAssembly.RuntimeError || x instanceof RangeError ? "the engine failed, or its memory ran out" : String(x) });
   }
 };

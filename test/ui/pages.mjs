@@ -1,0 +1,203 @@
+// What the pages do with what they are given: the language, the first map, typed numbers, keys, held runs, saved charts.
+//   URL=http://localhost:8797 node pages.mjs        scripts/browsers.sh runs it in Firefox and WebKit
+import { launch } from "./browser.mjs";
+
+const url = process.env.URL ?? "http://localhost:8797";
+const browser = await launch();
+let bad = 0;
+const is = (what, ok, saw) => (console.log(`${ok ? "ok  " : "FAIL"} ${what}${ok || saw === undefined ? "" : `: ${JSON.stringify(saw)}`}`), ok || bad++);
+
+// A page of its own, with what a visit before has left in it.
+async function visit(kept = {}, size = { width: 1440, height: 900 }) {
+  const c = await browser.newContext({ viewport: size, locale: "en-US", colorScheme: "dark" });
+  const p = await c.newPage();
+  p.setDefaultTimeout(process.env.BROWSER ? 20000 : 8000);
+  p.setDefaultNavigationTimeout(60000);
+  p.on("pageerror", (e) => is(`no error on the page: ${e.message}`, false));
+  await p.addInitScript((kept) => {
+    if (!sessionStorage.been) for (const [k, v] of Object.entries(kept)) localStorage.setItem(`rrtisan.${k}`, v);
+    sessionStorage.been = "1";
+    // Files are caught on their way: a browser asks after ten of them.
+    const make = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (b) => ((window.file = b), make(b));
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download) window.named = this.download;
+      else click.call(this);
+    };
+  }, kept);
+  await p.goto(url);
+  await p.waitForFunction(() => window.stage?.map && window.stage.path.visible);
+  await p.waitForTimeout(500);
+  const go = (n) => p.getByRole("radio", { name: n, exact: true }).click();
+  const file = async (press) => {
+    await p.evaluate(() => (window.file = null));
+    await press();
+    await p.waitForFunction(() => window.file);
+    return p.evaluate(async () => [window.named, await window.file.text()]);
+  };
+  const saved = async () => JSON.parse((await file(() => p.keyboard.press("Control+s")))[1]);
+  return { p, go, file, saved, end: () => c.close() };
+}
+
+// ---- the language
+{
+  const { p, go, saved, end } = await visit();
+  await go("Map");
+  await p.getByLabel("Name", { exact: true }).fill("My town");
+  await go("Plan");
+  const runs = () => p.locator(".pane .row").count();
+  const had = await runs();
+  await p.getByRole("button", { name: "한국어" }).click();
+  await p.getByRole("radio", { name: "경로 계획", exact: true }).waitFor();
+  is("the page speaks Korean at once", (await p.evaluate(() => document.documentElement.lang)) === "ko");
+  is("the map and its runs stay", (await saved()).name === "My town" && (await runs()) === had, await runs());
+  await p.reload();
+  await p.getByRole("radio", { name: "경로 계획", exact: true }).waitFor();
+  is("and it still does the next time", true);
+  await end();
+}
+
+// ---- the first map with the planner of the last visit
+{
+  const { p, end } = await visit({ settings: JSON.stringify({ planner: "visibility-graph", samples: 700 }) });
+  const head = await p.locator(".pane h2").allTextContents();
+  is("a planner that cannot take the first map gives way", head.includes("Contact Rewiring"), head);
+  is("the other settings stay", (await p.getByLabel("Samples", { exact: true }).inputValue()) === "700");
+  await end();
+}
+
+// ---- opening a map, numbers in the editor
+{
+  const { p, go, saved, end } = await visit();
+  const open = async (n) => {
+    await p.getByRole("button", { name: "Maps" }).click();
+    await p.getByRole("button", { name: n }).click();
+    await p.waitForFunction((n) => document.querySelector("header").textContent.includes(n), n);
+    await p.waitForTimeout(900);
+  };
+  for (let i = 0; i < 4; i++) await p.getByRole("button", { name: "Closer" }).click();
+  await open("Forest");
+  const out = await p.evaluate(() => {
+    const [a, b] = window.stage.map.area;
+    const at = [a, b].flatMap((x) => [a, b].map((y) => window.stage.project([x[0], y[1], a[2] ?? 0])));
+    return at.filter(([x, y]) => x < 0 || y < 40 || x > innerWidth || y > innerHeight).length;
+  });
+  is("a map that is opened is seen whole", out === 0, out);
+  await open("City crossing");
+  await go("Map");
+  await p.getByText("Building 1", { exact: true }).click();
+  const first = async () => (await saved()).obstacles[0];
+  const was = await first();
+  const height = p.getByLabel("Upper end", { exact: true });
+  await height.fill("");
+  await height.pressSequentially("40", { delay: 60 });
+  let o = await first();
+  is("a height typed digit by digit leaves the foot where it is", o.z[0] === was.z[0] && o.z[1] === 40, o.z);
+  const width = p.getByLabel("Width", { exact: true }).last();
+  await width.fill("");
+  await width.pressSequentially("20.5", { delay: 60 });
+  o = await first();
+  const wide = (q) => Math.max(...q.outline.map((x) => x[0])) - Math.min(...q.outline.map((x) => x[0]));
+  // The same as in one step from the outline of before.
+  const [lo, hi] = [Math.min(...was.outline.map((x) => x[0])), Math.max(...was.outline.map((x) => x[0]))];
+  const want = was.outline.map((x) => (lo + hi) / 2 + ((x[0] - (lo + hi) / 2) * 20.5) / (hi - lo));
+  is(
+    "a width typed digit by digit rounds the corners once",
+    Math.abs(wide(o) - 20.5) < 1e-3 && o.outline.every((x, i) => Math.abs(x[0] - want[i]) < 1.1e-3),
+    wide(o),
+  );
+  await p.getByLabel("Lower end", { exact: true }).fill("50");
+  o = await first();
+  is("a foot above the head takes the body along", o.z[0] === 50 && o.z[1] === 90, o.z);
+  await p.locator("h2").first().click();
+  for (let i = 0; i < 3; i++) await p.keyboard.press("Control+z");
+  is("each of them is one step back", JSON.stringify(await first()) === JSON.stringify(was));
+  await end();
+}
+
+// ---- keys, and messages
+{
+  const { p, go, end } = await visit();
+  await p.locator(".pane").getByRole("button", { name: "Plan", exact: true }).click();
+  await p.waitForTimeout(900);
+  const step = () => p.getByRole("slider", { name: "Search" }).getAttribute("aria-valuetext");
+  const before = await step();
+  await p.keyboard.press("Space");
+  await p.waitForTimeout(500);
+  is("the space bar plays after a press with the mouse", (await step()) !== before, await step());
+  const maps = p.getByRole("button", { name: "Maps" });
+  await maps.focus();
+  await p.keyboard.press("Shift+Tab");
+  await p.keyboard.press("Tab");
+  await p.keyboard.press("Space");
+  is("and presses the button that the keyboard went to", await p.locator(".drop").isVisible());
+  for (let i = 0; i < 40 && (await p.locator(".drop").count()); i++) await p.keyboard.press("Tab");
+  is("a menu closes when the keyboard leaves it", (await p.locator(".drop").count()) === 0);
+  await p.evaluate(() => {
+    const d = new DataTransfer();
+    d.items.add(new File(["shopping list"], "list.txt", { type: "text/plain" }));
+    window.dispatchEvent(new DragEvent("drop", { dataTransfer: d, bubbles: true, cancelable: true }));
+  });
+  const note = p.getByRole("status");
+  await note.getByText("neither a map nor a path").waitFor();
+  is("a file that is no map is named as such", true);
+  await note.getByRole("button", { name: "Close" }).click();
+  is("the message can be closed", (await note.locator("p").count()) === 0);
+  await go("Plan");
+  await end();
+}
+
+// ---- comparing
+{
+  const { p, go, file, end } = await visit();
+  await p.getByLabel("Step length", { exact: true }).fill("9");
+  await go("Compare");
+  await p.getByLabel("Seeds", { exact: true }).fill("6");
+  is("what is set on the Plan page is named", await p.getByText("Set on the Plan page").isVisible());
+  await p.getByRole("button", { name: "Compare", exact: true }).click();
+  await p.locator('[role="option"]').first().waitFor({ timeout: 60000 });
+  await p.waitForFunction(() => document.querySelector(".pane .btn-main"), null, { timeout: 60000 });
+  await p.waitForTimeout(500);
+  const cost = () => p.evaluate(() => window.stage.path.visible);
+  // Of the second planner, whose runs do not all end at the same cost: equal ones lie on each other.
+  const list = p.getByRole("listbox").nth(1);
+  await list.locator('[role="option"]').nth(3).click();
+  is("a run that is pressed is held", (await p.locator('[role="option"][aria-selected="true"]').count()) === 1 && (await cost()));
+  await list.focus();
+  await p.keyboard.press("End");
+  await p.keyboard.press("Home");
+  const least = await p.locator('[role="option"][aria-selected="true"]').getAttribute("aria-label");
+  is("the keys go through the runs by their value", (await p.locator('[role="option"][aria-selected="true"]').count()) === 1 && /^#\d+: /.test(least), least);
+  const [name, svg] = await file(() => p.getByRole("button", { name: "Save this chart as SVG" }).first().click());
+  is(
+    "a chart becomes a file with words in it",
+    name === "City crossing, Cost.svg" && svg.includes(">Contact Rewiring</text>") && !svg.includes("var(") && !svg.includes("oklab"),
+    name,
+  );
+  await p.getByRole("button", { name: "Save", exact: true }).click();
+  const [, table] = await file(() => p.getByRole("button", { name: "All runs as CSV" }).click());
+  is("a table says which settings were not the proposed ones", table.split("\n")[1].includes("step=9"), table.split("\n").slice(0, 2));
+  await go("Plan");
+  await p.getByLabel("Step length", { exact: true }).fill("30");
+  await go("Compare");
+  is("and does not change with the Plan page afterwards", (await p.locator('[role="option"]').count()) >= 6);
+  await end();
+}
+
+// ---- a narrow window
+{
+  const { p, end } = await visit({}, { width: 390, height: 844 });
+  const part = p.getByRole("radiogroup", { name: "Part of the page" });
+  const on = () => part.locator('[aria-checked="true"]').textContent();
+  await part.getByRole("radio").first().click();
+  const see = await p.locator(".pane").getByRole("button", { name: "Plan", exact: true }).isVisible();
+  await p.locator(".pane").getByRole("button", { name: "Plan", exact: true }).click();
+  await p.waitForTimeout(400);
+  is("one part is seen at a time, and planning shows the map", see && (await on()) === "View", await on());
+  await end();
+}
+
+await browser.close();
+console.log(bad ? `${bad} wrong` : "all good");
+process.exit(bad ? 1 : 0);

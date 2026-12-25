@@ -36,7 +36,7 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
             {trace && row("checks", t("Collision checks"))}
             {trace && row("tries", t("Paths on the way"))}
             {(m.duration ?? 0) > 0 && row("motion", t("Ways of moving obstacles"))}
-            {!trace && !race && !m.duration && <p className="px-3 py-1 text-ink-3">{t("Nothing to choose here")}</p>}
+            {!trace && !race && !m.duration && <p className="px-3 py-1 text-ink-3">{t("Nothing to show or hide here")}</p>}
           </div>
         )}
       </Drop>
@@ -66,7 +66,7 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
   );
 }
 
-// The radii that matter for a plan, each with its size on this map and in the colour of its circles.
+// The radii that matter for a plan, each with its size on this map and in the color of its circles.
 function Radii({ className }: { className: string }) {
   const r = use(radii);
   const m = use(map);
@@ -96,7 +96,7 @@ function Radii({ className }: { className: string }) {
   const ring = (c: string) => <circle cx="8" cy="8" r="6" fill={c} fillOpacity="0.12" stroke={c} strokeWidth="1.4" />;
   const search = page === "plan" || page === "map";
   const both = m.vehicle.radius + m.vehicle.margin;
-  // The radius of the last search for neighbours: it shrinks as the tree grows.
+  // The radius of the last search for neighbors: it shrinks as the tree grows.
   const last = d?.trace?.ringed.length ? d.trace.ringed[d.trace.ringed.length - 1]! : null;
   return (
     <Drop end label={t("Radii")} className={className} tip={t("Radii")} button={<Radius />}>

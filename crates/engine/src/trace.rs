@@ -31,7 +31,7 @@ pub struct Trace {
     /// Per tested line: both ends; then its moment and 1 if it was free.
     pub checks: RefCell<Vec<f32>>,
     pub checked: RefCell<Vec<f32>>,
-    /// Per search for neighbours: x, y, z, t; then the moment and the radius.
+    /// Per search for neighbors: x, y, z, t; then the moment and the radius.
     pub rings: Vec<f32>,
     pub ringed: Vec<f32>,
     pub paths: Vec<PathAt>,

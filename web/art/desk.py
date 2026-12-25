@@ -49,6 +49,6 @@ for k in range(1, sheets):
 tone = np.clip((tone - tone.min()) / (tone.max() - tone.min()), 0, 1)
 # Noise below one step of gray, against bands in the wide shades.
 gray = (LOW + (HIGH - LOW) * tone) * 255 + rng.uniform(-0.5, 0.5, (H, W))
-# Pure gray: the colours of a compressed picture are coarse, and any tint would show as patches.
+# Pure gray: the colors of a compressed picture are coarse, and any tint would show as patches.
 gray = np.clip(gray + 0.5, 0, 255).astype(np.uint8)
 Image.fromarray(np.stack([gray] * 3, -1)).save(out, quality=90, method=6)

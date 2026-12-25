@@ -310,7 +310,7 @@ void main() {
   vec4 c0 = m * vec4(o.xyz, 1.), c1 = m * vec4(a.xyz, 1.), c2 = m * vec4(b.xyz, 1.), c3 = m * vec4(p.xyz, 1.);
   float near = 1e-4;
   if (c1.w < near && c2.w < near) { gl_Position = vec4(2., 2., 2., 1.); return; }
-  // Neighbours count only where they are seen as well.
+  // Neighbors count only where they are seen as well.
   has = vec3(step(near, c0.w) * step(near, c1.w) * step(1e-12, dot(o.xyz - a.xyz, o.xyz - a.xyz)), step(near, c3.w) * step(near, c2.w) * step(1e-12, dot(p.xyz - b.xyz, p.xyz - b.xyz)), 1.);
   if (c1.w < near) c1 = mix(c1, c2, (near - c1.w) / (c2.w - c1.w));
   if (c2.w < near) c2 = mix(c2, c1, (near - c2.w) / (c1.w - c2.w));
@@ -440,7 +440,7 @@ export class Beam extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shader
     const g = this.geometry;
     g.dispose();
     const n = Math.max(0, p.length - 1);
-    // Point i with one more at both ends, so that each part finds its neighbours; the outer ones repeat the ends.
+    // Point i with one more at both ends, so that each part finds its neighbors; the outer ones repeat the ends.
     const at = new Float32Array((n + 3) * 4);
     const put = (k: number, q: ArrayLike<number>) => at.set([q[0]!, q[1]!, q[2] ?? 0, q[3] ?? 0], k * 4);
     if (n) {
@@ -497,7 +497,7 @@ void main() {
   gl_Position = vec4(c.xy + at / (size * .5) * c.w, c.z - lift * c.w, c.w);
 }`;
 
-// A cut stone: a rhombus with four faces in four tones of its colour.
+// A cut stone: a rhombus with four faces in four tones of its color.
 const GEM_F = /* glsl */ `
 precision highp float;
 uniform vec3 color, bright, dark, shade, node;

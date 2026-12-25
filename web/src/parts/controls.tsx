@@ -9,10 +9,11 @@ import { t } from "../words";
 
 const plain = (x: number) => String(+x.toPrecision(12));
 
-// A number that may be left out: the proposal then stands in the field in grey and is what counts. Arrows change
+// A number that may be left out: the proposal then stands in the field in gray and is what counts. Arrows change
 // it by a step, with Shift by ten.
 export function NumberField({
   label,
+  name = label,
   value,
   auto,
   onChange,
@@ -23,8 +24,11 @@ export function NumberField({
   whole,
   tip,
   wide,
+  tight,
 }: {
   label?: string;
+  // Where no label stands beside the field, what it is called for those who do not see it.
+  name?: string;
   value: number | undefined;
   auto?: number;
   onChange: (v: number | undefined) => void;
@@ -35,6 +39,7 @@ export function NumberField({
   whole?: boolean;
   tip?: string;
   wide?: boolean;
+  tight?: boolean;
 }) {
   const id = useId();
   const [text, setText] = useState<string | null>(null);
@@ -64,7 +69,7 @@ export function NumberField({
     <div className="relative">
       <input
         id={id}
-        className="field mono"
+        className={`field mono ${tight ? "!px-1.5" : ""}`}
         inputMode="decimal"
         autoComplete="off"
         spellCheck={false}
@@ -72,7 +77,7 @@ export function NumberField({
         value={text ?? (value === undefined ? "" : plain(value))}
         placeholder={auto === undefined ? undefined : plain(auto)}
         aria-invalid={bad || undefined}
-        aria-label={label}
+        aria-label={name}
         onChange={(e) => set(e.target.value)}
         onFocus={(e) => e.target.select()}
         onBlur={() => setText(null)}
@@ -228,7 +233,7 @@ function usePlace(open: boolean, by: RefObject<HTMLElement | null>, panel: RefOb
       p.style.bottom = up ? `${innerHeight - r.top + 4}px` : "";
     };
     place();
-    const away = (e: PointerEvent) => !panel.current?.contains(e.target as Node) && !by.current?.contains(e.target as Node) && close();
+    const away = (e: Event) => !panel.current?.contains(e.target as Node) && !by.current?.contains(e.target as Node) && close();
     const key = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
@@ -236,10 +241,13 @@ function usePlace(open: boolean, by: RefObject<HTMLElement | null>, panel: RefOb
       by.current?.focus();
     };
     addEventListener("pointerdown", away, true);
+    // The keyboard may walk out of it as well.
+    addEventListener("focusin", away);
     addEventListener("keydown", key, true);
     addEventListener("resize", close);
     return () => {
       removeEventListener("pointerdown", away, true);
+      removeEventListener("focusin", away);
       removeEventListener("keydown", key, true);
       removeEventListener("resize", close);
     };
@@ -481,7 +489,7 @@ export function Tips() {
   );
 }
 
-// A row that is switched on and off, in the colour that stands for it in the charts.
+// A row that is switched on and off, in the color that stands for it in the charts.
 export function Tick({
   on,
   onChange,

@@ -19,7 +19,7 @@ pub struct Region {
     pub holes: Vec<Vec<P2>>,
 }
 
-/// Half-plane `n · x <= d`; `seam` marks the cut to a neighbouring part, which is no border of the solid.
+/// Half-plane `n · x <= d`; `seam` marks the cut to a neighboring part, which is no border of the solid.
 #[derive(Clone, Copy, Debug)]
 pub struct Line {
     pub n: P2,
@@ -68,7 +68,7 @@ fn tidy(r: &[P2], left: bool) -> Vec<P2> {
         if n < 3 {
             return Vec::new();
         }
-        // One at a time: taking one out may make its neighbour straight.
+        // One at a time: taking one out may make its neighbor straight.
         let flat = (0..n).find(|&i| {
             let (a, b, c) = (p[(i + n - 1) % n], p[i], p[(i + 1) % n]);
             let long = dot(sub(c, a), sub(c, a)).sqrt();
@@ -331,7 +331,7 @@ fn clip_ears(pts: &[P2], mut ring: Vec<usize>) -> Vec<Vec<usize>> {
         Some(size / side)
     };
     let all = |ring: &[usize]| -> Vec<Option<f64>> { (0..ring.len()).map(|i| ear(ring, i)).collect() };
-    // What each corner is worth. Taking one off changes its two neighbours; that it can free others is noticed only
+    // What each corner is worth. Taking one off changes its two neighbors; that it can free others is noticed only
     // when no ear is left.
     let mut worth = all(&ring);
     let mut fresh = true;
@@ -377,7 +377,7 @@ fn clip_ears(pts: &[P2], mut ring: Vec<usize>) -> Vec<Vec<usize>> {
     out
 }
 
-/// Joins neighbours as long as the result is convex (Hertel and Mehlhorn). At most four times the least number
+/// Joins neighbors as long as the result is convex (Hertel and Mehlhorn). At most four times the least number
 /// of parts remain.
 fn join_convex(pts: &[P2], polys: &mut Vec<Vec<usize>>) {
     'again: loop {

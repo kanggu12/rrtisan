@@ -1,6 +1,6 @@
-import { CircleHelp, Dices, FilePlus, FolderOpen, Moon, Save, Sun } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { choose, example, examples, leave, openFile, saveMap } from "./files";
+import { CircleHelp, Dices, FilePlus, FolderOpen, Moon, Save, Sun, X } from "lucide-react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { choose, example, examples, leave, openFile, saveMap, titles } from "./files";
 import { Compare } from "./pages/Compare";
 import { EditorLayer, MapPane, ObstaclePane, Tools } from "./pages/Editor";
 import { FlightPage } from "./pages/Flight";
@@ -10,25 +10,19 @@ import { Random } from "./pages/Random";
 import { Result } from "./pages/Result";
 import { Settings } from "./pages/Settings";
 import { View } from "./pages/View";
+import { Columns } from "./parts/Columns";
 import { Drop, Questions, Segments, Tips } from "./parts/controls";
+import { free } from "./parts/keys";
 import { Mark } from "./parts/Logo";
-import { back, charts, dirty, empty, map, mode, notes, open, plan, shown, state, theme, use, type Mode } from "./store";
-import { Canvas, stage } from "./view/Canvas";
+import { back, charts, dirty, empty, forget, fresh, map, mode, notes, open, plan, settings, shown, state, theme, use, type Mode } from "./store";
+import { Canvas } from "./view/Canvas";
 import { lang, setLang, t } from "./words";
 import { version } from "./version";
 
-const titles: Record<string, string> = {
-  city: "City crossing",
-  "low-altitude-traffic": "Low-altitude traffic",
-  forest: "Forest",
-  lanes: "Eight lanes",
-  "drifting-clutter": "Drifting clutter",
-  clutter: "Clutter",
-  maze: "Maze",
-};
-
 export function App() {
   const page = use(mode);
+  // All words below are looked up again when the language changes.
+  use(lang);
   const [help, setHelp] = useState(false);
   const [dice, setDice] = useState(false);
   const [over, setOver] = useState(false);
@@ -43,7 +37,7 @@ export function App() {
       else if (cmd && k === "z" && !typing) back(e.shiftKey ? 1 : -1);
       else if (cmd && k === "y" && !typing) back(1);
       else if (e.key === "?" && !typing) setHelp(true);
-      else if (e.key === "Enter" && mode.get() === "plan" && !(e.target as HTMLElement).closest("button, [role=dialog], [role=listbox]")) void plan();
+      else if (e.key === "Enter" && mode.get() === "plan" && free(e)) void plan();
       else return;
       e.preventDefault();
     };
@@ -68,7 +62,15 @@ export function App() {
   // The first picture is a finished plan on a map that has something to show.
   useEffect(() => {
     void example("city").then(() => {
-      const off = state.on(() => state.get()?.ok && (off(), void plan()));
+      const off = state.on(() => {
+        const s = state.get();
+        if (!s?.ok) return;
+        off();
+        // The planner of the last visit may not be made for this map.
+        const set = settings.get();
+        if (s.is.refused[set.planner]) settings.set({ ...set, planner: fresh.planner });
+        void plan();
+      });
     });
   }, []);
   return (
@@ -76,13 +78,7 @@ export function App() {
       <Canvas />
       {page === "map" && <EditorLayer />}
       <Header onHelp={() => setHelp(true)} onRandom={() => setDice(true)} />
-      {page === "compare" ? (
-        <Compare />
-      ) : page === "flight" ? (
-        <FlightPage />
-      ) : (
-        <Panes left={page === "plan" ? <Settings /> : <MapPane />} right={page === "plan" ? <Result /> : <ObstaclePane />} />
-      )}
+      {page === "compare" ? <Compare /> : page === "flight" ? <FlightPage /> : <Desk page={page} />}
       {dice && <Random onClose={closeDice} />}
       {help && <Help onClose={closeHelp} />}
       {over && (
@@ -97,60 +93,37 @@ export function App() {
   );
 }
 
-// The panes at both sides, the tools above and the time bar below. The map is centred in what they leave free.
-function Panes({ left, right }: { left: ReactNode; right: ReactNode }) {
-  const [a, b, c] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
-  const s = use(stage);
-  const page = use(mode);
-  useLayoutEffect(() => {
-    if (!s) return;
-    const fit = () => {
-      const w = (r: typeof a) => (r.current && r.current.childElementCount ? r.current.offsetWidth + 24 : 0);
-      s.insets({ l: w(a), r: w(b), t: 60, b: c.current?.childElementCount ? c.current.offsetHeight + 24 : 12 });
-    };
-    const o = new ResizeObserver(fit);
-    [a, b, c].forEach((r) => r.current && o.observe(r.current));
-    fit();
-    return () => o.disconnect();
-  }, [s, page]);
+// Planning and drawing: what is set at the left, what came out or is chosen at the right.
+function Desk({ page }: { page: "plan" | "map" }) {
+  const d = use(shown);
+  const wide = use(charts);
+  const draw = page === "map";
   return (
-    <div className="pointer-events-none fixed inset-x-3 top-[60px] bottom-3 flex gap-3 *:pointer-events-auto">
-      <div ref={a} className="flex w-[292px] flex-none flex-col">
-        {left}
-      </div>
-      <div className="!pointer-events-none flex min-w-0 flex-1 flex-col justify-between *:pointer-events-auto">
-        <div className="!pointer-events-none flex flex-wrap justify-end gap-3 *:pointer-events-auto">
-          {page === "map" && (
+    <Columns
+      names={draw ? [t("Map"), t("Obstacles")] : [t("Planner"), t("Result")]}
+      left={draw ? <MapPane /> : <Settings />}
+      right={draw ? <ObstaclePane /> : d && <Result />}
+      width={`flex-none ${draw ? "w-[300px]" : wide ? "w-[clamp(340px,30vw,460px)]" : "w-[272px]"}`}
+      tools={
+        <>
+          {draw && (
             <>
               <Tools />
               <span className="!pointer-events-none flex-1" />
             </>
           )}
-          <View trace={page === "plan"} />
-        </div>
-        <div ref={c}>
-          <Playback />
-        </div>
-      </div>
-      <Right box={b}>{right}</Right>
-    </div>
-  );
-}
-
-function Right({ box, children }: { box: React.RefObject<HTMLDivElement | null>; children: ReactNode }) {
-  const d = use(shown);
-  const page = use(mode);
-  const wide = use(charts) && page === "plan";
-  return (
-    <div ref={box} className={`flex flex-none flex-col ${page === "map" || d ? (wide ? "w-[clamp(340px,30vw,460px)]" : "w-[272px]") : "hidden"}`}>
-      {children}
-    </div>
+          <View trace={!draw} />
+        </>
+      }
+      below={<Playback />}
+    />
   );
 }
 
 function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void }) {
   const page = use(mode);
   const dark = use(theme) === "dark";
+  const korean = use(lang) === "ko";
   const m = use(map);
   const unsaved = use(dirty);
   const start = async (dim: 2 | 3) => {
@@ -159,13 +132,14 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
     mode.set("map");
   };
   return (
-    <header className="bar fixed inset-x-0 top-0 z-20 flex h-12 items-center gap-4 px-4">
+    // In a narrow window the pages stand in a row of their own.
+    <header className="bar fixed inset-x-0 top-0 z-20 flex h-12 items-center gap-x-4 px-4 max-[719px]:h-[90px] max-[719px]:flex-wrap max-[719px]:content-center max-[719px]:gap-x-2 max-[719px]:gap-y-1.5 max-[719px]:px-3">
       <div className="flex items-center gap-2">
         <Mark />
         <span className="text-[17px] leading-5 font-bold tracking-tight">rrtisan</span>
-        <span className="mono mt-0.5 text-ink-3">{version}</span>
+        <span className="mono mt-0.5 text-ink-3 max-[719px]:hidden">{version}</span>
       </div>
-      <div className="w-80">
+      <div className="w-80 flex-none max-[719px]:order-last max-[719px]:w-full">
         <Segments<Mode>
           label={t("Page")}
           value={page}
@@ -180,11 +154,11 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
       </div>
       <Drop
         label={t("Maps")}
-        className="btn btn-quiet min-w-0 !shrink"
+        className="btn btn-quiet min-w-0 !shrink max-[719px]:flex-1 max-[719px]:!justify-start"
         button={
           <>
             <FolderOpen />
-            <span className="truncate">{m.name ? t(m.name) : t("Map without a name")}</span>
+            <span className="truncate">{m.name || t("Map without a name")}</span>
             {unsaved && <span className="size-1.5 flex-none rounded-full bg-ink-3" aria-label={t("not saved")} />}
           </>
         }
@@ -216,9 +190,9 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
           );
         }}
       </Drop>
-      <div className="ml-auto flex items-center">
-        <button type="button" className="btn btn-quiet" onClick={() => setLang(lang === "ko" ? "en" : "ko")}>
-          {lang === "ko" ? "English" : "한국어"}
+      <div className="ml-auto flex flex-none items-center">
+        <button type="button" className="btn btn-quiet" onClick={() => setLang(korean ? "en" : "ko")}>
+          {korean ? "English" : "한국어"}
         </button>
         <button
           type="button"
@@ -237,15 +211,19 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
   );
 }
 
+// Short messages at the lower edge, over the time bar: there they lie on no heading.
 function Notes() {
   const list = use(notes);
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[60px] z-[70] grid justify-items-center gap-2" role="status">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[var(--below)] z-[70] grid justify-items-center gap-2" role="status">
       {list.map((n) => (
-        <p key={n.id} className="sheet flex max-w-[min(560px,calc(100vw-24px))] items-center gap-2 px-3 py-2">
+        <div key={n.id} className="sheet pointer-events-auto flex max-w-[min(560px,calc(100vw-24px))] items-center gap-2 py-1.5 pr-1.5 pl-3">
           <span className={`size-2 flex-none rounded-full ${n.bad ? "bg-[var(--bad-dot)]" : "bg-[var(--ok-dot)]"}`} />
-          {n.text}
-        </p>
+          <p className="select-text">{n.text}</p>
+          <button type="button" className="btn btn-quiet btn-icon !h-6 !w-6" aria-label={t("Close")} onClick={() => forget(n.id)}>
+            <X className="!size-3.5" />
+          </button>
+        </div>
       ))}
     </div>
   );

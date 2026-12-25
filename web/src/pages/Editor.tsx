@@ -2,13 +2,13 @@
 import { Circle, Combine, Copy, Flag, Magnet, MapPin, MousePointer2, Pentagon, Plus, Redo2, Scissors, Square, Trash2, Undo2, X } from "lucide-react";
 import { useMemo, useRef, type ReactNode } from "react";
 import { ask } from "../engine/client";
-import type { Key, Map, Obstacle, P2 } from "../engine/types";
+import type { Key, Map, Obstacle } from "../engine/types";
 import { Drop, NumberField, Segments, Switch, TextField } from "../parts/controls";
 import { back, clock, edit, live, map, picked, planners, running, say, seal, settings, shown, state, undo, use } from "../store";
 import { change, copy, corners, Handles, inside, magnet, remove, shift, tall, tool, useHands, type Tool } from "../view/Hands";
 import { stage } from "../view/Canvas";
-import { area, box, clean, moving, offset, plan, side, span, tidy } from "../view/shape";
-import { ms, num, t } from "../words";
+import { area, box, clean, moving, offset, plan, side, span, tidy, warp } from "../view/shape";
+import { ms, num, t, told } from "../words";
 
 export function EditorLayer() {
   useHands();
@@ -64,15 +64,15 @@ export function Tools() {
                       value={+(h.lo * 100).toFixed(3)}
                       onChange={(x) => tall.set({ ...h, lo: x! / 100 })}
                       min={0}
-                      max={99}
+                      max={+(h.hi * 100 - 0.1).toFixed(3)}
                       step={5}
                       unit="%"
                     />
                     <NumberField
                       label={t("To height")}
                       value={+(h.hi * 100).toFixed(3)}
-                      onChange={(x) => tall.set({ ...h, hi: Math.max(h.lo + 0.001, x! / 100) })}
-                      min={0.1}
+                      onChange={(x) => tall.set({ ...h, hi: x! / 100 })}
+                      min={+(h.lo * 100 + 0.1).toFixed(3)}
                       max={100}
                       step={5}
                       unit="%"
@@ -139,7 +139,7 @@ export function MapPane() {
       <div className="label">{label}</div>
       <div className={`grid gap-2 ${three ? "grid-cols-3" : "grid-cols-2"}`} onBlur={seal}>
         {m[e].map((v, i) => (
-          <NumberField key={i} value={v} onChange={(x) => put(e, i, x!)} min={lo[i]} max={hi[i]} unit={"xyz"[i]} />
+          <NumberField key={i} name={`${label} ${"xyz"[i]}`} value={v} onChange={(x) => put(e, i, x!)} min={lo[i]} max={hi[i]} unit={"xyz"[i]} />
         ))}
       </div>
     </div>
@@ -215,7 +215,7 @@ export function MapPane() {
         />
         <p className={`min-h-4 text-xs ${st && !st.ok ? "text-bad" : "text-ink-3"}`}>
           {st && !st.ok
-            ? t(st.fault)
+            ? told(st.fault)
             : st?.ok && st.is.blocked.length
               ? st.is.blocked.includes("start")
                 ? t("The start lies inside an obstacle.")
@@ -318,20 +318,21 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
   const three = m.dim === 3;
   const z = span(m, o);
   const move = (dx: number, dy: number) => change((x) => clean(m, shift(x, dx, dy)), "at");
-  const size = (d: 0 | 1, x: number) => {
-    const k = x / (b[d] - a[d] || 1);
-    const f = (p: P2): P2 => (d ? [p[0], mid[1]! + (p[1] - mid[1]!) * k] : [mid[0]! + (p[0] - mid[0]!) * k, p[1]]);
+  // Always from the shape as it was before the typing: "100" passes through "1" and "10", and each of them would round
+  // the corners anew.
+  const size = (d: 0 | 1, x: number) =>
     change(
-      (q) =>
-        clean(m, {
-          ...q,
-          ...(q.outline && { outline: q.outline.map(f) }),
-          ...(q.holes && { holes: q.holes.map((h) => h.map(f)) }),
-          ...(q.points && { points: q.points.map((p) => [...f([p[0], p[1]]), p[2]] as [number, number, number]) }),
-        }),
+      (q) => {
+        const [a, b] = box(plan(q));
+        const [c, k] = [(a[d] + b[d]) / 2, x / (b[d] - a[d] || 1)];
+        return clean(
+          m,
+          warp(q, (p) => (d ? [p[0], c + (p[1] - c) * k] : [c + (p[0] - c) * k, p[1]])),
+        );
+      },
       `size${d}`,
+      true,
     );
-  };
   const mo = o.motion;
   const kind = !mo ? "none" : "velocity" in mo ? "straight" : "path";
   const T = m.duration ?? 10;
@@ -363,12 +364,12 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
       <div className="grid grid-cols-2 gap-3">
         <NumberField label={t("Middle x")} value={mid[0]} onChange={(x) => move(x! - mid[0]!, 0)} />
         <NumberField label={t("Middle y")} value={mid[1]} onChange={(x) => move(0, x! - mid[1]!)} />
-        <NumberField label={t("Width")} value={r(b[0] - a[0])} onChange={(x) => size(0, x!)} min={1e-6} />
-        <NumberField label={t("Depth")} value={r(b[1] - a[1])} onChange={(x) => size(1, x!)} min={1e-6} />
+        <NumberField label={t("Width")} value={r(b[0] - a[0])} onChange={(x) => size(0, x!)} min={side(m) * 1e-6} />
+        <NumberField label={t("Depth")} value={r(b[1] - a[1])} onChange={(x) => size(1, x!)} min={side(m) * 1e-6} />
         {three && o.outline && (
           <>
-            <NumberField label={t("Lower end")} value={z[0]} onChange={(x) => change((q) => ({ ...q, z: [x!, Math.max(x! + 1e-6, z[1])] }), "z0")} />
-            <NumberField label={t("Upper end")} value={z[1]} onChange={(x) => change((q) => ({ ...q, z: [Math.min(z[0], x! - 1e-6), x!] }), "z1")} />
+            <NumberField label={t("Lower end")} value={z[0]} onChange={(x) => change(end(m, 0, x!), "z0", true)} />
+            <NumberField label={t("Upper end")} value={z[1]} onChange={(x) => change(end(m, 1, x!), "z1", true)} />
           </>
         )}
       </div>
@@ -392,6 +393,7 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
                 {mo.velocity.map((v, i) => (
                   <NumberField
                     key={i}
+                    name={`${t("Velocity")} ${"xyz"[i]}`}
                     value={v}
                     unit={"xyz"[i]}
                     onChange={(x) => change((q) => ({ ...q, motion: { velocity: mo.velocity.map((w, k) => (k === i ? x! : w)) } }), `v${i}`)}
@@ -403,7 +405,7 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
           {keys.length > 0 && (
             <div className="grid gap-2">
               <div className={`grid gap-2 text-xs text-ink-3 ${three ? "grid-cols-[1fr_1fr_1fr_1fr_26px]" : "grid-cols-[1fr_1fr_1fr_26px]"}`}>
-                <span>{t("second")}</span>
+                <span>{`${t("time")} (s)`}</span>
                 {["Δx", "Δy", "Δz"].slice(0, m.dim).map((x) => (
                   <span key={x}>{x}</span>
                 ))}
@@ -411,6 +413,8 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
               {keys.map((k, i) => (
                 <div key={i} className={`grid gap-2 ${three ? "grid-cols-[1fr_1fr_1fr_1fr_26px]" : "grid-cols-[1fr_1fr_1fr_26px]"}`}>
                   <NumberField
+                    tight
+                    name={`${t("Waypoint")} ${i + 1}, ${t("time")}`}
                     value={k.t}
                     min={i ? keys[i - 1]!.t + 1e-6 : -1e6}
                     max={keys[i + 1] ? keys[i + 1]!.t - 1e-6 : 1e6}
@@ -419,6 +423,8 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
                   {k.by.map((v, d) => (
                     <NumberField
                       key={d}
+                      tight
+                      name={`${t("Waypoint")} ${i + 1}, ${["Δx", "Δy", "Δz"][d]}`}
                       value={v}
                       onChange={(x) => setKeys((l) => l.map((q, j) => (j === i ? { ...q, by: q.by.map((w, e) => (e === d ? x! : w)) } : q)), `k${i}${d}`)}
                     />
@@ -464,6 +470,18 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
   );
 }
 
+// One end of a body at another height. The other end stays, unless it would then lie on the wrong side: a lower end
+// above the body takes the body along, and an upper end below it brings the foot down with it, to the ground at most.
+const end =
+  (m: Map, i: 0 | 1, x: number) =>
+  (o: Obstacle): Obstacle => {
+    if (!o.outline) return o;
+    const [a, b] = span(m, o);
+    if (i === 0) return { ...o, z: [x, x < b ? b : x + b - a] };
+    const foot = x > a ? a : Math.max(x - (b - a), Math.min(a, m.area[0][2]!));
+    return { ...o, z: [foot < x ? foot : x - (b - a), x] };
+  };
+
 function Many({ all, m }: { all: Obstacle[]; m: Map }) {
   const z = all.filter((o) => o.outline).map((o) => span(m, o));
   const same = (i: 0 | 1) => (z.length && z.every((q) => q[i] === z[0]![i]) ? z[0]![i] : undefined);
@@ -478,16 +496,8 @@ function Many({ all, m }: { all: Obstacle[]; m: Map }) {
     );
   return (
     <div className="grid grid-cols-2 gap-3" onBlur={seal}>
-      <NumberField
-        label={t("Lower end")}
-        value={same(0)}
-        onChange={(x) => x !== undefined && change((o) => (o.outline ? { ...o, z: [x, Math.max(x + 1e-6, span(m, o)[1])] } : o), "z0")}
-      />
-      <NumberField
-        label={t("Upper end")}
-        value={same(1)}
-        onChange={(x) => x !== undefined && change((o) => (o.outline ? { ...o, z: [Math.min(span(m, o)[0], x - 1e-6), x] } : o), "z1")}
-      />
+      <NumberField label={t("Lower end")} value={same(0)} onChange={(x) => x !== undefined && change(end(m, 0, x), "z0", true)} />
+      <NumberField label={t("Upper end")} value={same(1)} onChange={(x) => x !== undefined && change(end(m, 1, x), "z1", true)} />
     </div>
   );
 }

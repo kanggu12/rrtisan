@@ -96,7 +96,7 @@ Side by side, at the same moment or after the same number of samples.
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img alt="A flight in which obstacles change their course each second: the cost of the whole way after each cycle for four ways to plan again." src="docs/assets/readme-flight-dark.webp" width="100%"><br>
+<img alt="A flight in which obstacles change their course each second: the cost of the whole way after each cycle for four ways of replanning." src="docs/assets/readme-flight-dark.webp" width="100%"><br>
 <b>Plan again in flight</b><br>
 Obstacles change their course, and the vehicle answers at every cycle.
 </td>
@@ -151,7 +151,7 @@ Linux and macOS on x64 or arm64, and Windows on x64, with a browser that has Web
 - [The first hour](docs/guide.md): the pages one after the other, and all keys
 - [Planners](docs/planners.md): how each one works, where it comes from, and its settings
 - [Contact Rewiring](docs/contact-rewiring.md): the idea, the law at a contact, and the proof of the optimum
-- [Flight](docs/flight.md): the vehicle, the wind and planning again
+- [Flight](docs/flight.md): the vehicle, the wind and replanning
 - [Measuring](docs/measuring.md): what is compared and how, with results
 - [Maps](docs/maps.md): the file format, imports and random maps
 - [Commands](docs/commands.md) and [API](docs/api.md): everything without the pages

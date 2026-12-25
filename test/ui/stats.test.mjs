@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { duel, quantile, ticks } from "../../web/src/stats.ts";
+import { duel, labels, quantile, reading, thin, ticks } from "../../web/src/stats.ts";
 
 const runs = (...c) => c.map((cost, i) => ({ seed: i + 1, cost }));
 
@@ -24,6 +24,49 @@ test("quantiles lie between the values", () => {
 });
 test("an axis has two ticks at least", () => {
   for (let hi = 0.013; hi < 1e5; hi *= 1.07) for (const n of [2, 3, 5]) assert.ok(ticks(0, hi, n).length >= 2, `${hi} ${n}`);
+});
+test("so does an axis in powers of ten, however short it is", () => {
+  for (const [lo, hi] of [
+    [2.1, 4.9],
+    [1000, 1003],
+    [0.03, 900],
+    [1, 10],
+  ]) {
+    const v = ticks(lo, hi, 5, true);
+    assert.ok(v.length >= 2, `${lo} ${hi}: ${v}`);
+    for (const x of v) assert.ok(x >= lo * 0.99 && x <= hi * 1.01, `${x} lies outside of ${lo} to ${hi}`);
+  }
+});
+test("numbers at an axis tell neighbors apart", () => {
+  for (const [lo, hi, log] of [
+    [895.68, 895.71],
+    [0, 1e6],
+    [10_000, 10_004],
+    [-0.02, 0.03],
+    [0.004, 700, true],
+  ]) {
+    const said = labels(ticks(lo, hi, 5, log), log);
+    assert.equal(new Set(said).size, said.length, said.join(" "));
+  }
+  assert.deepEqual(
+    labels([0, 2.5, 5]),
+    ["0.0", "2.5", "5.0"].map((x) => (x === "0.0" ? "0" : x)),
+  );
+  assert.deepEqual(labels([10_000, 20_000]), ["10K", "20K"]);
+});
+test("a value is read as finely as its axis shows it", () => {
+  assert.equal(reading(895.6913, 895.68, 895.71), "895.6913");
+  assert.equal(reading(2673.94, 2000, 4000), "2,674");
+  assert.equal(reading(0.012345, 0.001, 100, true), "0.01235");
+  assert.equal(reading(-1e-9, 0, 100), "0");
+});
+test("a line with more points than pixels keeps its peaks", () => {
+  const p = [...Array(10_000)].map((_, i) => [i / 100, i === 4321 ? 50 : i === 777 ? -50 : Math.sin(i / 300)]);
+  const q = thin(p);
+  assert.ok(q.length <= 4 * 100, `${q.length}`);
+  assert.deepEqual([Math.min(...q.map((x) => x[1])), Math.max(...q.map((x) => x[1]))], [-50, 50]);
+  assert.deepEqual([q[0], q.at(-1)], [p[0], p.at(-1)]);
+  for (let i = 1; i < q.length; i++) assert.ok(q[i][0] >= q[i - 1][0]);
 });
 
 // ---- the clock of a race

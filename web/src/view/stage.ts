@@ -65,7 +65,7 @@ export type Layers = { tree: boolean; samples: boolean; checks: boolean; tries: 
 // Half the height of the stones at the start and at the goal, in pixels.
 const STONES = [8, 10] as const;
 
-// The radii that are drawn: the room of the vehicle, the length of a step, the search for neighbours, and the part of
+// The radii that are drawn: the room of the vehicle, the length of a step, the search for neighbors, and the part of
 // the map in which a better path can still lie; the middle two around every node, or only where the path has them.
 export type Radii = { room: boolean; step: boolean; search: boolean; region: boolean; all: boolean };
 export type Ring = { at: ArrayLike<number>; r: number; search?: boolean };
@@ -982,7 +982,7 @@ export class Stage {
       const [dx, dy] = [b[at]! - a[at]!, b[at + 1]! - a[at + 1]!];
       this.craft.rotation.set(0, 0, dx || dy ? Math.atan2(dy, dx) : this.craft.rotation.z);
     }
-    // Rotors of neighbours turn against each other, and stand still after a crash.
+    // Rotors of neighbors turn against each other, and stand still after a crash.
     const run = Math.min(t, f?.broken ?? Infinity) * 47;
     this.blades.forEach((c, i) => (c.rotation.z = (i === 0 || i === 3 ? run : -run) + i));
     this.crash.visible = f?.broken != null && t >= f.broken;

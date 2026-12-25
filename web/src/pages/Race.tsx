@@ -1,10 +1,11 @@
 // A race: the search of every planner beside the others, all at the same time of the clock or after as many samples.
 import { ArrowUpRight, ChevronDown, Pause, Play, SkipBack, SkipForward } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Columns, reveal } from "../parts/Columns";
 import { Drop, NumberField, Segments } from "../parts/controls";
 import { Curves, type Curve } from "../parts/Chart";
 import { columns, lapOf, latest, placed, reached, timed } from "../race";
-import { colour, comparing, contest, lap, map, mode, moment, plan, planners, raced, racers, settings, slots, use, type Racer } from "../store";
+import { alike, tint, comparing, contest, lap, map, mode, moment, plan, planners, raced, racers, repeat, settings, slots, use, type Racer } from "../store";
 import { stage } from "../view/Canvas";
 import { int, ms, num, t } from "../words";
 import { Key, Scrub, useSpace, useTicks } from "./Playback";
@@ -28,7 +29,7 @@ export function useLap() {
   }, [list, by]);
 }
 
-export function Race() {
+export function Race({ setup }: { setup: ReactNode }) {
   const s = use(stage);
   const list = use(racers);
   const m = use(map);
@@ -40,7 +41,7 @@ export function Race() {
   const field = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   // A race on another state of the map would show paths through its obstacles.
-  const here = of === m ? list : [];
+  const here = alike(of, m) ? list : [];
   const n = here.length;
   const shape = (m.area[1][0]! - m.area[0][0]!) / (m.area[1][1]! - m.area[0][1]!);
   // The last cell holds the costs of all.
@@ -68,13 +69,16 @@ export function Race() {
   });
   const least = Math.min(...now.map((q) => q.cost ?? Infinity));
   return (
-    <div className="!pointer-events-none flex min-w-0 flex-1 flex-col gap-3 *:pointer-events-auto">
-      <div className="!pointer-events-none flex justify-end *:pointer-events-auto">
-        <View trace={false} race={n > 0} />
-      </div>
+    <Columns
+      names={[t("Planners"), t("Result")]}
+      left={setup}
+      width=""
+      tools={<View trace={false} race={n > 0} />}
+      below={n > 0 && !busy ? <Clock x={x} /> : null}
+    >
       <div
         ref={field}
-        className="!pointer-events-none grid min-h-0 flex-1"
+        className="!pointer-events-none my-3 grid min-h-0 flex-1"
         style={{ gridTemplateColumns: `repeat(${c}, minmax(0, 1fr))`, gridAutoRows: "minmax(0, 1fr)", gap: GAP }}
       >
         {here.map((r, i) => (
@@ -82,8 +86,7 @@ export function Race() {
         ))}
         {n > 0 && <Costs of={here} x={x} span={span} height={(size.h - GAP * (Math.ceil((n + 1) / c) - 1)) / Math.ceil((n + 1) / c) - HEAD - 2} />}
       </div>
-      {n > 0 && !busy && <Clock x={x} />}
-    </div>
+    </Columns>
   );
 }
 
@@ -99,7 +102,10 @@ function Lane({ of, cost, over, least }: { of: Racer; cost: number | null; over:
   const open = () => {
     const q = of.run.settings;
     settings.set({ ...settings.get(), planner: q.planner, seed: q.seed, samples: q.samples, stop_at_goal: q.stop_at_goal });
+    // One run, however many the button "Plan" makes otherwise.
+    repeat.set(1);
     mode.set("plan");
+    reveal("map");
     moment.set(Infinity);
     void plan();
   };
@@ -116,8 +122,8 @@ function Lane({ of, cost, over, least }: { of: Racer; cost: number | null; over:
   return (
     <section className="lane @container" aria-label={name} data-over={over}>
       <div className="bar pointer-events-auto flex flex-none items-center gap-2 border-b border-line pr-1 pl-3" style={{ height: HEAD }}>
-        <i className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: colour(of.planner) }} />
-        <h3 className="min-w-0 flex-1 truncate font-semibold">{name}</h3>
+        <i className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: tint(of.planner) }} />
+        <h3 className="min-w-0 flex-1 truncate font-semibold @max-[190px]:text-[11px] @max-[190px]:leading-[14px] @max-[190px]:whitespace-normal">{name}</h3>
         <span className="flex flex-none @max-[320px]:hidden">{has}</span>
         <button
           type="button"
@@ -153,7 +159,7 @@ function Costs({ of, x, span, height }: { of: Racer[]; x: number; span: [number,
       of.map((r) => ({
         key: r.planner,
         name: list.find((p) => p.id === r.planner)?.name ?? r.planner,
-        color: colour(r.planner),
+        color: tint(r.planner),
         step: true,
         p: r.run.gains.map((g) => [Math.max(span[0], g[by]), g.cost] as [number, number]),
       })),
@@ -170,7 +176,7 @@ function Costs({ of, x, span, height }: { of: Racer[]; x: number; span: [number,
             name={t("Cost over the race")}
             height={height - 4}
             curves={curves}
-            ax={{ label: by === "ms" ? "ms" : t("samples"), log: true, from: span[0], to: span[1] }}
+            ax={{ ...(by === "ms" ? { label: t("planning time"), unit: "ms" } : { label: t("samples") }), log: true, from: span[0], to: span[1] }}
             ay={{ label: (m.duration ?? 0) > 0 ? t("action") : t("length") }}
             at={Math.max(span[0], x)}
             onPick={(v) => lap.set(placed(span, v))}
@@ -265,7 +271,7 @@ function Clock({ x }: { x: number }) {
                   <i
                     key={r.planner}
                     className="absolute bottom-[2px] h-2 w-2 -translate-x-1/2 rounded-full"
-                    style={{ left: `${placed(span, at[i]!.first!) * 100}%`, background: colour(r.planner), boxShadow: "0 0 0 1.5px var(--panel)" }}
+                    style={{ left: `${placed(span, at[i]!.first!) * 100}%`, background: tint(r.planner), boxShadow: "0 0 0 1.5px var(--panel)" }}
                     data-tip={t("{0}, first path {1}", name.find((p) => p.id === r.planner)?.name ?? r.planner, say(at[i]!.first!))}
                   />
                 ),

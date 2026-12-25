@@ -9,7 +9,7 @@ flies every path with a simulated quadrotor to show what is left of it.
 - [Collisions](#collisions)
 - [Flat maps](#flat-maps)
 - [What is measured](#what-is-measured)
-- [Planning again](#planning-again)
+- [Replanning](#replanning)
 - [Limits](#limits)
 
 ## From a path to a flight
@@ -97,9 +97,9 @@ other way round: a taut path runs along the obstacles, and one with detours has 
 
 `--margins 0.8,1.2,1.6` compares distances that planners keep from the obstacles beyond the radius.
 
-## Planning again
+## Replanning
 
-On the tab **Planning again** and with `rrtisan fly`, some of the moving obstacles change their velocity at every cycle.
+On the tab **Replanning** and with `rrtisan fly`, some of the moving obstacles change their velocity at every cycle.
 The vehicle learns the new velocities and plans the rest of its way from where it is, for the same time of arrival. All
 planners get the same changes.
 
@@ -107,7 +107,7 @@ planners get the same changes.
 | :--- | :--- | :--- |
 | `contact` | Interval Rewiring | Keeps its paths from cycle to cycle, and rewires what a change has reached. |
 | `contact:again` | Contact Rewiring | Plans from nothing at every cycle, as all other planners do. |
-| `contact:once` | Without planning again | Flies the first path to the end. |
+| `contact:once` | Without replanning | Flies the first path to the end. |
 
 **In hindsight** is the cost of the best path that was found with all changes known from the beginning. The cost of a
 flight is compared with that. Here the vehicle is a point that can change its velocity at

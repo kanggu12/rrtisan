@@ -61,7 +61,7 @@ samples.
 
 ## Flight
 
-**Planning again** flies a map whose obstacles change their course, with a new plan at every cycle. **Wind** flies the
+**Replanning** flies a map whose obstacles change their course, with a new plan at every cycle. **Wind** flies the
 paths of several planners in stronger and stronger wind and marks where they crashed. [Flight](flight.md) explains
 both.
 

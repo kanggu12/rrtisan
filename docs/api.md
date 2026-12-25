@@ -56,7 +56,7 @@ The program listens on this machine only, and answers pages from no other addres
 | `adopt` | `map`, `path`, `name`, `ms` | `run` made of a path from anywhere. |
 | `tighten` | `map`, `path` | `path` pulled tight, its `cost` and `verdict`, whether it is `taut`, and the `gradient` that is left. |
 | `fly` | `map`, `path`, `wind` (`speed`, `to`, `gusts`, `seed`), `brief` | `flight`; with `brief` without its course. |
-| `drill` | `map`, `settings`, `drill` (`how`, `every`, `change`, `share`, `seed`) | `flown`: a flight with planning again. |
+| `drill` | `map`, `settings`, `drill` (`how`, `every`, `change`, `share`, `seed`) | `flown`: a flight with replanning. |
 | `union` | `obstacles` | `obstacles` joined into one where they overlap. |
 | `subtract` | `from`, `cut` | `obstacles`: the first ones without the area of the others. |
 | `hull` | `points` | `corners` and `faces` of their convex hull. |

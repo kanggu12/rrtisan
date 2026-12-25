@@ -8,14 +8,37 @@ const out = process.argv[2];
 const browser = await launch();
 let bad = 0;
 const words = {
-  "en-US": { plan: "Plan", map: "Map", compare: "Compare", flight: "Flight", charts: "Charts", race: "Race", wind: "Wind", obstacle: /^Building 1$/ },
-  "ko-KR": { plan: "경로 계획", map: "지도", compare: "비교", flight: "비행", charts: "차트", race: "경주", wind: "바람", obstacle: /^건물 1$|^Building 1$/ },
+  "en-US": {
+    plan: "Plan",
+    map: "Map",
+    compare: "Compare",
+    flight: "Flight",
+    charts: "Charts",
+    race: "Race",
+    wind: "Wind",
+    part: "Part of the page",
+    obstacle: /^Building 1$/,
+  },
+  "ko-KR": {
+    plan: "경로 계획",
+    map: "지도",
+    compare: "비교",
+    flight: "비행",
+    charts: "차트",
+    race: "경주",
+    wind: "바람",
+    part: "화면의 부분",
+    obstacle: /^건물 1$|^Building 1$/,
+  },
 };
 const sizes = [
   [1920, 1080],
   [1440, 900],
   [1280, 720],
   [1024, 700],
+  // Here one pane is seen at a time.
+  [820, 1100],
+  [390, 844],
 ];
 
 const look = () => {
@@ -108,7 +131,18 @@ for (const [lang, w] of Object.entries(words))
     await p.waitForFunction(() => window.stage?.map && window.stage.path.visible);
     await p.waitForTimeout(700);
     const go = (n) => p.getByRole("radio", { name: n, exact: true }).click();
+    const parts = p.getByRole("radiogroup", { name: w.part }).getByRole("radio");
+    const open = async (i) => (await parts.count()) && parts.nth(i).click();
+    // In a narrow window everything that can be opened is looked at.
     const see = async (what) => {
+      if (!(await parts.count())) return look1(what);
+      for (const [i, n] of ["left", "view", "right"].entries())
+        if (await parts.nth(i).isEnabled()) {
+          await parts.nth(i).click();
+          await look1(`${what} ${n}`);
+        }
+    };
+    const look1 = async (what) => {
       await p.waitForTimeout(350);
       const { said, panes } = await p.evaluate(look);
       if (out) await p.screenshot({ path: `${out}/${lang.slice(0, 2)}-${width}-${what.replaceAll(" ", "-")}.png`, timeout: 40000 });
@@ -117,16 +151,19 @@ for (const [lang, w] of Object.entries(words))
       bad += said.length;
     };
     await see("plan");
+    await open(2);
     await go(w.charts);
     await see("plan charts");
     await go(w.map);
     await see("map");
+    await open(2);
     await p.getByText(w.obstacle).first().click();
     await see("map obstacle");
     await go(w.compare);
     // Each trial before it is made, and with its results.
     const run = async (what) => {
       await see(what);
+      await open(0);
       await p.locator(".pane .btn-main").first().click();
       await p.waitForTimeout(400);
       await p.waitForFunction(() => document.querySelector(".pane .btn-main") && document.querySelectorAll("[data-chart], .lane").length > 0, null, {
@@ -136,10 +173,12 @@ for (const [lang, w] of Object.entries(words))
       await see(`${what} done`);
     };
     await run("compare");
+    await open(0);
     await go(w.race);
     await run("race");
     await go(w.flight);
     await run("flight");
+    await open(0);
     await go(w.wind);
     await run("wind");
     await c.close();

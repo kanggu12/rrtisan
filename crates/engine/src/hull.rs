@@ -208,7 +208,7 @@ pub fn from_planes(planes: &[Plane], inside: V3) -> Option<Poly> {
     let mut verts = Vec::new();
     for [a, b, c] in surface(&dual)? {
         // The face through three points of the dual is a corner of the body. Points on almost one line name no
-        // face; their neighbours name the same corner.
+        // face; their neighbors name the same corner.
         let n = (dual[b] - dual[a]).cross(dual[c] - dual[a]);
         let (l, d) = (n.len(), n.dot(dual[a]));
         if l > 1e-12 * (dual[b] - dual[a]).len() * (dual[c] - dual[a]).len() && d > 0.0 {
