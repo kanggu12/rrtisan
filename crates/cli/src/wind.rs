@@ -53,6 +53,9 @@ pub fn direction(seed: u64) -> f64 {
 
 pub fn wind(a: &Wind) -> Result<bool, String> {
     let map = read_map(&a.map)?;
+    for &speed in &a.speeds {
+        Air { speed, to: a.wind_to.unwrap_or(0.0), gusts: a.gusts, seed: 1 }.check()?;
+    }
     let margins: Vec<Option<f64>> = if a.margins.is_empty() { vec![a.tune.margin] } else { a.margins.iter().copied().map(Some).collect() };
     // A row for every planner and margin, with a path for every seed in it.
     let mut rows = Vec::new();

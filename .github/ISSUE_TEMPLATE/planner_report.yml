@@ -1,6 +1,6 @@
 name: A planner does badly
 description: A path that is wrong, missing or much too long, or a planner that differs from its paper.
-labels: [planner]
+labels: [bug]
 body:
   - type: textarea
     id: what

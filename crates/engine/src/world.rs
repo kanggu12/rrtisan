@@ -125,6 +125,10 @@ impl Shapes {
             }
             let g = o.region().ok_or("the outline encloses no area")?;
             let z = o.z.filter(|_| s.dim == 3).map(|[a, b]| [a - r, b + r]);
+            if s.dim == 3 && z.is_none() {
+                let far = o.climb(s.duration.unwrap_or(0.0));
+                (lo.z, hi.z) = (lo.z - far, hi.z + far);
+            }
             g.grown(r).iter().map(|g| prism(g, z, s.dim, lo, hi)).collect()
         } else {
             let p = hull::hull(&o.points).ok_or("the points enclose no volume")?;

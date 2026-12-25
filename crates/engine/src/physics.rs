@@ -55,6 +55,18 @@ pub struct Wind {
     pub seed: u64,
 }
 
+impl Wind {
+    /// Whether there can be such a wind.
+    pub fn check(&self) -> Result<(), String> {
+        match (self.speed, self.gusts, self.to) {
+            (s, _, _) if !(0.0..=1000.0).contains(&s) => Err("the speed of the wind must be from 0 to 1000".into()),
+            (_, g, _) if !(0.0..=100.0).contains(&g) => Err("the strength of the gusts must be from 0 to 100".into()),
+            (_, _, to) if !to.is_finite() => Err("the direction of the wind must be a number".into()),
+            _ => Ok(()),
+        }
+    }
+}
+
 impl Default for Wind {
     fn default() -> Wind {
         Wind { speed: 0.0, to: 0.0, gusts: 1.0, seed: 1 }
@@ -659,7 +671,11 @@ fn pieces(s: &Scene, o: &Obstacle) -> Vec<Vec<V3>> {
     // Bodies without an end reach beyond everything that flies here.
     let [z0, z1] = match (s.dim, o.z) {
         (3, Some(z)) => z,
-        (3, None) => [s.area[0].0.z - 1.0, s.area[1].0.z * 2.0 + 10.0],
+        (3, None) => {
+            let (lo, hi) = (s.area[0].0.z, s.area[1].0.z);
+            let far = o.climb(s.duration.unwrap_or(0.0));
+            [lo - 1.0 - far, hi + (hi - lo) + 10.0 + far]
+        }
         _ => [-0.5, 0.5].map(|x| x * (s.area[1].0 - s.area[0].0).len()),
     };
     g.parts().iter().map(|(_, c)| c.iter().flat_map(|p| [v3(p[0], p[1], z0), v3(p[0], p[1], z1)]).collect()).collect()

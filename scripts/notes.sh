@@ -10,5 +10,10 @@ program=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
 grep -q "^version: $version\$" CITATION.cff || { echo "CITATION.cff has another version" >&2; exit 1; }
 notes=$(awk -v v="[$version]" '/^## / { on = $2 == v; next } on' CHANGELOG.md)
 [ -n "$notes" ] || { echo "CHANGELOG.md has no section for $version" >&2; exit 1; }
+# GitHub breaks the lines of a release where they end in the file, so a paragraph has to be one line.
+notes=$(printf '%s\n' "$notes" | awk '
+  /^$/ || /^[-#|]/ { if (line != "") print line; line = $0; if (/^$/) print ""; next }
+  { sub(/^ +/, ""); line = line == "" ? $0 : line " " $0 }
+  END { if (line != "") print line }')
 # Links that lead from the changelog into the repository have to be whole in a release.
 printf '%s\n' "$notes" | sed -e '/./,$!d' -e "s|](\(docs/[^)]*\))|](https://github.com/kanggu12/rrtisan/blob/v$version/\1)|g"

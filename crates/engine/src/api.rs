@@ -131,16 +131,30 @@ fn pixel() -> f64 {
     1.0
 }
 
-/// Points as other programs give them: with or without a height, and with a time where obstacles move.
-pub fn points(p: &[Vec<f64>]) -> Result<Vec<Event>, String> {
+/// Points as other programs give them: with or without a height, and with a time where obstacles move. A flat map has no
+/// heights, so they are left out there.
+pub fn points(map: &Scene, p: &[Vec<f64>]) -> Result<Vec<Event>, String> {
+    let z = |z: f64| if map.dim == 3 { z } else { 0.0 };
     p.iter()
         .map(|q| match q[..] {
             [x, y] => Ok(ev(v3(x, y, 0.0), 0.0)),
-            [x, y, z] => Ok(ev(v3(x, y, z), 0.0)),
-            [x, y, z, t] => Ok(ev(v3(x, y, z), t)),
+            [x, y, h] => Ok(ev(v3(x, y, z(h)), 0.0)),
+            [x, y, h, t] => Ok(ev(v3(x, y, z(h)), t)),
             _ => Err("a point of a path has two to four numbers".to_string()),
         })
         .collect()
+}
+
+/// The same for what needs a whole path: from somewhere to somewhere, and forward in time where obstacles move.
+fn whole(map: &Scene, p: &[Vec<f64>]) -> Result<Vec<Event>, String> {
+    let p = points(map, p)?;
+    if p.len() < 2 {
+        return Err("a path has two points or more".into());
+    }
+    if map.moving() && p.windows(2).any(|w| w[1].t <= w[0].t) {
+        return Err("on a map with moving obstacles every point of a path needs a time, as the last of four numbers, later than the one before".into());
+    }
+    Ok(p)
 }
 
 fn out(p: &[Event]) -> Value {
@@ -212,12 +226,12 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
         }
         Ask::Judge { map, path: p } => {
             map.check()?;
-            plain(json!({ "verdict": judge(&map, &points(&p)?) }))
+            plain(json!({ "verdict": judge(&map, &points(&map, &p)?) }))
         }
-        Ask::Adopt { map, path: p, name, ms } => plain(json!({ "run": adopt(&map, &World::new(&map)?, points(&p)?, &name, 0, ms)? })),
+        Ask::Adopt { map, path: p, name, ms } => plain(json!({ "run": adopt(&map, &World::new(&map)?, points(&map, &p)?, &name, 0, ms)? })),
         Ask::Tighten { map, path: p } => {
             let w = World::new(&map)?;
-            let p = points(&p)?;
+            let p = whole(&map, &p)?;
             if !w.path_free(&p, -crate::world::TOUCH) {
                 return Err("the path is not free, so it cannot be pulled tight".into());
             }
@@ -230,7 +244,8 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
         Ask::Drill { map, settings, drill: d } => plain(json!({ "flown": drill(&map, &settings, &d, clock, go)? })),
         Ask::Fly { map, path: p, wind, brief } => {
             map.check()?;
-            let p = points(&p)?;
+            wind.check()?;
+            let p = whole(&map, &p)?;
             // Far outside there is nothing to fly past, only time to spend.
             let (lo, hi) = (map.area[0].0, map.area[1].0);
             let mid = (lo + hi) * 0.5;

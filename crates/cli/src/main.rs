@@ -334,6 +334,7 @@ fn planners(json: bool) -> Result<bool, String> {
 fn plan(a: &RunArgs) -> Result<bool, String> {
     let s = with_margin(read_map(&a.map)?, a.tune.margin);
     let set = a.tune.settings(&a.planner, a.seed)?;
+    a.air.wind().check()?;
     let w = World::new(&s)?;
     let t = Instant::now();
     let (r, _) = run(&s, &w, &set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_, _| true)?;

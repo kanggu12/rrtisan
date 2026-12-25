@@ -171,26 +171,32 @@ fn squeezed(s: &Scene, path: &[Event], touches: &[Touch], limit: f64) -> Option<
         for &at in &t.at {
             let e = w[0].lerp(w[1], at);
             let near = |o: usize| distance_to(s, &s.obstacles[o], e).is_some_and(|d| d < limit);
-            let other = touches.iter().any(|o| o.segment == t.segment && o.obstacle != t.obstacle && near(o.obstacle));
-            if !near(t.obstacle) || !(other || border(e.q)) {
+            let others: Vec<V3> = touches.iter().filter(|o| o.segment == t.segment && o.obstacle != t.obstacle && near(o.obstacle)).map(|o| o.u).collect();
+            let edge = border(e.q);
+            if !near(t.obstacle) || (others.is_empty() && !edge) {
                 continue;
             }
+            // Two that come together at this moment were apart before it, and two that part are so after it. Then
+            // the way through is beside the path in time: a little earlier or later, where the obstacle was then.
+            let still = edge.then_some(V3::ZERO);
+            let apart = others.into_iter().chain(still).map(|u| (u - t.u).len()).filter(|&c| s.moving() && c > 1e-9);
+            let when: Vec<f64> = std::iter::once(0.0).chain(apart.flat_map(|c| [-40.0, -4.0, 4.0, 40.0].map(|k| k / c))).collect();
             // Beside the way as the obstacle sees it.
             let d = (w[1].q - w[0].q - t.u * (w[1].t - w[0].t)).unit();
             let a = if s.dim == 2 { v3(-d.y, d.x, 0.0) } else { d.cross(if d.x.abs() < 0.6 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0) }).unit() };
             let b = d.cross(a);
             let n = if s.dim == 2 { 2 } else { 32 };
             let all = all.get_or_insert_with(|| Drawn::new(s));
-            let room = |k: usize| {
+            let room = |k: usize, late: f64| {
                 let turn = std::f64::consts::TAU * k as f64 / n as f64;
                 let side = a * libm::cos(turn) + if s.dim == 2 { V3::ZERO } else { b * libm::sin(turn) };
                 [2e-5, 2e-4].iter().all(|&h| {
-                    let p = Event { q: e.q + side * h, t: e.t };
+                    let p = Event { q: e.q + side * h + t.u * (late * h), t: e.t + late * h };
                     inside(p.q) && all.distance(p).is_none_or(|d| d > limit + 0.1 * h)
                 })
             };
             // Who does not move against the obstacle passes nothing.
-            if d != V3::ZERO && !(0..n).any(room) {
+            if d != V3::ZERO && !when.iter().any(|&late| (0..n).any(|k| room(k, late))) {
                 return Some((t.obstacle, t.segment as f64 + at));
             }
         }

@@ -524,6 +524,10 @@ impl<'a> Ctx<'a> {
         let s = (s0 + self.rng.range(-1.0, 1.0) * e.len).clamp(0.0, e.len);
         let t = if w.moving { (t0 + self.rng.range(-0.25, 0.25) * w.goal.t).clamp(b.t0.max(0.0), b.t1.min(w.goal.t)) } else { 0.0 };
         let mut y = w.on(body, edge, s, t);
+        if w.dim == 2 {
+            // The edges of a flat map stand upright, and nothing leaves the plane.
+            y.q.z = 0.0;
+        }
         if w.moving && !(t > 0.0 && t < w.goal.t) {
             return None;
         }

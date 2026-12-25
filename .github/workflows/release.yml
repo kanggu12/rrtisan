@@ -79,7 +79,7 @@ jobs:
           mkdir try && cd try
           if [ "$RUNNER_OS" = Windows ]; then 7z x -bso0 ../dist/*.zip; else tar -xzf ../dist/*.tar.gz; fi
           cd rrtisan-*
-          ./rrtisan run city -p contact --samples 2000 --all-samples | tee run.txt
+          ./rrtisan run city -p contact --samples 4000 --all-samples | tee run.txt
           grep -q "^run *$(awk '$1 == "city" && $2 == "contact" { print $3 }' ../../crates/engine/tests/hashes.txt)$" <(tr -d '\r' < run.txt)
       # Before anybody can use them, the install scripts put this archive onto this system.
       - run: sh scripts/tryinstall.sh
@@ -93,7 +93,8 @@ jobs:
 
   release:
     needs: [ci, archive]
-    if: github.ref_type == 'tag'
+    # Not when it is started by hand, even on a tag.
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

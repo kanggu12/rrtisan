@@ -1,9 +1,10 @@
 //! Planners from outside: any program that reads a request on its standard input and prints a path.
 //!
-//! The request is one line of JSON, `{"map": …, "seed": 1, "samples": 5000, "time_ms": null}`, with the map in the
-//! format of its file. The answer is `{"path": [[x, y], …]}`, with a height on maps that have one and the time as the
-//! last of four numbers where obstacles move. An empty path says that none was found. `"ms"` may tell how long the
-//! search itself took; without it the whole life of the program counts.
+//! The request is one line of JSON with the map in the format of its file, the seed, and what ends the search:
+//! `{"map": …, "seed": 1, "samples": 5000, "time_ms": null, "stop_at_goal": true}`. The answer is
+//! `{"path": [[x, y], …]}`, with a height on maps that have one and the time as the last of four numbers where obstacles
+//! move. An empty path says that none was found. `"ms"` may tell how long the search itself took; without it the whole
+//! life of the program counts.
 
 use rrtisan_engine::api::points;
 use rrtisan_engine::planner::{Run, Settings, adopt, info};
@@ -110,6 +111,6 @@ impl Plug {
             Value::Null => life,
             x => x.as_f64().filter(|&m| m >= 0.0).ok_or_else(|| fault(format!("ms is {x}, but must be a number from 0 on")))?,
         };
-        adopt(s, w, points(&path).map_err(fault)?, &self.name, set.seed, ms).map_err(fault)
+        adopt(s, w, points(s, &path).map_err(fault)?, &self.name, set.seed, ms).map_err(fault)
     }
 }

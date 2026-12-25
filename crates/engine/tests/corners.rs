@@ -7,7 +7,7 @@ use rrtisan_engine::math::{ev, v3};
 use rrtisan_engine::planner::cycle::{Drill, drill};
 use rrtisan_engine::planner::{Run, Settings, run};
 use rrtisan_engine::random::random;
-use rrtisan_engine::scene::{Motion, Obstacle, Pt, Scene};
+use rrtisan_engine::scene::{Key, Motion, Obstacle, Pt, Scene};
 use rrtisan_engine::world::World;
 use std::time::Instant;
 
@@ -235,4 +235,78 @@ fn judging_a_path_checks_the_map() {
         let ask = serde_json::json!({ "op": "judge", "map": m, "path": [[5, 50, 0, 0], [95, 50, 0, 0]] });
         assert!(call(&ask.to_string(), &[], &|| 0.0, &|_, _| true).is_err(), "{key} was taken");
     }
+}
+
+/// Two that come together leave a way until that moment, and the best path can use the last of it.
+#[test]
+fn a_gap_is_open_until_the_moment_in_which_it_closes() {
+    let mut s = flat([5., 50.], [95., 50.], &[[45., 0., 55., 50.], [45., 60., 55., 100.]]);
+    s.duration = Some(10.0);
+    s.obstacles[1].motion = Some(Motion::Velocity(Pt(v3(0., -2., 0.))));
+    let r = try_it(&s, &contact(false)).unwrap();
+    // Around the far corner of the lower one at the fifth second.
+    let last = ev(v3(55., 50., 0.), 5.0);
+    let best = 0.5 * (50.0f64.powi(2) + 40.0f64.powi(2)) / 5.0;
+    assert!(r.verdict.ok && (r.cost.unwrap() - best).abs() < 1e-6, "{:?} {:?}", r.cost, r.verdict);
+    let way = |t: f64| [ev(s.start.0, 0.0), ev(last.q, t), ev(s.goal.0, 10.0)];
+    assert!(judge(&s, &way(5.0)).ok && !judge(&s, &way(5.01)).ok);
+    // A pair that touches all the time leaves none, whether it moves or not.
+    for v in [0.0, -2.0] {
+        let mut s = flat([5., 50.], [95., 50.], &[[45., 0., 55., 60.], [45., 60., 55., 120.]]);
+        s.duration = Some(10.0);
+        s.obstacles.iter_mut().for_each(|o| o.motion = Some(Motion::Velocity(Pt(v3(0., v, 0.)))));
+        let y = |t: f64| v3(9.0 * t + 5.0, 60.0 + v * t, 0.0);
+        s.goal = Pt(y(10.0));
+        s.start = Pt(y(0.0));
+        assert!(judge(&s, &[ev(y(0.0), 0.0), ev(y(10.0), 10.0)]).fault.contains("gap without width"), "{v}");
+    }
+}
+
+/// A body without a lower and an upper end has none either while it rises.
+#[test]
+fn nothing_passes_below_a_wall_without_end_that_rises() {
+    let mut s = Scene::empty(3, v3(100.0, 60.0, 30.0));
+    (s.vehicle.speed, s.duration) = (40.0, Some(8.0));
+    (s.start, s.goal) = (Pt(v3(4., 30., 8.)), Pt(v3(96., 30., 8.)));
+    let wall = Obstacle { outline: vec![[45., 10.], [55., 10.], [55., 50.], [45., 50.]], ..Default::default() };
+    let up = |z: f64| Some(Motion::Velocity(Pt(v3(0., 0., z))));
+    for m in [up(1.0), up(-6.0), Some(Motion::Path(vec![key(0.0, 0.0), key(4.0, 50.0), key(8.0, -50.0)]))] {
+        s.obstacles = vec![Obstacle { motion: m, ..wall.clone() }];
+        let r = try_it(&s, &contact(false)).unwrap();
+        assert!(r.verdict.ok && r.verdict.length > 98.0, "{} {:?}", r.verdict.length, r.verdict);
+        // Also after its course has changed.
+        let f = drill(&s, &contact(false), &Drill { change: Some(9.0), every: 2.0, ..Default::default() }, &|| 0.0, &|_, _| true).unwrap();
+        assert!(f.verdict.ok, "{:?}", f.verdict);
+    }
+}
+
+fn key(t: f64, z: f64) -> Key {
+    Key { t, by: Pt(v3(0., 0., z)) }
+}
+
+/// A path that is none gets an answer, not a crash, and one on a flat map stays in its plane.
+#[test]
+fn a_path_from_elsewhere_can_be_anything() {
+    let mut s = flat([5., 5.], [95., 95.], &[[40., 40., 60., 60.]]);
+    s.duration = Some(10.0);
+    s.obstacles[0].motion = Some(Motion::Velocity(Pt(v3(1., 0., 0.))));
+    let ask = |op: &str, path: serde_json::Value, more: serde_json::Value| {
+        let mut q = serde_json::json!({ "op": op, "map": s, "path": path });
+        q.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        call(&q.to_string(), &[], &|| 0.0, &|_, _| true).map(|r| r.json)
+    };
+    let none = serde_json::json!({});
+    for op in ["tighten", "fly"] {
+        for path in [serde_json::json!([]), serde_json::json!([[5, 5, 0, 0]]), serde_json::json!([[5, 5], [95, 95]])] {
+            assert!(ask(op, path.clone(), none.clone()).is_err(), "{op} {path}");
+        }
+    }
+    let way = serde_json::json!([[5, 5, 7, 0], [95, 5, 3, 5], [95, 95, 1, 10]]);
+    assert!((ask("judge", way.clone(), none.clone()).unwrap()["verdict"]["length"].as_f64().unwrap() - 180.0).abs() < 1e-9);
+    for speed in [-1.0, 1e9] {
+        assert!(ask("fly", way.clone(), serde_json::json!({ "wind": { "speed": speed } })).is_err());
+    }
+    // Samples beside an edge stay in the plane as well.
+    let s = random("clutter", 4, 60, 0.5).unwrap();
+    assert!(try_it(&s, &contact(false)).unwrap().path.iter().all(|e| e.q.z == 0.0));
 }

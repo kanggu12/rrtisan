@@ -385,6 +385,16 @@ impl Obstacle {
         }
     }
 
+    /// How far it rises or sinks at most until `end`. A body without ends has to reach that much beyond the area, or
+    /// it would leave a gap there.
+    pub fn climb(&self, end: f64) -> f64 {
+        match &self.motion {
+            None => 0.0,
+            Some(Motion::Velocity(v)) => (v.0.z * end).abs(),
+            Some(Motion::Path(k)) => k.iter().map(|k| k.by.0.z.abs()).fold(0.0, f64::max),
+        }
+    }
+
     /// Offset from the drawn place at time `t`.
     pub fn offset(&self, t: f64) -> V3 {
         let l = self.legs();

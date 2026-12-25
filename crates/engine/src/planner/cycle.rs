@@ -130,9 +130,12 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
         for (i, r) in rooms.iter_mut().enumerate() {
             let gap = if k == 0 { room } else { distance_to(&truth, &truth.obstacles[i], ev(here.q, t)).unwrap_or(room) };
             let want = if gap > room { room } else { (gap - 1e-4).clamp(0.0, room) };
-            if want != *r {
+            // A body without ends has them farther out when it rises or sinks.
+            let o = &truth.obstacles[i];
+            let taller = s.dim == 3 && o.points.is_empty() && o.z.is_none() && changed.contains(&i);
+            if want != *r || taller {
                 *r = want;
-                shapes.set(s, i, want)?;
+                shapes.set(&truth, i, want)?;
             }
         }
         let w = World::from(&truth, &shapes, ev(here.q, t))?;
