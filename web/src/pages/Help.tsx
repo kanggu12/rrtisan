@@ -4,8 +4,30 @@ import { t } from "../words";
 import { version } from "../version";
 
 const keys: [string, [string[], string][]][] = [
-  ["Everywhere", [[["Enter"], "Plan"], [["Space"], "Play or pause"], [["Ctrl", "O"], "Open a map or a picture"], [["Ctrl", "S"], "Save the map"], [["Wheel"], "Closer or farther"], [["Right button"], "Move the view, or turn it"]]],
-  ["Map: tools", [[["1"], "Select and move"], [["2"], "Polygon"], [["3"], "Rectangle"], [["4"], "Regular polygon or ellipse"], [["5"], "Place the start"], [["6"], "Place the goal"], [["Alt"], "Do not snap"], [["Shift"], "Straight, square, or one more"]]],
+  [
+    "Everywhere",
+    [
+      [["Enter"], "Plan"],
+      [["Space"], "Play or pause"],
+      [["Ctrl", "O"], "Open a map or a picture"],
+      [["Ctrl", "S"], "Save the map"],
+      [["Wheel"], "Closer or farther"],
+      [["Right button"], "Move the view, or turn it"],
+    ],
+  ],
+  [
+    "Map: tools",
+    [
+      [["1"], "Select and move"],
+      [["2"], "Polygon"],
+      [["3"], "Rectangle"],
+      [["4"], "Regular polygon or ellipse"],
+      [["5"], "Place the start"],
+      [["6"], "Place the goal"],
+      [["Alt"], "Do not snap"],
+      [["Shift"], "Straight, square, or one more"],
+    ],
+  ],
   [
     "Map: what is chosen",
     [
@@ -46,7 +68,11 @@ export function Help({ onClose }: { onClose: () => void }) {
         ))}
       </div>
       <div className="part">
-        <p className="text-ink-2">{t("rrtisan plans paths with RRT and its relatives, in the plane, in space, and among moving obstacles. Every path is checked by a second program part against the drawn shapes, and equal settings give equal runs on every machine.")}</p>
+        <p className="text-ink-2">
+          {t(
+            "rrtisan plans paths with RRT and its relatives, in the plane, in space, and among moving obstacles. Every path is checked by a second program part against the drawn shapes, and equal settings give equal runs on every machine.",
+          )}
+        </p>
         <p className="mt-2 text-xs text-ink-3">{`rrtisan ${version}, © 2026 J.-G. Kang, MIT`}</p>
       </div>
     </Dialog>

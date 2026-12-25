@@ -8,10 +8,10 @@ mod serve;
 mod wind;
 
 use clap::{Args, Parser, Subcommand};
+use rrtisan_engine::physics::Wind;
 use rrtisan_engine::planner::{PLANNERS, Settings, info, run};
 use rrtisan_engine::scene::Scene;
 use rrtisan_engine::world::World;
-use rrtisan_engine::physics::Wind;
 use rrtisan_engine::{fly, image, polygon};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};

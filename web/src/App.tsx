@@ -76,7 +76,13 @@ export function App() {
       <Canvas />
       {page === "map" && <EditorLayer />}
       <Header onHelp={() => setHelp(true)} onRandom={() => setDice(true)} />
-      {page === "compare" ? <Compare /> : page === "flight" ? <FlightPage /> : <Panes left={page === "plan" ? <Settings /> : <MapPane />} right={page === "plan" ? <Result /> : <ObstaclePane />} />}
+      {page === "compare" ? (
+        <Compare />
+      ) : page === "flight" ? (
+        <FlightPage />
+      ) : (
+        <Panes left={page === "plan" ? <Settings /> : <MapPane />} right={page === "plan" ? <Result /> : <ObstaclePane />} />
+      )}
       {dice && <Random onClose={closeDice} />}
       {help && <Help onClose={closeHelp} />}
       {over && (
@@ -100,7 +106,7 @@ function Panes({ left, right }: { left: ReactNode; right: ReactNode }) {
     if (!s) return;
     const fit = () => {
       const w = (r: typeof a) => (r.current && r.current.childElementCount ? r.current.offsetWidth + 24 : 0);
-      s.insets({ l: w(a), r: w(b), t: 60, b: (c.current?.childElementCount ? c.current.offsetHeight + 24 : 12) });
+      s.insets({ l: w(a), r: w(b), t: 60, b: c.current?.childElementCount ? c.current.offsetHeight + 24 : 12 });
     };
     const o = new ResizeObserver(fit);
     [a, b, c].forEach((r) => r.current && o.observe(r.current));
@@ -199,11 +205,13 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
               {row(<FolderOpen size={15} />, t("Open"), () => choose(), "Ctrl O")}
               {row(<Save size={15} />, t("Save"), () => void saveMap(), "Ctrl S")}
               <h3 className="mt-1 border-t border-line px-[10px] pt-2 pb-1">{t("Examples")}</h3>
-              {[...examples].sort((a, b) => Object.keys(titles).indexOf(a.id) - Object.keys(titles).indexOf(b.id)).map((e) => (
-                <button key={e.id} type="button" className="row" onClick={async () => (close(), (await leave()) && void example(e.id))}>
-                  {t(titles[e.id] ?? e.id)}
-                </button>
-              ))}
+              {[...examples]
+                .sort((a, b) => Object.keys(titles).indexOf(a.id) - Object.keys(titles).indexOf(b.id))
+                .map((e) => (
+                  <button key={e.id} type="button" className="row" onClick={async () => (close(), (await leave()) && void example(e.id))}>
+                    {t(titles[e.id] ?? e.id)}
+                  </button>
+                ))}
             </div>
           );
         }}
@@ -212,7 +220,13 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
         <button type="button" className="btn btn-quiet" onClick={() => setLang(lang === "ko" ? "en" : "ko")}>
           {lang === "ko" ? "English" : "한국어"}
         </button>
-        <button type="button" className="btn btn-quiet btn-icon" aria-label={dark ? t("Light theme") : t("Dark theme")} data-tip={dark ? t("Light theme") : t("Dark theme")} onClick={() => theme.set(dark ? "light" : "dark")}>
+        <button
+          type="button"
+          className="btn btn-quiet btn-icon"
+          aria-label={dark ? t("Light theme") : t("Dark theme")}
+          data-tip={dark ? t("Light theme") : t("Dark theme")}
+          onClick={() => theme.set(dark ? "light" : "dark")}
+        >
           {dark ? <Sun /> : <Moon />}
         </button>
         <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Help")} data-tip={t("Help")} onClick={onHelp}>

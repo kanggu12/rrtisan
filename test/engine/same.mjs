@@ -26,7 +26,8 @@ function ask(request) {
 }
 
 // Numbers of a flight that would show the smallest difference in any step of it.
-const told = (f) => f && [f.seconds, f.off, f.clearance, f.closest_at, f.top_speed, f.top_accel, f.top_tilt, f.energy, f.jerk, f.broken, f.arrived, f.contacts.length].join(" ");
+const told = (f) =>
+  f && [f.seconds, f.off, f.clearance, f.closest_at, f.top_speed, f.top_accel, f.top_tilt, f.energy, f.jerk, f.broken, f.arrived, f.contacts.length].join(" ");
 const wind = { speed: 5, to: 137.5, gusts: 1, seed: 3 };
 
 let [same, other, flown, apart] = [0, 0, 0, 0];

@@ -10,13 +10,26 @@ mkdirSync(out, { recursive: true });
 const browser = await launch();
 
 async function page(theme, lang, size = [1440, 900]) {
-  const c = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1, colorScheme: theme, locale: lang === "ko" ? "ko-KR" : "en-US" });
+  const c = await browser.newContext({
+    viewport: { width: size[0], height: size[1] },
+    deviceScaleFactor: 1,
+    colorScheme: theme,
+    locale: lang === "ko" ? "ko-KR" : "en-US",
+  });
   await c.addInitScript(([t, l]) => (localStorage.setItem("theme", t), localStorage.setItem("lang", l)), [theme, lang]);
   const p = await c.newPage();
   p.setDefaultTimeout(4000);
   p.setDefaultNavigationTimeout(20000);
   const said = new Set();
-  p.on("console", (m) => !said.has(m.text().slice(-60)) && said.add(m.text().slice(-60)) && ["error", "warning"].includes(m.type()) && !m.text().includes("GPU stall") && console.log(`  ${m.type()}: ${m.text().slice(0, 300)}`));
+  p.on(
+    "console",
+    (m) =>
+      !said.has(m.text().slice(-60)) &&
+      said.add(m.text().slice(-60)) &&
+      ["error", "warning"].includes(m.type()) &&
+      !m.text().includes("GPU stall") &&
+      console.log(`  ${m.type()}: ${m.text().slice(0, 300)}`),
+  );
   p.on("pageerror", (e) => console.log("  page error:", e.message));
   await p.goto(url);
   await p.waitForSelector("header");
@@ -35,7 +48,10 @@ const shots = {
   },
   async charts(p) {
     await p.getByRole("radio", { name: /^(Charts|차트)$/ }).click();
-    await p.getByRole("radio", { name: /^(Time|Flight|재생|시간|비행)$/ }).last().click();
+    await p
+      .getByRole("radio", { name: /^(Time|Flight|재생|시간|비행)$/ })
+      .last()
+      .click();
     await p.waitForTimeout(700);
   },
   // The lower charts of the same run.
@@ -43,7 +59,11 @@ const shots = {
     await shots.charts(p);
     await p.getByRole("button", { name: /^(Fly it in wind|바람 속에서 비행)$/ }).click();
     await p.waitForTimeout(4000);
-    await p.locator("section.pane").last().locator(".pane-body").evaluate((e) => e.scrollTo(0, Number(new URLSearchParams("y=" + (window.deep ?? 1250)).get("y"))));
+    await p
+      .locator("section.pane")
+      .last()
+      .locator(".pane-body")
+      .evaluate((e) => e.scrollTo(0, Number(new URLSearchParams("y=" + (window.deep ?? 1250)).get("y"))));
     await p.waitForTimeout(400);
   },
   async map(p) {
@@ -59,7 +79,10 @@ const shots = {
     await p.getByRole("button", { name: /^(Race|경주)$/ }).click();
     await p.getByRole("slider", { name: /^(Race|경주)$/ }).waitFor({ timeout: 60000 });
     await p.waitForTimeout(Number(process.env.WAIT ?? 6500));
-    await p.getByRole("button", { name: /^(Pause|멈춤|일시 정지)$/ }).click().catch(() => {});
+    await p
+      .getByRole("button", { name: /^(Pause|멈춤|일시 정지)$/ })
+      .click()
+      .catch(() => {});
     await p.waitForTimeout(400);
   },
   async compare(p) {
@@ -82,13 +105,23 @@ const shots = {
   },
   // How a planned path is flown in wind.
   async fly(p) {
-    await p.getByRole("radio", { name: /^(Time|Flight|재생|시간|비행)$/ }).last().click();
+    await p
+      .getByRole("radio", { name: /^(Time|Flight|재생|시간|비행)$/ })
+      .last()
+      .click();
     await p.getByRole("button", { name: /^(Wind|바람)$/ }).click();
-    await p.getByRole("spinbutton", { name: /^(Wind|바람)$/ }).or(p.getByLabel(/^(Wind|바람)$/)).last().fill("6");
+    await p
+      .getByRole("spinbutton", { name: /^(Wind|바람)$/ })
+      .or(p.getByLabel(/^(Wind|바람)$/))
+      .last()
+      .fill("6");
     await p.keyboard.press("Enter");
     await p.waitForTimeout(1200);
     await p.keyboard.press("Escape");
-    await p.getByRole("slider", { name: /Time|시간|Way|경로/ }).last().click();
+    await p
+      .getByRole("slider", { name: /Time|시간|Way|경로/ })
+      .last()
+      .click();
     await p.waitForTimeout(500);
   },
   async chase(p) {
@@ -103,7 +136,10 @@ const shots = {
     await shots.wind(p);
   },
   async wind(p) {
-    await p.getByRole("radio", { name: /^(Flight|비행)$/ }).first().click();
+    await p
+      .getByRole("radio", { name: /^(Flight|비행)$/ })
+      .first()
+      .click();
     if (await p.getByRole("radio", { name: /^(Wind|바람)$/ }).count()) await p.getByRole("radio", { name: /^(Wind|바람)$/ }).click();
     await p.getByRole("button", { name: /^(Fly|비행)$/ }).click();
     await p.waitForFunction(() => /^(Fly|비행)$/.test(document.querySelector(".pane-foot button")?.textContent ?? ""), null, { timeout: 60000 });
@@ -127,10 +163,12 @@ for (const theme of (process.env.THEMES ?? "dark,light").split(","))
   }
 if (!process.env.BROWSER) {
   const p = await browser.newPage();
-  console.log(await p.evaluate(() => {
-    const g = document.createElement("canvas").getContext("webgl2");
-    const x = g?.getExtension("WEBGL_debug_renderer_info");
-    return g ? g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER) : "no WebGL";
-  }));
+  console.log(
+    await p.evaluate(() => {
+      const g = document.createElement("canvas").getContext("webgl2");
+      const x = g?.getExtension("WEBGL_debug_renderer_info");
+      return g ? g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER) : "no WebGL";
+    }),
+  );
 }
 await browser.close();

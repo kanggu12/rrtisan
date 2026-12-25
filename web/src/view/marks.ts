@@ -78,7 +78,22 @@ void main() {
 // The corners of a line: which end, and which side. three.js draws nothing without a position.
 const quad = new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, -1, 0, 1, 1, 0, 0, 1, 0]);
 
-export type Look = { color: string; bright?: string; width: number; alpha?: number; cap?: boolean; dash?: number; fresh?: number; lift?: number; depth?: boolean; passed?: number; least?: number; boxed?: boolean; behind?: boolean; passing?: boolean };
+export type Look = {
+  color: string;
+  bright?: string;
+  width: number;
+  alpha?: number;
+  cap?: boolean;
+  dash?: number;
+  fresh?: number;
+  lift?: number;
+  depth?: boolean;
+  passed?: number;
+  least?: number;
+  boxed?: boolean;
+  behind?: boolean;
+  passing?: boolean;
+};
 
 export class Lines extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
   constructor(look: Look) {
@@ -212,7 +227,18 @@ const square = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 
 
 // Dots, and with a line circles: around a point as it is seen, which is the outline of a ball.
 export class Dots extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
-  constructor(look: { color: string; bright?: string; radius?: number; alpha?: number; line?: number; fresh?: number; lift?: number; depth?: boolean; passing?: boolean; wash?: number }) {
+  constructor(look: {
+    color: string;
+    bright?: string;
+    radius?: number;
+    alpha?: number;
+    line?: number;
+    fresh?: number;
+    lift?: number;
+    depth?: boolean;
+    passing?: boolean;
+    wash?: number;
+  }) {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(square, 3));
     g.instanceCount = 0;
@@ -357,7 +383,18 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-export type Shine = { width: number; halo?: number; glow?: number; spark?: number; edge?: number; alpha?: number; lift?: number; behind?: boolean; passed?: number; least?: number };
+export type Shine = {
+  width: number;
+  halo?: number;
+  glow?: number;
+  spark?: number;
+  edge?: number;
+  alpha?: number;
+  lift?: number;
+  behind?: boolean;
+  passed?: number;
+  least?: number;
+};
 
 export class Beam extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
   constructor(look: Shine) {
@@ -504,7 +541,15 @@ export class Gems extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shader
         depthWrite: false,
         depthTest: look.depth ?? true,
         side: THREE.DoubleSide,
-        uniforms: { ...shared, color: { value: new THREE.Color("#888") }, bright: { value: new THREE.Color("#fff") }, dark: { value: new THREE.Color("#000") }, shade: { value: new THREE.Color("#000") }, node: { value: new THREE.Color("#fff") }, lift: { value: look.lift ?? 0 } },
+        uniforms: {
+          ...shared,
+          color: { value: new THREE.Color("#888") },
+          bright: { value: new THREE.Color("#fff") },
+          dark: { value: new THREE.Color("#000") },
+          shade: { value: new THREE.Color("#000") },
+          node: { value: new THREE.Color("#fff") },
+          lift: { value: look.lift ?? 0 },
+        },
       }),
     );
     this.frustumCulled = false;

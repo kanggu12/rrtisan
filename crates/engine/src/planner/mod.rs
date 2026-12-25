@@ -379,15 +379,15 @@ impl<'a> Ctx<'a> {
     }
 
     /// Counts a sample; false if the run is over.
-    pub fn next(&mut self) -> bool {
+    pub fn another(&mut self) -> bool {
         if self.samples >= self.set.samples || self.stopped {
             return false;
         }
         // Looking at the clock costs more than a small step of a planner.
-        if self.samples % 64 == 0 && self.samples > 0 && !self.pause() {
+        if self.samples.is_multiple_of(64) && self.samples > 0 && !self.pause() {
             return false;
         }
-        if self.samples % 16 == 0 {
+        if self.samples.is_multiple_of(16) {
             self.mark();
         }
         self.samples += 1;

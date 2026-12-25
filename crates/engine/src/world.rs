@@ -392,7 +392,7 @@ impl World {
 
     /// Whether an event lies inside one obstacle.
     pub fn inside_body(&self, body: usize, a: Event) -> bool {
-        self.parts.iter().any(|p| p.body as usize == body && p.holds(a, MARGIN))
+        self.parts.iter().any(|p| p.body == body && p.holds(a, MARGIN))
     }
 
     pub fn cost(&self, a: Event, b: Event) -> f64 {
@@ -685,7 +685,7 @@ mod tests {
             for k in 0..60 {
                 let motion = (k % 3 == 0).then(|| Motion::Velocity(Pt(v3(g.range(-9.0, 9.0), g.range(-9.0, 9.0), 0.0))));
                 let o = square(g.range(0.0, 90.0), g.range(0.0, 90.0), g.range(1.0, 9.0));
-                s.obstacles.push(Obstacle { outline: o, z: (dim == 3).then(|| [0.0, 25.0]), motion, ..Default::default() });
+                s.obstacles.push(Obstacle { outline: o, z: (dim == 3).then_some([0.0, 25.0]), motion, ..Default::default() });
             }
             let w = World::new(&s).unwrap();
             for _ in 0..4000 {

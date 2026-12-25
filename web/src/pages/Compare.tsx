@@ -8,7 +8,27 @@ import { Drop, NumberField, Segments, Select, Switch, Tick } from "../parts/cont
 import { Duels, Rows, spread, type Line, type Measure } from "../parts/Rows";
 import { quantile } from "../stats";
 import { save } from "../files";
-import { choose, chosen, colour, compare, compared, comparing, contest, early, endCompare, map, order, planners, race, say, slots, state, tables, use, type Table } from "../store";
+import {
+  choose,
+  chosen,
+  colour,
+  compare,
+  compared,
+  comparing,
+  contest,
+  early,
+  endCompare,
+  map,
+  order,
+  planners,
+  race,
+  say,
+  slots,
+  state,
+  tables,
+  use,
+  type Table,
+} from "../store";
 import { singled, stage } from "../view/Canvas";
 import { fixed, int, ms, num, t } from "../words";
 import { Race } from "./Race";
@@ -23,9 +43,14 @@ const measures: Measure<Run>[] = [
   { id: "first", label: () => t("Time to the first path"), of: (r) => r.counts.first_ms, log: true, say: ms },
   { id: "checks", label: () => t("Collision checks"), of: (r) => r.counts.checks, log: true, say: int },
   { id: "nodes", label: () => t("Nodes"), of: (r) => r.counts.nodes || null, log: true, say: int },
-  { id: "clearance", label: () => t("Clearance"), of: (r) => (r.cost === null ? null : r.verdict.clearance === null ? null : Math.max(0, r.verdict.clearance)), more: true, say: (x) => num(x, 3) },
+  {
+    id: "clearance",
+    label: () => t("Clearance"),
+    of: (r) => (r.cost === null ? null : r.verdict.clearance === null ? null : Math.max(0, r.verdict.clearance)),
+    more: true,
+    say: (x) => num(x, 3),
+  },
 ];
-
 
 export function Compare() {
   const s = use(stage);
@@ -90,14 +115,26 @@ function Setup() {
             const why = no(p.id, refused);
             const on = c.list.includes(p.id) && !why;
             return (
-              <Tick key={p.id} on={on} disabled={!!why} color={colour(p.id)} tip={t(p.idea)} hint={why ?? (early.has(p.id) ? t("earliest arrival") : undefined)} onChange={(v) => choose(p.id, v)}>
+              <Tick
+                key={p.id}
+                on={on}
+                disabled={!!why}
+                color={colour(p.id)}
+                tip={t(p.idea)}
+                hint={why ?? (early.has(p.id) ? t("earliest arrival") : undefined)}
+                onChange={(v) => choose(p.id, v)}
+              >
                 {p.name}
               </Tick>
             );
           })}
         </div>
         <div className="part grid grid-cols-2 gap-3">
-          {racing ? <NumberField label={t("Seed")} value={c.first} onChange={(x) => set({ first: x! })} min={0} whole /> : <NumberField label={t("Seeds")} value={c.seeds} onChange={(x) => set({ seeds: x! })} min={1} max={1000} whole step={10} />}
+          {racing ? (
+            <NumberField label={t("Seed")} value={c.first} onChange={(x) => set({ first: x! })} min={0} whole />
+          ) : (
+            <NumberField label={t("Seeds")} value={c.seeds} onChange={(x) => set({ seeds: x! })} min={1} max={1000} whole step={10} />
+          )}
           <NumberField label={t("Samples")} value={c.samples} onChange={(x) => set({ samples: x! })} min={1} max={5_000_000} whole step={500} />
         </div>
         <div className="mt-2">
@@ -150,11 +187,16 @@ function Report({ rows }: { rows: Table[] }) {
   const clouds = useMemo(
     () =>
       some.map((r) => {
-        const p = r.runs.filter((q) => q.cost !== null).map((q) => ({ x: Math.max(1e-3, q.counts.plan_ms + q.counts.post_ms), y: q.cost!, say: `#${q.settings.seed}`, pick: () => pick(q) }));
-        const mid = (k: "x" | "y") => quantile(p.map((q) => q[k]).sort((a, b) => a - b), 0.5);
+        const p = r.runs
+          .filter((q) => q.cost !== null)
+          .map((q) => ({ x: Math.max(1e-3, q.counts.plan_ms + q.counts.post_ms), y: q.cost!, say: `#${q.settings.seed}`, pick: () => pick(q) }));
+        const mid = (k: "x" | "y") =>
+          quantile(
+            p.map((q) => q[k]).sort((a, b) => a - b),
+            0.5,
+          );
         return { key: r.planner, name: name(r.planner), color: colour(r.planner), p, mid: p.length ? ([mid("x"), mid("y")] as [number, number]) : undefined };
       }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [rows, list],
   );
   const curves = useMemo(() => some.map((r) => progress(r, name(r.planner), x)).filter((c) => c.p.length), [rows, list, x]);
@@ -168,15 +210,47 @@ function Report({ rows }: { rows: Table[] }) {
       <div className="pane-head">
         <h2 className="flex-1 truncate">{stale ? t("Result for an earlier state of the map") : t("Result")}</h2>
         <Exports rows={some} name={name} file={m.name || "comparison"} />
-        <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Remove the result")} data-tip={t("Remove the result")} onClick={() => (endCompare(), tables.set([]))}>
+        <button
+          type="button"
+          className="btn btn-quiet btn-icon"
+          aria-label={t("Remove the result")}
+          data-tip={t("Remove the result")}
+          onClick={() => (endCompare(), tables.set([]))}
+        >
           <X />
         </button>
       </div>
       <div className="pane-body @container">
-        <Rows rows={table} by={by} seed={(r) => r.settings.seed} ok={(r) => r.verdict.ok} on={on} onKey={setOn} pick={pick} head={<Select label={t("Measure")} value={by.id} onChange={setWhat} options={measures.filter((q) => q.id !== "arrival" || (m.duration ?? 0) > 0).map((q) => ({ value: q.id, label: q.label(), hint: q.more ? t("more is better") : undefined }))} />} />
+        <Rows
+          rows={table}
+          by={by}
+          seed={(r) => r.settings.seed}
+          ok={(r) => r.verdict.ok}
+          on={on}
+          onKey={setOn}
+          pick={pick}
+          head={
+            <Select
+              label={t("Measure")}
+              value={by.id}
+              onChange={setWhat}
+              options={measures
+                .filter((q) => q.id !== "arrival" || (m.duration ?? 0) > 0)
+                .map((q) => ({ value: q.id, label: q.label(), hint: q.more ? t("more is better") : undefined }))}
+            />
+          }
+        />
         <div className="mt-6 grid gap-x-7 gap-y-6 @[640px]:grid-cols-2">
           <Figure title={t("What a better path costs")} note={t("Every run as a dot, the medians with their names. Down and to the left is better.")}>
-            <Scatter name={t("What a better path costs")} clouds={clouds} ax={{ label: "ms", log: true }} ay={{ label: cost }} on={on} onKey={(k) => k !== on && setOn(k)} line={undefined} />
+            <Scatter
+              name={t("What a better path costs")}
+              clouds={clouds}
+              ax={{ label: "ms", log: true }}
+              ay={{ label: cost }}
+              on={on}
+              onKey={(k) => k !== on && setOn(k)}
+              line={undefined}
+            />
           </Figure>
           <Figure
             title={t("Cost over the search")}
@@ -198,12 +272,38 @@ function Report({ rows }: { rows: Table[] }) {
               </div>
             }
           >
-            <Curves name={t("Cost over the search")} height={230 - 20 * Math.ceil(keys.length / 3)} curves={curves} ax={axis} ay={{ label: cost }} on={on} lines={line ? [{ y: line, label: t("best of all {0}", n5(line)) }] : []} />
+            <Curves
+              name={t("Cost over the search")}
+              height={230 - 20 * Math.ceil(keys.length / 3)}
+              curves={curves}
+              ax={axis}
+              ay={{ label: cost }}
+              on={on}
+              lines={line ? [{ y: line, label: t("best of all {0}", n5(line)) }] : []}
+            />
           </Figure>
           <Figure title={t("Share of runs with a path")} note={t("How likely a planner is to have a path by then.")} keys={keys} on={on} onKey={setOn}>
-            <Curves name={t("Share of runs with a path")} height={190} curves={share} ax={axis} ay={{ label: "%", from: 0, to: 104, say: (v) => num(v, 3) }} on={on} />
+            <Curves
+              name={t("Share of runs with a path")}
+              height={190}
+              curves={share}
+              ax={axis}
+              ay={{ label: "%", from: 0, to: 104, say: (v) => num(v, 3) }}
+              on={on}
+            />
           </Figure>
-          {some.length > 1 && <Duels rows={some.map((r) => ({ key: r.planner, name: name(r.planner), color: colour(r.planner), once: r.of === 1, seen: r.runs.map((x) => ({ seed: x.settings.seed, cost: x.verdict.ok ? x.cost : null })) }))} on={on} />}
+          {some.length > 1 && (
+            <Duels
+              rows={some.map((r) => ({
+                key: r.planner,
+                name: name(r.planner),
+                color: colour(r.planner),
+                once: r.of === 1,
+                seen: r.runs.map((x) => ({ seed: x.settings.seed, cost: x.verdict.ok ? x.cost : null })),
+              }))}
+              on={on}
+            />
+          )}
         </div>
       </div>
     </section>
@@ -240,9 +340,7 @@ function progress(r: Table, name: string, x: "ms" | "samples"): Curve {
 }
 
 function solved(r: Table, name: string, x: "ms" | "samples"): Curve {
-  const v = r.runs
-    .flatMap((q) => (q.gains[0] ? [Math.max(x === "ms" ? 1e-3 : 1, q.gains[0][x])] : []))
-    .sort((a, b) => a - b);
+  const v = r.runs.flatMap((q) => (q.gains[0] ? [Math.max(x === "ms" ? 1e-3 : 1, q.gains[0][x])] : [])).sort((a, b) => a - b);
   return { key: r.planner, name, color: colour(r.planner), step: true, p: v.map((a, i) => [a, ((i + 1) / r.runs.length) * 100]) };
 }
 
@@ -260,7 +358,20 @@ async function omplLog(rows: Table[], name: (id: string) => string, file: string
     setup: `${m.dim}D, ${m.obstacles.length} obstacles, ${m.obstacles.filter((o) => o.motion).length} moving`,
     planners: rows.map((r) => [
       name(r.planner),
-      r.runs.map(({ verdict: v, counts: c, cost, path, gains }) => ({ ok: v.ok, cost, length: v.length, clearance: v.clearance, plan_ms: c.plan_ms, post_ms: c.post_ms, first_ms: c.first_ms, samples: c.samples, nodes: c.nodes, checks: c.checks, segments: Math.max(0, path.length - 1), gains })),
+      r.runs.map(({ verdict: v, counts: c, cost, path, gains }) => ({
+        ok: v.ok,
+        cost,
+        length: v.length,
+        clearance: v.clearance,
+        plan_ms: c.plan_ms,
+        post_ms: c.post_ms,
+        first_ms: c.first_ms,
+        samples: c.samples,
+        nodes: c.nodes,
+        checks: c.checks,
+        segments: Math.max(0, path.length - 1),
+        gains,
+      })),
     ]),
   });
   save(`${file}.log`, text, "text/plain");
@@ -270,7 +381,13 @@ function Exports({ rows, name, file }: { rows: Table[]; name: (id: string) => st
   const line = (r: Table) => {
     const q = (m: Measure<Run>, p: number) => quantile(spread(r.runs, m), p);
     const [c, time, checks] = ["cost", "time", "checks"].map((k) => measures.find((q) => q.id === k)!) as [Measure<Run>, Measure<Run>, Measure<Run>];
-    return { name: name(r.planner), solved: `${r.runs.filter((x) => x.verdict.ok).length}/${r.runs.length}`, cost: [q(c, 0.5), q(c, 0.25), q(c, 0.75)], time: q(time, 0.5), checks: q(checks, 0.5) };
+    return {
+      name: name(r.planner),
+      solved: `${r.runs.filter((x) => x.verdict.ok).length}/${r.runs.length}`,
+      cost: [q(c, 0.5), q(c, 0.25), q(c, 0.75)],
+      time: q(time, 0.5),
+      checks: q(checks, 0.5),
+    };
   };
   const copy = async (s: string) => {
     try {
@@ -287,10 +404,53 @@ function Exports({ rows, name, file }: { rows: Table[]; name: (id: string) => st
       const c = `${fixed(r.cost[0]!, 2)} (${fixed(r.cost[1]!, 2)}--${fixed(r.cost[2]!, 2)})`;
       return r.cost[0] === min ? `\\textbf{${c}}` : c;
     };
-    return ["\\begin{tabular}{lrrrr}", "\\toprule", "Planner & Solved & Cost, median (quartiles) & Time (ms) & Checks \\\\", "\\midrule", ...all.map((r) => `${r.name.replace(/\*/g, "$^*$")} & ${r.solved} & ${cell(r)} & ${fixed(r.time, 2)} & ${int(r.checks)} \\\\`), "\\bottomrule", "\\end{tabular}", ""].join("\n");
+    return [
+      "\\begin{tabular}{lrrrr}",
+      "\\toprule",
+      "Planner & Solved & Cost, median (quartiles) & Time (ms) & Checks \\\\",
+      "\\midrule",
+      ...all.map((r) => `${r.name.replace(/\*/g, "$^*$")} & ${r.solved} & ${cell(r)} & ${fixed(r.time, 2)} & ${int(r.checks)} \\\\`),
+      "\\bottomrule",
+      "\\end{tabular}",
+      "",
+    ].join("\n");
   };
-  const markdown = () => ["| Planner | Solved | Cost, median (quartiles) | Time (ms) | Checks |", "|---|--:|--:|--:|--:|", ...rows.map(line).map((r) => `| ${r.name.replace(/\*/g, "\\*")} | ${r.solved} | ${fixed(r.cost[0]!, 2)} (${fixed(r.cost[1]!, 2)}–${fixed(r.cost[2]!, 2)}) | ${fixed(r.time, 2)} | ${int(r.checks)} |`), ""].join("\n");
-  const csv = () => ["planner,seed,solved,cost,length,clearance,first_ms,plan_ms,post_ms,samples,nodes,checks,hash", ...rows.flatMap((r) => r.runs.map((x) => [x.settings.planner, x.settings.seed, x.verdict.ok, x.cost ?? "", x.verdict.length, x.verdict.clearance ?? "", x.counts.first_ms ?? "", x.counts.plan_ms, x.counts.post_ms, x.counts.samples, x.counts.nodes, x.counts.checks, x.hash].join(","))), ""].join("\n");
+  const markdown = () =>
+    [
+      "| Planner | Solved | Cost, median (quartiles) | Time (ms) | Checks |",
+      "|---|--:|--:|--:|--:|",
+      ...rows
+        .map(line)
+        .map(
+          (r) =>
+            `| ${r.name.replace(/\*/g, "\\*")} | ${r.solved} | ${fixed(r.cost[0]!, 2)} (${fixed(r.cost[1]!, 2)}–${fixed(r.cost[2]!, 2)}) | ${fixed(r.time, 2)} | ${int(r.checks)} |`,
+        ),
+      "",
+    ].join("\n");
+  const csv = () =>
+    [
+      "planner,seed,solved,cost,length,clearance,first_ms,plan_ms,post_ms,samples,nodes,checks,hash",
+      ...rows.flatMap((r) =>
+        r.runs.map((x) =>
+          [
+            x.settings.planner,
+            x.settings.seed,
+            x.verdict.ok,
+            x.cost ?? "",
+            x.verdict.length,
+            x.verdict.clearance ?? "",
+            x.counts.first_ms ?? "",
+            x.counts.plan_ms,
+            x.counts.post_ms,
+            x.counts.samples,
+            x.counts.nodes,
+            x.counts.checks,
+            x.hash,
+          ].join(","),
+        ),
+      ),
+      "",
+    ].join("\n");
   return (
     <Drop
       end

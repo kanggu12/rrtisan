@@ -131,6 +131,6 @@ mod tests {
         // The first row is at the top.
         assert!(r[0].contains([6.0, 60.0 - 6.0]) && !r[0].contains([15.0, 60.0 - 15.0]));
         let a = crate::polygon::area(&r[1].outer);
-        assert!((a - 3.14159 * 225.0).abs() < 40.0 && r[1].outer.len() < 24, "{a} {}", r[1].outer.len());
+        assert!((a - std::f64::consts::PI * 225.0).abs() < 40.0 && r[1].outer.len() < 24, "{a} {}", r[1].outer.len());
     }
 }

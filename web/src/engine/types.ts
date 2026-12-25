@@ -50,7 +50,17 @@ export type Settings = {
 };
 export type Values = { step: number; gamma: number; reach: number; epsilon: number; cell: number; speed: number; pace: number };
 export type Info = { id: string; name: string; source: string; idea: string; flat: boolean; space: boolean; still: boolean; moving: boolean; uses: string[] };
-export type Verdict = { ok: boolean; fault: string; clearance: number | null; nearest: number | null; at: P4 | null; length: number; action: number | null; duration: number; top_speed: number };
+export type Verdict = {
+  ok: boolean;
+  fault: string;
+  clearance: number | null;
+  nearest: number | null;
+  at: P4 | null;
+  length: number;
+  action: number | null;
+  duration: number;
+  top_speed: number;
+};
 export type Run = {
   settings: Settings;
   values: Values;
@@ -65,7 +75,17 @@ export type Run = {
   note: string;
   hash: string;
 };
-export type Inspect = { values: Values; blocked: ("start" | "goal")[]; refused: Record<string, string>; moving: boolean; bodies: number; parts: number; edges: number; floor: number; open: { blocked: number; way: number; share: number } };
+export type Inspect = {
+  values: Values;
+  blocked: ("start" | "goal")[];
+  refused: Record<string, string>;
+  moving: boolean;
+  bodies: number;
+  parts: number;
+  edges: number;
+  floor: number;
+  open: { blocked: number; way: number; share: number };
+};
 // Mean wind ten metres up, where it blows to in degrees counterclockwise from the x axis, and its gusts.
 export type Wind = { speed: number; to: number; gusts: number; seed: number };
 export type Contact = { t: number; at: P3; obstacle: number | null; speed: number };
@@ -96,8 +116,30 @@ export type Flight = {
 
 // A flight in which the obstacles change their course, as crates/engine/src/planner/cycle.rs defines it.
 export type Drill = { how: "cycle" | "again" | "once"; every: number; change?: number; share: number; seed: number };
-export type Cycle = { t: number; ms: number; mend_ms: number; rest: number; changed: number[]; rewired: number; corners: number; kept: number; lost: number; from: "kept" | "new" | "old"; path: P4[] };
-export type Flown = { drill: Drill; settings: Settings; steps: Cycle[]; path: P4[]; cost: number; hindsight: number | null; verdict: Verdict; map: Map; hash: string };
+export type Cycle = {
+  t: number;
+  ms: number;
+  mend_ms: number;
+  rest: number;
+  changed: number[];
+  rewired: number;
+  corners: number;
+  kept: number;
+  lost: number;
+  from: "kept" | "new" | "old";
+  path: P4[];
+};
+export type Flown = {
+  drill: Drill;
+  settings: Settings;
+  steps: Cycle[];
+  path: P4[];
+  cost: number;
+  hindsight: number | null;
+  verdict: Verdict;
+  map: Map;
+  hash: string;
+};
 
 // The record of a run: numbers for the graphics card, in the order of trace.rs.
 export type Trace = {

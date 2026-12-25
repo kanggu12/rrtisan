@@ -5,7 +5,29 @@ import { Curves, Figure, type Curve } from "../parts/Chart";
 import { NumberField, Select, Tick } from "../parts/controls";
 import { Duels, Rows, type Line, type Measure } from "../parts/Rows";
 import { quantile } from "../stats";
-import { chooseWay, clock, defaultChange, drills, endFlights, flyAll, flying, gale, hue, map, planners, seen, showFlight, sorties, sortiesOf, state, trial, trialOf, use, ways, type Sortie } from "../store";
+import {
+  chooseWay,
+  clock,
+  defaultChange,
+  drills,
+  endFlights,
+  flyAll,
+  flying,
+  gale,
+  hue,
+  map,
+  planners,
+  seen,
+  showFlight,
+  sorties,
+  sortiesOf,
+  state,
+  trial,
+  trialOf,
+  use,
+  ways,
+  type Sortie,
+} from "../store";
 import { stage } from "../view/Canvas";
 import { fixed, ms, num, t } from "../words";
 import { Playback } from "./Playback";
@@ -14,7 +36,14 @@ import { Trials, WindReport, WindSetup } from "./Wind";
 
 export function useName() {
   const list = use(planners);
-  return (id: string) => (id === "contact" ? "Interval Rewiring" : id === "contact:again" ? "Contact Rewiring" : id === "contact:once" ? t("Without planning again") : (list.find((p) => p.id === id)?.name ?? id));
+  return (id: string) =>
+    id === "contact"
+      ? "Interval Rewiring"
+      : id === "contact:again"
+        ? "Contact Rewiring"
+        : id === "contact:once"
+          ? t("Without planning again")
+          : (list.find((p) => p.id === id)?.name ?? id);
 }
 const ideas: Record<string, string> = {
   contact: "Keeps its paths from cycle to cycle and rewires only the part that a change has reached. New paths compete with them.",
@@ -24,9 +53,24 @@ const ideas: Record<string, string> = {
 
 const worst = (s: Sortie) => Math.max(...s.flown.steps.slice(1).map((q) => q.ms), 0);
 const measures: Measure<Sortie>[] = [
-  { id: "over", label: () => t("Cost over hindsight"), of: (s) => (s.flown.verdict.ok && s.flown.hindsight ? (s.flown.cost / s.flown.hindsight - 1) * 100 : null), say: (x) => `${num(x, 3)} %` },
+  {
+    id: "over",
+    label: () => t("Cost over hindsight"),
+    of: (s) => (s.flown.verdict.ok && s.flown.hindsight ? (s.flown.cost / s.flown.hindsight - 1) * 100 : null),
+    say: (x) => `${num(x, 3)} %`,
+  },
   { id: "cost", label: () => t("Cost"), of: (s) => (s.flown.verdict.ok ? s.flown.cost : null), say: (x) => num(x, 5) },
-  { id: "ms", label: () => t("Planning time per cycle"), of: (s) => quantile(s.flown.steps.slice(1).map((q) => q.ms), 0.5) || null, log: true, say: ms },
+  {
+    id: "ms",
+    label: () => t("Planning time per cycle"),
+    of: (s) =>
+      quantile(
+        s.flown.steps.slice(1).map((q) => q.ms),
+        0.5,
+      ) || null,
+    log: true,
+    say: ms,
+  },
   { id: "worst", label: () => t("Longest cycle"), of: (s) => worst(s) || null, log: true, say: ms },
   { id: "near", label: () => t("Clearance"), of: (s) => s.flown.verdict.clearance, more: true, say: (x) => num(x, 3) },
 ];
@@ -41,7 +85,13 @@ export function FlightPage() {
   const [a, b, c] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
   useLayoutEffect(() => {
     if (!s) return;
-    const fit = () => s.insets({ l: (a.current?.offsetWidth ?? 0) + 24, r: has ? (b.current?.offsetWidth ?? 0) + 24 : 12, t: 60, b: c.current?.childElementCount ? c.current.offsetHeight + 24 : 12 });
+    const fit = () =>
+      s.insets({
+        l: (a.current?.offsetWidth ?? 0) + 24,
+        r: has ? (b.current?.offsetWidth ?? 0) + 24 : 12,
+        t: 60,
+        b: c.current?.childElementCount ? c.current.offsetHeight + 24 : 12,
+      });
     const o = new ResizeObserver(fit);
     [a, b, c].forEach((r) => r.current && o.observe(r.current));
     fit();
@@ -82,38 +132,79 @@ function Setup() {
     <section className="pane" aria-label={t("Planning again in flight")}>
       <Trials />
       <div className="pane-body">
-            <div className="-mx-4">
-              {ways
-                .filter((w) => !refused[w.planner])
-                .map((w) => (
-                  <Tick key={w.id} on={c.list.includes(w.id)} color={hue(w.id)} tip={t(ideas[w.id] ?? "Plans from nothing at every cycle.")} onChange={(on) => chooseWay(w.id, on)}>
-                    {name(w.id)}
-                  </Tick>
-                ))}
-            </div>
-            <div className="part grid grid-cols-2 gap-3">
-              <NumberField label={t("Cycle")} value={c.every} onChange={(x) => set({ every: x! })} min={0.02} max={1000} step={0.5} unit="s" tip={t("Time between two plans. At each one the vehicle learns how the obstacles move now.")} />
-              <NumberField label={t("Obstacles that turn")} value={Math.round(c.share * 100)} onChange={(x) => set({ share: x! / 100 })} min={0} max={100} step={10} unit="%" tip={t("Share of the moving obstacles that change their velocity at a cycle.")} />
-              <NumberField label={t("Change of velocity")} value={c.change} auto={defaultChange(m)} onChange={(x) => set({ change: x })} min={0} step={defaultChange(m) / 2} tip={t("The greatest one at a cycle.")} />
-              <NumberField label={t("Samples per cycle")} value={c.samples} onChange={(x) => set({ samples: x! })} min={1} max={1_000_000} whole step={500} />
-              <NumberField label={t("Flights")} value={c.seeds} onChange={(x) => set({ seeds: x! })} min={1} max={500} whole step={5} tip={t("Every flight has other changes, the same ones for every planner.")} />
-              <NumberField label={t("First seed")} value={c.first} onChange={(x) => set({ first: x! })} min={0} whole />
-            </div>
-      </div>
-        <div className="pane-foot">
-          {now ? (
-            <button type="button" className="btn relative flex-1 overflow-hidden" onClick={endFlights}>
-              <span className="absolute inset-y-0 left-0 bg-[var(--accent-soft)]" style={{ width: `${(now.done / now.of) * 100}%` }} />
-              <Square className="relative" />
-              <span className="relative">{t("Stop ({0} of {1})", now.done, now.of)}</span>
-            </button>
-          ) : (
-            <button type="button" className="btn btn-main flex-1" disabled={!some || !st?.ok || st.is.blocked.length > 0} onClick={() => void flyAll()}>
-              <Play />
-              {t("Fly")}
-            </button>
-          )}
+        <div className="-mx-4">
+          {ways
+            .filter((w) => !refused[w.planner])
+            .map((w) => (
+              <Tick
+                key={w.id}
+                on={c.list.includes(w.id)}
+                color={hue(w.id)}
+                tip={t(ideas[w.id] ?? "Plans from nothing at every cycle.")}
+                onChange={(on) => chooseWay(w.id, on)}
+              >
+                {name(w.id)}
+              </Tick>
+            ))}
         </div>
+        <div className="part grid grid-cols-2 gap-3">
+          <NumberField
+            label={t("Cycle")}
+            value={c.every}
+            onChange={(x) => set({ every: x! })}
+            min={0.02}
+            max={1000}
+            step={0.5}
+            unit="s"
+            tip={t("Time between two plans. At each one the vehicle learns how the obstacles move now.")}
+          />
+          <NumberField
+            label={t("Obstacles that turn")}
+            value={Math.round(c.share * 100)}
+            onChange={(x) => set({ share: x! / 100 })}
+            min={0}
+            max={100}
+            step={10}
+            unit="%"
+            tip={t("Share of the moving obstacles that change their velocity at a cycle.")}
+          />
+          <NumberField
+            label={t("Change of velocity")}
+            value={c.change}
+            auto={defaultChange(m)}
+            onChange={(x) => set({ change: x })}
+            min={0}
+            step={defaultChange(m) / 2}
+            tip={t("The greatest one at a cycle.")}
+          />
+          <NumberField label={t("Samples per cycle")} value={c.samples} onChange={(x) => set({ samples: x! })} min={1} max={1_000_000} whole step={500} />
+          <NumberField
+            label={t("Flights")}
+            value={c.seeds}
+            onChange={(x) => set({ seeds: x! })}
+            min={1}
+            max={500}
+            whole
+            step={5}
+            tip={t("Every flight has other changes, the same ones for every planner.")}
+          />
+          <NumberField label={t("First seed")} value={c.first} onChange={(x) => set({ first: x! })} min={0} whole />
+        </div>
+      </div>
+      <div className="pane-foot">
+        {now ? (
+          <button type="button" className="btn relative flex-1 overflow-hidden" onClick={endFlights}>
+            <span className="absolute inset-y-0 left-0 bg-[var(--accent-soft)]" style={{ width: `${(now.done / now.of) * 100}%` }} />
+            <Square className="relative" />
+            <span className="relative">{t("Stop ({0} of {1})", now.done, now.of)}</span>
+          </button>
+        ) : (
+          <button type="button" className="btn btn-main flex-1" disabled={!some || !st?.ok || st.is.blocked.length > 0} onClick={() => void flyAll()}>
+            <Play />
+            {t("Fly")}
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -146,19 +237,20 @@ function Report() {
   }));
   const times: Curve[] = useMemo(
     () =>
-      some.map((r) => {
-        const n = Math.max(...r.runs.map((q) => q.flown.steps.length));
-        const p: [number, number][] = [];
-        const band: [number, number, number][] = [];
-        for (let k = 1; k < n; k++) {
-          const v = r.runs.flatMap((q) => (q.flown.steps[k] ? [Math.max(1e-3, q.flown.steps[k]!.ms)] : []));
-          const x = r.runs[0]!.flown.steps[k]!.t;
-          p.push([x, quantile(v, 0.5)]);
-          band.push([x, quantile(v, 0.25), quantile(v, 0.75)]);
-        }
-        return { key: r.key, name: r.name, color: r.color, p, band };
-      }).filter((c) => c.p.length && c.key !== "contact:once"),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      some
+        .map((r) => {
+          const n = Math.max(...r.runs.map((q) => q.flown.steps.length));
+          const p: [number, number][] = [];
+          const band: [number, number, number][] = [];
+          for (let k = 1; k < n; k++) {
+            const v = r.runs.flatMap((q) => (q.flown.steps[k] ? [Math.max(1e-3, q.flown.steps[k]!.ms)] : []));
+            const x = r.runs[0]!.flown.steps[k]!.t;
+            p.push([x, quantile(v, 0.5)]);
+            band.push([x, quantile(v, 0.25), quantile(v, 0.75)]);
+          }
+          return { key: r.key, name: r.name, color: r.color, p, band };
+        })
+        .filter((c) => c.p.length && c.key !== "contact:once"),
     [rows],
   );
   const mended = same.find((x) => x.q.flown.drill.how === "cycle");
@@ -167,7 +259,13 @@ function Report() {
     <section className="pane" aria-label={t("Result")}>
       <div className="pane-head">
         <h2 className="flex-1 truncate">{of !== m ? t("Result for an earlier state of the map") : t("Result")}</h2>
-        <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Remove the result")} data-tip={t("Remove the result")} onClick={() => (endFlights(), sorties.set([]), seen.set(null))}>
+        <button
+          type="button"
+          className="btn btn-quiet btn-icon"
+          aria-label={t("Remove the result")}
+          data-tip={t("Remove the result")}
+          onClick={() => (endFlights(), sorties.set([]), seen.set(null))}
+        >
           <X />
         </button>
       </div>
@@ -181,16 +279,54 @@ function Report() {
           onKey={setKey}
           pick={(r) => void showFlight(r)}
           solved={t("arrived")}
-          head={<Select label={t("Measure")} value={what} onChange={setWhat} options={measures.map((q) => ({ value: q.id, label: q.label(), hint: q.more ? t("more is better") : undefined }))} />}
+          head={
+            <Select
+              label={t("Measure")}
+              value={what}
+              onChange={setWhat}
+              options={measures.map((q) => ({ value: q.id, label: q.label(), hint: q.more ? t("more is better") : undefined }))}
+            />
+          }
         />
         <div className="mt-6 grid gap-x-7 gap-y-6 @[640px]:grid-cols-2">
           {same.length > 0 && (
-            <Figure title={t("Cost of the whole way, flight {0}", one!.seed)} note={t("What has been flown and what is planned from there on. A step up is a change that made the way longer, a step down a better path.")} keys={plans} on={on} onKey={setKey}>
-              <Curves name={t("Cost of the whole way, flight {0}", one!.seed)} height={190} curves={plans} ax={axis} ay={{ label: t("action") }} on={on} at={at} onPick={(x) => clock.set(x)} lines={least ? [{ y: least, label: t("in hindsight {0}", num(least, 5)) }] : []} />
+            <Figure
+              title={t("Cost of the whole way, flight {0}", one!.seed)}
+              note={t("What has been flown and what is planned from there on. A step up is a change that made the way longer, a step down a better path.")}
+              keys={plans}
+              on={on}
+              onKey={setKey}
+            >
+              <Curves
+                name={t("Cost of the whole way, flight {0}", one!.seed)}
+                height={190}
+                curves={plans}
+                ax={axis}
+                ay={{ label: t("action") }}
+                on={on}
+                at={at}
+                onPick={(x) => clock.set(x)}
+                lines={least ? [{ y: least, label: t("in hindsight {0}", num(least, 5)) }] : []}
+              />
             </Figure>
           )}
-          <Figure title={t("Planning time")} note={t("Median of all flights at each cycle, with the middle half as a band.")} keys={keys.filter((k) => k.key !== "contact:once")} on={on} onKey={setKey}>
-            <Curves name={t("Planning time")} height={190} curves={times} ax={axis} ay={{ label: "ms", log: true }} on={on} at={at} onPick={(x) => clock.set(x)} />
+          <Figure
+            title={t("Planning time")}
+            note={t("Median of all flights at each cycle, with the middle half as a band.")}
+            keys={keys.filter((k) => k.key !== "contact:once")}
+            on={on}
+            onKey={setKey}
+          >
+            <Curves
+              name={t("Planning time")}
+              height={190}
+              curves={times}
+              ax={axis}
+              ay={{ label: "ms", log: true }}
+              on={on}
+              at={at}
+              onPick={(x) => clock.set(x)}
+            />
           </Figure>
           {mended && (
             <Figure
@@ -204,7 +340,18 @@ function Report() {
               <Bars of={mended.q} end={end} at={at} />
             </Figure>
           )}
-          {some.length > 1 && <Duels rows={some.map((r) => ({ key: r.key, name: r.name, color: r.color, once: false, seen: r.runs.map((q) => ({ seed: q.seed, cost: q.flown.verdict.ok ? q.flown.cost : null })) }))} on={on} />}
+          {some.length > 1 && (
+            <Duels
+              rows={some.map((r) => ({
+                key: r.key,
+                name: r.name,
+                color: r.color,
+                once: false,
+                seen: r.runs.map((q) => ({ seed: q.seed, cost: q.flown.verdict.ok ? q.flown.cost : null })),
+              }))}
+              on={on}
+            />
+          )}
         </div>
       </div>
     </section>
@@ -255,7 +402,12 @@ function Bars({ of, end, at }: { of: Sortie; end: number; at: number }) {
             </g>
           ))}
           {steps.map((s) => (
-            <g key={s.t} className="cursor-pointer" data-tip={`${fixed(s.t, 2)} s: ${t("{0} of {1} corners rewired", s.rewired, s.corners)}, ${ms(s.ms)}`} onClick={() => clock.set(s.t)}>
+            <g
+              key={s.t}
+              className="cursor-pointer"
+              data-tip={`${fixed(s.t, 2)} s: ${t("{0} of {1} corners rewired", s.rewired, s.corners)}, ${ms(s.ms)}`}
+              onClick={() => clock.set(s.t)}
+            >
               <rect x={x(s.t) - each / 2 - 1} y={top} width={each + 2} height={h - b - top} fill="transparent" />
               <rect x={x(s.t) - each / 2} y={y(s.corners)} width={each} height={y(0) - y(s.corners)} fill="var(--track)" />
               <rect x={x(s.t) - each / 2} y={y(s.rewired)} width={each} height={y(0) - y(s.rewired)} fill="var(--p1)" />

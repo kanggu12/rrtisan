@@ -7,8 +7,58 @@ import { Beam, Dots, Gems, Lines, Pad, shared, since } from "./marks";
 import { along, body, floor, moving, offset, plan, side, span } from "./shape";
 
 const themes = {
-  dark: { floor: "#1b1b1d", rim: "#4a4a4e", still: "#8b8d92", moving: "#4f86b8", edge: "#c9ccd2", moved: "#a8d2f5", tree: "#c9cdd6", twin: "#8fa3b5", fresh: "#ffffff", gold: "#f6b93b", spark: "#fff4d2", shine: 0.9, node: "#fff4d2", shade: "#5a3a00", glow: 0.42, case: "#0c0c0d", many: "#9a9ca2", bad: "#ff7468", good: "#79c9a0", ice: "#a6dcff", sky: "#ffffff", ground: "#5a5c63", sun: 2.1, fill: 1.35 },
-  light: { floor: "#f6f6f7", rim: "#a9abb0", still: "#c4c6cb", moving: "#7fb2de", edge: "#75787f", moved: "#2f6ea6", tree: "#4c5058", twin: "#6e8396", fresh: "#000000", gold: "#dc9200", spark: "#ffe08a", shine: 0, node: "#a86a00", shade: "#7a4a00", glow: 0.26, case: "#ffffff", many: "#85888f", bad: "#d33b30", good: "#1d8a57", ice: "#1773ad", sky: "#ffffff", ground: "#c9cbd1", sun: 1.9, fill: 1.9 },
+  dark: {
+    floor: "#1b1b1d",
+    rim: "#4a4a4e",
+    still: "#8b8d92",
+    moving: "#4f86b8",
+    edge: "#c9ccd2",
+    moved: "#a8d2f5",
+    tree: "#c9cdd6",
+    twin: "#8fa3b5",
+    fresh: "#ffffff",
+    gold: "#f6b93b",
+    spark: "#fff4d2",
+    shine: 0.9,
+    node: "#fff4d2",
+    shade: "#5a3a00",
+    glow: 0.42,
+    case: "#0c0c0d",
+    many: "#9a9ca2",
+    bad: "#ff7468",
+    good: "#79c9a0",
+    ice: "#a6dcff",
+    sky: "#ffffff",
+    ground: "#5a5c63",
+    sun: 2.1,
+    fill: 1.35,
+  },
+  light: {
+    floor: "#f6f6f7",
+    rim: "#a9abb0",
+    still: "#c4c6cb",
+    moving: "#7fb2de",
+    edge: "#75787f",
+    moved: "#2f6ea6",
+    tree: "#4c5058",
+    twin: "#6e8396",
+    fresh: "#000000",
+    gold: "#dc9200",
+    spark: "#ffe08a",
+    shine: 0,
+    node: "#a86a00",
+    shade: "#7a4a00",
+    glow: 0.26,
+    case: "#ffffff",
+    many: "#85888f",
+    bad: "#d33b30",
+    good: "#1d8a57",
+    ice: "#1773ad",
+    sky: "#ffffff",
+    ground: "#c9cbd1",
+    sun: 1.9,
+    fill: 1.9,
+  },
 } as const;
 
 export type Layers = { tree: boolean; samples: boolean; checks: boolean; tries: boolean; motion: boolean };
@@ -21,7 +71,14 @@ export type Radii = { room: boolean; step: boolean; search: boolean; region: boo
 export type Ring = { at: ArrayLike<number>; r: number; search?: boolean };
 export type Way = ArrayLike<number>[];
 type Hit = { x: number; y: number; ground: [number, number]; body: number | null; button: number; shift: boolean; ctrl: boolean; alt: boolean };
-export type Hands = { down?: (h: Hit) => boolean; move?: (h: Hit) => void; up?: (h: Hit) => void; hover?: (h: Hit) => void; twice?: (h: Hit) => void; cursor?: string };
+export type Hands = {
+  down?: (h: Hit) => boolean;
+  move?: (h: Hit) => void;
+  up?: (h: Hit) => void;
+  hover?: (h: Hit) => void;
+  twice?: (h: Hit) => void;
+  cursor?: string;
+};
 
 // A box of the window with a picture of its own: the same map, seen from the same place, with another tree and path.
 type Box = { x: number; y: number; w: number; h: number };
@@ -96,7 +153,12 @@ export class Stage {
   private into: Box | null = null;
 
   private map: Plan | null = null;
-  private edgeOf = { w: new THREE.Plane(new THREE.Vector3(1, 0, 0)), e: new THREE.Plane(new THREE.Vector3(-1, 0, 0)), s: new THREE.Plane(new THREE.Vector3(0, 1, 0)), n: new THREE.Plane(new THREE.Vector3(0, -1, 0)) };
+  private edgeOf = {
+    w: new THREE.Plane(new THREE.Vector3(1, 0, 0)),
+    e: new THREE.Plane(new THREE.Vector3(-1, 0, 0)),
+    s: new THREE.Plane(new THREE.Vector3(0, 1, 0)),
+    n: new THREE.Plane(new THREE.Vector3(0, -1, 0)),
+  };
   private solids: (THREE.Mesh | null)[] = [];
   private look: (typeof themes)["dark"] | (typeof themes)["light"] = themes.dark;
   private inset = { l: 0, r: 0, t: 0, b: 0 };
@@ -132,7 +194,31 @@ export class Stage {
     this.sun.shadow.bias = -0.0004;
     this.ground.receiveShadow = true;
     // Gold lies over everything else, and what comes later over what came before.
-    const order = [this.radii, this.steps, this.samples, this.twin, this.tree, this.tested, this.refused, this.tracks, this.many, this.tries, this.raw, this.region, this.rings, ...this.pads, this.stems, this.ghost, this.path, this.bends, this.ends, this.air, this.wrecks, this.here, this.crash];
+    const order = [
+      this.radii,
+      this.steps,
+      this.samples,
+      this.twin,
+      this.tree,
+      this.tested,
+      this.refused,
+      this.tracks,
+      this.many,
+      this.tries,
+      this.raw,
+      this.region,
+      this.rings,
+      ...this.pads,
+      this.stems,
+      this.ghost,
+      this.path,
+      this.bends,
+      this.ends,
+      this.air,
+      this.wrecks,
+      this.here,
+      this.crash,
+    ];
     order.forEach((o, i) => ((o.renderOrder = 10 + i), (o.visible = false)));
     this.marks.add(...order, this.craft);
     this.craft.visible = false;
@@ -266,11 +352,13 @@ export class Stage {
     const e = side(m) * 1e-6;
     shared.low.value.set(p[0]! - e, p[1]! - e, z - side(m));
     shared.high.value.set(p[2]! + e, p[3]! + e, (m.dim === 3 ? hi[2]! : 0) + side(m));
-    [this.edgeOf.w, this.edgeOf.e, this.edgeOf.s, this.edgeOf.n].forEach((q, i) => (q.constant = i === 0 ? -p[0]! : i === 1 ? p[2]! : i === 2 ? -p[1]! : p[3]!));
+    [this.edgeOf.w, this.edgeOf.e, this.edgeOf.s, this.edgeOf.n].forEach(
+      (q, i) => (q.constant = i === 0 ? -p[0]! : i === 1 ? p[2]! : i === 2 ? -p[1]! : p[3]!),
+    );
     for (const b of this.solids) {
       if (!b) continue;
       const k = b.material as THREE.MeshLambertMaterial;
-      if (!!k.clippingPlanes?.length !== (m.dim === 2)) (k.clippingPlanes = m.dim === 2 ? Object.values(this.edgeOf) : null), (k.needsUpdate = true);
+      if (!!k.clippingPlanes?.length !== (m.dim === 2)) ((k.clippingPlanes = m.dim === 2 ? Object.values(this.edgeOf) : null), (k.needsUpdate = true));
       (b.children[0] as Lines).set("boxed", m.dim === 2 ? 1 : 0);
     }
 
@@ -289,20 +377,26 @@ export class Stage {
     this.ends.fill(at, new Float32Array([STONES[0], 1, STONES[1], 2]));
     this.pads.forEach((p, i) => (p.position.set(...((i ? to : from).slice(0, 2) as [number, number]), z), (p.visible = true)));
     for (const d of [this.steps, this.radii, this.rings]) d.set("level", m.dim === 3 ? 1 : 0);
-    if (m.dim === 3) this.stems.chains([[from, [from[0]!, from[1]!, z]], [to, [to[0]!, to[1]!, z]]]);
+    if (m.dim === 3)
+      this.stems.chains([
+        [from, [from[0]!, from[1]!, z]],
+        [to, [to[0]!, to[1]!, z]],
+      ]);
     else this.stems.visible = false;
     // Vehicles behind each other share a line: the longest one of those that lie on each other is enough.
-    this.tracks.chains(lanes(
-      m.obstacles.flatMap((o) => {
-        if (!o.motion || !moving(m)) return [];
-        const q = plan(o);
-        const c = [0, 1].map((d) => (Math.min(...q.map((x) => x[d]!)) + Math.max(...q.map((x) => x[d]!))) / 2);
-        const h = m.dim === 3 ? (span(m, o)[0] + span(m, o)[1]) / 2 : 0;
-        const ts = "velocity" in o.motion ? [0, m.duration!] : [0, ...o.motion.path.map((k) => k.t).filter((t) => t > 0 && t < m.duration!), m.duration!];
-        return [ts.map((t) => offset(o.motion, t)).map((d) => [c[0]! + d[0], c[1]! + d[1], h + d[2]])];
-      }),
-      side(m) * 0.002,
-    ));
+    this.tracks.chains(
+      lanes(
+        m.obstacles.flatMap((o) => {
+          if (!o.motion || !moving(m)) return [];
+          const q = plan(o);
+          const c = [0, 1].map((d) => (Math.min(...q.map((x) => x[d]!)) + Math.max(...q.map((x) => x[d]!))) / 2);
+          const h = m.dim === 3 ? (span(m, o)[0] + span(m, o)[1]) / 2 : 0;
+          const ts = "velocity" in o.motion ? [0, m.duration!] : [0, ...o.motion.path.map((k) => k.t).filter((t) => t > 0 && t < m.duration!), m.duration!];
+          return [ts.map((t) => offset(o.motion, t)).map((d) => [c[0]! + d[0], c[1]! + d[1], h + d[2]])];
+        }),
+        side(m) * 0.002,
+      ),
+    );
     // Things near the time that is shown stand out within a tenth of the whole time.
     shared.fade.value = moving(m) ? m.duration! / 10 : 0;
     this.path.set("passed", moving(m) ? 0.55 : 0);
@@ -341,7 +435,10 @@ export class Stage {
     const m = this.map!;
     this.steps.visible = r.step && (playing || r.all) && has(this.steps);
     this.radii.visible = r.search && (playing || r.all) && has(this.radii);
-    this.rings.fill(new Float32Array(rings.flatMap((q) => [q.at[0]!, q.at[1]!, q.at[2] ?? 0, 0])), new Float32Array(rings.flatMap((q) => [0, q.r, q.search ? 1 : 0])));
+    this.rings.fill(
+      new Float32Array(rings.flatMap((q) => [q.at[0]!, q.at[1]!, q.at[2] ?? 0, 0])),
+      new Float32Array(rings.flatMap((q) => [0, q.r, q.search ? 1 : 0])),
+    );
     // Lines fade with their time; these belong to the one that is shown.
     // In space it would be cut to pieces by the bodies, so there it is drawn through them, and fainter.
     this.region.material.depthTest = m.dim === 2;
@@ -386,7 +483,7 @@ export class Stage {
     if (step > 0) this.steps.fill(from, born);
     else this.steps.fill(none);
     const r = new Float32Array((t.ringed.length / 2) * 3);
-    for (let i = 0; i < t.ringed.length / 2; i++) (r[i * 3] = t.ringed[i * 2]!), (r[i * 3 + 1] = t.ringed[i * 2 + 1]!);
+    for (let i = 0; i < t.ringed.length / 2; i++) ((r[i * 3] = t.ringed[i * 2]!), (r[i * 3 + 1] = t.ringed[i * 2 + 1]!));
     this.radii.fill(t.rings, r);
     this.draw();
   }
@@ -499,7 +596,10 @@ export class Stage {
       const like = { cap: false, fresh: 40, lift: 1e-5 };
       const tree = new Lines({ color: "#888", width: 1.05, alpha: 0.42, ...like });
       const twin = new Lines({ color: "#888", width: 1.05, alpha: 0.42, ...like });
-      const path = [new Beam({ width: 1.3, alpha: 0.6, behind: true }), new Beam({ width: 2.6, halo: 8, glow: 0.4, spark: 0.9, edge: 0.55, lift: 4e-5, least: 0.82 })];
+      const path = [
+        new Beam({ width: 1.3, alpha: 0.6, behind: true }),
+        new Beam({ width: 2.6, halo: 8, glow: 0.4, spark: 0.9, edge: 0.55, lift: 4e-5, least: 0.82 }),
+      ];
       this.grow(t, tree, twin);
       const own = [twin, tree, ...path];
       // Between the marks of the map itself, in the same order as those of a single picture.
@@ -536,9 +636,9 @@ export class Stage {
       // The circle around the map in the narrower direction of the free part of the window.
       const r = Math.hypot(x, y) / 2;
       const f = (this.eye.fov * Math.PI) / 360;
-      v.far = Math.max((r * 0.9) / Math.tan(f) / (h / this.h) , (r * 1.02) / Math.tan(f) / (w / this.h));
+      v.far = Math.max((r * 0.9) / Math.tan(f) / (h / this.h), (r * 1.02) / Math.tan(f) / (w / this.h));
       if (m.dim === 3) v.z += (hi[2]! - lo[2]!) * 0.2;
-      if (m.dim === 3) (v.turn = -0.62), (v.tilt = 0.72);
+      if (m.dim === 3) ((v.turn = -0.62), (v.tilt = 0.72));
     } else {
       // far is the number of units over the height of the window.
       const edge = this.into ? 20 : 48;

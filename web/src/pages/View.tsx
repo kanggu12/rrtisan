@@ -41,7 +41,13 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
         )}
       </Drop>
       <Radii className={key} />
-      <button type="button" className={key} aria-label={is ? t("From above") : t("In perspective")} data-tip={is ? t("From above") : t("In perspective")} onClick={() => (s?.setFree(!is), setFree(!is))}>
+      <button
+        type="button"
+        className={key}
+        aria-label={is ? t("From above") : t("In perspective")}
+        data-tip={is ? t("From above") : t("In perspective")}
+        onClick={() => (s?.setFree(!is), setFree(!is))}
+      >
         {is ? <Square /> : <Box />}
       </button>
       <button type="button" className={key} aria-label={t("Whole map")} data-tip={t("Whole map")} onClick={() => s?.fit()}>
@@ -109,7 +115,8 @@ function Radii({ className }: { className: string }) {
           )}
           {search && row("step", t("Step length"), uses.includes("step") && v ? num(v.step, 4) : "–", ring("var(--ink-2)"), !uses.includes("step"))}
           {search && row("search", t("Search radius"), last ? num(last, 4) : "–", ring("var(--accent)"), !uses.includes("gamma") && !uses.includes("reach"))}
-          {search && row("region", t("Where a better path can be"), "", <ellipse cx="8" cy="8" rx="7" ry="4.5" fill="none" stroke="var(--ink)" strokeWidth="1.4" />)}
+          {search &&
+            row("region", t("Where a better path can be"), "", <ellipse cx="8" cy="8" rx="7" ry="4.5" fill="none" stroke="var(--ink)" strokeWidth="1.4" />)}
           {page === "plan" && (
             <div className="mt-1 border-t border-line px-3 pt-2.5 pb-1.5">
               <Segments
@@ -117,7 +124,13 @@ function Radii({ className }: { className: string }) {
                 value={r.all ? "all" : "path"}
                 onChange={(x) => radii.set({ ...r, all: x === "all" })}
                 options={[
-                  { value: "path", label: t("Along the path"), tip: t("Step length and search radius only at the start, the goal and the nodes of the path. While the search is played, at the node that is being made.") },
+                  {
+                    value: "path",
+                    label: t("Along the path"),
+                    tip: t(
+                      "Step length and search radius only at the start, the goal and the nodes of the path. While the search is played, at the node that is being made.",
+                    ),
+                  },
                   { value: "all", label: t("At every node") },
                 ]}
               />

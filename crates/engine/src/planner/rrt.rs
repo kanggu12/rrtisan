@@ -147,7 +147,7 @@ fn one(c: &mut Ctx, k: Kind) {
     let goal = c.w.goal;
     let mut t = Tree::new(c, c.w.start, false);
     let mut end = NONE;
-    while c.next() {
+    while c.another() {
         // Once the goal is a node, going there again would only add copies of it.
         let to = if end == NONE && c.set.goal_bias > 0.0 && c.rng.unit() < c.set.goal_bias { goal } else { c.sample() };
         let Some((new, _)) = extend(c, &mut t, k, to) else {
@@ -209,7 +209,7 @@ pub fn grow(c: &mut Ctx, k: Kind, a: &mut Tree, b: &mut Tree) {
     // Pairs of nodes at the same event, one of each tree. Rewiring can make an old pair the best one.
     let mut joins: Vec<(u32, u32)> = Vec::new();
     let mut forward = true;
-    while c.next() {
+    while c.another() {
         let to = c.sample();
         let (t, o) = if forward { (&mut *a, &mut *b) } else { (&mut *b, &mut *a) };
         if let Some((new, _)) = extend(c, t, k, to) {
@@ -271,7 +271,7 @@ pub fn restart(c: &mut Ctx) -> Option<Vec<Event>> {
     let mut a = Tree::new(c, c.w.start, false);
     let mut b = Tree::new(c, c.w.goal, true);
     let mut forward = true;
-    while c.next() {
+    while c.another() {
         let to = c.sample();
         let (t, o) = if forward { (&mut a, &mut b) } else { (&mut b, &mut a) };
         if let Some((new, _)) = extend(c, t, CONNECT, to) {
@@ -308,9 +308,9 @@ pub fn earliest(c: &mut Ctx) {
     // Arrival that has to be beaten.
     let mut last = end * (1.0 + 1e-9);
     let mut forward = true;
-    while c.next() {
+    while c.another() {
         // A new root now and then, somewhere between the earliest possible arrival and the best one.
-        if c.samples % 8 == 0 {
+        if c.samples.is_multiple_of(8) {
             let t = c.rng.range(least, last.min(end));
             let e = Event { q: g.q, t };
             if c.probe.free_at(e) {

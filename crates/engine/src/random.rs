@@ -86,7 +86,7 @@ fn clutter(r: &mut Rng, n: usize, moving: f64) -> Scene {
     for (c, q) in places(r, n, 1000.0, 600.0, 0.42) {
         let k = 3 + r.below(6);
         let depth: Vec<f64> = (0..k).map(|_| if r.unit() < 0.22 { r.range(0.4, 0.6) } else { r.range(0.82, 1.0) }).collect();
-        let turn = r.range(0.0, 6.28);
+        let turn = r.range(0.0, std::f64::consts::TAU);
         let mut o = Obstacle { outline: ring(c, k, turn, |i| q * depth[i]), ..Default::default() };
         if r.unit() < moving {
             let a = r.range(0.0, std::f64::consts::TAU);
@@ -244,7 +244,7 @@ fn city(r: &mut Rng, n: usize, moving: f64) -> Scene {
                 let (p, q) = (bw * r.range(0.4, 0.6), bd * r.range(0.4, 0.6));
                 [[x, y], [x + bw, y], [x + bw, y + q], [x + p, y + q], [x + p, y + bd], [x, y + bd]].map(|p| p.map(round)).to_vec()
             }
-            1 => ring([x + bw / 2.0, y + bd / 2.0], 8, 0.3927, |_| bw.min(bd) * 0.52),
+            1 => ring([x + bw / 2.0, y + bd / 2.0], 8, std::f64::consts::FRAC_PI_8, |_| bw.min(bd) * 0.52),
             2 => block(x, y + bd * 0.12, bw, bd * 0.76),
             _ => block(x + bw * 0.08, y, bw * 0.84, bd),
         };

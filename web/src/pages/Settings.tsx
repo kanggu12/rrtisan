@@ -39,7 +39,9 @@ export function Settings() {
           label={t("Planner")}
           value={s.planner}
           onChange={(planner) => set({ planner })}
-          options={kinds.flatMap(([g, ids]) => ids.flatMap((id) => list.filter((p) => p.id === id).map((p) => ({ value: id, label: p.name, disabled: no(id, refused), group: t(g) }))))}
+          options={kinds.flatMap(([g, ids]) =>
+            ids.flatMap((id) => list.filter((p) => p.id === id).map((p) => ({ value: id, label: p.name, disabled: no(id, refused), group: t(g) }))),
+          )}
         />
         {now && (
           <p className="mt-2 text-xs text-ink-2">
@@ -48,22 +50,131 @@ export function Settings() {
         )}
 
         <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3">
-          {has("samples") && <NumberField label={t("Samples")} value={s.samples} onChange={(x) => set({ samples: x })} min={1} max={5_000_000} whole step={100} tip={t("The search ends after this many random points.")} />}
+          {has("samples") && (
+            <NumberField
+              label={t("Samples")}
+              value={s.samples}
+              onChange={(x) => set({ samples: x })}
+              min={1}
+              max={5_000_000}
+              whole
+              step={100}
+              tip={t("The search ends after this many random points.")}
+            />
+          )}
           {has("seed") && (
             <div data-tip={t("Equal seeds give equal runs, on every machine.")}>
               <NumberField label={t("Seed")} value={s.seed} onChange={(x) => set({ seed: x })} min={0} max={Number.MAX_SAFE_INTEGER} whole />
             </div>
           )}
-          {has("step") && <NumberField label={t("Step length")} value={s.step} auto={field.step} onChange={(step) => set({ step })} min={1e-9} tip={t("The greatest length of a new branch.")} />}
-          {has("reach") && <NumberField label={t("Greatest radius")} value={s.reach} auto={field.reach} onChange={(reach) => set({ reach })} min={1e-9} tip={t("A new node looks for neighbours no farther than this.")} />}
-          {has("gamma") && <NumberField label="γ" value={s.gamma} auto={field.gamma} onChange={(gamma) => set({ gamma })} min={1e-9} tip={t("The search radius shrinks as γ (log n / n)^(1/d). The value in grey is the least that keeps RRT* optimal, and a tenth more.")} />}
-          {has("depth") && <NumberField label={t("Ancestors")} value={s.depth} onChange={(x) => set({ depth: x })} min={0} max={1000} whole tip={t("How many generations of ancestors are tried as parents. 0 tries all.")} />}
-          {has("goal_bias") && <NumberField label={t("Goal bias")} value={+(s.goal_bias * 100).toFixed(4)} onChange={(x) => set({ goal_bias: x! / 100 })} min={0} max={100} step={1} unit="%" tip={t("Share of samples that are the goal itself.")} />}
-          {has("cell") && <NumberField label={t("Cell size")} value={s.cell} auto={field.cell} onChange={(cell) => set({ cell })} min={1e-9} tip={t("Distance of the points of the grid.")} />}
-          {has("speed") && <NumberField label={t("Speed")} value={s.speed} auto={field.speed} onChange={(speed) => set({ speed })} min={1e-9} tip={t("Speed of the vehicle on the grid.")} />}
-          {has("per_batch") && <NumberField label={t("Samples per batch")} value={s.per_batch} onChange={(x) => set({ per_batch: x })} min={1} max={1_000_000} whole step={50} tip={t("The search starts over with every batch and uses what it knows.")} />}
-          {has("batch") && <NumberField label={t("Candidates")} value={s.batch} onChange={(x) => set({ batch: x })} min={1} max={256} whole tip={t("Paths per round, of which the most promising is pulled tight.")} />}
-          {has("edges") && <NumberField label={t("Beside edges")} value={+(s.edges * 100).toFixed(4)} onChange={(x) => set({ edges: x! / 100 })} min={0} max={100} step={10} unit="%" tip={t("Share of the restarts that sample beside the edges at which a better path can bend.")} />}
+          {has("step") && (
+            <NumberField
+              label={t("Step length")}
+              value={s.step}
+              auto={field.step}
+              onChange={(step) => set({ step })}
+              min={1e-9}
+              tip={t("The greatest length of a new branch.")}
+            />
+          )}
+          {has("reach") && (
+            <NumberField
+              label={t("Greatest radius")}
+              value={s.reach}
+              auto={field.reach}
+              onChange={(reach) => set({ reach })}
+              min={1e-9}
+              tip={t("A new node looks for neighbours no farther than this.")}
+            />
+          )}
+          {has("gamma") && (
+            <NumberField
+              label="γ"
+              value={s.gamma}
+              auto={field.gamma}
+              onChange={(gamma) => set({ gamma })}
+              min={1e-9}
+              tip={t("The search radius shrinks as γ (log n / n)^(1/d). The value in grey is the least that keeps RRT* optimal, and a tenth more.")}
+            />
+          )}
+          {has("depth") && (
+            <NumberField
+              label={t("Ancestors")}
+              value={s.depth}
+              onChange={(x) => set({ depth: x })}
+              min={0}
+              max={1000}
+              whole
+              tip={t("How many generations of ancestors are tried as parents. 0 tries all.")}
+            />
+          )}
+          {has("goal_bias") && (
+            <NumberField
+              label={t("Goal bias")}
+              value={+(s.goal_bias * 100).toFixed(4)}
+              onChange={(x) => set({ goal_bias: x! / 100 })}
+              min={0}
+              max={100}
+              step={1}
+              unit="%"
+              tip={t("Share of samples that are the goal itself.")}
+            />
+          )}
+          {has("cell") && (
+            <NumberField
+              label={t("Cell size")}
+              value={s.cell}
+              auto={field.cell}
+              onChange={(cell) => set({ cell })}
+              min={1e-9}
+              tip={t("Distance of the points of the grid.")}
+            />
+          )}
+          {has("speed") && (
+            <NumberField
+              label={t("Speed")}
+              value={s.speed}
+              auto={field.speed}
+              onChange={(speed) => set({ speed })}
+              min={1e-9}
+              tip={t("Speed of the vehicle on the grid.")}
+            />
+          )}
+          {has("per_batch") && (
+            <NumberField
+              label={t("Samples per batch")}
+              value={s.per_batch}
+              onChange={(x) => set({ per_batch: x })}
+              min={1}
+              max={1_000_000}
+              whole
+              step={50}
+              tip={t("The search starts over with every batch and uses what it knows.")}
+            />
+          )}
+          {has("batch") && (
+            <NumberField
+              label={t("Candidates")}
+              value={s.batch}
+              onChange={(x) => set({ batch: x })}
+              min={1}
+              max={256}
+              whole
+              tip={t("Paths per round, of which the most promising is pulled tight.")}
+            />
+          )}
+          {has("edges") && (
+            <NumberField
+              label={t("Beside edges")}
+              value={+(s.edges * 100).toFixed(4)}
+              onChange={(x) => set({ edges: x! / 100 })}
+              min={0}
+              max={100}
+              step={10}
+              unit="%"
+              tip={t("Share of the restarts that sample beside the edges at which a better path can bend.")}
+            />
+          )}
         </div>
         {has("ranking") && (
           <div className="mt-3">
@@ -85,8 +196,17 @@ export function Settings() {
         <div className="mt-2">
           {has("stop_at_goal") && <Switch label={t("Stop at the first path")} on={s.stop_at_goal} onChange={(x) => set({ stop_at_goal: x })} />}
           {has("skip_blocked") && <Switch label={t("Skip samples inside obstacles")} on={s.skip_blocked} onChange={(x) => set({ skip_blocked: x })} />}
-          {has("informed") && s.planner !== "informed-rrt-star" && <Switch label={t("Sample only where a shorter path fits")} on={s.informed} onChange={(x) => set({ informed: x })} />}
-          {has("prove") && <Switch label={t("Prove that no path is better")} on={s.prove} onChange={(x) => set({ prove: x })} tip={t("Checks every order in which a path can touch the obstacles. This may take minutes on large maps.")} />}
+          {has("informed") && s.planner !== "informed-rrt-star" && (
+            <Switch label={t("Sample only where a shorter path fits")} on={s.informed} onChange={(x) => set({ informed: x })} />
+          )}
+          {has("prove") && (
+            <Switch
+              label={t("Prove that no path is better")}
+              on={s.prove}
+              onChange={(x) => set({ prove: x })}
+              tip={t("Checks every order in which a path can touch the obstacles. This may take minutes on large maps.")}
+            />
+          )}
         </div>
 
         {s.planner !== "contact" && (
@@ -116,7 +236,16 @@ export function Settings() {
                     { value: "fine", label: t("Fine"), tip: t("Repeats also after every new corner.") },
                   ]}
                 />
-                {s.post !== "shortcut" && <NumberField label="ε" value={s.epsilon} auto={field.epsilon} onChange={(epsilon) => set({ epsilon })} min={1e-9} tip={t("Triangles lower than this are left alone.")} />}
+                {s.post !== "shortcut" && (
+                  <NumberField
+                    label="ε"
+                    value={s.epsilon}
+                    auto={field.epsilon}
+                    onChange={(epsilon) => set({ epsilon })}
+                    min={1e-9}
+                    tip={t("Triangles lower than this are left alone.")}
+                  />
+                )}
               </div>
             )}
           </div>
@@ -125,7 +254,13 @@ export function Settings() {
       <div className="pane-foot flex-col !gap-2">
         {(why || (st && !st.ok) || (st?.ok && st.is.blocked.length > 0)) && (
           <p className="text-xs text-bad">
-            {st && !st.ok ? t(st.fault) : why ? t(why) : st?.ok && st.is.blocked.includes("start") ? t("The start lies inside an obstacle.") : t("The goal lies inside an obstacle.")}
+            {st && !st.ok
+              ? t(st.fault)
+              : why
+                ? t(why)
+                : st?.ok && st.is.blocked.includes("start")
+                  ? t("The start lies inside an obstacle.")
+                  : t("The goal lies inside an obstacle.")}
           </p>
         )}
         <div className="flex gap-2">
@@ -134,7 +269,14 @@ export function Settings() {
               <div className="w-[88px]" data-tip={t("Runs with seeds that follow each other. All paths are drawn, the best in gold.")}>
                 <NumberField value={n} onChange={(x) => repeat.set(x!)} min={1} max={500} whole unit={t("runs")} />
               </div>
-              <button type="button" className="btn btn-icon" aria-label={t("Another seed")} data-tip={t("Another seed")} onClick={() => (set({ seed: s.seed + Math.max(1, n) }), void plan())} disabled={!!w || !st?.ok || !!why}>
+              <button
+                type="button"
+                className="btn btn-icon"
+                aria-label={t("Another seed")}
+                data-tip={t("Another seed")}
+                onClick={() => (set({ seed: s.seed + Math.max(1, n) }), void plan())}
+                disabled={!!w || !st?.ok || !!why}
+              >
                 <Shuffle />
               </button>
             </>

@@ -58,8 +58,32 @@ theme.on(() => {
 
 export const empty = (dim: 2 | 3): Map =>
   dim === 2
-    ? { format: "rrtmap", version: 1, dim, area: [[0, 0], [1000, 600]], vehicle: { radius: 0, margin: 0, speed: 200, accel: 400 }, start: [80, 300], goal: [920, 300], obstacles: [] }
-    : { format: "rrtmap", version: 1, dim, area: [[0, 0, 0], [200, 120, 60]], vehicle: { margin: 0, radius: 1, speed: 15, accel: 20 }, start: [12, 60, 10], goal: [188, 60, 10], obstacles: [] };
+    ? {
+        format: "rrtmap",
+        version: 1,
+        dim,
+        area: [
+          [0, 0],
+          [1000, 600],
+        ],
+        vehicle: { radius: 0, margin: 0, speed: 200, accel: 400 },
+        start: [80, 300],
+        goal: [920, 300],
+        obstacles: [],
+      }
+    : {
+        format: "rrtmap",
+        version: 1,
+        dim,
+        area: [
+          [0, 0, 0],
+          [200, 120, 60],
+        ],
+        vehicle: { margin: 0, radius: 1, speed: 15, accel: 20 },
+        start: [12, 60, 10],
+        goal: [188, 60, 10],
+        obstacles: [],
+      };
 
 export const map = cell<Map>(empty(2));
 export const picked = cell<readonly number[]>([]);
@@ -181,7 +205,8 @@ export const stop = () => stopper?.abort();
 
 // The wind in which paths are flown. Another one flies the shown paths again.
 export const wind = kept<Wind>("wind", { speed: 0, to: 45, gusts: 1, seed: 1 });
-const fly = async (m: Map, path: P4[], w = wind.get(), brief = false) => (await ask<{ flight: Flight | null }>({ op: "fly", map: m, path, wind: w, brief })).flight ?? undefined;
+const fly = async (m: Map, path: P4[], w = wind.get(), brief = false) =>
+  (await ask<{ flight: Flight | null }>({ op: "fly", map: m, path, wind: w, brief })).flight ?? undefined;
 let blown = 0;
 wind.on(() => {
   const mine = ++blown;
@@ -254,7 +279,11 @@ export async function plan() {
   }
 }
 
-export const usesSeed = (id: string) => planners.get().find((p) => p.id === id)?.uses.includes("seed") ?? true;
+export const usesSeed = (id: string) =>
+  planners
+    .get()
+    .find((p) => p.id === id)
+    ?.uses.includes("seed") ?? true;
 
 // Shows a run with its record and its flight, both of which can be had again from its settings.
 function put(d: Done, x: Partial<Done>) {
@@ -320,7 +349,21 @@ map.on(() => mode.get() === "map" && live.get() && void follow());
 // The order in which planners are listed everywhere, by kind.
 export const kinds: [string, string[]][] = [
   ["Tight paths", ["contact"]],
-  ["Trees", ["rrt", "rrt-connect", "tri-rrt", "tri-rrt-connect", "rrt-star", "rrt-star-connect", "quick-rrt-star", "quick-rrt-star-connect", "informed-rrt-star", "bit-star"]],
+  [
+    "Trees",
+    [
+      "rrt",
+      "rrt-connect",
+      "tri-rrt",
+      "tri-rrt-connect",
+      "rrt-star",
+      "rrt-star-connect",
+      "quick-rrt-star",
+      "quick-rrt-star-connect",
+      "informed-rrt-star",
+      "bit-star",
+    ],
+  ],
   ["Trees in space-time", ["st-rrt-star"]],
   ["Graphs and grids", ["visibility-graph", "a-star", "theta-star", "sipp"]],
 ];
@@ -330,7 +373,13 @@ export const early = new Set(["st-rrt-star", "sipp"]);
 
 // A planner keeps its colour for as long as it is chosen; more than six at once cannot be told apart by colour, so
 // the others are grey and carry their names.
-export const slots = kept<Record<string, number>>("slots", { contact: 1, "informed-rrt-star": 2, "quick-rrt-star-connect": 3, "tri-rrt-connect": 4, "rrt-connect": 5 });
+export const slots = kept<Record<string, number>>("slots", {
+  contact: 1,
+  "informed-rrt-star": 2,
+  "quick-rrt-star-connect": 3,
+  "tri-rrt-connect": 4,
+  "rrt-connect": 5,
+});
 export const colour = (id: string) => (slots.get()[id] ? `var(--p${slots.get()[id]})` : "var(--ink-3)");
 export function choose(id: string, on: boolean) {
   const c = chosen.get();
@@ -377,14 +426,27 @@ export async function race() {
       // Short runs are timed many times: the first ones pay for memory and caches, and the clock of a browser moves
       // in steps of a tenth of a millisecond, which only a mean can see between.
       const all: Run[] = [];
-      for (let sum = 0; all.length < 24 && sum < 60; sum += took(all[all.length - 1]!)) all.push((await ask<{ run: Run }>({ op: "run", map: of, settings: set }, { signal: mine.signal })).run);
+      for (let sum = 0; all.length < 24 && sum < 60; sum += took(all[all.length - 1]!))
+        all.push((await ask<{ run: Run }>({ op: "run", map: of, settings: set }, { signal: mine.signal })).run);
       const run = middling(all);
       // A limit of time would end the slower run with a record earlier; its samples end it at the same point.
       const again = set.time_ms ? { ...set, time_ms: undefined, samples: run.counts.samples } : set;
       const t = (await ask({ op: "run", map: of, settings: again, trace: true }, { signal: mine.signal })).trace!;
       // Only what a race shows is kept: the checks of ten planners would fill the memory.
       const none = new Float32Array(0);
-      const trace: Trace = { ...t, ends: t.ends.slice(), life: t.life.slice(), points: t.points.slice(), clocked: none, samples: none, sampled: none, checks: none, checked: none, rings: none, ringed: none };
+      const trace: Trace = {
+        ...t,
+        ends: t.ends.slice(),
+        life: t.life.slice(),
+        points: t.points.slice(),
+        clocked: none,
+        samples: none,
+        sampled: none,
+        checks: none,
+        checked: none,
+        rings: none,
+        ringed: none,
+      };
       got.push({ planner, run, trace, clock: clocked(t, run.gains, took(run)) });
       racers.set([...got]);
       comparing.set({ done: got.length, of: list.length });
@@ -403,7 +465,13 @@ export async function race() {
 // ---- many runs of each planner
 
 export type Table = { planner: string; runs: Run[]; of: number };
-export const chosen = kept<{ list: string[]; seeds: number; samples: number; all: boolean; first: number }>("compare", { list: ["rrt-connect", "tri-rrt-connect", "quick-rrt-star-connect", "informed-rrt-star", "contact"], seeds: 30, samples: 2000, all: true, first: 1 });
+export const chosen = kept<{ list: string[]; seeds: number; samples: number; all: boolean; first: number }>("compare", {
+  list: ["rrt-connect", "tri-rrt-connect", "quick-rrt-star-connect", "informed-rrt-star", "contact"],
+  seeds: 30,
+  samples: 2000,
+  all: true,
+  first: 1,
+});
 export const tables = cell<Table[]>([]);
 export const compared = cell<Map | null>(null);
 export const comparing = cell<{ done: number; of: number } | null>(null);
@@ -433,7 +501,14 @@ export async function compare() {
   };
   const lane = async () => {
     for (let j = jobs.shift(); j; j = jobs.shift()) {
-      const { run } = await ask<{ run: Run }>({ op: "run", map: of, settings: { ...settings.get(), planner: j.r.planner, seed: j.seed, samples: c.samples, stop_at_goal: !c.all, prove: false, threads: 1 } }, { signal: mine.signal });
+      const { run } = await ask<{ run: Run }>(
+        {
+          op: "run",
+          map: of,
+          settings: { ...settings.get(), planner: j.r.planner, seed: j.seed, samples: c.samples, stop_at_goal: !c.all, prove: false, threads: 1 },
+        },
+        { signal: mine.signal },
+      );
       j.r.runs.push(run);
       done++;
       if (performance.now() - drawn > 120) {
@@ -465,7 +540,24 @@ export const ways: { id: string; planner: string; how: Drill["how"] }[] = [
   { id: "contact:once", planner: "contact", how: "once" },
   ...order.filter((id) => id !== "contact").map((id) => ({ id, planner: id, how: "again" as const })),
 ];
-export const drills = kept<{ list: string[]; every: number; change?: number; share: number; seeds: number; samples: number; first: number; slots: Record<string, number> }>("drills", { list: ["contact", "contact:again", "quick-rrt-star-connect", "rrt-connect"], every: 1, share: 0.3, seeds: 20, samples: 1000, first: 1, slots: { contact: 1, "contact:again": 2, "quick-rrt-star-connect": 3, "rrt-connect": 5 } });
+export const drills = kept<{
+  list: string[];
+  every: number;
+  change?: number;
+  share: number;
+  seeds: number;
+  samples: number;
+  first: number;
+  slots: Record<string, number>;
+}>("drills", {
+  list: ["contact", "contact:again", "quick-rrt-star-connect", "rrt-connect"],
+  every: 1,
+  share: 0.3,
+  seeds: 20,
+  samples: 1000,
+  first: 1,
+  slots: { contact: 1, "contact:again": 2, "quick-rrt-star-connect": 3, "rrt-connect": 5 },
+});
 export const hue = (id: string) => (drills.get().slots[id] ? `var(--p${drills.get().slots[id]})` : "var(--ink-3)");
 export function chooseWay(id: string, on: boolean) {
   const c = drills.get();
@@ -503,7 +595,12 @@ export async function flyAll() {
   const lane = async () => {
     for (let j = jobs.shift(); j; j = jobs.shift()) {
       const { flown } = await ask<{ flown: Flown }>(
-        { op: "drill", map: of, settings: { ...settings.get(), planner: j.r.w.planner, seed: j.seed, samples: c.samples, stop_at_goal: true, post: "none", prove: false, threads: 1 }, drill: { how: j.r.w.how, every: c.every, change: c.change, share: c.share, seed: j.seed } },
+        {
+          op: "drill",
+          map: of,
+          settings: { ...settings.get(), planner: j.r.w.planner, seed: j.seed, samples: c.samples, stop_at_goal: true, post: "none", prove: false, threads: 1 },
+          drill: { how: j.r.w.how, every: c.every, change: c.change, share: c.share, seed: j.seed },
+        },
         { signal: mine.signal },
       );
       const one = { way: j.r.way, seed: j.seed, flown };
@@ -511,7 +608,7 @@ export async function flyAll() {
       done++;
       // The first flight that is done is the one to look at.
       if (!seen.get()) void showFlight(one);
-      if (performance.now() - drawn > 120) (drawn = performance.now()), draw();
+      if (performance.now() - drawn > 120) ((drawn = performance.now()), draw());
     }
   };
   try {
@@ -546,7 +643,12 @@ export async function showFlight(s: Sortie) {
 export const trial = kept<{ what: "again" | "wind" }>("trial", { what: "again" });
 // Without moving obstacles there is nothing to plan again for, and only the wind is left.
 export const trialOf = (m: Map) => ((m.duration ?? 0) > 0 ? trial.get().what : "wind");
-export const storm = kept<{ most?: number; steps: number; flights: number; gusts: number; samples: number }>("storm", { steps: 7, flights: 16, gusts: 1, samples: 2000 });
+export const storm = kept<{ most?: number; steps: number; flights: number; gusts: number; samples: number }>("storm", {
+  steps: 7,
+  flights: 16,
+  gusts: 1,
+  samples: 2000,
+});
 export type Blown = { planner: string; seed: number; wind: Wind; path: P4[]; flight: Flight };
 export type Gale = { of: Map; speeds: number[]; rows: { planner: string; tried: number; paths: number; runs: Blown[] }[]; each: number };
 // The strongest wind: a fresh breeze over ground, and a part of the top speed on maps without a height.
@@ -588,7 +690,10 @@ export async function blow() {
   const lane = async () => {
     for (let j = jobs.shift(); j; j = jobs.shift()) {
       const { r, seed } = j;
-      const { run } = await ask<{ run: Run }>({ op: "run", map: of, settings: { ...settings.get(), planner: r.planner, seed, samples: c.samples, prove: false, threads: 1 } }, { signal: mine.signal });
+      const { run } = await ask<{ run: Run }>(
+        { op: "run", map: of, settings: { ...settings.get(), planner: r.planner, seed, samples: c.samples, prove: false, threads: 1 } },
+        { signal: mine.signal },
+      );
       if (run.path.length > 1) r.paths++;
       for (const speed of speeds) {
         const w = { speed, to: around(seed), gusts: c.gusts, seed };
@@ -600,7 +705,7 @@ export async function blow() {
       }
       r.tried++;
       if (!held.get() && r.runs.length) void hold(r.runs.find((b) => b.wind.speed === gust.get()) ?? r.runs[0]!);
-      if (performance.now() - drawn > 150) (drawn = performance.now()), draw();
+      if (performance.now() - drawn > 150) ((drawn = performance.now()), draw());
     }
   };
   try {
@@ -646,6 +751,12 @@ export type Note = { id: number; text: string; bad: boolean };
 export const notes = cell<Note[]>([]);
 export function say(text: string, bad = false) {
   const id = ++ids;
-  notes.set([...notes.get().filter((n) => n.text !== t(text)).slice(-2), { id, text: t(text), bad }]);
+  notes.set([
+    ...notes
+      .get()
+      .filter((n) => n.text !== t(text))
+      .slice(-2),
+    { id, text: t(text), bad },
+  ]);
   setTimeout(() => notes.set(notes.get().filter((n) => n.id !== id)), bad ? 9000 : 3500);
 }

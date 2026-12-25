@@ -56,15 +56,28 @@ export function Random({ onClose }: { onClose: () => void }) {
       }
     >
       <div className="grid gap-3">
-        <Select label={t("Kind")} value={r.kind} onChange={(kind) => set({ kind })} options={kinds.map((k) => ({ value: k.value, label: t(k.label), hint: k.hint }))} />
+        <Select
+          label={t("Kind")}
+          value={r.kind}
+          onChange={(kind) => set({ kind })}
+          options={kinds.map((k) => ({ value: k.value, label: t(k.label), hint: k.hint }))}
+        />
         <div className="grid grid-cols-2 gap-3">
           <NumberField label={t("Obstacles")} value={r.count} onChange={(x) => set({ count: x! })} min={4} max={5000} step={10} whole />
-          {kinds.find((k) => k.value === r.kind)?.moves && <NumberField label={t("Of them moving")} unit="%" value={r.moving} onChange={(x) => set({ moving: x! })} min={0} max={100} step={5} whole />}
+          {kinds.find((k) => k.value === r.kind)?.moves && (
+            <NumberField label={t("Of them moving")} unit="%" value={r.moving} onChange={(x) => set({ moving: x! })} min={0} max={100} step={5} whole />
+          )}
           <div className="flex items-end gap-2">
             <div className="flex-1">
               <NumberField label={t("Seed")} value={r.seed} onChange={(x) => set({ seed: x! })} min={0} max={4294967295} whole />
             </div>
-            <button type="button" className="btn btn-icon" aria-label={t("Another seed")} data-tip={t("Another seed")} onClick={() => set({ seed: r.seed + 1 })}>
+            <button
+              type="button"
+              className="btn btn-icon"
+              aria-label={t("Another seed")}
+              data-tip={t("Another seed")}
+              onClick={() => set({ seed: r.seed + 1 })}
+            >
               <Shuffle />
             </button>
           </div>

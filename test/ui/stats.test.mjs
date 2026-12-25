@@ -29,7 +29,15 @@ test("an axis has two ticks at least", () => {
 // ---- the clock of a race
 const { clocked, columns, lapOf, latest, middling, placed, reached, timed } = await import("../../web/src/race.ts");
 // Ten moments; the record says that each took 2 ms, the run without a record had its path after 5 ms and ended at 8.
-const record = { moments: 10, paths: [[0, 3, 5, 100, 0], [3, 3, 7, 0, 2], [6, 3, 8, 90, 0]], clocked: Float32Array.from([...Array(11)].flatMap((_, i) => [i, i * 2, Math.min(i, 9)])) };
+const record = {
+  moments: 10,
+  paths: [
+    [0, 3, 5, 100, 0],
+    [3, 3, 7, 0, 2],
+    [6, 3, 8, 90, 0],
+  ],
+  clocked: Float32Array.from([...Array(11)].flatMap((_, i) => [i, i * 2, Math.min(i, 9)])),
+};
 test("a record is laid over the times of the run without one", () => {
   const c = clocked(record, [{ ms: 5 }, { ms: 6 }], 8);
   const at = (m) => c.find((t) => t[0] === m)[1];
@@ -68,7 +76,10 @@ test("a planner without samples or gains still has a clock", () => {
   assert.equal(reached(c, 0, "samples"), Infinity);
 });
 test("the bar goes from the first path to the last end, and back", () => {
-  const span = lapOf([{ first: 0.4, end: 3 }, { first: null, end: 200 }]);
+  const span = lapOf([
+    { first: 0.4, end: 3 },
+    { first: null, end: 200 },
+  ]);
   assert.deepEqual(span, [0.1, 200]);
   for (const x of [0.11, 1, 33, 200]) assert.ok(Math.abs(timed(span, placed(span, x)) - x) < 1e-9 * x);
   assert.equal(timed(span, 0), 0);

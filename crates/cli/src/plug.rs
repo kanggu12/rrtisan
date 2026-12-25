@@ -34,11 +34,19 @@ impl FromStr for Plug {
 impl Plug {
     pub fn run(&self, s: &Scene, w: &World, set: &Settings) -> Result<Run, String> {
         let fault = |e: String| format!("{}: {e}", self.name);
-        let ask = serde_json::json!({ "map": s, "seed": set.seed, "samples": set.samples, "time_ms": set.time_ms, "stop_at_goal": set.stop_at_goal }).to_string();
+        let ask =
+            serde_json::json!({ "map": s, "seed": set.seed, "samples": set.samples, "time_ms": set.time_ms, "stop_at_goal": set.stop_at_goal }).to_string();
         // The shell takes quotes and paths as the user is used to.
         let (shell, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
         let t = Instant::now();
-        let mut child = Command::new(shell).arg(flag).arg(&self.command).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| fault(e.to_string()))?;
+        let mut child = Command::new(shell)
+            .arg(flag)
+            .arg(&self.command)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| fault(e.to_string()))?;
         let mut input = child.stdin.take().ok_or_else(|| fault("no standard input".into()))?;
         // A program may answer before it has read everything, and a full pipe in both directions would block.
         let writer = std::thread::spawn(move || {

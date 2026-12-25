@@ -169,9 +169,7 @@ pub fn hull(points: &[V3]) -> Option<Poly> {
         }
     }
     for (f, e) in next.iter().enumerate() {
-        let Some(&(from, ..)) = e.iter().find(|e| id[e.0] != usize::MAX) else {
-            return None;
-        };
+        let &(from, ..) = e.iter().find(|e| id[e.0] != usize::MAX)?;
         let (mut ring, mut at) = (Vec::new(), from);
         for _ in 0..e.len() {
             if id[at] != usize::MAX {

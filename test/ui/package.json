@@ -2,5 +2,7 @@
   "name": "rrtisan-ui-tests",
   "private": true,
   "type": "module",
-  "devDependencies": { "playwright": "1.60.0" }
+  "devDependencies": {
+    "playwright": "1.60.0"
+  }
 }

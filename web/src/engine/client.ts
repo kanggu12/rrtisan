@@ -124,7 +124,10 @@ async function send(data: ArrayBuffer, signal?: AbortSignal, progress?: (p: Prog
   }
 }
 
-export async function ask<T>(request: object, more: { bytes?: Uint8Array; signal?: AbortSignal; progress?: (p: Progress) => void } = {}): Promise<T & { trace?: Trace }> {
+export async function ask<T>(
+  request: object,
+  more: { bytes?: Uint8Array; signal?: AbortSignal; progress?: (p: Progress) => void } = {},
+): Promise<T & { trace?: Trace }> {
   const b = await send(pack(request, more.bytes), more.signal, more.progress);
   const v = new DataView(b);
   const n = v.getUint32(0, true);

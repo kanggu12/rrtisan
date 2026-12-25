@@ -8,7 +8,23 @@ import { bar, known, stage, stride } from "../view/Canvas";
 import { fixed, int, num, t } from "../words";
 
 // A bar over a span of time. What stands behind it is drawn by the caller in a box of 100 by 36.
-export function Scrub({ at, to, onChange, label, value, children, over }: { at: number; to: number; onChange: (v: number) => void; label: string; value: string; children?: ReactNode; over?: ReactNode }) {
+export function Scrub({
+  at,
+  to,
+  onChange,
+  label,
+  value,
+  children,
+  over,
+}: {
+  at: number;
+  to: number;
+  onChange: (v: number) => void;
+  label: string;
+  value: string;
+  children?: ReactNode;
+  over?: ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const move = (e: PointerEvent) => {
     const r = box.current!.getBoundingClientRect();
@@ -67,7 +83,14 @@ export function useTicks(on: boolean, f: (dt: number) => void) {
 }
 
 export const Key = ({ label, onClick, children, on }: { label: string; onClick: () => void; children: ReactNode; on?: boolean }) => (
-  <button type="button" className={`btn btn-quiet ${typeof children === "string" ? "!px-2" : "btn-icon"}`} aria-label={label} data-tip={label} aria-pressed={on} onClick={onClick}>
+  <button
+    type="button"
+    className={`btn btn-quiet ${typeof children === "string" ? "!px-2" : "btn-icon"}`}
+    aria-label={label}
+    data-tip={label}
+    aria-pressed={on}
+    onClick={onClick}
+  >
     {children}
   </button>
 );
@@ -92,21 +115,35 @@ export function Playback() {
     <div className="pane @container pointer-events-auto">
       {/* In a narrow window the scale and its numbers get a row of their own. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
-      {plan && (
-        <div className="w-40 flex-none">
-          <Segments
-            label={t("Time bar")}
-            value={which}
-            onChange={(v) => bar.set(v)}
-            options={[
-              { value: "search", label: t("Search"), tip: t("How the planner searched") },
-              { value: "flight", label: moving ? t("Time") : t("Flight"), tip: moving ? t("The map and the vehicle at every second") : t("The vehicle on the path") },
-            ]}
+        {plan && (
+          <div className="w-40 flex-none">
+            <Segments
+              label={t("Time bar")}
+              value={which}
+              onChange={(v) => bar.set(v)}
+              options={[
+                { value: "search", label: t("Search"), tip: t("How the planner searched") },
+                {
+                  value: "flight",
+                  label: moving ? t("Time") : t("Flight"),
+                  tip: moving ? t("The map and the vehicle at every second") : t("The vehicle on the path"),
+                },
+              ]}
+            />
+          </div>
+        )}
+        {/* What does not fit is left out by the width of the bar itself: it lies between two panes. */}
+        {flight ? (
+          <Way
+            f={plan ? d?.flight : other}
+            cycles={page === "flight" && what === "again" ? sortie?.flown.steps.map((q) => q.t) : undefined}
+            windy={plan || (page === "flight" && what === "again" && !!sortie)}
+            moving={moving}
+            duration={m.duration ?? 0}
           />
-        </div>
-      )}
-      {/* What does not fit is left out by the width of the bar itself: it lies between two panes. */}
-      {flight ? <Way f={plan ? d?.flight : other} cycles={page === "flight" && what === "again" ? sortie?.flown.steps.map((q) => q.t) : undefined} windy={plan || (page === "flight" && what === "again" && !!sortie)} moving={moving} duration={m.duration ?? 0} /> : <Search d={d!} />}
+        ) : (
+          <Search d={d!} />
+        )}
       </div>
     </div>
   );
@@ -251,10 +288,22 @@ function Way({ f, cycles, windy, moving, duration }: { f?: Flight; cycles?: numb
         {f && <Follow />}
       </div>
       <Scrub at={at} to={end} onChange={(v) => (setOn(false), clock.set(v))} label={t("Time")} value={`${fixed(at, 2)} s`}>
- {cycles && cycles.length < 200 && <path d={cycles.map((q) => `M${(q / end) * 100} 26V31`).join("")} stroke="var(--ink-3)" strokeWidth="1" vectorEffect="non-scaling-stroke" />}
+        {cycles && cycles.length < 200 && (
+          <path d={cycles.map((q) => `M${(q / end) * 100} 26V31`).join("")} stroke="var(--ink-3)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        )}
         <path d={curve} fill="none" stroke="var(--ink-3)" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
-        {f?.broken != null && end > 0 && <path d={`M${(f.broken / end) * 100} 0V31`} stroke="var(--bad-dot)" strokeWidth="2" vectorEffect="non-scaling-stroke" />}
-        {f?.clearance != null && f.broken === null && end > 0 && <path d={`M${(f.closest_at / end) * 100} 3V28`} stroke={f.hit ? "var(--bad-dot)" : "var(--ink-3)"} strokeWidth="1.25" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />}
+        {f?.broken != null && end > 0 && (
+          <path d={`M${(f.broken / end) * 100} 0V31`} stroke="var(--bad-dot)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        )}
+        {f?.clearance != null && f.broken === null && end > 0 && (
+          <path
+            d={`M${(f.closest_at / end) * 100} 3V28`}
+            stroke={f.hit ? "var(--bad-dot)" : "var(--ink-3)"}
+            strokeWidth="1.25"
+            strokeDasharray="2 2"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
       </Scrub>
       <div className="mono w-28 flex-none text-right leading-4">
         <div>{`${fixed(at, 2)} / ${fixed(end, 2)} s`}</div>
@@ -286,11 +335,29 @@ function Weather() {
           <div className="flex items-end gap-3">
             <Dial label={t("Direction of the wind")} value={w.to} onChange={(to) => set({ to })} />
             <div className="grid flex-1 gap-2">
-              <NumberField label={t("Wind")} value={w.speed} onChange={(x) => set({ speed: x! })} min={0} max={m.vehicle.speed * 2} step={m.dim === 3 ? 1 : m.vehicle.speed / 20} unit={m.dim === 3 ? "m/s" : "/s"} tip={m.dim === 3 ? t("Mean speed ten metres above the ground. It grows with the height.") : t("Mean speed in units of the map.")} />
+              <NumberField
+                label={t("Wind")}
+                value={w.speed}
+                onChange={(x) => set({ speed: x! })}
+                min={0}
+                max={m.vehicle.speed * 2}
+                step={m.dim === 3 ? 1 : m.vehicle.speed / 20}
+                unit={m.dim === 3 ? "m/s" : "/s"}
+                tip={m.dim === 3 ? t("Mean speed ten metres above the ground. It grows with the height.") : t("Mean speed in units of the map.")}
+              />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <NumberField label={t("Gusts")} value={Math.round(w.gusts * 100)} onChange={(x) => set({ gusts: x! / 100 })} min={0} max={500} step={25} unit="%" tip={t("Strength of the turbulence; 100 % is usual for the speed.")} />
+            <NumberField
+              label={t("Gusts")}
+              value={Math.round(w.gusts * 100)}
+              onChange={(x) => set({ gusts: x! / 100 })}
+              min={0}
+              max={500}
+              step={25}
+              unit="%"
+              tip={t("Strength of the turbulence; 100 % is usual for the speed.")}
+            />
             <NumberField label={t("Seed")} value={w.seed} onChange={(x) => set({ seed: x! })} min={0} whole />
           </div>
         </div>

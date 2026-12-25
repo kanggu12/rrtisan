@@ -34,7 +34,8 @@ export function ticks(lo: number, hi: number, n: number, log = false): number[] 
   if (log) {
     const all: number[] = [];
     const wide = Math.log10(hi / lo) > 2.2;
-    for (let e = Math.floor(Math.log10(lo)); 10 ** e <= hi; e++) for (const k of wide ? [1] : [1, 2, 5]) if (k * 10 ** e >= lo * 0.999 && k * 10 ** e <= hi * 1.001) all.push(k * 10 ** e);
+    for (let e = Math.floor(Math.log10(lo)); 10 ** e <= hi; e++)
+      for (const k of wide ? [1] : [1, 2, 5]) if (k * 10 ** e >= lo * 0.999 && k * 10 ** e <= hi * 1.001) all.push(k * 10 ** e);
     // At most as many as there is room for.
     const s = Math.ceil(all.length / n);
     return all.filter((_, i) => i % s === 0);

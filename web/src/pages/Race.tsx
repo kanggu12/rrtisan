@@ -72,7 +72,11 @@ export function Race() {
       <div className="!pointer-events-none flex justify-end *:pointer-events-auto">
         <View trace={false} race={n > 0} />
       </div>
-      <div ref={field} className="!pointer-events-none grid min-h-0 flex-1" style={{ gridTemplateColumns: `repeat(${c}, minmax(0, 1fr))`, gridAutoRows: "minmax(0, 1fr)", gap: GAP }}>
+      <div
+        ref={field}
+        className="!pointer-events-none grid min-h-0 flex-1"
+        style={{ gridTemplateColumns: `repeat(${c}, minmax(0, 1fr))`, gridAutoRows: "minmax(0, 1fr)", gap: GAP }}
+      >
         {here.map((r, i) => (
           <Lane key={r.planner} of={r} cost={now[i]!.cost} over={now[i]!.over} least={least} />
         ))}
@@ -101,8 +105,12 @@ function Lane({ of, cost, over, least }: { of: Racer; cost: number | null; over:
   };
   const has = (
     <>
-      <span className="mono">{cost === null ? <span className={over ? "text-bad" : "text-ink-3"}>{over ? t("no path") : t("no path yet")}</span> : num(cost, 6)}</span>
-      {more !== null && <span className={`mono w-[62px] text-right ${more < 1e-4 ? "font-semibold" : "text-ink-3"}`}>{more < 1e-4 ? t("best") : `+${num(more, 3)} %`}</span>}
+      <span className="mono">
+        {cost === null ? <span className={over ? "text-bad" : "text-ink-3"}>{over ? t("no path") : t("no path yet")}</span> : num(cost, 6)}
+      </span>
+      {more !== null && (
+        <span className={`mono w-[62px] text-right ${more < 1e-4 ? "font-semibold" : "text-ink-3"}`}>{more < 1e-4 ? t("best") : `+${num(more, 3)} %`}</span>
+      )}
     </>
   );
   return (
@@ -111,7 +119,13 @@ function Lane({ of, cost, over, least }: { of: Racer; cost: number | null; over:
         <i className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: colour(of.planner) }} />
         <h3 className="min-w-0 flex-1 truncate font-semibold">{name}</h3>
         <span className="flex flex-none @max-[320px]:hidden">{has}</span>
-        <button type="button" className="btn btn-quiet btn-icon !h-7 !w-7" aria-label={t("Open on the Plan page")} data-tip={t("Open on the Plan page")} onClick={open}>
+        <button
+          type="button"
+          className="btn btn-quiet btn-icon !h-7 !w-7"
+          aria-label={t("Open on the Plan page")}
+          data-tip={t("Open on the Plan page")}
+          onClick={open}
+        >
           <ArrowUpRight />
         </button>
       </div>
@@ -134,14 +148,34 @@ function Costs({ of, x, span, height }: { of: Racer[]; x: number; span: [number,
   const { by } = use(contest);
   const m = use(map);
   use(slots);
-  const curves: Curve[] = useMemo(() => of.map((r) => ({ key: r.planner, name: list.find((p) => p.id === r.planner)?.name ?? r.planner, color: colour(r.planner), step: true, p: r.run.gains.map((g) => [Math.max(span[0], g[by]), g.cost] as [number, number]) })), [of, by, span, list]);
+  const curves: Curve[] = useMemo(
+    () =>
+      of.map((r) => ({
+        key: r.planner,
+        name: list.find((p) => p.id === r.planner)?.name ?? r.planner,
+        color: colour(r.planner),
+        step: true,
+        p: r.run.gains.map((g) => [Math.max(span[0], g[by]), g.cost] as [number, number]),
+      })),
+    [of, by, span, list],
+  );
   return (
     <section className="lane !overflow-visible" aria-label={t("Cost over the race")}>
       <div className="bar flex flex-none items-center border-b border-line px-3" style={{ height: HEAD }}>
         <h3 className="truncate font-semibold">{t("Cost over the race")}</h3>
       </div>
       <div className="pointer-events-auto px-2 pt-1">
-        {height > 80 && <Curves name={t("Cost over the race")} height={height - 4} curves={curves} ax={{ label: by === "ms" ? "ms" : t("samples"), log: true, from: span[0], to: span[1] }} ay={{ label: (m.duration ?? 0) > 0 ? t("action") : t("length") }} at={Math.max(span[0], x)} onPick={(v) => lap.set(placed(span, v))} />}
+        {height > 80 && (
+          <Curves
+            name={t("Cost over the race")}
+            height={height - 4}
+            curves={curves}
+            ax={{ label: by === "ms" ? "ms" : t("samples"), log: true, from: span[0], to: span[1] }}
+            ay={{ label: (m.duration ?? 0) > 0 ? t("action") : t("length") }}
+            at={Math.max(span[0], x)}
+            onPick={(v) => lap.set(placed(span, v))}
+          />
+        )}
       </div>
     </section>
   );
@@ -217,7 +251,11 @@ function Clock({ x }: { x: number }) {
           over={
             <>
               {marks.map((v) => (
-                <span key={v} className="mono pointer-events-none absolute top-0 -translate-x-1/2 text-[11px] text-ink-3" style={{ left: `${placed(span, v) * 100}%` }}>
+                <span
+                  key={v}
+                  className="mono pointer-events-none absolute top-0 -translate-x-1/2 text-[11px] text-ink-3"
+                  style={{ left: `${placed(span, v) * 100}%` }}
+                >
                   {by === "ms" ? num(v, 3) : int(v)}
                 </span>
               ))}

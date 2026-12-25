@@ -407,7 +407,7 @@ mod tests {
     fn star(g: &mut Rng, n: usize, c: P2, s: f64) -> Vec<P2> {
         (0..n)
             .map(|i| {
-                let a = 6.283185307179586 * i as f64 / n as f64;
+                let a = std::f64::consts::TAU * i as f64 / n as f64;
                 let r = s * g.range(0.3, 1.0);
                 [c[0] + r * libm::cos(a), c[1] + r * libm::sin(a)]
             })

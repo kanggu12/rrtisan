@@ -11,7 +11,27 @@ export type Line<T> = { key: string; name: string; color: string; runs: T[]; of:
 export const spread = <T,>(rows: T[], m: Measure<T>) => rows.flatMap((r) => (m.of(r) === null ? [] : [m.of(r)!])).sort((a, b) => a - b);
 
 // Each planner as a line of runs on one axis: where they lie, their middle half and their median.
-export function Rows<T>({ rows, by, seed, ok: good, on, onKey, pick, head, solved }: { rows: Line<T>[]; by: Measure<T>; seed: (r: T) => number; ok: (r: T) => boolean; on: string | null; onKey: (k: string | null) => void; pick: (r: T) => void; head: ReactNode; solved?: string }) {
+export function Rows<T>({
+  rows,
+  by,
+  seed,
+  ok: good,
+  on,
+  onKey,
+  pick,
+  head,
+  solved,
+}: {
+  rows: Line<T>[];
+  by: Measure<T>;
+  seed: (r: T) => number;
+  ok: (r: T) => boolean;
+  on: string | null;
+  onKey: (k: string | null) => void;
+  pick: (r: T) => void;
+  head: ReactNode;
+  solved?: string;
+}) {
   const [box, w] = useWidth();
   const all = rows.map((r) => ({ r, v: spread(r.runs, by) }));
   const flat = all.flatMap((a) => a.v).filter((x) => !by.log || x > 0);
@@ -34,7 +54,13 @@ export function Rows<T>({ rows, by, seed, ok: good, on, onKey, pick, head, solve
           const [a, m, b] = v.length ? [0.25, 0.5, 0.75].map((p) => quantile(v, p)) : [NaN, NaN, NaN];
           const ok = r.runs.filter((q) => good(q)).length;
           return (
-            <div key={r.key} className={`${cols} -mx-2 h-[30px] px-2 transition-colors`} style={{ background: on === r.key ? "var(--accent-soft)" : undefined }} onPointerEnter={() => onKey(r.key)} onPointerLeave={() => onKey(null)}>
+            <div
+              key={r.key}
+              className={`${cols} -mx-2 h-[30px] px-2 transition-colors`}
+              style={{ background: on === r.key ? "var(--accent-soft)" : undefined }}
+              onPointerEnter={() => onKey(r.key)}
+              onPointerLeave={() => onKey(null)}
+            >
               <span className="flex min-w-0 items-center gap-2">
                 <span className="size-2 flex-none" style={{ background: r.color }} />
                 <span className="truncate">{r.name}</span>
@@ -65,7 +91,13 @@ export function Rows<T>({ rows, by, seed, ok: good, on, onKey, pick, head, solve
           <svg width={w} height="16" aria-hidden="true">
             {flat.length > 0 &&
               ticks(lo, hi, Math.max(2, Math.floor(w / 70)), by.log).map((x) => (
-                <text key={x} x={at(x)} y="12" textAnchor={at(x) < 20 ? "start" : at(x) > w - 20 ? "end" : "middle"} className="fill-[var(--ink-3)] text-[11px] tabular-nums">
+                <text
+                  key={x}
+                  x={at(x)}
+                  y="12"
+                  textAnchor={at(x) < 20 ? "start" : at(x) > w - 20 ? "end" : "middle"}
+                  className="fill-[var(--ink-3)] text-[11px] tabular-nums"
+                >
                   {num(x, 4)}
                 </text>
               ))}
@@ -81,7 +113,9 @@ export function Duels({ rows, on }: { rows: { key: string; name: string; color: 
   return (
     <figure>
       <figcaption className="mb-1 flex min-h-[30px] items-center font-semibold">
-        <span data-tip={t("Share of seeds on which the planner of the row finds the better path than the one of the column. A draw counts half.")}>{t("Who beats whom")}</span>
+        <span data-tip={t("Share of seeds on which the planner of the row finds the better path than the one of the column. A draw counts half.")}>
+          {t("Who beats whom")}
+        </span>
       </figcaption>
       <div className="grid gap-[2px] text-xs" style={{ gridTemplateColumns: `minmax(0,160px) repeat(${rows.length}, minmax(0,1fr))` }}>
         <span />
@@ -104,7 +138,12 @@ export function Duels({ rows, on }: { rows: { key: string; name: string; color: 
                 <span
                   key={b.key}
                   className="grid h-7 place-items-center tabular-nums"
-                  style={{ background: v === null ? "transparent" : `color-mix(in oklab, ${v > 0.5 ? "var(--p1)" : "var(--bad-dot)"} ${(k * 78).toFixed(0)}%, var(--track))`, color: k > 0.55 ? "#fff" : "var(--ink)", opacity: on && on !== a.key ? 0.45 : 1 }}
+                  style={{
+                    background:
+                      v === null ? "transparent" : `color-mix(in oklab, ${v > 0.5 ? "var(--p1)" : "var(--bad-dot)"} ${(k * 78).toFixed(0)}%, var(--track))`,
+                    color: k > 0.55 ? "#fff" : "var(--ink)",
+                    opacity: on && on !== a.key ? 0.45 : 1,
+                  }}
                   data-tip={v === null ? undefined : t("{0} beats {1} on {2} % of the seeds", a.name, b.name, fixed(v * 100, 0))}
                 >
                   {v === null ? "" : fixed(v * 100, 0)}

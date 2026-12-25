@@ -47,7 +47,18 @@ export function copy() {
   if (!on.length) return;
   const d = side(m) * 0.02;
   picked.set([]);
-  edit((n) => ({ ...n, obstacles: [...n.obstacles, ...on.map((i) => clean(n, warp({ ...n.obstacles[i]! }, (p) => [p[0] + d, p[1] - d])))] }));
+  edit((n) => ({
+    ...n,
+    obstacles: [
+      ...n.obstacles,
+      ...on.map((i) =>
+        clean(
+          n,
+          warp({ ...n.obstacles[i]! }, (p) => [p[0] + d, p[1] - d]),
+        ),
+      ),
+    ],
+  }));
   picked.set(on.map((_, i) => m.obstacles.length + i));
 }
 
@@ -93,7 +104,7 @@ function gather(out: Set<number>) {
 
 function snapped(p: P2, free: boolean, extra: P2[] = [p]): P2 {
   const s = stage.get();
-  if (!s || !magnet.get() || free) return guides.set({}), p;
+  if (!s || !magnet.get() || free) return (guides.set({}), p);
   const g = grain(map.get());
   const reach = 7 / s.scale([p[0], p[1], 0]);
   const g2: { x?: number; y?: number } = {};
@@ -158,7 +169,16 @@ export function useHands() {
   const what = use(tool);
   useEffect(() => {
     if (!s) return;
-    let drag: { from: P2; at: [number, number]; old: Map; on: Set<number>; moved: boolean; end?: "start" | "goal"; toggle?: number; box: [P2, P2] | null } | null = null;
+    let drag: {
+      from: P2;
+      at: [number, number];
+      old: Map;
+      on: Set<number>;
+      moved: boolean;
+      end?: "start" | "goal";
+      toggle?: number;
+      box: [P2, P2] | null;
+    } | null = null;
     const square = (a: P2, b: P2): P2 => {
       const r = Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
       return [a[0] + Math.sign(b[0] - a[0]) * r, a[1] + Math.sign(b[1] - a[1]) * r];
@@ -199,7 +219,7 @@ export function useHands() {
           if (h.shift && p.length) q = straight(p[p.length - 1]!, q);
           if (p.length > 2) {
             const a = s.project([...p[0]!, 0]);
-            if (Math.hypot(a[0] - h.x, a[1] - h.y) < 12) return finish(), true;
+            if (Math.hypot(a[0] - h.x, a[1] - h.y) < 12) return (finish(), true);
           }
           const l = p[p.length - 1];
           // The second click of a double click adds no corner.
@@ -231,7 +251,16 @@ export function useHands() {
         }
         const all = new Set(end ? [] : picked.get());
         gather(all);
-        drag = { from: end ? level(end, h.x, h.y) : h.ground, at: [h.x, h.y], old: map.get(), on: all, moved: false, end, toggle: h.shift && had && picked.get().length > 1 ? h.body! : undefined, box: around(map.get(), [...all], clock.get()) };
+        drag = {
+          from: end ? level(end, h.x, h.y) : h.ground,
+          at: [h.x, h.y],
+          old: map.get(),
+          on: all,
+          moved: false,
+          end,
+          toggle: h.shift && had && picked.get().length > 1 ? h.body! : undefined,
+          box: around(map.get(), [...all], clock.get()),
+        };
         return true;
       },
       hover: (h) => {
@@ -274,10 +303,12 @@ export function useHands() {
             const hit = m.obstacles.flatMap((o, i) => {
               const f = moving(m) ? offset(o.motion, clock.get()) : [0, 0, 0];
               const z = span(m, o);
-              const seen = plan(o).some((p) => z.some((h) => {
-                const q = s.project([p[0] + f[0]!, p[1] + f[1]!, m.dim === 3 ? h + f[2]! : 0]);
-                return q[0] >= a[0] && q[0] <= b[0] && q[1] >= a[1] && q[1] <= b[1];
-              }));
+              const seen = plan(o).some((p) =>
+                z.some((h) => {
+                  const q = s.project([p[0] + f[0]!, p[1] + f[1]!, m.dim === 3 ? h + f[2]! : 0]);
+                  return q[0] >= a[0] && q[0] <= b[0] && q[1] >= a[1] && q[1] <= b[1];
+                }),
+              );
               return seen ? [i] : [];
             });
             picked.set([...new Set([...picked.get(), ...hit])]);
@@ -318,17 +349,18 @@ export function useHands() {
       const on = picked.get();
       const d = draft.get();
       const done = () => e.preventDefault();
-      if (k === "escape") return void (d ? draft.set(null) : inside.get() !== null ? inside.set(null) : tool.get() !== "select" ? tool.set("select") : picked.set([]));
+      if (k === "escape")
+        return void (d ? draft.set(null) : inside.get() !== null ? inside.set(null) : tool.get() !== "select" ? tool.set("select") : picked.set([]));
       if (d?.kind === "polygon") {
-        if (k === "enter") return done(), finish();
-        if (k === "backspace") return done(), draft.set(d.p.length > 1 ? { ...d, p: d.p.slice(0, -1) } : null);
+        if (k === "enter") return (done(), finish());
+        if (k === "backspace") return (done(), draft.set(d.p.length > 1 ? { ...d, p: d.p.slice(0, -1) } : null));
       }
-      if (cmd && k === "a") return done(), picked.set(m.obstacles.map((_, i) => i));
-      if (cmd && k === "d") return done(), copy();
+      if (cmd && k === "a") return (done(), picked.set(m.obstacles.map((_, i) => i)));
+      if (cmd && k === "d") return (done(), copy());
       const n = ["select", "polygon", "box", "round", "start", "goal"][+k - 1];
       if (n && !cmd) return tool.set(n as Tool);
       if (!on.length) return;
-      if (k === "delete" || k === "backspace") return done(), remove();
+      if (k === "delete" || k === "backspace") return (done(), remove());
       // The keys that shape what is chosen: one step, and with Shift twenty.
       const f = e.shiftKey ? 20 : 1;
       const by = grain(m) * f;
@@ -337,7 +369,8 @@ export function useHands() {
       const [w, h] = [c[1][0] - c[0][0], c[1][1] - c[0][1]];
       const move = { w: [0, 1], a: [-1, 0], s: [0, -1], d: [1, 0], arrowup: [0, 1], arrowleft: [-1, 0], arrowdown: [0, -1], arrowright: [1, 0] }[k];
       // Growing by a length, and never to nothing.
-      const grow = (x: number, y: number) => change((o) => clean(m, scale(o, mid, Math.max(0.01, (w + x) / (w || 1)), Math.max(0.01, (h + y) / (h || 1)))), "grow");
+      const grow = (x: number, y: number) =>
+        change((o) => clean(m, scale(o, mid, Math.max(0.01, (w + x) / (w || 1)), Math.max(0.01, (h + y) / (h || 1)))), "grow");
       // With Ctrl the letters belong to the browser and to the file: saving must not change what is saved.
       if (cmd) return;
       // One key pressed several times in a row is one step of undoing; another key or a pause begins the next.
@@ -404,66 +437,93 @@ export function Handles() {
   const ground = (x: number, y: number) => s.onGround(x, y, m.dim === 3 ? top : undefined);
 
   const stretch = (i: number, j: number) =>
-    hold((() => {
+    hold(
+      (() => {
+        const old = map.get();
+        const c = around(old, on, 0)!;
+        const now = around(old, on, time)!;
+        gather(new Set(on));
+        // The opposite side stays.
+        const from: P2 = [i > 0 ? c[0][0] : c[1][0], j > 0 ? c[0][1] : c[1][1]];
+        const far: P2 = [now[0][0] - c[0][0], now[0][1] - c[0][1]];
+        const [w, h] = [c[1][0] - c[0][0], c[1][1] - c[0][1]];
+        return (e: PointerEvent, x: number, y: number) => {
+          const q = snapped(ground(x, y), e.altKey);
+          const least = side(old) * 1e-3;
+          let sx = i ? Math.max(least, i * (q[0] - far[0] - from[0])) / (w || 1) : 1;
+          let sy = j ? Math.max(least, j * (q[1] - far[1] - from[1])) / (h || 1) : 1;
+          if (e.shiftKey && i && j) sx = sy = Math.max(sx, sy);
+          edit((n) => ({ ...n, obstacles: old.obstacles.map((o, k) => (on.includes(k) ? clean(n, scale(o, from, sx, sy)) : o)) }), "stretch");
+        };
+      })(),
+    );
+  const rotate = hold(
+    (() => {
       const old = map.get();
-      const c = around(old, on, 0)!;
-      const now = around(old, on, time)!;
-      gather(new Set(on));
-      // The opposite side stays.
-      const from: P2 = [i > 0 ? c[0][0] : c[1][0], j > 0 ? c[0][1] : c[1][1]];
-      const far: P2 = [now[0][0] - c[0][0], now[0][1] - c[0][1]];
-      const [w, h] = [c[1][0] - c[0][0], c[1][1] - c[0][1]];
+      const c = around(old, on, 0) ?? [
+        [0, 0],
+        [0, 0],
+      ];
+      const now = around(old, on, time) ?? c;
+      const mid: P2 = [(c[0][0] + c[1][0]) / 2, (c[0][1] + c[1][1]) / 2];
+      const here: P2 = [(now[0][0] + now[1][0]) / 2, (now[0][1] + now[1][1]) / 2];
       return (e: PointerEvent, x: number, y: number) => {
-        const q = snapped(ground(x, y), e.altKey);
-        const least = side(old) * 1e-3;
-        let sx = i ? Math.max(least, i * (q[0] - far[0] - from[0])) / (w || 1) : 1;
-        let sy = j ? Math.max(least, j * (q[1] - far[1] - from[1])) / (h || 1) : 1;
-        if (e.shiftKey && i && j) sx = sy = Math.max(sx, sy);
-        edit((n) => ({ ...n, obstacles: old.obstacles.map((o, k) => (on.includes(k) ? clean(n, scale(o, from, sx, sy)) : o)) }), "stretch");
+        const q = ground(x, y);
+        let a = Math.atan2(q[1] - here[1], q[0] - here[0]) - Math.PI / 2;
+        const step = Math.PI / (e.shiftKey ? 12 : 180);
+        if (!e.altKey) a = Math.round(a / step) * step;
+        edit((n) => ({ ...n, obstacles: old.obstacles.map((o, k) => (on.includes(k) ? clean(n, turn(o, mid, a)) : o)) }), "turn");
       };
-    })());
-  const rotate = hold((() => {
-    const old = map.get();
-    const c = around(old, on, 0) ?? [[0, 0], [0, 0]];
-    const now = around(old, on, time) ?? c;
-    const mid: P2 = [(c[0][0] + c[1][0]) / 2, (c[0][1] + c[1][1]) / 2];
-    const here: P2 = [(now[0][0] + now[1][0]) / 2, (now[0][1] + now[1][1]) / 2];
-    return (e: PointerEvent, x: number, y: number) => {
-      const q = ground(x, y);
-      let a = Math.atan2(q[1] - here[1], q[0] - here[0]) - Math.PI / 2;
-      const step = Math.PI / (e.shiftKey ? 12 : 180);
-      if (!e.altKey) a = Math.round(a / step) * step;
-      edit((n) => ({ ...n, obstacles: old.obstacles.map((o, k) => (on.includes(k) ? clean(n, turn(o, mid, a)) : o)) }), "turn");
-    };
-  })());
-  const lift = hold((() => {
-    const old = map.get();
-    return (_: PointerEvent, __: number, y: number) => {
-      const p: P2 = b ? [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2] : [0, 0];
-      const [lo, hi] = [old.area[0][2]!, old.area[1][2]!];
-      const [low, high] = [s.project([...p, lo])[1], s.project([...p, hi])[1]];
-      const z = lo + ((y + 26 - low) / (high - low)) * (hi - lo);
-      const r = magnet.get() ? (x: number) => Math.round(x / grain(old)) * grain(old) : tidy(old);
-      edit((n) => ({ ...n, obstacles: n.obstacles.map((o, k) => (on.includes(k) && o.outline ? { ...o, z: [span(old, o)[0], Math.max(span(old, o)[0] + side(old) * 1e-3, Math.min(hi, r(z)))] } : o)) }), "lift");
-    };
-  })());
+    })(),
+  );
+  const lift = hold(
+    (() => {
+      const old = map.get();
+      return (_: PointerEvent, __: number, y: number) => {
+        const p: P2 = b ? [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2] : [0, 0];
+        const [lo, hi] = [old.area[0][2]!, old.area[1][2]!];
+        const [low, high] = [s.project([...p, lo])[1], s.project([...p, hi])[1]];
+        const z = lo + ((y + 26 - low) / (high - low)) * (hi - lo);
+        const r = magnet.get() ? (x: number) => Math.round(x / grain(old)) * grain(old) : tidy(old);
+        edit(
+          (n) => ({
+            ...n,
+            obstacles: n.obstacles.map((o, k) =>
+              on.includes(k) && o.outline ? { ...o, z: [span(old, o)[0], Math.max(span(old, o)[0] + side(old) * 1e-3, Math.min(hi, r(z)))] } : o,
+            ),
+          }),
+          "lift",
+        );
+      };
+    })(),
+  );
 
   const ring = deep !== null ? m.obstacles[deep] : undefined;
   const rings = ring ? [ring.outline ?? [], ...(ring.holes ?? [])] : [];
   const deepOff = ring && moving(m) ? offset(ring.motion, time) : [0, 0, 0];
   const setRing = (r: number, f: (p: P2[]) => P2[], name: string) =>
-    edit((n) => ({ ...n, obstacles: n.obstacles.map((o, i) => (i !== deep ? o : r === 0 ? { ...o, outline: f(o.outline!) } : { ...o, holes: o.holes!.map((h, k) => (k === r - 1 ? f(h) : h)) })) }), name);
+    edit(
+      (n) => ({
+        ...n,
+        obstacles: n.obstacles.map((o, i) =>
+          i !== deep ? o : r === 0 ? { ...o, outline: f(o.outline!) } : { ...o, holes: o.holes!.map((h, k) => (k === r - 1 ? f(h) : h)) },
+        ),
+      }),
+      name,
+    );
   const corner = (r: number, i: number, fresh?: boolean) =>
-    hold((() => {
-      let made = !fresh;
-      return (e: PointerEvent, x: number, y: number) => {
-        gather(new Set());
-        const q = snapped(ground(x, y), e.altKey);
-        const v: P2 = [tidy(m)(q[0] - deepOff[0]!), tidy(m)(q[1] - deepOff[1]!)];
-        setRing(r, (p) => (made ? p.map((c, k) => (k === i ? v : c)) : [...p.slice(0, i), v, ...p.slice(i)]), "corner");
-        made = true;
-      };
-    })());
+    hold(
+      (() => {
+        let made = !fresh;
+        return (e: PointerEvent, x: number, y: number) => {
+          gather(new Set());
+          const q = snapped(ground(x, y), e.altKey);
+          const v: P2 = [tidy(m)(q[0] - deepOff[0]!), tidy(m)(q[1] - deepOff[1]!)];
+          setRing(r, (p) => (made ? p.map((c, k) => (k === i ? v : c)) : [...p.slice(0, i), v, ...p.slice(i)]), "corner");
+          made = true;
+        };
+      })(),
+    );
 
   // The way of a moving obstacle: one handle where a straight motion ends, or one for every waypoint.
   const mo: Motion | undefined = moving(m) && first ? first.motion : undefined;
@@ -510,7 +570,9 @@ export function Handles() {
               const [w, h] = [see(b[1])[0] - see(b[0])[0], see(b[0])[1] - see(b[1])[1]];
               if (!s.free && ((!i && w < 36) || (!j && h < 36))) return null;
               const cur = !i ? "ns-resize" : !j ? "ew-resize" : i * j > 0 ? "nesw-resize" : "nwse-resize";
-              return <rect key={`${i}${j}`} className={knob} style={{ cursor: cur }} x={p[0] - 4} y={p[1] - 4} width="8" height="8" onPointerDown={stretch(i, j)} />;
+              return (
+                <rect key={`${i}${j}`} className={knob} style={{ cursor: cur }} x={p[0] - 4} y={p[1] - 4} width="8" height="8" onPointerDown={stretch(i, j)} />
+              );
             }),
           )}
           {(() => {
@@ -528,7 +590,15 @@ export function Handles() {
                   </g>
                 )}
                 {size && (
-                  <text className="fill-[var(--ink)] font-mono text-[11px]" x={lows!.reduce((sum, p) => sum + p[0], 0) / lows!.length} y={low! + 20} textAnchor="middle" paintOrder="stroke" stroke="var(--desk)" strokeWidth="3">
+                  <text
+                    className="fill-[var(--ink)] font-mono text-[11px]"
+                    x={lows!.reduce((sum, p) => sum + p[0], 0) / lows!.length}
+                    y={low! + 20}
+                    textAnchor="middle"
+                    paintOrder="stroke"
+                    stroke="var(--desk)"
+                    strokeWidth="3"
+                  >
                     {`${num(size[0], 4)} × ${num(size[1], 4)}`}
                   </text>
                 )}
@@ -545,7 +615,13 @@ export function Handles() {
           const [a, c] = [go(p), go([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2])];
           return (
             <g key={`${k} ${i}`}>
-              <circle className="pointer-events-auto fill-[var(--accent)] opacity-55 hover:opacity-100" cx={c[0]} cy={c[1]} r="3" onPointerDown={corner(k, i + 1, true)} />
+              <circle
+                className="pointer-events-auto fill-[var(--accent)] opacity-55 hover:opacity-100"
+                cx={c[0]}
+                cy={c[1]}
+                r="3"
+                onPointerDown={corner(k, i + 1, true)}
+              />
               <rect
                 className={knob}
                 style={{ cursor: "move" }}
@@ -566,21 +642,42 @@ export function Handles() {
           return (
             <g key={i} style={{ cursor: "move" }} className="pointer-events-auto" onPointerDown={way(i)}>
               <path d={`M${p[0]} ${p[1] - 7}l7 7-7 7-7-7z`} className="fill-[var(--blue)] stroke-[var(--panel)] stroke-[1.5]" />
-              <text x={p[0] + 11} y={p[1] + 4} className="fill-[var(--ink)] font-mono text-[11px]" paintOrder="stroke" stroke="var(--desk)" strokeWidth="3">{`${num(k.t, 3)} s`}</text>
+              <text
+                x={p[0] + 11}
+                y={p[1] + 4}
+                className="fill-[var(--ink)] font-mono text-[11px]"
+                paintOrder="stroke"
+                stroke="var(--desk)"
+                strokeWidth="3"
+              >{`${num(k.t, 3)} s`}</text>
             </g>
           );
         })}
 
-      {d?.kind === "frame" && <rect className="fill-[var(--accent-soft)] stroke-[var(--accent)]" x={Math.min(d.a[0], d.b[0])} y={Math.min(d.a[1], d.b[1])} width={Math.abs(d.a[0] - d.b[0])} height={Math.abs(d.a[1] - d.b[1])} />}
+      {d?.kind === "frame" && (
+        <rect
+          className="fill-[var(--accent-soft)] stroke-[var(--accent)]"
+          x={Math.min(d.a[0], d.b[0])}
+          y={Math.min(d.a[1], d.b[1])}
+          width={Math.abs(d.a[0] - d.b[0])}
+          height={Math.abs(d.a[1] - d.b[1])}
+        />
+      )}
       {(d?.kind === "box" || d?.kind === "round") && (
         <>
-          <polygon className="fill-[var(--accent-soft)] stroke-[var(--accent)] stroke-[1.5]" points={at((d.kind === "box" ? rect(d.a, d.b) : round(d.a, d.b, corners.get())).map((p) => see(p, 0)))} />
+          <polygon
+            className="fill-[var(--accent-soft)] stroke-[var(--accent)] stroke-[1.5]"
+            points={at((d.kind === "box" ? rect(d.a, d.b) : round(d.a, d.b, corners.get())).map((p) => see(p, 0)))}
+          />
           <Tag p={see(d.b, 0)} text={`${num(Math.abs(d.a[0] - d.b[0]), 4)} × ${num(Math.abs(d.a[1] - d.b[1]), 4)}`} />
         </>
       )}
       {d?.kind === "polygon" && (
         <>
-          <polyline className="fill-[var(--accent-soft)] stroke-[var(--accent)] stroke-[1.5]" points={at([...d.p, ...(d.to ? [d.to] : [])].map((p) => see(p, 0)))} />
+          <polyline
+            className="fill-[var(--accent-soft)] stroke-[var(--accent)] stroke-[1.5]"
+            points={at([...d.p, ...(d.to ? [d.to] : [])].map((p) => see(p, 0)))}
+          />
           {d.p.map((p, i) => {
             const q = see(p, 0);
             // They only show where the corners are: a click on the first one is for the map, which closes the outline.

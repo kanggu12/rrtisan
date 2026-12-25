@@ -11,7 +11,31 @@ const plain = (x: number) => String(+x.toPrecision(12));
 
 // A number that may be left out: the proposal then stands in the field in grey and is what counts. Arrows change
 // it by a step, with Shift by ten.
-export function NumberField({ label, value, auto, onChange, min = -Infinity, max = Infinity, step, unit, whole, tip, wide }: { label?: string; value: number | undefined; auto?: number; onChange: (v: number | undefined) => void; min?: number; max?: number; step?: number; unit?: string; whole?: boolean; tip?: string; wide?: boolean }) {
+export function NumberField({
+  label,
+  value,
+  auto,
+  onChange,
+  min = -Infinity,
+  max = Infinity,
+  step,
+  unit,
+  whole,
+  tip,
+  wide,
+}: {
+  label?: string;
+  value: number | undefined;
+  auto?: number;
+  onChange: (v: number | undefined) => void;
+  min?: number;
+  max?: number;
+  step?: number;
+  unit?: string;
+  whole?: boolean;
+  tip?: string;
+  wide?: boolean;
+}) {
   const id = useId();
   const [text, setText] = useState<string | null>(null);
   const read = (s: string) => {
@@ -75,23 +99,64 @@ export function TextField({ label, value, onChange, placeholder }: { label: stri
       <label className="label" htmlFor={id}>
         {label}
       </label>
-      <input id={id} className="field" value={value} placeholder={placeholder} autoComplete="off" spellCheck={false} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => (e.key === "Enter" || e.key === "Escape") && e.currentTarget.blur()} />
+      <input
+        id={id}
+        className="field"
+        value={value}
+        placeholder={placeholder}
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => (e.key === "Enter" || e.key === "Escape") && e.currentTarget.blur()}
+      />
     </div>
   );
 }
 
 // ---- on and off, one of a few
 
-export function Switch({ label, on, onChange, tip, disabled }: { label: ReactNode; on: boolean; onChange: (v: boolean) => void; tip?: string; disabled?: boolean }) {
+export function Switch({
+  label,
+  on,
+  onChange,
+  tip,
+  disabled,
+}: {
+  label: ReactNode;
+  on: boolean;
+  onChange: (v: boolean) => void;
+  tip?: string;
+  disabled?: boolean;
+}) {
   return (
-    <button type="button" role="switch" aria-checked={on} disabled={disabled} data-tip={tip} className="flex min-h-[30px] w-full items-center justify-between gap-3 text-left disabled:opacity-45" onClick={() => onChange(!on)}>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      disabled={disabled}
+      data-tip={tip}
+      className="flex min-h-[30px] w-full items-center justify-between gap-3 text-left disabled:opacity-45"
+      onClick={() => onChange(!on)}
+    >
       <span>{label}</span>
       <span className="switch" />
     </button>
   );
 }
 
-export function CheckRow({ label, on, onChange, hint, disabled }: { label: ReactNode; on: boolean; onChange: (v: boolean) => void; hint?: ReactNode; disabled?: boolean }) {
+export function CheckRow({
+  label,
+  on,
+  onChange,
+  hint,
+  disabled,
+}: {
+  label: ReactNode;
+  on: boolean;
+  onChange: (v: boolean) => void;
+  hint?: ReactNode;
+  disabled?: boolean;
+}) {
   return (
     <button type="button" role="checkbox" aria-checked={on} disabled={disabled} className="row" onClick={() => onChange(!on)}>
       <span className="check">
@@ -103,7 +168,17 @@ export function CheckRow({ label, on, onChange, hint, disabled }: { label: React
   );
 }
 
-export function Segments<V extends string>({ value, options, onChange, label }: { value: V; options: { value: V; label: ReactNode; tip?: string; disabled?: boolean }[]; onChange: (v: V) => void; label: string }) {
+export function Segments<V extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: V;
+  options: { value: V; label: ReactNode; tip?: string; disabled?: boolean }[];
+  onChange: (v: V) => void;
+  label: string;
+}) {
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!by) return;
@@ -117,7 +192,16 @@ export function Segments<V extends string>({ value, options, onChange, label }: 
   return (
     <div className="seg" role="radiogroup" aria-label={label} onKeyDown={keys}>
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} tabIndex={o.value === value ? 0 : -1} disabled={o.disabled} data-tip={o.tip} onClick={() => onChange(o.value)}>
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={o.value === value}
+          tabIndex={o.value === value ? 0 : -1}
+          disabled={o.disabled}
+          data-tip={o.tip}
+          onClick={() => onChange(o.value)}
+        >
           {o.label}
         </button>
       ))}
@@ -171,7 +255,21 @@ const walk = (e: KeyboardEvent<HTMLElement>) => {
   all[(i + by + all.length) % all.length]?.focus();
 };
 
-export function Drop({ button, label, className = "btn", end = false, tip, children }: { button: ReactNode; label: string; className?: string; end?: boolean; tip?: string; children: (close: () => void) => ReactNode }) {
+export function Drop({
+  button,
+  label,
+  className = "btn",
+  end = false,
+  tip,
+  children,
+}: {
+  button: ReactNode;
+  label: string;
+  className?: string;
+  end?: boolean;
+  tip?: string;
+  children: (close: () => void) => ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const by = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -181,7 +279,16 @@ export function Drop({ button, label, className = "btn", end = false, tip, child
   }, [open]);
   return (
     <>
-      <button ref={by} type="button" className={className} aria-label={label} aria-haspopup="dialog" aria-expanded={open} data-tip={open ? undefined : tip} onClick={() => setOpen(!open)}>
+      <button
+        ref={by}
+        type="button"
+        className={className}
+        aria-label={label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-tip={open ? undefined : tip}
+        onClick={() => setOpen(!open)}
+      >
         {button}
       </button>
       {open &&
@@ -208,7 +315,16 @@ export function Select<V extends string>({ label, value, options, onChange }: { 
   }, [open]);
   return (
     <>
-      <button ref={by} type="button" className="field" aria-label={label} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)} onKeyDown={(e) => e.key === "ArrowDown" && (e.preventDefault(), setOpen(true))}>
+      <button
+        ref={by}
+        type="button"
+        className="field"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        onKeyDown={(e) => e.key === "ArrowDown" && (e.preventDefault(), setOpen(true))}
+      >
         <span className="min-w-0 flex-1 truncate font-semibold">{now?.label ?? value}</span>
         <ChevronDown size={14} className="text-ink-3" />
       </button>
@@ -218,7 +334,14 @@ export function Select<V extends string>({ label, value, options, onChange }: { 
             {options.map((o, i) => (
               <div key={o.value} className={o.group && o.group !== options[i - 1]?.group ? (i ? "border-t border-line" : "") : "contents"}>
                 {o.group && o.group !== options[i - 1]?.group && <h3 className="px-[10px] pt-2 pb-1">{o.group}</h3>}
-                <button type="button" role="option" aria-selected={o.value === value} disabled={!!o.disabled} className="row" onClick={() => (onChange(o.value), setOpen(false), by.current?.focus())}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={o.value === value}
+                  disabled={!!o.disabled}
+                  className="row"
+                  onClick={() => (onChange(o.value), setOpen(false), by.current?.focus())}
+                >
                   <span className="flex-1 whitespace-nowrap">{o.label}</span>
                   <span className="text-xs font-normal text-ink-3">{o.disabled ?? o.hint}</span>
                 </button>
@@ -233,7 +356,19 @@ export function Select<V extends string>({ label, value, options, onChange }: { 
 
 // ---- a dialog
 
-export function Dialog({ title, onClose, children, foot, width = 520 }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; width?: number }) {
+export function Dialog({
+  title,
+  onClose,
+  children,
+  foot,
+  width = 520,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  foot?: ReactNode;
+  width?: number;
+}) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const old = document.activeElement as HTMLElement | null;
@@ -254,7 +389,15 @@ export function Dialog({ title, onClose, children, foot, width = 520 }: { title:
   }, [onClose]);
   return createPortal(
     <div className="veil fixed inset-0 z-50 grid place-items-center p-4" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={box} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className="sheet flex max-h-full flex-col outline-none" style={{ width: `min(${width}px, 100%)` }}>
+      <div
+        ref={box}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        className="sheet flex max-h-full flex-col outline-none"
+        style={{ width: `min(${width}px, 100%)` }}
+      >
         <div className="pane-head">
           <h2 className="flex-1">{title}</h2>
           <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Close")} onClick={onClose}>
@@ -327,14 +470,41 @@ export function Tips() {
     b.style.top = `${under ? r.bottom + 6 : r.top - 6 - b.offsetHeight}px`;
     b.style.left = `${Math.max(8, Math.min(innerWidth - b.offsetWidth - 8, r.left + r.width / 2 - b.offsetWidth / 2))}px`;
   }, [tip]);
-  return tip && createPortal(<div ref={box} className="tip" role="tooltip">{tip.text}</div>, document.body);
+  return (
+    tip &&
+    createPortal(
+      <div ref={box} className="tip" role="tooltip">
+        {tip.text}
+      </div>,
+      document.body,
+    )
+  );
 }
 
 // A row that is switched on and off, in the colour that stands for it in the charts.
-export function Tick({ on, onChange, color, tip, hint, disabled, children }: { on: boolean; onChange: (on: boolean) => void; color: string; tip?: string; hint?: string; disabled?: boolean; children: ReactNode }) {
+export function Tick({
+  on,
+  onChange,
+  color,
+  tip,
+  hint,
+  disabled,
+  children,
+}: {
+  on: boolean;
+  onChange: (on: boolean) => void;
+  color: string;
+  tip?: string;
+  hint?: string;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
   return (
     <button type="button" role="checkbox" aria-checked={on} disabled={disabled} className="row !min-h-7 !px-4" data-tip={tip} onClick={() => onChange(!on)}>
-      <span className="grid size-4 flex-none place-items-center border" style={on ? { background: color, borderColor: color } : { borderColor: "var(--field-line)", background: "var(--field)" }}>
+      <span
+        className="grid size-4 flex-none place-items-center border"
+        style={on ? { background: color, borderColor: color } : { borderColor: "var(--field-line)", background: "var(--field)" }}
+      >
         {on && (
           <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
             <path d="M1.5 5.2 4 7.7 8.5 2.6" fill="none" stroke="#fff" strokeWidth="2" />

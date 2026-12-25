@@ -35,33 +35,56 @@ is(`one box for each of ${n} planners`, (await lanes()).length === n, await lane
 await p.getByRole("button", { name: "Pause" }).click();
 await p.getByRole("button", { name: "To the beginning" }).click();
 let l = await lanes();
-is("nobody has a path at the beginning", l.every((x) => x.includes("no path yet")), l);
+is(
+  "nobody has a path at the beginning",
+  l.every((x) => x.includes("no path yet")),
+  l,
+);
 await bar.press("End");
 await p.waitForTimeout(300);
 l = await lanes();
 is("everybody is done at the end", (await p.locator("section.lane[data-over=true]").count()) === n, l);
 is("the exact planner is the best at the end", l.find((x) => x.startsWith("Visibility Graph"))?.includes("best"), l);
-is("nobody is better than the exact planner", l.every((x) => x.includes("best") || x.includes("+")), l);
+is(
+  "nobody is better than the exact planner",
+  l.every((x) => x.includes("best") || x.includes("+")),
+  l,
+);
 for (let i = 0; i < 6; i++) await bar.press("PageDown");
 await p.waitForTimeout(400);
 if (process.argv[2]) await p.screenshot({ path: process.argv[2] });
 await p.getByRole("radio", { name: "Samples" }).click();
 await bar.press("End");
 await p.waitForTimeout(300);
-is("by samples too", (await p.locator("section.lane[data-over=true]").count()) === n && /^[\d,]+$/.test(await bar.getAttribute("aria-valuetext")), await bar.getAttribute("aria-valuetext"));
+is(
+  "by samples too",
+  (await p.locator("section.lane[data-over=true]").count()) === n && /^[\d,]+$/.test(await bar.getAttribute("aria-valuetext")),
+  await bar.getAttribute("aria-valuetext"),
+);
 // Each box shows the same place of the map: the gold ring of the goal lies at the same place in each.
 const boxes = await p.locator("[data-box]").evaluateAll((all) => all.map((e) => ((r) => [r.width, r.height])(e.getBoundingClientRect())));
-is("all boxes have one size", boxes.every((b) => Math.abs(b[0] - boxes[0][0]) < 1.1 && Math.abs(b[1] - boxes[0][1]) < 1.1), boxes);
+is(
+  "all boxes have one size",
+  boxes.every((b) => Math.abs(b[0] - boxes[0][0]) < 1.1 && Math.abs(b[1] - boxes[0][1]) < 1.1),
+  boxes,
+);
 // To the page of one planner, and back.
 await p.locator("section.lane").nth(1).getByRole("button", { name: "Open on the Plan page" }).click();
 await p.waitForTimeout(1200);
-is("a planner opens on the page of its own", (await p.getByRole("radio", { name: "Plan", exact: true }).getAttribute("aria-checked")) === "true" && (await p.getByRole("button", { name: "Planner" }).innerText()).includes("RRT"));
+is(
+  "a planner opens on the page of its own",
+  (await p.getByRole("radio", { name: "Plan", exact: true }).getAttribute("aria-checked")) === "true" &&
+    (await p.getByRole("button", { name: "Planner" }).innerText()).includes("RRT"),
+);
 await p.getByRole("radio", { name: "Compare" }).click();
 await p.waitForTimeout(400);
 is("the race is still there", (await lanes()).length === n);
 await p.getByRole("radio", { name: "Statistics" }).click();
 await p.waitForTimeout(400);
-is("the statistics have one picture again", (await p.locator("section.lane").count()) === 0 && (await p.evaluate(() => window.stage.boxes.length === 0 && window.stage.tiles.length === 0)));
+is(
+  "the statistics have one picture again",
+  (await p.locator("section.lane").count()) === 0 && (await p.evaluate(() => window.stage.boxes.length === 0 && window.stage.tiles.length === 0)),
+);
 console.log(bad ? `${bad} failed` : "all good");
 await browser.close();
 process.exit(bad ? 1 : 0);

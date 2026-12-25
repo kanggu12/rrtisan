@@ -52,7 +52,11 @@ export function middling<R extends Pick<Run, "gains" | "counts">>(all: R[]): R {
   const like = by.slice(cut, n - cut).filter((r) => r.gains.length === one.gains.length && r.counts.samples === one.counts.samples);
   const mean = (f: (r: R) => number) => like.reduce((s, r) => s + f(r), 0) / like.length;
   const gains = one.gains.map((g, i) => ({ ...g, ms: mean((r) => r.gains[i]!.ms) }));
-  return { ...one, gains, counts: { ...one.counts, plan_ms: mean((r) => r.counts.plan_ms), post_ms: mean((r) => r.counts.post_ms), first_ms: gains[0]?.ms ?? null } };
+  return {
+    ...one,
+    gains,
+    counts: { ...one.counts, plan_ms: mean((r) => r.counts.plan_ms), post_ms: mean((r) => r.counts.post_ms), first_ms: gains[0]?.ms ?? null },
+  };
 }
 
 // The moment that a run has reached by a time or a number of samples; Infinity when it has ended by then.

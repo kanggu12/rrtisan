@@ -5,7 +5,13 @@ import { chromium } from "playwright";
 
 const url = process.env.URL ?? "http://localhost:8797";
 // Under WSL the card is reached through Direct3D 12.
-const env = { ...process.env, GALLIUM_DRIVER: "d3d12", MESA_LOADER_DRIVER_OVERRIDE: "d3d12", LD_LIBRARY_PATH: "/usr/lib/wsl/lib", MESA_D3D12_DEFAULT_ADAPTER_NAME: "NVIDIA" };
+const env = {
+  ...process.env,
+  GALLIUM_DRIVER: "d3d12",
+  MESA_LOADER_DRIVER_OVERRIDE: "d3d12",
+  LD_LIBRARY_PATH: "/usr/lib/wsl/lib",
+  MESA_D3D12_DEFAULT_ADAPTER_NAME: "NVIDIA",
+};
 const b = await chromium.launch({ channel: "chromium", args: ["--use-gl=angle", "--use-angle=gl-egl", "--ignore-gpu-blocklist", "--enable-gpu"], env });
 const scale = Number(process.env.SCALE ?? 2);
 const p = await (await b.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: scale, locale: "en-US", colorScheme: "dark" })).newPage();
@@ -37,11 +43,19 @@ const time = (name) =>
         wait();
         all.push([performance.now() - t, drawn - t]);
       }
-      const sorted = (k) => all.slice(10).map((x) => x[k]).sort((x, y) => x - y);
+      const sorted = (k) =>
+        all
+          .slice(10)
+          .map((x) => x[k])
+          .sort((x, y) => x - y);
       const [a, c] = [sorted(0), sorted(1)];
       return { ms: a[30], slow: a[57], page: c[30], lines: s.tree.geometry.instanceCount + s.twin.geometry.instanceCount };
     })
-    .then((r) => console.log(`${name.padEnd(44)} ${r.ms.toFixed(2).padStart(7)} ms   95 %: ${r.slow.toFixed(2).padStart(7)}   page alone: ${r.page.toFixed(2).padStart(6)}   ${r.lines} lines`));
+    .then((r) =>
+      console.log(
+        `${name.padEnd(44)} ${r.ms.toFixed(2).padStart(7)} ms   95 %: ${r.slow.toFixed(2).padStart(7)}   page alone: ${r.page.toFixed(2).padStart(6)}   ${r.lines} lines`,
+      ),
+    );
 const map = async (name) => {
   await p.getByRole("button", { name: "Maps" }).click();
   await p.getByRole("button", { name }).first().click();
@@ -50,7 +64,10 @@ const map = async (name) => {
 const plan = async (planner, samples) => {
   await p.locator("[aria-haspopup=listbox]").first().click();
   await p.getByRole("option", { name: planner }).first().click();
-  const f = p.getByRole("textbox", { name: "Samples" }).or(p.getByRole("spinbutton", { name: "Samples" })).first();
+  const f = p
+    .getByRole("textbox", { name: "Samples" })
+    .or(p.getByRole("spinbutton", { name: "Samples" }))
+    .first();
   await f.fill(String(samples));
   await f.press("Tab");
   const id = await p.evaluate(() => window.stage.tree.geometry.getAttribute("a")?.version + window.stage.tree.geometry.uuid);

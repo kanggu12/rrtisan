@@ -63,8 +63,7 @@ pub struct Log {
 }
 
 /// The states a run can end in, in the order in which OMPL numbers them.
-const STATUS: &str =
-    "Unknown status|Invalid start|Invalid goal|Unrecognized goal type|Timeout|Approximate solution|Exact solution|Crash|Abort|Infeasible";
+const STATUS: &str = "Unknown status|Invalid start|Invalid goal|Unrecognized goal type|Timeout|Approximate solution|Exact solution|Crash|Abort|Infeasible";
 
 pub fn log(l: &Log) -> String {
     // Names go into lines of their own, and a line break in one would end it.
@@ -74,10 +73,22 @@ pub fn log(l: &Log) -> String {
     let most = l.planners.iter().flat_map(|p| &p.1).map(|r| r.plan_ms + r.post_ms).fold(0.0, f64::max);
     let runs = l.planners.iter().map(|p| p.1.len()).max().unwrap_or(0);
     // Whose machine it was is nobody's business.
-    let _ = write!(s, "rrtisan version {}\nExperiment {}\n0 experiment properties\nRunning on UNKNOWN\nStarting at {}\n", env!("CARGO_PKG_VERSION"), line(&l.name), line(&l.date));
+    let _ = write!(
+        s,
+        "rrtisan version {}\nExperiment {}\n0 experiment properties\nRunning on UNKNOWN\nStarting at {}\n",
+        env!("CARGO_PKG_VERSION"),
+        line(&l.name),
+        line(&l.date)
+    );
     let _ = write!(s, "<<<|\n{}\nAt most {} samples per run\n|>>>\n<<<|\n\n|>>>\n", line(&l.setup), l.samples);
     // There is no limit of time or memory: the longest run stands for the first.
-    let _ = write!(s, "{} is the random seed\n{} seconds per run\n0 MB per run\n{runs} runs per planner\n{} seconds spent to collect the data\n", l.seed, most / 1e3, all / 1e3);
+    let _ = write!(
+        s,
+        "{} is the random seed\n{} seconds per run\n0 MB per run\n{runs} runs per planner\n{} seconds spent to collect the data\n",
+        l.seed,
+        most / 1e3,
+        all / 1e3
+    );
     let _ = write!(s, "1 enum type\nstatus|{STATUS}\n{} planners\n", l.planners.len());
     let o = |x: Option<f64>| x.map_or(String::new(), |x| x.to_string());
     for (name, runs) in &l.planners {
@@ -126,8 +137,28 @@ mod tests {
 
     #[test]
     fn a_log_has_as_many_values_as_it_names() {
-        let one = |cost| Line { ok: cost > 0.0, cost: (cost > 0.0).then_some(cost), length: cost, clearance: None, plan_ms: 2.0, post_ms: 0.0, first_ms: None, samples: 9, nodes: 3, checks: 4, segments: 2, gains: vec![Gain { samples: 1, ms: 0.5, cost: 7.0 }] };
-        let t = log(&Log { name: "two\nlines".into(), date: "2026-12-25 12:00:00".into(), seed: 1, samples: 10, setup: String::new(), planners: vec![("RRT".into(), vec![one(5.0), one(0.0)])] });
+        let one = |cost| Line {
+            ok: cost > 0.0,
+            cost: (cost > 0.0).then_some(cost),
+            length: cost,
+            clearance: None,
+            plan_ms: 2.0,
+            post_ms: 0.0,
+            first_ms: None,
+            samples: 9,
+            nodes: 3,
+            checks: 4,
+            segments: 2,
+            gains: vec![Gain { samples: 1, ms: 0.5, cost: 7.0 }],
+        };
+        let t = log(&Log {
+            name: "two\nlines".into(),
+            date: "2026-12-25 12:00:00".into(),
+            seed: 1,
+            samples: 10,
+            setup: String::new(),
+            planners: vec![("RRT".into(), vec![one(5.0), one(0.0)])],
+        });
         assert!(t.contains("Experiment two lines\n"));
         let l: Vec<&str> = t.lines().collect();
         let at = l.iter().position(|x| x.ends_with("properties for each run")).unwrap();

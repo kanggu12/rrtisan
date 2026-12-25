@@ -68,10 +68,10 @@ fn every_planner_runs_among_moving_obstacles() {
         let mut found = 0;
         for seed in 1..=4 {
             let r = go(&s, &Settings { planner: p.id.into(), seed, samples: 6000, stop_at_goal: false, ..Default::default() });
-            if r.cost.is_some() {
+            if let Some(cost) = r.cost {
                 found += 1;
                 assert!(r.verdict.ok, "{} seed {seed}: {:?}", p.id, r.verdict);
-                assert!(r.cost.unwrap() > 456.4305, "{} {:?}", p.id, r.cost);
+                assert!(cost > 456.4305, "{} {cost}", p.id);
             }
             if seed == 1 {
                 println!("{:24} {:?} nodes {:6} checks {:7} {:7.2} ms", p.id, r.cost, r.counts.nodes, r.counts.checks, r.counts.plan_ms);

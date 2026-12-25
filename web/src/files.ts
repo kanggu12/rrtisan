@@ -65,7 +65,8 @@ export function choose(accept = ".rrtmap,.jgk,.json,.csv,.txt,image/*") {
 
 // A path in a file: what a plugged planner prints, a plain list of points, a run that was saved, or lines of numbers.
 function pathIn(text: string): { path: number[][]; name?: string; ms?: number } | null {
-  const points = (x: unknown): x is number[][] => Array.isArray(x) && x.length > 1 && x.every((q) => Array.isArray(q) && q.length >= 2 && q.length <= 4 && q.every((v) => typeof v === "number"));
+  const points = (x: unknown): x is number[][] =>
+    Array.isArray(x) && x.length > 1 && x.every((q) => Array.isArray(q) && q.length >= 2 && q.length <= 4 && q.every((v) => typeof v === "number"));
   try {
     const j = JSON.parse(text);
     if (points(j)) return { path: j };
@@ -73,7 +74,15 @@ function pathIn(text: string): { path: number[][]; name?: string; ms?: number } 
     if (points(of?.path)) return { path: of.path, name: of.name ?? of.settings?.planner, ms: of.ms ?? of.counts?.plan_ms };
     return null;
   } catch {
-    const rows = text.trim().split(/\r?\n/).map((l) => l.trim().split(/[\s,;]+/).map(Number));
+    const rows = text
+      .trim()
+      .split(/\r?\n/)
+      .map((l) =>
+        l
+          .trim()
+          .split(/[\s,;]+/)
+          .map(Number),
+      );
     // The first line may name the columns.
     if (rows[0]?.some(Number.isNaN)) rows.shift();
     return points(rows) && rows.every((q) => !q.some(Number.isNaN)) ? { path: rows } : null;
@@ -103,7 +112,20 @@ async function trace(f: File) {
       for (let d = 0; d < h / 2; d += 3) for (const y of [h / 2 + d, h / 2 - d]) if (y > 0 && y < h && free(x, y)) return [Math.round(x), Math.round(y)];
     return [Math.round(from), Math.round(h / 2)];
   };
-  open({ format: "rrtmap", version: 1, name: f.name.replace(/\.[^.]+$/, ""), dim: 2, area: [[0, 0], [w, h]], vehicle: { radius: 0, margin: 0, speed: 200, accel: 400 }, start: seek(w * 0.04, 4), goal: seek(w * 0.96, -4), obstacles });
+  open({
+    format: "rrtmap",
+    version: 1,
+    name: f.name.replace(/\.[^.]+$/, ""),
+    dim: 2,
+    area: [
+      [0, 0],
+      [w, h],
+    ],
+    vehicle: { radius: 0, margin: 0, speed: 200, accel: 400 },
+    start: seek(w * 0.04, 4),
+    goal: seek(w * 0.96, -4),
+    obstacles,
+  });
   // It is nowhere on disk yet.
   dirty.set(true);
   say(t("{0} obstacles from the picture", obstacles.length));

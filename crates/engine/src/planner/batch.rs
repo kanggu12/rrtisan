@@ -105,7 +105,7 @@ pub fn plan(c: &mut Ctx) {
         // The next batch.
         let before = s.e.len();
         for _ in 0..c.set.per_batch {
-            if !c.next() {
+            if !c.another() {
                 break;
             }
             let e = c.sample();
@@ -140,7 +140,7 @@ fn search(c: &mut Ctx, s: &mut States, tree: &mut Tree, state: &mut Vec<u32>, ne
         let (cost, rest) = (w.cost(v, x), to_goal(x));
         let known = if s.node[k] == NONE { f64::INFINITY } else { tree.cost[s.node[k] as usize] };
         let good = w.cost(w.start, v) + cost + rest < c.best_cost && g + cost < known;
-        good.then(|| Turn { key: [g + cost + rest, g + cost, g], from: i as u32, to: k as u32 })
+        good.then_some(Turn { key: [g + cost + rest, g + cost, g], from: i as u32, to: k as u32 })
     };
     // Nodes of earlier batches have offered themselves to the states of their time; only the new states are left.
     // There are few of those, so they look for the nodes and not the other way round.
@@ -178,7 +178,7 @@ fn search(c: &mut Ctx, s: &mut States, tree: &mut Tree, state: &mut Vec<u32>, ne
             return;
         }
         steps += 1;
-        if steps % 256 == 0 && !c.pause() {
+        if steps.is_multiple_of(256) && !c.pause() {
             return;
         }
         let (i, k) = (l.from as usize, l.to as usize);

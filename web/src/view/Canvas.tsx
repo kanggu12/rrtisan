@@ -1,6 +1,36 @@
 // The one picture of the map behind every page, and what it shows of the state.
 import { useEffect, useRef, useState } from "react";
-import { cell, clock, compared, layers, map, mode, moment, picked, gale, held, runs, seen, shown, sortiesOf, tables, theme, contest, lap, raced, racers, radii, planners, settings, state, trial, trialOf, gust, lone, type Done } from "../store";
+import {
+  cell,
+  clock,
+  compared,
+  layers,
+  map,
+  mode,
+  moment,
+  picked,
+  gale,
+  held,
+  runs,
+  seen,
+  shown,
+  sortiesOf,
+  tables,
+  theme,
+  contest,
+  lap,
+  raced,
+  racers,
+  radii,
+  planners,
+  settings,
+  state,
+  trial,
+  trialOf,
+  gust,
+  lone,
+  type Done,
+} from "../store";
 import { lapOf, latest, reached, timed } from "../race";
 import { balls, ellipse } from "./region";
 import { Stage, type Ring, type Way } from "./stage";
@@ -19,7 +49,18 @@ const END = 1e8;
 // What the search knew at a moment: the best path so far, what it was working on, and what it had tried.
 export function known(d: Done, at: number): { path: Way; raw: Way; tries: Way[]; cost: number | null } {
   const { run, trace } = d;
-  if (!trace || at >= trace.moments) return { path: run.path, raw: run.raw, tries: trace ? trace.paths.filter((p) => p[4] === 1).slice(-60).map((p) => way(trace.points, p)) : [], cost: run.cost };
+  if (!trace || at >= trace.moments)
+    return {
+      path: run.path,
+      raw: run.raw,
+      tries: trace
+        ? trace.paths
+            .filter((p) => p[4] === 1)
+            .slice(-60)
+            .map((p) => way(trace.points, p))
+        : [],
+      cost: run.cost,
+    };
   let best = null as (typeof trace.paths)[number] | null;
   let step = null as typeof best;
   const tries: Way[] = [];
@@ -59,7 +100,10 @@ export function Canvas() {
     const drawCycle = (again: boolean) => {
       const f = sortie()?.flown;
       if (!f) return;
-      const k = Math.max(0, f.steps.findLastIndex((q) => q.t <= clock.get() + 1e-9));
+      const k = Math.max(
+        0,
+        f.steps.findLastIndex((q) => q.t <= clock.get() + 1e-9),
+      );
       if (k === cycle && !again) return;
       cycle = k;
       const now = f.steps[k]!;
@@ -68,7 +112,10 @@ export function Canvas() {
     // Where the flights at the chosen wind ended, of all planners or of the one that is pointed at.
     const drawWrecks = () => {
       const g = mode.get() === "flight" && trialOf(map.get()) === "wind" && gale.get()?.of === map.get() ? gale.get() : null;
-      const of = g?.rows.filter((r) => !lone.get() || r.planner === lone.get()).flatMap((r) => r.runs.filter((b) => b.wind.speed === gust.get() && b.flight.broken !== null)) ?? [];
+      const of =
+        g?.rows
+          .filter((r) => !lone.get() || r.planner === lone.get())
+          .flatMap((r) => r.runs.filter((b) => b.wind.speed === gust.get() && b.flight.broken !== null)) ?? [];
       s.setWrecks(of.flatMap((b) => b.flight.contacts.filter((c) => c.t === b.flight.broken).map((c) => c.at)));
     };
     // The radii around the places that matter: what a step can reach from the roots, and where the nodes of the path
@@ -82,7 +129,17 @@ export function Canvas() {
       const st = state.get();
       const step = page === "plan" && d ? d.run.values.step : st?.ok ? st.is.values.step : 0;
       const search = page === "plan" || page === "map";
-      if (r.step && search && !playing && !r.all && step > 0 && planners.get().find((p) => p.id === id)?.uses.includes("step")) {
+      if (
+        r.step &&
+        search &&
+        !playing &&
+        !r.all &&
+        step > 0 &&
+        planners
+          .get()
+          .find((p) => p.id === id)
+          ?.uses.includes("step")
+      ) {
         rings.push({ at: m.start, r: step });
         if (/connect|contact|st-rrt/.test(id)) rings.push({ at: m.goal, r: step });
       }
@@ -91,7 +148,8 @@ export function Canvas() {
         const last = t.paths.findLast((p) => p[4] === 0);
         const nodes = [...(d.run.raw.length ? d.run.raw : last ? way(t.points, last) : [])];
         const near = (a: ArrayLike<number>, i: number) => [0, 1, 2, 3].every((k) => Math.abs(a[k]! - t.rings[i * 4 + k]!) < 1e-3 * (1 + Math.abs(a[k]!)));
-        for (let i = 0; i < t.ringed.length / 2; i++) if (nodes.some((q) => near(q, i))) rings.push({ at: t.rings.slice(i * 4, i * 4 + 3), r: t.ringed[i * 2 + 1]!, search: true });
+        for (let i = 0; i < t.ringed.length / 2; i++)
+          if (nodes.some((q) => near(q, i))) rings.push({ at: t.rings.slice(i * 4, i * 4 + 3), r: t.ringed[i * 2 + 1]!, search: true });
       }
       const cost = d ? (playing ? known(d, moment.get()).cost : d.run.cost) : null;
       const still = !(m.duration ?? 0);
@@ -150,7 +208,9 @@ export function Canvas() {
         const rows = compared.get() === map.get() ? tables.get() : [];
         const of = one ? rows.filter((r) => r.planner === one.planner) : rows;
         const list = of.flatMap((r) => r.runs).filter((r) => r.path.length);
-        const best = one ? list.find((r) => r.settings.seed === one.seed) : list.reduce<(typeof list)[number] | null>((a, b) => (!a || b.cost! < a.cost! ? b : a), null);
+        const best = one
+          ? list.find((r) => r.settings.seed === one.seed)
+          : list.reduce<(typeof list)[number] | null>((a, b) => (!a || b.cost! < a.cost! ? b : a), null);
         s.setTrace(null);
         s.setMany(list.map((r) => r.path));
         s.setPath(best?.path ?? []);

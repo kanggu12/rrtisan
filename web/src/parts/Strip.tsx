@@ -1,6 +1,14 @@
 import { quantile } from "../stats";
 // Runs as ticks on a line from the best to the worst, with the middle half as a bar and the median as a gap in it.
-export function Strip({ range, marks, height = 22 }: { range: [number, number]; marks: { x: number; on?: boolean; tip: string; pick?: () => void; over?: (on: boolean) => void }[]; height?: number }) {
+export function Strip({
+  range,
+  marks,
+  height = 22,
+}: {
+  range: [number, number];
+  marks: { x: number; on?: boolean; tip: string; pick?: () => void; over?: (on: boolean) => void }[];
+  height?: number;
+}) {
   const [lo, hi] = range;
   const at = (x: number) => (hi > lo ? ((x - lo) / (hi - lo)) * 100 : 50);
   const v = marks.map((m) => m.x).sort((a, b) => a - b);
@@ -24,7 +32,9 @@ export function Strip({ range, marks, height = 22 }: { range: [number, number]; 
           onPointerEnter={() => k.over?.(true)}
           onPointerLeave={() => k.over?.(false)}
         >
-          <span className={`mx-auto block h-[11px] group-hover:h-[13px] ${k.on ? "w-[3px] bg-gold" : "w-[1.5px] bg-ink-3 opacity-70 group-hover:opacity-100"}`} />
+          <span
+            className={`mx-auto block h-[11px] group-hover:h-[13px] ${k.on ? "w-[3px] bg-gold" : "w-[1.5px] bg-ink-3 opacity-70 group-hover:opacity-100"}`}
+          />
         </button>
       ))}
     </div>

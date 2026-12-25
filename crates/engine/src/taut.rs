@@ -927,8 +927,8 @@ impl<'a, 'b> Rewirer<'a, 'b> {
     pub fn interval(&mut self, x: &mut Chain, stale: &dyn Fn(&Contact) -> bool) -> Option<usize> {
         let mut span: Option<(usize, usize)> = None;
         let mut reach = |a: usize, b: usize| span = Some(span.map_or((a, b), |s| (s.0.min(a), s.1.max(b))));
-        for n in 1..x.len() - 1 {
-            if !x[n].touches() || stale(&x[n]) {
+        for (n, c) in x.iter().enumerate().take(x.len() - 1).skip(1) {
+            if !c.touches() || stale(c) {
                 reach(n, n);
             }
         }

@@ -25,7 +25,15 @@ export function Tools() {
   const h = use(tall);
   const m = use(map);
   const one = (id: Tool, icon: ReactNode, label: string, key: number) => (
-    <button key={id} type="button" className="btn btn-quiet btn-icon" aria-label={label} aria-pressed={now === id} data-tip={`${label} (${key})`} onClick={() => tool.set(id)}>
+    <button
+      key={id}
+      type="button"
+      className="btn btn-quiet btn-icon"
+      aria-label={label}
+      aria-pressed={now === id}
+      data-tip={`${label} (${key})`}
+      onClick={() => tool.set(id)}
+    >
       {icon}
     </button>
   );
@@ -41,14 +49,34 @@ export function Tools() {
       {(now === "round" || (m.dim === 3 && now !== "select" && now !== "start" && now !== "goal")) && (
         <>
           {line}
-          <Drop label={t("Next obstacle")} className="btn btn-quiet !px-2" button={<span className="mono">{now === "round" ? t("{0} corners", n) : `${num(h.lo * 100, 3)}–${num(h.hi * 100, 3)} %`}</span>}>
+          <Drop
+            label={t("Next obstacle")}
+            className="btn btn-quiet !px-2"
+            button={<span className="mono">{now === "round" ? t("{0} corners", n) : `${num(h.lo * 100, 3)}–${num(h.hi * 100, 3)} %`}</span>}
+          >
             {() => (
               <div className="grid w-56 grid-cols-2 gap-3 p-3">
                 {now === "round" && <NumberField wide label={t("Corners")} value={n} onChange={(x) => corners.set(x!)} min={3} max={50} whole />}
                 {m.dim === 3 && (
                   <>
-                    <NumberField label={t("From")} value={+(h.lo * 100).toFixed(3)} onChange={(x) => tall.set({ ...h, lo: x! / 100 })} min={0} max={99} step={5} unit="%" />
-                    <NumberField label={t("To height")} value={+(h.hi * 100).toFixed(3)} onChange={(x) => tall.set({ ...h, hi: Math.max(h.lo + 0.001, x! / 100) })} min={0.1} max={100} step={5} unit="%" />
+                    <NumberField
+                      label={t("From")}
+                      value={+(h.lo * 100).toFixed(3)}
+                      onChange={(x) => tall.set({ ...h, lo: x! / 100 })}
+                      min={0}
+                      max={99}
+                      step={5}
+                      unit="%"
+                    />
+                    <NumberField
+                      label={t("To height")}
+                      value={+(h.hi * 100).toFixed(3)}
+                      onChange={(x) => tall.set({ ...h, hi: Math.max(h.lo + 0.001, x! / 100) })}
+                      min={0.1}
+                      max={100}
+                      step={5}
+                      unit="%"
+                    />
                   </>
                 )}
               </div>
@@ -57,13 +85,34 @@ export function Tools() {
         </>
       )}
       {line}
-      <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Snap")} aria-pressed={on} data-tip={t("Snap to round numbers and to other obstacles. Alt switches it off for a moment.")} onClick={() => magnet.set(!on)}>
+      <button
+        type="button"
+        className="btn btn-quiet btn-icon"
+        aria-label={t("Snap")}
+        aria-pressed={on}
+        data-tip={t("Snap to round numbers and to other obstacles. Alt switches it off for a moment.")}
+        onClick={() => magnet.set(!on)}
+      >
         <Magnet />
       </button>
-      <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Undo")} data-tip={t("Undo (Ctrl Z)")} disabled={!past.length} onClick={() => back(-1)}>
+      <button
+        type="button"
+        className="btn btn-quiet btn-icon"
+        aria-label={t("Undo")}
+        data-tip={t("Undo (Ctrl Z)")}
+        disabled={!past.length}
+        onClick={() => back(-1)}
+      >
         <Undo2 />
       </button>
-      <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Redo")} data-tip={t("Redo (Ctrl Shift Z)")} disabled={!future.length} onClick={() => back(1)}>
+      <button
+        type="button"
+        className="btn btn-quiet btn-icon"
+        aria-label={t("Redo")}
+        data-tip={t("Redo (Ctrl Shift Z)")}
+        disabled={!future.length}
+        onClick={() => back(1)}
+      >
         <Redo2 />
       </button>
     </div>
@@ -111,13 +160,29 @@ export function MapPane() {
         {point("goal", t("Goal"))}
         <div className="part !mt-1 grid gap-3">
           <Switch label={t("Obstacles move")} on={moving(m)} onChange={(v) => (clock.set(0), edit((n) => ({ ...n, duration: v ? 10 : undefined })))} />
-          {moving(m) && <NumberField label={t("Time from start to goal")} value={m.duration} onChange={(x) => edit((n) => ({ ...n, duration: x }), "time")} min={0.01} max={1e5} unit="s" />}
+          {moving(m) && (
+            <NumberField
+              label={t("Time from start to goal")}
+              value={m.duration}
+              onChange={(x) => edit((n) => ({ ...n, duration: x }), "time")}
+              min={0.01}
+              max={1e5}
+              unit="s"
+            />
+          )}
         </div>
         <div className="part !mt-1">
           <h3 className="mb-2">{t("Vehicle")}</h3>
           <div className="grid grid-cols-2 gap-3">
             <NumberField label={t("Radius")} value={m.vehicle.radius} onChange={(x) => car("radius", x!)} min={0} max={1e6} />
-            <NumberField label={t("Margin")} value={m.vehicle.margin} onChange={(x) => car("margin", x!)} min={0} max={1e6} tip={t("Distance that a planned path keeps from the obstacles beyond the radius, as room for the arcs in which the vehicle turns.")} />
+            <NumberField
+              label={t("Margin")}
+              value={m.vehicle.margin}
+              onChange={(x) => car("margin", x!)}
+              min={0}
+              max={1e6}
+              tip={t("Distance that a planned path keeps from the obstacles beyond the radius, as room for the arcs in which the vehicle turns.")}
+            />
             <NumberField label={t("Top speed")} value={m.vehicle.speed} onChange={(x) => car("speed", x!)} min={1e-6} max={1e7} />
             <NumberField label={t("Acceleration")} value={m.vehicle.accel} onChange={(x) => car("accel", x!)} min={1e-6} max={1e7} />
           </div>
@@ -129,7 +194,12 @@ export function MapPane() {
               {t("Blocked")}
             </dt>
             <dd className="mono text-right">{num(st.is.open.blocked * 100, 3)} %</dd>
-            <dt className="text-ink-2" data-tip={t("From a free place chosen by chance, in a direction chosen by chance, to the first obstacle or the edge. The share is that of the way in an empty map.")}>
+            <dt
+              className="text-ink-2"
+              data-tip={t(
+                "From a free place chosen by chance, in a direction chosen by chance, to the first obstacle or the edge. The share is that of the way in an empty map.",
+              )}
+            >
               {t("Mean free way")}
             </dt>
             <dd className="mono text-right">{t("{0} ({1} %)", num(st.is.open.way, 3), num(st.is.open.share * 100, 3))}</dd>
@@ -137,7 +207,12 @@ export function MapPane() {
         )}
       </div>
       <div className="pane-foot flex-col !gap-1">
-        <Switch label={t("Plan while editing")} on={on} onChange={(v) => (live.set(v), v ? edit((n) => ({ ...n })) : shown.set(null))} tip={t("After every change {0} plans again.", name)} />
+        <Switch
+          label={t("Plan while editing")}
+          on={on}
+          onChange={(v) => (live.set(v), v ? edit((n) => ({ ...n })) : shown.set(null))}
+          tip={t("After every change {0} plans again.", name)}
+        />
         <p className={`min-h-4 text-xs ${st && !st.ok ? "text-bad" : "text-ink-3"}`}>
           {st && !st.ok
             ? t(st.fault)
@@ -161,7 +236,14 @@ export function MapPane() {
 // ---- the obstacles
 
 // What a map may call its obstacles without giving them names.
-const kinds: Record<string, string> = { building: "Building {0}", drone: "Drone {0}", airship: "Airship {0}", car: "Car {0}", trunk: "Trunk {0}", crown: "Crown {0}" };
+const kinds: Record<string, string> = {
+  building: "Building {0}",
+  drone: "Drone {0}",
+  airship: "Airship {0}",
+  car: "Car {0}",
+  trunk: "Trunk {0}",
+  crown: "Crown {0}",
+};
 const title = (o: Obstacle, i: number) => o.name || t(kinds[o.kind ?? ""] ?? "Obstacle {0}", i + 1);
 
 export function ObstaclePane() {
@@ -176,7 +258,12 @@ export function ObstaclePane() {
     try {
       const { obstacles } = await ask<{ obstacles: Obstacle[] }>(op === "union" ? { op, obstacles: all } : { op, from: keep, cut: [last] });
       const gone = new Set(on);
-      const like = (o: Obstacle): Obstacle => ({ ...(all[0]!.name ? { name: all[0]!.name } : {}), ...o, ...(m.dim === 3 ? { z: span(m, all[0]!) } : {}), ...(all[0]!.motion ? { motion: all[0]!.motion } : {}) });
+      const like = (o: Obstacle): Obstacle => ({
+        ...(all[0]!.name ? { name: all[0]!.name } : {}),
+        ...o,
+        ...(m.dim === 3 ? { z: span(m, all[0]!) } : {}),
+        ...(all[0]!.motion ? { motion: all[0]!.motion } : {}),
+      });
       const fresh = obstacles.map((o) => clean(m, like(o)));
       picked.set([]);
       edit((n) => ({ ...n, obstacles: [...n.obstacles.filter((_, i) => !gone.has(i)), ...fresh] }));
@@ -196,7 +283,13 @@ export function ObstaclePane() {
         <h2 className="flex-1 truncate">{one ? title(one, on[0]!) : on.length ? t("{0} obstacles chosen", on.length) : t("Obstacles")}</h2>
         {!on.length && <span className="mono pr-2 text-ink-3">{m.obstacles.length}</span>}
         {on.length > 0 && (
-          <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Choose nothing")} data-tip={t("Choose nothing")} onClick={() => picked.set([])}>
+          <button
+            type="button"
+            className="btn btn-quiet btn-icon"
+            aria-label={t("Choose nothing")}
+            data-tip={t("Choose nothing")}
+            onClick={() => picked.set([])}
+          >
             <X />
           </button>
         )}
@@ -228,7 +321,16 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
   const size = (d: 0 | 1, x: number) => {
     const k = x / (b[d] - a[d] || 1);
     const f = (p: P2): P2 => (d ? [p[0], mid[1]! + (p[1] - mid[1]!) * k] : [mid[0]! + (p[0] - mid[0]!) * k, p[1]]);
-    change((q) => clean(m, { ...q, ...(q.outline && { outline: q.outline.map(f) }), ...(q.holes && { holes: q.holes.map((h) => h.map(f)) }), ...(q.points && { points: q.points.map((p) => [...f([p[0], p[1]]), p[2]] as [number, number, number]) }) }), `size${d}`);
+    change(
+      (q) =>
+        clean(m, {
+          ...q,
+          ...(q.outline && { outline: q.outline.map(f) }),
+          ...(q.holes && { holes: q.holes.map((h) => h.map(f)) }),
+          ...(q.points && { points: q.points.map((p) => [...f([p[0], p[1]]), p[2]] as [number, number, number]) }),
+        }),
+      `size${d}`,
+    );
   };
   const mo = o.motion;
   const kind = !mo ? "none" : "velocity" in mo ? "straight" : "path";
@@ -239,10 +341,22 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
       if (k === "none") return (({ motion: _, ...rest }) => rest)(x);
       const end = offset(x.motion, T).slice(0, three ? 3 : 2);
       const far = end.some((v) => v) ? end : [r(side(m) * 0.2), ...zero.slice(1)];
-      return { ...x, motion: k === "straight" ? { velocity: far.map((v) => +(v / T).toPrecision(9)) } : { path: [{ t: 0, by: zero }, { t: T, by: far }] } };
+      return {
+        ...x,
+        motion:
+          k === "straight"
+            ? { velocity: far.map((v) => +(v / T).toPrecision(9)) }
+            : {
+                path: [
+                  { t: 0, by: zero },
+                  { t: T, by: far },
+                ],
+              },
+      };
     });
   const keys = mo && "path" in mo ? mo.path : [];
-  const setKeys = (f: (k: Key[]) => Key[], name = "") => change((x) => ({ ...x, motion: { path: f(x.motion && "path" in x.motion ? x.motion.path : []) } }), name);
+  const setKeys = (f: (k: Key[]) => Key[], name = "") =>
+    change((x) => ({ ...x, motion: { path: f(x.motion && "path" in x.motion ? x.motion.path : []) } }), name);
   return (
     <div className="grid gap-3" onBlur={seal}>
       <TextField label={t("Name")} value={o.name ?? ""} placeholder={title(o, i)} onChange={(name) => change((x) => ({ ...x, name }), "name")} />
@@ -276,7 +390,12 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
               <div className="label">{t("Velocity")}</div>
               <div className={`grid gap-2 ${three ? "grid-cols-3" : "grid-cols-2"}`}>
                 {mo.velocity.map((v, i) => (
-                  <NumberField key={i} value={v} unit={"xyz"[i]} onChange={(x) => change((q) => ({ ...q, motion: { velocity: mo.velocity.map((w, k) => (k === i ? x! : w)) } }), `v${i}`)} />
+                  <NumberField
+                    key={i}
+                    value={v}
+                    unit={"xyz"[i]}
+                    onChange={(x) => change((q) => ({ ...q, motion: { velocity: mo.velocity.map((w, k) => (k === i ? x! : w)) } }), `v${i}`)}
+                  />
                 ))}
               </div>
             </div>
@@ -291,11 +410,26 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
               </div>
               {keys.map((k, i) => (
                 <div key={i} className={`grid gap-2 ${three ? "grid-cols-[1fr_1fr_1fr_1fr_26px]" : "grid-cols-[1fr_1fr_1fr_26px]"}`}>
-                  <NumberField value={k.t} min={i ? keys[i - 1]!.t + 1e-6 : -1e6} max={keys[i + 1] ? keys[i + 1]!.t - 1e-6 : 1e6} onChange={(x) => setKeys((l) => l.map((q, j) => (j === i ? { ...q, t: x! } : q)), `t${i}`)} />
+                  <NumberField
+                    value={k.t}
+                    min={i ? keys[i - 1]!.t + 1e-6 : -1e6}
+                    max={keys[i + 1] ? keys[i + 1]!.t - 1e-6 : 1e6}
+                    onChange={(x) => setKeys((l) => l.map((q, j) => (j === i ? { ...q, t: x! } : q)), `t${i}`)}
+                  />
                   {k.by.map((v, d) => (
-                    <NumberField key={d} value={v} onChange={(x) => setKeys((l) => l.map((q, j) => (j === i ? { ...q, by: q.by.map((w, e) => (e === d ? x! : w)) } : q)), `k${i}${d}`)} />
+                    <NumberField
+                      key={d}
+                      value={v}
+                      onChange={(x) => setKeys((l) => l.map((q, j) => (j === i ? { ...q, by: q.by.map((w, e) => (e === d ? x! : w)) } : q)), `k${i}${d}`)}
+                    />
                   ))}
-                  <button type="button" className="btn btn-quiet !h-[30px] !w-[26px] !p-0" aria-label={t("Remove the waypoint")} disabled={keys.length < 2} onClick={() => setKeys((l) => l.filter((_, j) => j !== i))}>
+                  <button
+                    type="button"
+                    className="btn btn-quiet !h-[30px] !w-[26px] !p-0"
+                    aria-label={t("Remove the waypoint")}
+                    disabled={keys.length < 2}
+                    onClick={() => setKeys((l) => l.filter((_, j) => j !== i))}
+                  >
                     <X />
                   </button>
                 </div>
@@ -321,7 +455,9 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
         </div>
       )}
       <p className="text-xs text-ink-3">
-        {o.points ? t("A body from {0} points", o.points.length) : `${t("{0} corners", o.outline!.length)}, ${t("area {0}", num(Math.abs(area(o.outline!)) - (o.holes ?? []).reduce((s, h) => s + Math.abs(area(h)), 0), 5))}`}
+        {o.points
+          ? t("A body from {0} points", o.points.length)
+          : `${t("{0} corners", o.outline!.length)}, ${t("area {0}", num(Math.abs(area(o.outline!)) - (o.holes ?? []).reduce((s, h) => s + Math.abs(area(h)), 0), 5))}`}
         {o.holes?.length ? `, ${t("{0} holes", o.holes.length)}` : ""}
       </p>
     </div>
@@ -331,11 +467,27 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
 function Many({ all, m }: { all: Obstacle[]; m: Map }) {
   const z = all.filter((o) => o.outline).map((o) => span(m, o));
   const same = (i: 0 | 1) => (z.length && z.every((q) => q[i] === z[0]![i]) ? z[0]![i] : undefined);
-  if (m.dim === 2 || !z.length) return <p className="text-xs text-ink-3">{t("{0} corners", all.reduce((s, o) => s + plan(o).length, 0))}</p>;
+  if (m.dim === 2 || !z.length)
+    return (
+      <p className="text-xs text-ink-3">
+        {t(
+          "{0} corners",
+          all.reduce((s, o) => s + plan(o).length, 0),
+        )}
+      </p>
+    );
   return (
     <div className="grid grid-cols-2 gap-3" onBlur={seal}>
-      <NumberField label={t("Lower end")} value={same(0)} onChange={(x) => x !== undefined && change((o) => (o.outline ? { ...o, z: [x, Math.max(x + 1e-6, span(m, o)[1])] } : o), "z0")} />
-      <NumberField label={t("Upper end")} value={same(1)} onChange={(x) => x !== undefined && change((o) => (o.outline ? { ...o, z: [Math.min(span(m, o)[0], x - 1e-6), x] } : o), "z1")} />
+      <NumberField
+        label={t("Lower end")}
+        value={same(0)}
+        onChange={(x) => x !== undefined && change((o) => (o.outline ? { ...o, z: [x, Math.max(x + 1e-6, span(m, o)[1])] } : o), "z0")}
+      />
+      <NumberField
+        label={t("Upper end")}
+        value={same(1)}
+        onChange={(x) => x !== undefined && change((o) => (o.outline ? { ...o, z: [Math.min(span(m, o)[0], x - 1e-6), x] } : o), "z1")}
+      />
     </div>
   );
 }
@@ -352,7 +504,14 @@ function List({ m }: { m: Map }) {
   return (
     <div ref={box} className="-mx-4">
       {rows.map(({ o, i }) => (
-        <button key={i} type="button" className="row !min-h-7 !px-4" onClick={(e) => picked.set(e.shiftKey ? [...picked.get(), i] : [i])} onPointerEnter={() => s?.pick([i])} onPointerLeave={() => s?.pick(picked.get())}>
+        <button
+          key={i}
+          type="button"
+          className="row !min-h-7 !px-4"
+          onClick={(e) => picked.set(e.shiftKey ? [...picked.get(), i] : [i])}
+          onPointerEnter={() => s?.pick([i])}
+          onPointerLeave={() => s?.pick(picked.get())}
+        >
           <span className={`size-2 flex-none ${o.motion && moving(m) ? "bg-[var(--blue)]" : "bg-ink-3"}`} />
           <span className="min-w-0 flex-1 truncate">{title(o, i)}</span>
         </button>

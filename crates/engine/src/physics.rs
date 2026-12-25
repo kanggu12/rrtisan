@@ -272,7 +272,7 @@ impl Sim {
             heading: if v.len2() > 0.0 { libm::atan2(v.y, v.x) } else { 0.0 },
             wind,
             gust: V3::ZERO,
-            rng: Rng::new(wind.seed ^ 0x77_69_6e_64),
+            rng: Rng::new(wind.seed ^ 0x7769_6e64),
             floor,
             side: (s.area[1].0 - s.area[0].0).len(),
             energy: 0.0,
@@ -421,7 +421,11 @@ impl Sim {
             self.gust = v3(g[0], g[1], g[2]);
         }
         let air = v - self.mean(q.z) - self.gust;
-        if self.flat { self.push_flat(aim, q, v, air) } else { self.push_rotors(aim, q, v, air) }
+        if self.flat {
+            self.push_flat(aim, q, v, air)
+        } else {
+            self.push_rotors(aim, q, v, air)
+        }
         // Obstacles are where the map says at the end of the step; Rapier gives them the velocity that this takes.
         for &(i, h) in &self.movers {
             self.w.bodies[h].set_next_kinematic_translation(to(s.obstacles[i].offset(self.t + self.dt)));
@@ -511,11 +515,7 @@ impl Sim {
             let y = z.cross(nose).unit();
             let x = y.cross(z);
             // Error of the attitude: half of what is not symmetric in the product of both rotations.
-            let e = v3(
-                (z.dot(by) - y.dot(bz)) * 0.5,
-                (x.dot(bz) - z.dot(bx)) * 0.5,
-                (y.dot(bx) - x.dot(by)) * 0.5,
-            );
+            let e = v3((z.dot(by) - y.dot(bz)) * 0.5, (x.dot(bz) - z.dot(bx)) * 0.5, (y.dot(bx) - x.dot(by)) * 0.5);
             // That is the sine of the angle between them, which falls again beyond a right angle. Twice the sine of
             // half the angle does not, so that a vehicle that has to turn far does not hesitate.
             let turned = (x.dot(bx) + y.dot(by) + z.dot(bz) - 1.0) * 0.5;

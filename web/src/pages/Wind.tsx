@@ -5,7 +5,31 @@ import { Curves, Figure, Split, type Curve } from "../parts/Chart";
 import { NumberField, Segments, Select, Tick } from "../parts/controls";
 import { Rows, type Line, type Measure } from "../parts/Rows";
 import { quantile } from "../stats";
-import { blow, blowing, choose, chosen, clock, colour, endGale, gale, gust, held, hold, lone, map, order, planners, slots, state, storm, strongest, trial, trialOf, use, type Blown } from "../store";
+import {
+  blow,
+  blowing,
+  choose,
+  chosen,
+  clock,
+  colour,
+  endGale,
+  gale,
+  gust,
+  held,
+  hold,
+  lone,
+  map,
+  order,
+  planners,
+  slots,
+  state,
+  storm,
+  strongest,
+  trial,
+  trialOf,
+  use,
+  type Blown,
+} from "../store";
 import { int, num, t } from "../words";
 
 // Which of the two trials the page is about; without moving obstacles there is only one.
@@ -58,11 +82,47 @@ export function WindSetup() {
           ))}
         </div>
         <div className="part grid grid-cols-2 gap-3">
-          <NumberField label={t("Strongest wind")} value={c.most} auto={strongest(m)} onChange={(x) => set({ most: x })} min={0} max={m.vehicle.speed * 3} step={m.dim === 3 ? 1 : m.vehicle.speed / 20} unit={unit} tip={m.dim === 3 ? t("Mean speed ten metres above the ground. It grows with the height.") : t("Mean speed in units of the map.")} />
-          <NumberField label={t("Speeds")} value={c.steps} onChange={(x) => set({ steps: x! })} min={2} max={40} whole tip={t("From still air to the strongest wind in equal steps.")} />
-          <NumberField label={t("Gusts")} value={Math.round(c.gusts * 100)} onChange={(x) => set({ gusts: x! / 100 })} min={0} max={500} step={25} unit="%" tip={t("Strength of the turbulence; 100 % is usual for the speed.")} />
+          <NumberField
+            label={t("Strongest wind")}
+            value={c.most}
+            auto={strongest(m)}
+            onChange={(x) => set({ most: x })}
+            min={0}
+            max={m.vehicle.speed * 3}
+            step={m.dim === 3 ? 1 : m.vehicle.speed / 20}
+            unit={unit}
+            tip={m.dim === 3 ? t("Mean speed ten metres above the ground. It grows with the height.") : t("Mean speed in units of the map.")}
+          />
+          <NumberField
+            label={t("Speeds")}
+            value={c.steps}
+            onChange={(x) => set({ steps: x! })}
+            min={2}
+            max={40}
+            whole
+            tip={t("From still air to the strongest wind in equal steps.")}
+          />
+          <NumberField
+            label={t("Gusts")}
+            value={Math.round(c.gusts * 100)}
+            onChange={(x) => set({ gusts: x! / 100 })}
+            min={0}
+            max={500}
+            step={25}
+            unit="%"
+            tip={t("Strength of the turbulence; 100 % is usual for the speed.")}
+          />
           <NumberField label={t("Samples")} value={c.samples} onChange={(x) => set({ samples: x! })} min={1} max={1_000_000} whole step={500} />
-          <NumberField label={t("Paths")} value={c.flights} onChange={(x) => set({ flights: x! })} min={1} max={500} whole step={8} tip={t("Every path has another seed and another direction of the wind, the same ones for every planner.")} />
+          <NumberField
+            label={t("Paths")}
+            value={c.flights}
+            onChange={(x) => set({ flights: x! })}
+            min={1}
+            max={500}
+            whole
+            step={8}
+            tip={t("Every path has another seed and another direction of the wind, the same ones for every planner.")}
+          />
         </div>
       </div>
       <div className="pane-foot">
@@ -73,7 +133,12 @@ export function WindSetup() {
             <span className="relative">{t("Stop ({0} of {1})", now.done, now.of)}</span>
           </button>
         ) : (
-          <button type="button" className="btn btn-main flex-1" disabled={!can.some((id) => on.includes(id)) || !st?.ok || st.is.blocked.length > 0} onClick={() => void blow()}>
+          <button
+            type="button"
+            className="btn btn-main flex-1"
+            disabled={!can.some((id) => on.includes(id)) || !st?.ok || st.is.blocked.length > 0}
+            onClick={() => void blow()}
+          >
             <Play />
             {t("Fly")}
           </button>
@@ -88,7 +153,12 @@ const measures: Measure<Blown>[] = [
   { id: "near", label: () => t("Closest to an obstacle"), of: (b) => b.flight.clearance, more: true, say: (x) => num(x, 3) },
   { id: "off", label: () => t("Farthest off the path"), of: (b) => (flew(b) ? b.flight.off : null), say: (x) => num(x, 3) },
   { id: "tilt", label: () => t("Greatest tilt"), of: (b) => (flew(b) ? b.flight.top_tilt : null), say: (x) => `${num(x, 3)}°` },
-  { id: "energy", label: () => t("Energy of the rotors"), of: (b) => (flew(b) && b.flight.energy !== null ? b.flight.energy / 1000 : null), say: (x) => `${num(x, 3)} kJ` },
+  {
+    id: "energy",
+    label: () => t("Energy of the rotors"),
+    of: (b) => (flew(b) && b.flight.energy !== null ? b.flight.energy / 1000 : null),
+    say: (x) => `${num(x, 3)} kJ`,
+  },
   { id: "seconds", label: () => t("Flight time"), of: (b) => (flew(b) ? b.flight.seconds : null), say: (x) => `${num(x, 3)} s` },
 ];
 
@@ -114,18 +184,45 @@ export function WindReport() {
     const same = one && g.rows.find((r) => r.planner === one.planner)?.runs.find((b) => b.seed === one.seed && b.wind.speed === near);
     if (same) void hold(same);
   };
-  const lines: Line<Blown>[] = g.rows.map((r) => ({ key: r.planner, name: name(r.planner), color: colour(r.planner), runs: r.runs.filter((b) => b.wind.speed === at), of: r.tried }));
+  const lines: Line<Blown>[] = g.rows.map((r) => ({
+    key: r.planner,
+    name: name(r.planner),
+    color: colour(r.planner),
+    runs: r.runs.filter((b) => b.wind.speed === at),
+    of: r.tried,
+  }));
   const keys = g.rows.map((r) => ({ key: r.planner, name: name(r.planner), color: colour(r.planner) }));
   // For every planner and speed: a value of its flights at that speed.
   const over = (f: (runs: Blown[], tried: number) => [number, number, number]): Curve[] =>
     g.rows
       .filter((r) => r.tried)
       .map((r) => {
-        const p = g.speeds.map((x) => [x, ...f(r.runs.filter((b) => b.wind.speed === x), r.tried)] as [number, number, number, number]).filter((q) => Number.isFinite(q[1]));
-        return { key: r.planner, name: name(r.planner), color: colour(r.planner), dots: true, p: p.map((q) => [q[0], q[1]] as [number, number]), band: p.map((q) => [q[0], q[2], q[3]] as [number, number, number]) };
+        const p = g.speeds
+          .map(
+            (x) =>
+              [
+                x,
+                ...f(
+                  r.runs.filter((b) => b.wind.speed === x),
+                  r.tried,
+                ),
+              ] as [number, number, number, number],
+          )
+          .filter((q) => Number.isFinite(q[1]));
+        return {
+          key: r.planner,
+          name: name(r.planner),
+          color: colour(r.planner),
+          dots: true,
+          p: p.map((q) => [q[0], q[1]] as [number, number]),
+          band: p.map((q) => [q[0], q[2], q[3]] as [number, number, number]),
+        };
       })
       .filter((c) => c.p.length);
-  const middle = (q: Measure<Blown>) => over((b) => ((v) => (v.length ? [quantile(v, 0.5), quantile(v, 0.25), quantile(v, 0.75)] : [NaN, NaN, NaN]))(b.flatMap((x) => (q.of(x) === null ? [] : [q.of(x)!]))));
+  const middle = (q: Measure<Blown>) =>
+    over((b) =>
+      ((v) => (v.length ? [quantile(v, 0.5), quantile(v, 0.25), quantile(v, 0.75)] : [NaN, NaN, NaN]))(b.flatMap((x) => (q.of(x) === null ? [] : [q.of(x)!]))),
+    );
   const share = useMemo(() => over((b, n) => ((x) => [x, x, x])((b.filter(flew).length / n) * 100)).map((c) => ({ ...c, band: undefined })), [g, list]);
   const near = useMemo(() => middle(measures[0]!), [g, list]);
   const off = useMemo(() => middle(measures[1]!), [g, list]);
@@ -141,8 +238,25 @@ export function WindReport() {
         </button>
       </div>
       <div className="pane-body @container">
-        <Figure title={t("Flights that arrive")} note={t("Share of all paths that were asked for. A planner that finds no path, a crash and a goal that is missed all count against it. Press on a speed to look at it below.")} keys={keys} on={on} onKey={(k) => lone.set(k)}>
-          <Curves name={t("Flights that arrive")} height={210} curves={share} ax={axis} ay={{ label: "%", from: 0, to: 104, say: (x) => num(x, 3) }} on={on} at={at} onPick={pick} />
+        <Figure
+          title={t("Flights that arrive")}
+          note={t(
+            "Share of all paths that were asked for. A planner that finds no path, a crash and a goal that is missed all count against it. Press on a speed to look at it below.",
+          )}
+          keys={keys}
+          on={on}
+          onKey={(k) => lone.set(k)}
+        >
+          <Curves
+            name={t("Flights that arrive")}
+            height={210}
+            curves={share}
+            ax={axis}
+            ay={{ label: "%", from: 0, to: 104, say: (x) => num(x, 3) }}
+            on={on}
+            at={at}
+            onPick={pick}
+          />
         </Figure>
         <div className="part">
           <h3 className="mb-2">{t("In wind of {0}", say)}</h3>
@@ -155,21 +269,74 @@ export function WindReport() {
             onKey={(k) => lone.set(k)}
             pick={(b) => void hold(b)}
             solved={t("arrived")}
-            head={<Select label={t("Measure")} value={by.id} onChange={setWhat} options={some.map((q) => ({ value: q.id, label: q.label(), hint: q.more ? t("more is better") : undefined }))} />}
+            head={
+              <Select
+                label={t("Measure")}
+                value={by.id}
+                onChange={setWhat}
+                options={some.map((q) => ({ value: q.id, label: q.label(), hint: q.more ? t("more is better") : undefined }))}
+              />
+            }
           />
           <div className="mt-5">
-            <Ends lines={g.rows.map((r) => ({ key: r.planner, name: name(r.planner), color: colour(r.planner), tried: r.tried, runs: r.runs.filter((b) => b.wind.speed === at) }))} on={on} />
+            <Ends
+              lines={g.rows.map((r) => ({
+                key: r.planner,
+                name: name(r.planner),
+                color: colour(r.planner),
+                tried: r.tried,
+                runs: r.runs.filter((b) => b.wind.speed === at),
+              }))}
+              on={on}
+            />
           </div>
         </div>
         <div className="part grid gap-x-7 gap-y-6 @[640px]:grid-cols-2">
-          <Figure title={t("Closest to an obstacle")} note={t("Median of the flights, with the middle half as a band. At zero the vehicle touches.")} keys={keys} on={on} onKey={(k) => lone.set(k)}>
-            <Curves name={t("Closest to an obstacle")} height={190} curves={near} ax={axis} ay={{ label: t("distance") }} lines={[{ y: 0, label: t("contact") }]} on={on} at={at} onPick={pick} />
+          <Figure
+            title={t("Closest to an obstacle")}
+            note={t("Median of the flights, with the middle half as a band. At zero the vehicle touches.")}
+            keys={keys}
+            on={on}
+            onKey={(k) => lone.set(k)}
+          >
+            <Curves
+              name={t("Closest to an obstacle")}
+              height={190}
+              curves={near}
+              ax={axis}
+              ay={{ label: t("distance") }}
+              lines={[{ y: 0, label: t("contact") }]}
+              on={on}
+              at={at}
+              onPick={pick}
+            />
           </Figure>
-          <Figure title={t("Farthest off the path")} note={t("Median of the flights that arrive, with the middle half as a band.")} keys={keys} on={on} onKey={(k) => lone.set(k)}>
-            <Curves name={t("Farthest off the path")} height={190} curves={off} ax={axis} ay={{ label: t("distance"), from: 0 }} on={on} at={at} onPick={pick} />
+          <Figure
+            title={t("Farthest off the path")}
+            note={t("Median of the flights that arrive, with the middle half as a band.")}
+            keys={keys}
+            on={on}
+            onKey={(k) => lone.set(k)}
+          >
+            <Curves
+              name={t("Farthest off the path")}
+              height={190}
+              curves={off}
+              ax={axis}
+              ay={{ label: t("distance"), from: 0 }}
+              on={on}
+              at={at}
+              onPick={pick}
+            />
           </Figure>
           {!flat && energy.length > 0 && (
-            <Figure title={t("Energy of the rotors")} note={t("Median of the flights that arrive, with the middle half as a band.")} keys={keys} on={on} onKey={(k) => lone.set(k)}>
+            <Figure
+              title={t("Energy of the rotors")}
+              note={t("Median of the flights that arrive, with the middle half as a band.")}
+              keys={keys}
+              on={on}
+              onKey={(k) => lone.set(k)}
+            >
               <Curves name={t("Energy of the rotors")} height={190} curves={energy} ax={axis} ay={{ label: "kJ" }} on={on} at={at} onPick={pick} />
             </Figure>
           )}
@@ -190,7 +357,10 @@ function Ends({ lines, on }: { lines: { key: string; name: string; color: string
   return (
     <Figure
       title={t("How the flights ended")}
-      keys={[...kinds.map((k) => ({ key: k.name, name: k.name, color: k.color, box: true })), { key: "none", name: t("no path"), color: "var(--track)", box: true }]}
+      keys={[
+        ...kinds.map((k) => ({ key: k.name, name: k.name, color: k.color, box: true })),
+        { key: "none", name: t("no path"), color: "var(--track)", box: true },
+      ]}
     >
       <div className="grid grid-cols-[minmax(130px,190px)_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
         {lines.map((r) => (
@@ -199,7 +369,15 @@ function Ends({ lines, on }: { lines: { key: string; name: string; color: string
               <span className="size-2 flex-none" style={{ background: r.color }} />
               <span className="truncate">{r.name}</span>
             </span>
-            <Split bare name={r.name} say={int} parts={[...kinds.map((k) => ({ name: k.name, color: k.color, value: r.runs.filter(k.is).length })), { name: t("no path"), color: "var(--track)", quiet: true, value: Math.max(0, r.tried - r.runs.length) }]} />
+            <Split
+              bare
+              name={r.name}
+              say={int}
+              parts={[
+                ...kinds.map((k) => ({ name: k.name, color: k.color, value: r.runs.filter(k.is).length })),
+                { name: t("no path"), color: "var(--track)", quiet: true, value: Math.max(0, r.tried - r.runs.length) },
+              ]}
+            />
           </div>
         ))}
       </div>

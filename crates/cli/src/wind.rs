@@ -99,7 +99,11 @@ pub fn wind(a: &Wind) -> Result<bool, String> {
             let m = with_margin(map.clone(), *m).vehicle.margin;
             say(&format!("{p:26}{m:>8}"));
             for &w in &a.speeds {
-                let n = jobs.iter().zip(&all).filter(|((i, x), f)| plans[*i].0 == *p && plans[*i].1.vehicle.margin == m && x.speed == w && f.as_ref().is_some_and(|f| f.arrived)).count();
+                let n = jobs
+                    .iter()
+                    .zip(&all)
+                    .filter(|((i, x), f)| plans[*i].0 == *p && plans[*i].1.vehicle.margin == m && x.speed == w && f.as_ref().is_some_and(|f| f.arrived))
+                    .count();
                 say(&format!("{n:>7}"));
             }
             say("\n");

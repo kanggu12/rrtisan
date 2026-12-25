@@ -88,7 +88,7 @@ fn net() -> Option<&'static Net> {
 fn parse(b: &[u8]) -> Option<Net> {
     let end = b.iter().position(|&c| c == b'\n')?;
     let j: serde_json::Value = serde_json::from_slice(&b[..end]).ok()?;
-    let mut rest = b[end + 1..].chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]));
+    let mut rest = b[end + 1..].as_chunks::<4>().0.iter().map(|&c| f32::from_le_bytes(c));
     let size = |k: &str| Some(j.get(k)?.as_u64()? as usize);
     let mut w = Vec::new();
     for t in j.get("tensors")?.as_array()? {

@@ -21,7 +21,11 @@ const sizes = [
 const look = () => {
   const [W, H] = [innerWidth, innerHeight];
   const said = [];
-  const name = (e) => `${e.tagName.toLowerCase()}.${String(e.className?.baseVal ?? e.className).split(" ").slice(0, 3).join(".")} "${(e.getAttribute("aria-label") ?? e.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40)}"`;
+  const name = (e) =>
+    `${e.tagName.toLowerCase()}.${String(e.className?.baseVal ?? e.className)
+      .split(" ")
+      .slice(0, 3)
+      .join(".")} "${(e.getAttribute("aria-label") ?? e.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40)}"`;
   // What scrolls hides on purpose, and what is not drawn is nowhere.
   const clip = (e) => {
     let r = { l: 0, t: 0, r: W, b: H };
@@ -36,7 +40,8 @@ const look = () => {
   };
   const drawn = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 0;
   const scrolls = (e) => {
-    for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return true;
+    for (let p = e.parentElement; p; p = p.parentElement)
+      if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return true;
     return false;
   };
   for (const e of document.querySelectorAll("body *")) {
@@ -44,19 +49,22 @@ const look = () => {
     const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     if (!own) continue;
     const c = getComputedStyle(e);
-    if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && c.overflowX !== "visible" && c.display !== "inline") said.push(`text cut off: ${name(e)} ${e.scrollWidth} in ${e.clientWidth}`);
+    if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && c.overflowX !== "visible" && c.display !== "inline")
+      said.push(`text cut off: ${name(e)} ${e.scrollWidth} in ${e.clientWidth}`);
     // The text itself, as it runs, against what cuts it.
     const g = document.createRange();
     g.selectNodeContents(e);
     const q = g.getBoundingClientRect();
     const k = clip(e);
-    if (!scrolls(e) && (q.left < k.l - 1 || q.right > k.r + 1)) said.push(`text leaves its place: ${name(e)} ${Math.round(q.left)}..${Math.round(q.right)} in ${Math.round(k.l)}..${Math.round(k.r)}`);
+    if (!scrolls(e) && (q.left < k.l - 1 || q.right > k.r + 1))
+      said.push(`text leaves its place: ${name(e)} ${Math.round(q.left)}..${Math.round(q.right)} in ${Math.round(k.l)}..${Math.round(k.r)}`);
   }
   const keys = [...document.querySelectorAll("button, input, [role=slider], select")].filter(drawn);
   const box = new Map(keys.map((e) => [e, e.getBoundingClientRect()]));
   for (const e of keys) {
     const q = box.get(e);
-    if (!scrolls(e) && (q.left < -1 || q.top < -1 || q.right > W + 1 || q.bottom > H + 1)) said.push(`outside the window: ${name(e)} ${Math.round(q.left)},${Math.round(q.top)} ${Math.round(q.right)},${Math.round(q.bottom)}`);
+    if (!scrolls(e) && (q.left < -1 || q.top < -1 || q.right > W + 1 || q.bottom > H + 1))
+      said.push(`outside the window: ${name(e)} ${Math.round(q.left)},${Math.round(q.top)} ${Math.round(q.right)},${Math.round(q.bottom)}`);
   }
   for (let i = 0; i < keys.length; i++)
     for (let j = i + 1; j < keys.length; j++) {
@@ -71,7 +79,10 @@ const look = () => {
     if (!drawn(e) || (e.tagName !== "svg" && e.closest("svg")) || scrolls(e)) continue;
     const pane = e.closest(".pane");
     const [q, r] = [e.getBoundingClientRect(), pane.getBoundingClientRect()];
-    if (q.right > r.right + 1 || q.left < r.left - 1 || q.bottom > r.bottom + 1 || q.top < r.top - 1) said.push(`leaves its pane: ${name(e)} ${Math.round(q.left)},${Math.round(q.top)} ${Math.round(q.right)},${Math.round(q.bottom)} in ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.right)},${Math.round(r.bottom)}`);
+    if (q.right > r.right + 1 || q.left < r.left - 1 || q.bottom > r.bottom + 1 || q.top < r.top - 1)
+      said.push(
+        `leaves its pane: ${name(e)} ${Math.round(q.left)},${Math.round(q.top)} ${Math.round(q.right)},${Math.round(q.bottom)} in ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.right)},${Math.round(r.bottom)}`,
+      );
   }
   // Panes are flush, or ten pixels and more apart.
   const panes = [...document.querySelectorAll(".pane")].filter(drawn).map((e) => [e, e.getBoundingClientRect()]);
@@ -118,7 +129,9 @@ for (const [lang, w] of Object.entries(words))
       await see(what);
       await p.locator(".pane .btn-main").first().click();
       await p.waitForTimeout(400);
-      await p.waitForFunction(() => document.querySelector(".pane .btn-main") && document.querySelectorAll("[data-chart], .lane").length > 0, null, { timeout: 90000 });
+      await p.waitForFunction(() => document.querySelector(".pane .btn-main") && document.querySelectorAll("[data-chart], .lane").length > 0, null, {
+        timeout: 90000,
+      });
       await p.waitForTimeout(900);
       await see(`${what} done`);
     };

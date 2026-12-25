@@ -30,7 +30,7 @@ pub fn open(w: &World) -> Open {
         let q = V3 { x: at(w.lo.x, w.hi.x), y: at(w.lo.y, w.hi.y), z: at(w.lo.z, w.hi.z) };
         // Moving obstacles are met where they are at one moment.
         let t = if w.moving { rng.range(0.0, w.goal.t) } else { 0.0 };
-        let d = rng.ball(w.dim as usize).unit();
+        let d = rng.ball(w.dim).unit();
         if !w.free_at(ev(q, t), 0.0) {
             continue;
         }

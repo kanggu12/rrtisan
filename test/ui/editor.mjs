@@ -58,14 +58,19 @@ await fresh("New flat map");
 let m = await saved();
 const [W, H] = m.area[1];
 is("a new flat map is empty", m.dim === 2 && m.obstacles.length === 0);
-if (await p.getByRole("radio", { name: "Map", exact: true }).getAttribute("aria-checked") !== "true") await p.getByRole("radio", { name: "Map", exact: true }).click();
+if ((await p.getByRole("radio", { name: "Map", exact: true }).getAttribute("aria-checked")) !== "true")
+  await p.getByRole("radio", { name: "Map", exact: true }).click();
 await p.waitForTimeout(400);
 
 // ---- drawing
 await tool("Rectangle");
 await drag([W * 0.2, H * 0.2], [W * 0.3, H * 0.4]);
 m = await saved();
-is("a rectangle by dragging", m.obstacles.length === 1 && m.obstacles[0].outline.length === 4 && near(size(m.obstacles[0])[0], W * 0.1, W * 0.01), m.obstacles[0]);
+is(
+  "a rectangle by dragging",
+  m.obstacles.length === 1 && m.obstacles[0].outline.length === 4 && near(size(m.obstacles[0])[0], W * 0.1, W * 0.01),
+  m.obstacles[0],
+);
 
 await tool("Rectangle");
 await drag([W * 0.4, H * 0.2], [W * 0.5, H * 0.25], ["Shift"]);
@@ -73,16 +78,32 @@ m = await saved();
 is("Shift makes it a square", near(...size(m.obstacles[1]), 1e-3), size(m.obstacles[1]));
 
 await tool("Polygon");
-for (const [x, y] of [[0.55, 0.6], [0.65, 0.6], [0.65, 0.75]]) await press(W * x, H * y);
+for (const [x, y] of [
+  [0.55, 0.6],
+  [0.65, 0.6],
+  [0.65, 0.75],
+])
+  await press(W * x, H * y);
 await p.keyboard.press("Enter");
 m = await saved();
 is("a polygon by clicks, closed with Enter", m.obstacles.length === 3 && m.obstacles[2].outline.length === 3);
 await tool("Polygon");
-for (const [x, y] of [[0.7, 0.2], [0.8, 0.2], [0.8, 0.35], [0.7, 0.2]]) await press(W * x, H * y);
+for (const [x, y] of [
+  [0.7, 0.2],
+  [0.8, 0.2],
+  [0.8, 0.35],
+  [0.7, 0.2],
+])
+  await press(W * x, H * y);
 m = await saved();
 is("a polygon closed at its first corner", m.obstacles.length === 4 && m.obstacles[3].outline.length === 3, m.obstacles[3]);
 await tool("Polygon");
-for (const [x, y] of [[0.7, 0.8], [0.75, 0.8], [0.9, 0.9]]) await press(W * x, H * y);
+for (const [x, y] of [
+  [0.7, 0.8],
+  [0.75, 0.8],
+  [0.9, 0.9],
+])
+  await press(W * x, H * y);
 await p.keyboard.press("Backspace");
 await press(W * 0.75, H * 0.9);
 await p.keyboard.press("Enter");
@@ -99,7 +120,13 @@ await tool("Regular polygon or ellipse");
 await p.getByRole("button", { name: "Next obstacle" }).click();
 await p.getByRole("textbox", { name: "Corners" }).fill("6");
 await p.keyboard.press("Escape");
-if (await p.getByRole("textbox", { name: "Corners" }).isVisible().catch(() => false)) await p.mouse.click(...(await at(W * 0.02, H * 0.02)));
+if (
+  await p
+    .getByRole("textbox", { name: "Corners" })
+    .isVisible()
+    .catch(() => false)
+)
+  await p.mouse.click(...(await at(W * 0.02, H * 0.02)));
 await tool("Regular polygon or ellipse");
 await drag([W * 0.35, H * 0.7], [W * 0.45, H * 0.9]);
 m = await saved();
@@ -162,7 +189,8 @@ const angle = Math.atan2(after.outline[1][1] - after.outline[0][1], after.outlin
 is("Q turns by a degree and keeps the shape", near(angle, 10, 0.02) && near(len(before), len(after), 0.05), [angle, len(before), len(after)]);
 await p.keyboard.press("Shift+E");
 m = await saved();
-const back = Math.atan2(m.obstacles[0].outline[1][1] - m.obstacles[0].outline[0][1], m.obstacles[0].outline[1][0] - m.obstacles[0].outline[0][0]) * (180 / Math.PI);
+const back =
+  Math.atan2(m.obstacles[0].outline[1][1] - m.obstacles[0].outline[0][1], m.obstacles[0].outline[1][0] - m.obstacles[0].outline[0][0]) * (180 / Math.PI);
 is("Shift E turns twenty degrees back", near(back, -10, 0.02), back);
 const tilt = async () => ((q) => Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]) * (180 / Math.PI))((await saved()).obstacles[0].outline);
 await p.keyboard.press("Control+z");
@@ -216,7 +244,11 @@ await press(W * 0.32, H * 0.5);
 await p.mouse.dblclick(...(await at(W * 0.32, H * 0.5)));
 await drag(f, [f[0] - W * 0.03, f[1] - H * 0.05]);
 m = await saved();
-is("a single corner is moved", m.obstacles[0].outline.some((q) => near(q[0], f[0] - W * 0.03, W * 0.01)), m.obstacles[0].outline);
+is(
+  "a single corner is moved",
+  m.obstacles[0].outline.some((q) => near(q[0], f[0] - W * 0.03, W * 0.01)),
+  m.obstacles[0].outline,
+);
 await p.keyboard.press("Escape");
 await p.keyboard.press("Escape");
 

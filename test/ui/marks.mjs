@@ -18,7 +18,10 @@ const seen = () =>
     const s = window.stage;
     const life = s.rings.geometry.getAttribute("life");
     const n = s.rings.visible ? s.rings.geometry.instanceCount : 0;
-    const radius = (search) => Array.from({ length: n }, (_, i) => i).filter((i) => life.getZ(i) === (search ? 1 : 0)).map((i) => life.getY(i));
+    const radius = (search) =>
+      Array.from({ length: n }, (_, i) => i)
+        .filter((i) => life.getZ(i) === (search ? 1 : 0))
+        .map((i) => life.getY(i));
     const u = s.path.material.uniforms;
     return {
       step: radius(false),
@@ -55,18 +58,28 @@ await p.getByRole("button", { name: "Maps" }).click();
 await p.getByRole("button", { name: /^Clutter/ }).click();
 await p.waitForTimeout(600);
 await p.locator("[aria-haspopup=listbox]").first().click();
-await p.getByRole("option", { name: /^RRT\*/ }).first().click();
+await p
+  .getByRole("option", { name: /^RRT\*/ })
+  .first()
+  .click();
 await p.getByRole("button", { name: "Plan", exact: true }).click();
 await p.waitForFunction(() => window.stage.bends.geometry.instanceCount > 10);
 await p.waitForFunction(() => window.stage.path.material.uniforms.head.value === 1);
 s = await seen();
-is("both stones are seen where no vehicle stands", s.stones.every((h) => h > 0), s.stones);
+is(
+  "both stones are seen where no vehicle stands",
+  s.stones.every((h) => h > 0),
+  s.stones,
+);
 is("the light has run to the goal", s.head === 1, s.head);
 is("a planner with one tree has one root", s.step.length === 1 && s.step[0] === 50, s.step);
 await menu();
 await tick(/Search radius/).click();
 s = await seen();
-is("every node of the path shows where it looked for parents", s.search.length >= s.bends - 1 && s.search.every((r) => r > 0 && r <= 100), [s.search.length, s.bends]);
+is("every node of the path shows where it looked for parents", s.search.length >= s.bends - 1 && s.search.every((r) => r > 0 && r <= 100), [
+  s.search.length,
+  s.bends,
+]);
 is("the region is one ellipse", s.region === 96, s.region);
 await p.getByRole("radio", { name: "At every node" }).click();
 s = await seen();
@@ -92,7 +105,12 @@ await p.reload();
 await p.waitForFunction(() => window.stage?.map && window.stage.path.visible);
 await p.waitForTimeout(800);
 await menu();
-is("the choice is kept", (await tick(/Search radius/).getAttribute("aria-checked")) !== null && (await tick(/better path/).getAttribute("aria-checked")) === "true" && (await tick(/Vehicle and margin/).getAttribute("aria-checked")) === "false");
+is(
+  "the choice is kept",
+  (await tick(/Search radius/).getAttribute("aria-checked")) !== null &&
+    (await tick(/better path/).getAttribute("aria-checked")) === "true" &&
+    (await tick(/Vehicle and margin/).getAttribute("aria-checked")) === "false",
+);
 await browser.close();
 console.log(bad ? `${bad} wrong` : "all good");
 process.exit(bad ? 1 : 0);

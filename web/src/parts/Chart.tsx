@@ -55,7 +55,20 @@ function export_(svg: SVGSVGElement, name: string) {
   const to = [c, ...c.querySelectorAll<SVGElement>("*")];
   from.forEach((e, i) => {
     const s = getComputedStyle(e);
-    for (const k of ["fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linejoin", "stroke-linecap", "opacity", "font-size", "font-family", "font-weight", "text-anchor"]) to[i]!.setAttribute(k, s.getPropertyValue(k));
+    for (const k of [
+      "fill",
+      "stroke",
+      "stroke-width",
+      "stroke-dasharray",
+      "stroke-linejoin",
+      "stroke-linecap",
+      "opacity",
+      "font-size",
+      "font-family",
+      "font-weight",
+      "text-anchor",
+    ])
+      to[i]!.setAttribute(k, s.getPropertyValue(k));
     to[i]!.removeAttribute("class");
     to[i]!.removeAttribute("style");
   });
@@ -66,7 +79,23 @@ function export_(svg: SVGSVGElement, name: string) {
 }
 
 export type Key = { key: string; name: string; color: string; dash?: boolean; box?: boolean };
-export function Figure({ title, note, keys = [], on, onKey, tools, children }: { title: string; note?: string; keys?: Key[]; on?: string | null; onKey?: (k: string | null) => void; tools?: ReactNode; children: ReactNode }) {
+export function Figure({
+  title,
+  note,
+  keys = [],
+  on,
+  onKey,
+  tools,
+  children,
+}: {
+  title: string;
+  note?: string;
+  keys?: Key[];
+  on?: string | null;
+  onKey?: (k: string | null) => void;
+  tools?: ReactNode;
+  children: ReactNode;
+}) {
   const box = useRef<HTMLElement>(null);
   return (
     <figure ref={box} className="min-w-0">
@@ -91,7 +120,13 @@ export function Figure({ title, note, keys = [], on, onKey, tools, children }: {
       {keys.length > 1 && (
         <div className="mb-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2">
           {keys.map((k) => (
-            <span key={k.key} className="flex items-center gap-1.5 transition-opacity" style={{ opacity: on && on !== k.key ? 0.4 : 1 }} onPointerEnter={() => onKey?.(k.key)} onPointerLeave={() => onKey?.(null)}>
+            <span
+              key={k.key}
+              className="flex items-center gap-1.5 transition-opacity"
+              style={{ opacity: on && on !== k.key ? 0.4 : 1 }}
+              onPointerEnter={() => onKey?.(k.key)}
+              onPointerLeave={() => onKey?.(null)}
+            >
               {k.box ? (
                 <span className="size-2" style={{ background: k.color }} />
               ) : (
@@ -175,7 +210,29 @@ function value(c: Curve, x: number): number | null {
   return Number.isFinite(v) ? v : null;
 }
 
-export function Curves({ curves, ax, ay, lines = [], height = 150, at, onAt, onPick, on, name }: { curves: Curve[]; ax: Axis; ay: Axis; lines?: { y: number; label: string }[]; height?: number; at?: number; onAt?: (x: number | null) => void; onPick?: (x: number) => void; on?: string | null; name: string }) {
+export function Curves({
+  curves,
+  ax,
+  ay,
+  lines = [],
+  height = 150,
+  at,
+  onAt,
+  onPick,
+  on,
+  name,
+}: {
+  curves: Curve[];
+  ax: Axis;
+  ay: Axis;
+  lines?: { y: number; label: string }[];
+  height?: number;
+  at?: number;
+  onAt?: (x: number | null) => void;
+  onPick?: (x: number) => void;
+  on?: string | null;
+  name: string;
+}) {
   const [box, w] = useWidth();
   const clip = useId();
   const [over, setOver] = useState<number | null>(null);
@@ -183,7 +240,13 @@ export function Curves({ curves, ax, ay, lines = [], height = 150, at, onAt, onP
   const [xs, ys] = useMemo(() => {
     const all = curves.flatMap((c) => c.p);
     const band = curves.flatMap((c) => (c.band ?? []).flatMap((q) => [q[1], q[2]]));
-    return [domain(all.map((p) => p[0]), { from: ax.log ? undefined : Math.min(...all.map((p) => p[0])), to: Math.max(...all.map((p) => p[0])), ...ax }), domain([...all.map((p) => p[1]), ...band, ...lines.map((q) => q.y)], ay)];
+    return [
+      domain(
+        all.map((p) => p[0]),
+        { from: ax.log ? undefined : Math.min(...all.map((p) => p[0])), to: Math.max(...all.map((p) => p[0])), ...ax },
+      ),
+      domain([...all.map((p) => p[1]), ...band, ...lines.map((q) => q.y)], ay),
+    ];
   }, [curves, ax, ay, lines]);
   const x = scale(xs[0], xs[1], l, Math.max(l + 1, w - 1), ax.log);
   const y = scale(ys[0], ys[1], height - b, top, ay.log);
@@ -217,7 +280,9 @@ export function Curves({ curves, ax, ay, lines = [], height = 150, at, onAt, onP
       const [hi, lo] = [base - 13, base + 5];
       if (hi < top - 6 || lo > height - b + 2) return false;
       return curves.every((c) => {
-        const ys = Array.from({ length: 13 }, (_, i) => value(c, x.back(from + (long * i) / 12))).filter((v) => v !== null).map((v) => y(v));
+        const ys = Array.from({ length: 13 }, (_, i) => value(c, x.back(from + (long * i) / 12)))
+          .filter((v) => v !== null)
+          .map((v) => y(v));
         // Curves that cross the place count as well as those that lie in it.
         return !ys.length || Math.max(...ys) < hi || Math.min(...ys) > lo;
       });
@@ -239,7 +304,11 @@ export function Curves({ curves, ax, ay, lines = [], height = 150, at, onAt, onP
           className="block"
           style={{ cursor: onPick ? "ew-resize" : "crosshair" }}
           onPointerMove={move}
-          onPointerDown={(e) => onPick && (e.currentTarget.setPointerCapture(e.pointerId), onPick(Math.min(xs[1], Math.max(xs[0], x.back(e.clientX - e.currentTarget.getBoundingClientRect().left)))))}
+          onPointerDown={(e) =>
+            onPick &&
+            (e.currentTarget.setPointerCapture(e.pointerId),
+            onPick(Math.min(xs[1], Math.max(xs[0], x.back(e.clientX - e.currentTarget.getBoundingClientRect().left)))))
+          }
           onPointerLeave={() => (setOver(null), onAt?.(null))}
         >
           <clipPath id={clip}>
@@ -252,30 +321,71 @@ export function Curves({ curves, ax, ay, lines = [], height = 150, at, onAt, onP
             ))}
             {curves.map((c) => (
               <g key={c.key} style={{ opacity: on && on !== c.key ? 0.18 : 1 }} className="transition-opacity">
-                {c.band && c.band.length > 1 && <path d={`M${c.band.map((q) => `${x(q[0]).toFixed(1)} ${y(q[2]).toFixed(1)}`).join("L")}L${[...c.band].reverse().map((q) => `${x(q[0]).toFixed(1)} ${y(q[1]).toFixed(1)}`).join("L")}Z`} fill={c.color} opacity="0.12" />}
+                {c.band && c.band.length > 1 && (
+                  <path
+                    d={`M${c.band.map((q) => `${x(q[0]).toFixed(1)} ${y(q[2]).toFixed(1)}`).join("L")}L${[...c.band]
+                      .reverse()
+                      .map((q) => `${x(q[0]).toFixed(1)} ${y(q[1]).toFixed(1)}`)
+                      .join("L")}Z`}
+                    fill={c.color}
+                    opacity="0.12"
+                  />
+                )}
                 {c.fill && c.p.length > 1 && <path d={`${path(c)}V${y(Math.max(ys[0], 0))}H${x(c.p[0]![0])}Z`} fill={c.color} opacity="0.12" />}
-                <path d={`${path(c)}${c.step && c.p.length ? `H${x(Math.min(xs[1], Math.max(c.p[c.p.length - 1]![0], ax.to ?? xs[1])))}` : ""}`} fill="none" stroke={c.color} strokeWidth={c.width ?? 2} strokeLinejoin="round" strokeDasharray={c.dash ? "5 4" : undefined} />
+                <path
+                  d={`${path(c)}${c.step && c.p.length ? `H${x(Math.min(xs[1], Math.max(c.p[c.p.length - 1]![0], ax.to ?? xs[1])))}` : ""}`}
+                  fill="none"
+                  stroke={c.color}
+                  strokeWidth={c.width ?? 2}
+                  strokeLinejoin="round"
+                  strokeDasharray={c.dash ? "5 4" : undefined}
+                />
                 {c.dots && c.p.map(([a, v]) => Number.isFinite(v) && <circle key={a} cx={x(a)} cy={y(v)} r="3.2" fill={c.color} />)}
               </g>
             ))}
           </g>
-          {lines.filter((q) => q.label).map((q) => (
-            <text key={q.label} {...spot(q)} className="fill-[var(--ink-2)] text-[11px] tabular-nums" paintOrder="stroke" stroke="var(--panel)" strokeWidth="3" strokeLinejoin="round">
-              {q.label}
-            </text>
-          ))}
+          {lines
+            .filter((q) => q.label)
+            .map((q) => (
+              <text
+                key={q.label}
+                {...spot(q)}
+                className="fill-[var(--ink-2)] text-[11px] tabular-nums"
+                paintOrder="stroke"
+                stroke="var(--panel)"
+                strokeWidth="3"
+                strokeLinejoin="round"
+              >
+                {q.label}
+              </text>
+            ))}
           <g data-live>
-            {at !== undefined && at >= xs[0] && at <= xs[1] && <path d={`M${x(at)} ${top - 4}V${height - b}`} className="stroke-[var(--ink)]" strokeWidth="1.5" />}
+            {at !== undefined && at >= xs[0] && at <= xs[1] && (
+              <path d={`M${x(at)} ${top - 4}V${height - b}`} className="stroke-[var(--ink)]" strokeWidth="1.5" />
+            )}
             {seen !== null && <path d={`M${x(seen)} ${top - 4}V${height - b}`} className="stroke-[var(--ink-3)]" />}
             {seen !== null &&
               curves.map((c) => {
                 const v = value(c, seen);
-                return v === null || v < ys[0] || v > ys[1] ? null : <circle key={c.key} cx={x(seen)} cy={y(v)} r="4" fill={c.color} className="stroke-[var(--panel)] stroke-2" />;
+                return v === null || v < ys[0] || v > ys[1] ? null : (
+                  <circle key={c.key} cx={x(seen)} cy={y(v)} r="4" fill={c.color} className="stroke-[var(--panel)] stroke-2" />
+                );
               })}
           </g>
         </svg>
       )}
-      {seen !== null && <Said x={x(seen)} w={w} head={`${ax.label} ${(ax.say ?? ((v) => num(v, 4)))(seen)}`} rows={curves.map((c) => ({ name: curves.length > 1 ? c.name : undefined, color: c.color, value: value(c, seen) === null ? "–" : (ay.say ?? ((v) => num(v, 4)))(value(c, seen)!) }))} />}
+      {seen !== null && (
+        <Said
+          x={x(seen)}
+          w={w}
+          head={`${ax.label} ${(ax.say ?? ((v) => num(v, 4)))(seen)}`}
+          rows={curves.map((c) => ({
+            name: curves.length > 1 ? c.name : undefined,
+            color: c.color,
+            value: value(c, seen) === null ? "–" : (ay.say ?? ((v) => num(v, 4)))(value(c, seen)!),
+          }))}
+        />
+      )}
     </div>
   );
 }
@@ -283,12 +393,33 @@ export function Curves({ curves, ax, ay, lines = [], height = 150, at, onAt, onP
 // ---- two measures of the same runs
 
 export type Cloud = Key & { p: { x: number; y: number; say: string; pick?: () => void }[]; mid?: [number, number] };
-export function Scatter({ clouds, ax, ay, height = 230, on, onKey, name, line }: { clouds: Cloud[]; ax: Axis; ay: Axis; height?: number; on?: string | null; onKey?: (k: string | null) => void; name: string; line?: { y: number; label: string } }) {
+export function Scatter({
+  clouds,
+  ax,
+  ay,
+  height = 230,
+  on,
+  onKey,
+  name,
+  line,
+}: {
+  clouds: Cloud[];
+  ax: Axis;
+  ay: Axis;
+  height?: number;
+  on?: string | null;
+  onKey?: (k: string | null) => void;
+  name: string;
+  line?: { y: number; label: string };
+}) {
   const [box, w] = useWidth();
   const [over, setOver] = useState<{ c: Cloud; i: number } | null>(null);
   const [l, b, top] = [46, 32, 16];
   const all = clouds.flatMap((c) => c.p);
-  const xs = domain(all.map((p) => p.x), ax);
+  const xs = domain(
+    all.map((p) => p.x),
+    ax,
+  );
   const ys = domain([...all.map((p) => p.y), ...(line ? [line.y] : [])], ay);
   const x = scale(xs[0], xs[1], l, Math.max(l + 1, w - 1), ax.log);
   const y = scale(ys[0], ys[1], height - b, top, ay.log);
@@ -313,18 +444,39 @@ export function Scatter({ clouds, ax, ay, height = 230, on, onKey, name, line }:
     const put: { x: number; y: number; w: number }[] = mids.map((m) => ({ x: m.mx - 7, y: m.my + 4, w: 14 }));
     return mids.map((m) => {
       const len = m.c.name.length * 6.1;
-      const free = (q: { x: number; y: number; w: number }) => q.x >= l && q.x + q.w <= w && q.y >= top && q.y <= height - b - 3 && !put.some((o) => Math.abs(o.y - q.y) < 13 && q.x < o.x + o.w + 3 && o.x < q.x + q.w + 3);
-      const at = [0, -12, 12, -20, 20, -30, 30].flatMap((d) => [{ x: m.mx + 10, y: m.my + 4 + d, w: len }, { x: m.mx - 10 - len, y: m.my + 4 + d, w: len }, ...(Math.abs(d) > 14 ? [{ x: m.mx - len / 2, y: m.my + 4 + d, w: len }] : [])]).find(free);
+      const free = (q: { x: number; y: number; w: number }) =>
+        q.x >= l &&
+        q.x + q.w <= w &&
+        q.y >= top &&
+        q.y <= height - b - 3 &&
+        !put.some((o) => Math.abs(o.y - q.y) < 13 && q.x < o.x + o.w + 3 && o.x < q.x + q.w + 3);
+      const at = [0, -12, 12, -20, 20, -30, 30]
+        .flatMap((d) => [
+          { x: m.mx + 10, y: m.my + 4 + d, w: len },
+          { x: m.mx - 10 - len, y: m.my + 4 + d, w: len },
+          ...(Math.abs(d) > 14 ? [{ x: m.mx - len / 2, y: m.my + 4 + d, w: len }] : []),
+        ])
+        .find(free);
       if (at) put.push(at);
       return { ...m, at };
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clouds, w, height, xs[0], xs[1], ys[0], ys[1]]);
   const p = over && over.c.p[over.i];
   return (
     <div ref={box} className="relative" style={{ height }}>
       {w > 60 && (
-        <svg data-chart width={w} height={height} role="img" aria-label={name} className="block" style={{ cursor: p?.pick ? "pointer" : "crosshair" }} onPointerMove={find} onPointerLeave={() => (setOver(null), onKey?.(null))} onClick={() => p?.pick?.()}>
+        <svg
+          data-chart
+          width={w}
+          height={height}
+          role="img"
+          aria-label={name}
+          className="block"
+          style={{ cursor: p?.pick ? "pointer" : "crosshair" }}
+          onPointerMove={find}
+          onPointerLeave={() => (setOver(null), onKey?.(null))}
+          onClick={() => p?.pick?.()}
+        >
           <Axes x={x} y={y} ax={ax} ay={ay} w={w} h={height} l={l} b={b} />
           {line && (
             <>
@@ -345,7 +497,15 @@ export function Scatter({ clouds, ax, ay, height = 230, on, onKey, name, line }:
             <g key={c.key} style={{ opacity: on && on !== c.key ? 0.25 : 1 }} className="transition-opacity">
               <circle cx={mx} cy={my} r="6" fill={c.color} className="stroke-[var(--panel)] stroke-2" />
               {at && (
-                <text x={at.x} y={at.y} className="fill-[var(--ink)] text-[11px]" paintOrder="stroke" stroke="var(--panel)" strokeWidth="3" strokeLinejoin="round">
+                <text
+                  x={at.x}
+                  y={at.y}
+                  className="fill-[var(--ink)] text-[11px]"
+                  paintOrder="stroke"
+                  stroke="var(--panel)"
+                  strokeWidth="3"
+                  strokeLinejoin="round"
+                >
                   {c.name}
                 </text>
               )}
@@ -354,14 +514,38 @@ export function Scatter({ clouds, ax, ay, height = 230, on, onKey, name, line }:
           {p && <circle data-live cx={x(p.x)} cy={y(p.y)} r="5" fill={over.c.color} className="stroke-[var(--ink)] stroke-[1.5]" />}
         </svg>
       )}
-      {p && <Said x={x(p.x)} w={w} head={`${over.c.name}, ${p.say}`} rows={[{ value: (ay.say ?? ((v) => num(v, 6)))(p.y), name: ay.label }, { value: (ax.say ?? ((v) => num(v, 4)))(p.x), name: ax.label }]} />}
+      {p && (
+        <Said
+          x={x(p.x)}
+          w={w}
+          head={`${over.c.name}, ${p.say}`}
+          rows={[
+            { value: (ay.say ?? ((v) => num(v, 6)))(p.y), name: ay.label },
+            { value: (ax.say ?? ((v) => num(v, 4)))(p.x), name: ax.label },
+          ]}
+        />
+      )}
     </div>
   );
 }
 
 // ---- how often each value came out
 
-export function Histogram({ values, ax, height = 120, name, color, mark }: { values: number[]; ax: Axis; height?: number; name: string; color: string; mark?: { x: number; label: string } }) {
+export function Histogram({
+  values,
+  ax,
+  height = 120,
+  name,
+  color,
+  mark,
+}: {
+  values: number[];
+  ax: Axis;
+  height?: number;
+  name: string;
+  color: string;
+  mark?: { x: number; label: string };
+}) {
   const [box, w] = useWidth();
   const [over, setOver] = useState<number | null>(null);
   const [l, b, top] = [30, 32, 16];
@@ -387,19 +571,43 @@ export function Histogram({ values, ax, height = 120, name, color, mark }: { val
             return (
               <g key={i} onPointerEnter={() => setOver(i)}>
                 <rect x={p - 1} y={top} width={Math.max(1, q - p + 2)} height={height - b - top} fill="transparent" />
-                {n > 0 && <rect x={p} y={y(n)} width={Math.max(1, Math.min(q - p, 40))} height={y(0) - y(n)} fill={color} opacity={over === null || over === i ? 1 : 0.55} />}
+                {n > 0 && (
+                  <rect
+                    x={p}
+                    y={y(n)}
+                    width={Math.max(1, Math.min(q - p, 40))}
+                    height={y(0) - y(n)}
+                    fill={color}
+                    opacity={over === null || over === i ? 1 : 0.55}
+                  />
+                )}
               </g>
             );
           })}
           {mark && <path d={`M${x(mark.x)} ${top - 2}V${height - b}`} className="stroke-[var(--ink)]" strokeWidth="1.5" strokeDasharray="6 4" />}
           {mark && (
-            <text x={x(mark.x) + (x(mark.x) > w * 0.7 ? -5 : 5)} y={top + 5} textAnchor={x(mark.x) > w * 0.7 ? "end" : "start"} className="fill-[var(--ink-2)] text-[11px]" paintOrder="stroke" stroke="var(--panel)" strokeWidth="3">
+            <text
+              x={x(mark.x) + (x(mark.x) > w * 0.7 ? -5 : 5)}
+              y={top + 5}
+              textAnchor={x(mark.x) > w * 0.7 ? "end" : "start"}
+              className="fill-[var(--ink-2)] text-[11px]"
+              paintOrder="stroke"
+              stroke="var(--panel)"
+              strokeWidth="3"
+            >
               {mark.label}
             </text>
           )}
         </svg>
       )}
-      {over !== null && <Said x={x(from + (over + 0.5) * s)} w={w} head={`${num(from + over * s, 5)} – ${num(from + (over + 1) * s, 5)}`} rows={[{ value: String(bins[over]), name: t("runs") }]} />}
+      {over !== null && (
+        <Said
+          x={x(from + (over + 0.5) * s)}
+          w={w}
+          head={`${num(from + over * s, 5)} – ${num(from + (over + 1) * s, 5)}`}
+          rows={[{ value: String(bins[over]), name: t("runs") }]}
+        />
+      )}
     </div>
   );
 }
@@ -407,7 +615,17 @@ export function Histogram({ values, ax, height = 120, name, color, mark }: { val
 // ---- a whole and its parts
 
 // Bare, it is one bar of several, which share their key and carry numbers instead of shares.
-export function Split({ parts, say, name, bare }: { bare?: boolean; parts: { name: string; value: number; color: string; dark?: boolean; quiet?: boolean }[]; say: (x: number) => string; name: string }) {
+export function Split({
+  parts,
+  say,
+  name,
+  bare,
+}: {
+  bare?: boolean;
+  parts: { name: string; value: number; color: string; dark?: boolean; quiet?: boolean }[];
+  say: (x: number) => string;
+  name: string;
+}) {
   const sum = parts.reduce((s, p) => s + p.value, 0);
   const [box, w] = useWidth();
   let at = 0;
@@ -434,14 +652,16 @@ export function Split({ parts, say, name, bare }: { bare?: boolean; parts: { nam
           })}
         </svg>
       </div>
-      {!bare && <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2">
-        {parts.map((p) => (
-          <span key={p.name} className="flex items-center gap-1.5">
-            <span className="size-2" style={{ background: p.color }} />
-            {p.name} <span className="text-ink-3 tabular-nums">{say(p.value)}</span>
-          </span>
-        ))}
-      </div>}
+      {!bare && (
+        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2">
+          {parts.map((p) => (
+            <span key={p.name} className="flex items-center gap-1.5">
+              <span className="size-2" style={{ background: p.color }} />
+              {p.name} <span className="text-ink-3 tabular-nums">{say(p.value)}</span>
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

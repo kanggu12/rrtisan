@@ -158,7 +158,7 @@ pub fn grid(c: &mut Ctx, any_angle: bool) {
                 t.link(place(up[i] as usize), e, 0);
             }
         }
-        if i == goal || (count % 256 == 0 && !c.pause()) {
+        if i == goal || (count.is_multiple_of(256) && !c.pause()) {
             break;
         }
         let mut try_one = |c: &mut Ctx, j: usize| {
@@ -342,7 +342,7 @@ pub fn sipp(c: &mut Ctx) {
             found = Some(k);
             break;
         }
-        if count % 256 == 0 && !c.pause() {
+        if count.is_multiple_of(256) && !c.pause() {
             break;
         }
         let g = cell as i64;
