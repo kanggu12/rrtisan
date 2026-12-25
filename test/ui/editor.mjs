@@ -1,0 +1,255 @@
+// The map editor by hand: every tool, key and handle, and what the saved file then says.
+//   URL=http://localhost:8797 node editor.mjs        BROWSER=firefox or webkit for the others
+import { chromium, firefox, webkit } from "playwright";
+
+const url = process.env.URL ?? "http://localhost:8797";
+const browser = await { chromium, firefox, webkit }[process.env.BROWSER ?? "chromium"].launch();
+const p = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-US", colorScheme: "dark" })).newPage();
+p.setDefaultTimeout(6000);
+let bad = 0;
+const is = (what, ok, saw) => (console.log(`${ok ? "ok  " : "FAIL"} ${what}${ok || saw === undefined ? "" : `: ${JSON.stringify(saw)}`}`), ok || bad++);
+const near = (a, b, d = 1e-6) => Math.abs(a - b) <= d;
+p.on("pageerror", (e) => is(`no error on the page: ${e.message}`, false));
+
+// The map as the file would hold it. A browser asks after ten downloads, so the file is caught on its way.
+await p.addInitScript(() => {
+  const make = URL.createObjectURL.bind(URL);
+  URL.createObjectURL = (b) => ((window.file = b), make(b));
+  const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (!this.download) click.call(this);
+  };
+});
+const saved = async () => {
+  await p.evaluate(() => (window.file = null));
+  await p.keyboard.press("Control+s");
+  await p.waitForFunction(() => window.file);
+  return JSON.parse(await p.evaluate(() => window.file.text()));
+};
+const box = (o) => [0, 1].map((d) => [Math.min(...o.outline.map((q) => q[d])), Math.max(...o.outline.map((q) => q[d]))]);
+const size = (o) => box(o).map(([a, b]) => b - a);
+// Where a point of the map is on the screen.
+const at = (x, y, z = 0) => p.evaluate(([x, y, z]) => window.stage.project([x, y, z]), [x, y, z]);
+const press = async (x, y, how = {}) => p.mouse.click(...(await at(x, y)), how);
+const drag = async (from, to, keys = []) => {
+  const [a, b] = [await at(...from), await at(...to)];
+  await p.mouse.move(...a);
+  await p.mouse.down();
+  for (const k of keys) await p.keyboard.down(k);
+  await p.mouse.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, { steps: 4 });
+  await p.mouse.move(...b, { steps: 4 });
+  await p.mouse.up();
+  for (const k of keys) await p.keyboard.up(k);
+};
+const tool = (name) => p.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name, exact: true }).click();
+const fresh = async (label) => {
+  await p.getByRole("button", { name: "Maps" }).click();
+  await p.getByRole("button", { name: label }).click();
+  const leave = p.getByRole("button", { name: "Leave it" });
+  if (await leave.isVisible({ timeout: 300 }).catch(() => false)) await leave.click();
+  await p.waitForTimeout(500);
+};
+
+await p.goto(url);
+await p.waitForSelector("header");
+await p.waitForTimeout(1200);
+await fresh("New flat map");
+let m = await saved();
+const [W, H] = m.area[1];
+is("a new flat map is empty", m.dim === 2 && m.obstacles.length === 0);
+if (await p.getByRole("radio", { name: "Map", exact: true }).getAttribute("aria-checked") !== "true") await p.getByRole("radio", { name: "Map", exact: true }).click();
+await p.waitForTimeout(400);
+
+// ---- drawing
+await tool("Rectangle");
+await drag([W * 0.2, H * 0.2], [W * 0.3, H * 0.4]);
+m = await saved();
+is("a rectangle by dragging", m.obstacles.length === 1 && m.obstacles[0].outline.length === 4 && near(size(m.obstacles[0])[0], W * 0.1, W * 0.01), m.obstacles[0]);
+
+await tool("Rectangle");
+await drag([W * 0.4, H * 0.2], [W * 0.5, H * 0.25], ["Shift"]);
+m = await saved();
+is("Shift makes it a square", near(...size(m.obstacles[1]), 1e-3), size(m.obstacles[1]));
+
+await tool("Polygon");
+for (const [x, y] of [[0.55, 0.6], [0.65, 0.6], [0.65, 0.75]]) await press(W * x, H * y);
+await p.keyboard.press("Enter");
+m = await saved();
+is("a polygon by clicks, closed with Enter", m.obstacles.length === 3 && m.obstacles[2].outline.length === 3);
+await tool("Polygon");
+for (const [x, y] of [[0.7, 0.2], [0.8, 0.2], [0.8, 0.35], [0.7, 0.2]]) await press(W * x, H * y);
+m = await saved();
+is("a polygon closed at its first corner", m.obstacles.length === 4 && m.obstacles[3].outline.length === 3, m.obstacles[3]);
+await tool("Polygon");
+for (const [x, y] of [[0.7, 0.8], [0.75, 0.8], [0.9, 0.9]]) await press(W * x, H * y);
+await p.keyboard.press("Backspace");
+await press(W * 0.75, H * 0.9);
+await p.keyboard.press("Enter");
+m = await saved();
+is("Backspace takes the last corner back", m.obstacles.length === 5 && near(box(m.obstacles[4])[0][1], W * 0.75, W * 0.01), m.obstacles[4]);
+await tool("Polygon");
+await press(W * 0.1, H * 0.8);
+await p.keyboard.press("Escape");
+await p.keyboard.press("Escape");
+m = await saved();
+is("Escape gives a drawing up", m.obstacles.length === 5);
+
+await tool("Regular polygon or ellipse");
+await p.getByRole("button", { name: "Next obstacle" }).click();
+await p.getByRole("textbox", { name: "Corners" }).fill("6");
+await p.keyboard.press("Escape");
+if (await p.getByRole("textbox", { name: "Corners" }).isVisible().catch(() => false)) await p.mouse.click(...(await at(W * 0.02, H * 0.02)));
+await tool("Regular polygon or ellipse");
+await drag([W * 0.35, H * 0.7], [W * 0.45, H * 0.9]);
+m = await saved();
+is("a regular polygon with six corners", m.obstacles.length === 6 && m.obstacles[5].outline.length === 6, m.obstacles[5]);
+
+// ---- start and goal
+await tool("Place the start");
+await press(W * 0.1, H * 0.5);
+await tool("Place the goal");
+await press(W * 0.9, H * 0.5);
+m = await saved();
+is("start and goal are placed", near(m.start[0], W * 0.1, W * 0.01) && near(m.goal[0], W * 0.9, W * 0.01), [m.start, m.goal]);
+await drag([m.start[0], m.start[1]], [W * 0.05, H * 0.6]);
+m = await saved();
+is("the start can be dragged", near(m.start[0], W * 0.05, W * 0.01) && near(m.start[1], H * 0.6, H * 0.02), m.start);
+
+// ---- keys on what is chosen
+await press(W * 0.25, H * 0.3);
+const one = async (key, times = 1) => {
+  const a = (await saved()).obstacles[0];
+  for (let i = 0; i < times; i++) await p.keyboard.press(key);
+  const b = (await saved()).obstacles[0];
+  return [box(a), box(b), size(a), size(b), a, b];
+};
+let [a, b, s, z] = await one("d");
+const g = b[0][0] - a[0][0];
+is("D moves by a step", g > 0 && near(a[1][0], b[1][0]), g);
+[a, b] = await one("Shift+D");
+is("Shift moves twenty steps", near(b[0][0] - a[0][0], 20 * g, 1e-6), b[0][0] - a[0][0]);
+[a, b] = await one("Shift+A");
+is("A goes back", near(a[0][0] - b[0][0], 20 * g, 1e-6));
+[a, b] = await one("w");
+is("W moves up", b[1][0] > a[1][0] && near(a[0][0], b[0][0]));
+[a, b] = await one("s");
+is("S moves down", b[1][0] < a[1][0]);
+[a, b] = await one("ArrowRight");
+is("the arrow keys move too", near(b[0][0] - a[0][0], g, 1e-6));
+[a, b, s, z] = await one("x");
+is("X makes it wider", z[0] > s[0] && near(z[1], s[1]), [s, z]);
+[a, b, s, z] = await one("z");
+is("Z makes it narrower", z[0] < s[0]);
+[a, b, s, z] = await one("r");
+is("R makes it higher on the map", z[1] > s[1] && near(z[0], s[0]));
+[a, b, s, z] = await one("f");
+is("F makes it lower", z[1] < s[1]);
+[a, b, s, z] = await one("m");
+is("M makes it larger in both", z[0] > s[0] && z[1] > s[1]);
+[a, b, s, z] = await one("n");
+is("N makes it smaller in both", z[0] < s[0] && z[1] < s[1]);
+[a, b, s, z] = await one("Control+d");
+m = await saved();
+is("Ctrl D makes a copy", m.obstacles.length === 7);
+await p.keyboard.press("Delete");
+m = await saved();
+is("Delete removes it", m.obstacles.length === 6);
+await press(W * 0.25, H * 0.3);
+const [, , , , before, after] = await one("q", 10);
+const len = (o) => Math.hypot(o.outline[1][0] - o.outline[0][0], o.outline[1][1] - o.outline[0][1]);
+const angle = Math.atan2(after.outline[1][1] - after.outline[0][1], after.outline[1][0] - after.outline[0][0]) * (180 / Math.PI);
+is("Q turns by a degree and keeps the shape", near(angle, 10, 0.02) && near(len(before), len(after), 0.05), [angle, len(before), len(after)]);
+await p.keyboard.press("Shift+E");
+m = await saved();
+const back = Math.atan2(m.obstacles[0].outline[1][1] - m.obstacles[0].outline[0][1], m.obstacles[0].outline[1][0] - m.obstacles[0].outline[0][0]) * (180 / Math.PI);
+is("Shift E turns twenty degrees back", near(back, -10, 0.02), back);
+const tilt = async () => ((q) => Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]) * (180 / Math.PI))((await saved()).obstacles[0].outline);
+await p.keyboard.press("Control+z");
+let w = await tilt();
+is("Ctrl Z takes the last key back", near(w, 10, 0.02), w);
+await p.keyboard.press("Control+z");
+w = await tilt();
+is("and then the ten presses of the one before as one", near(w, 0, 1e-6), w);
+await p.keyboard.press("Control+Shift+z");
+w = await tilt();
+is("Ctrl Shift Z does them again", near(w, 10, 0.02), w);
+await p.keyboard.press("Control+z");
+
+// ---- the pointer
+await press(W * 0.25, H * 0.3);
+m = await saved();
+let c = box(m.obstacles[0]);
+await drag([(c[0][0] + c[0][1]) / 2, (c[1][0] + c[1][1]) / 2], [(c[0][0] + c[0][1]) / 2 + W * 0.05, (c[1][0] + c[1][1]) / 2]);
+if (process.argv[3]) await p.screenshot({ path: process.argv[3] });
+let n = box((await saved()).obstacles[0]);
+is("an obstacle is dragged", near(n[0][0] - c[0][0], W * 0.05, W * 0.01), n);
+await drag([n[0][1], n[1][1]], [n[0][1] + W * 0.04, n[1][1] + H * 0.05]);
+let k = box((await saved()).obstacles[0]);
+is("a corner handle stretches it, the other corner stays", near(k[0][0], n[0][0], 1e-3) && k[0][1] > n[0][1] + W * 0.02 && k[1][1] > n[1][1], k);
+
+// Two are chosen with Shift, then joined.
+await fresh("New flat map");
+for (const x of [0.3, 0.36]) {
+  await tool("Rectangle");
+  await drag([W * x, H * 0.4], [W * (x + 0.1), H * 0.6]);
+}
+await press(W * 0.31, H * 0.5);
+await p.keyboard.down("Shift");
+await press(W * 0.45, H * 0.5);
+await p.keyboard.up("Shift");
+await p.getByRole("button", { name: "Join into one" }).click();
+await p.waitForTimeout(300);
+m = await saved();
+is("two that overlap become one", m.obstacles.length === 1 && near(size(m.obstacles[0])[0], W * 0.16, W * 0.012), m.obstacles);
+// A hole cut into the middle.
+await tool("Rectangle");
+await drag([W * 0.35, H * 0.45], [W * 0.4, H * 0.55]);
+await p.keyboard.press("Control+a");
+await p.getByRole("button", { name: "Cut the last one out of the others" }).click();
+await p.waitForTimeout(300);
+m = await saved();
+is("one is cut out of the other as a hole", m.obstacles.length === 1 && m.obstacles[0].holes?.length === 1, m.obstacles);
+// Single corners.
+const f = m.obstacles[0].outline[0];
+await press(W * 0.32, H * 0.5);
+await p.mouse.dblclick(...(await at(W * 0.32, H * 0.5)));
+await drag(f, [f[0] - W * 0.03, f[1] - H * 0.05]);
+m = await saved();
+is("a single corner is moved", m.obstacles[0].outline.some((q) => near(q[0], f[0] - W * 0.03, W * 0.01)), m.obstacles[0].outline);
+await p.keyboard.press("Escape");
+await p.keyboard.press("Escape");
+
+// A frame around everything.
+await drag([W * 0.2, H * 0.2], [W * 0.6, H * 0.8]);
+is("a frame chooses what it touches", await p.getByRole("button", { name: "Remove (Delete)" }).isVisible());
+
+// ---- motion
+await p.getByRole("switch", { name: "Obstacles move" }).click();
+await p.getByRole("radio", { name: "Straight" }).click();
+m = await saved();
+is("an obstacle gets a velocity", m.duration === 10 && Array.isArray(m.obstacles[0].motion?.velocity), m.obstacles[0].motion);
+await p.getByRole("radio", { name: "Waypoints" }).click();
+await p.getByRole("button", { name: "Waypoint", exact: true }).click();
+m = await saved();
+is("and waypoints", m.obstacles[0].motion?.path?.length === 3, m.obstacles[0].motion);
+
+// ---- a map with height
+await fresh("New map with height");
+m = await saved();
+is("a new map with height", m.dim === 3 && m.area[1].length === 3);
+const [X, Y, Z] = m.area[1];
+await tool("Rectangle");
+await drag([X * 0.4, Y * 0.4], [X * 0.6, Y * 0.6]);
+m = await saved();
+is("a body stands on the floor and has a height", m.obstacles.length === 1 && m.obstacles[0].z[0] === 0 && m.obstacles[0].z[1] > 0, m.obstacles[0]);
+await p.getByRole("textbox", { name: "Upper end" }).fill(String(Z * 0.8));
+await p.keyboard.press("Enter");
+m = await saved();
+is("its upper end by a number", near(m.obstacles[0].z[1], Z * 0.8, 1e-6), m.obstacles[0].z);
+await p.waitForTimeout(500);
+is("it is planned while the map is made", /Contact|RRT|no path/.test(await p.locator("section.pane").first().innerText()));
+
+console.log(bad ? `${bad} failed` : "all good");
+if (process.argv[2]) await p.screenshot({ path: process.argv[2] });
+await browser.close();
+process.exit(bad ? 1 : 0);

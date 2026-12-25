@@ -215,6 +215,8 @@ export function useHands() {
         }
         const end = endAt(h.x, h.y);
         const on = new Set(picked.get());
+        // What Shift has just added must not be taken away again when the button is released.
+        const had = h.body !== null && on.has(h.body);
         if (end) picked.set([]);
         else if (h.body === null) {
           if (!h.shift) picked.set([]);
@@ -229,7 +231,7 @@ export function useHands() {
         }
         const all = new Set(end ? [] : picked.get());
         gather(all);
-        drag = { from: end ? level(end, h.x, h.y) : h.ground, at: [h.x, h.y], old: map.get(), on: all, moved: false, end, toggle: h.shift && on.has(h.body ?? -1) && picked.get().length > 1 ? h.body! : undefined, box: around(map.get(), [...all], clock.get()) };
+        drag = { from: end ? level(end, h.x, h.y) : h.ground, at: [h.x, h.y], old: map.get(), on: all, moved: false, end, toggle: h.shift && had && picked.get().length > 1 ? h.body! : undefined, box: around(map.get(), [...all], clock.get()) };
         return true;
       },
       hover: (h) => {
@@ -306,6 +308,8 @@ export function useHands() {
   }, [s, what]);
 
   useEffect(() => {
+    let last = "";
+    let when = 0;
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest("input, textarea, [role=dialog], [role=listbox]")) return;
       const k = e.key.toLowerCase();
@@ -334,9 +338,12 @@ export function useHands() {
       const move = { w: [0, 1], a: [-1, 0], s: [0, -1], d: [1, 0], arrowup: [0, 1], arrowleft: [-1, 0], arrowdown: [0, -1], arrowright: [1, 0] }[k];
       // Growing by a length, and never to nothing.
       const grow = (x: number, y: number) => change((o) => clean(m, scale(o, mid, Math.max(0.01, (w + x) / (w || 1)), Math.max(0.01, (h + y) / (h || 1)))), "grow");
-      if (move && cmd && k.length === 1) grow(move[0]! ? move[0]! * by : 0, move[1]! ? move[1]! * by : 0);
-      else if (cmd) return;
-      else if (move) change((o) => clean(m, shift(o, move[0]! * by, move[1]! * by)), "move");
+      // With Ctrl the letters belong to the browser and to the file: saving must not change what is saved.
+      if (cmd) return;
+      // One key pressed several times in a row is one step of undoing; another key or a pause begins the next.
+      if (k !== last || e.timeStamp - when > 800) seal();
+      [last, when] = [k, e.timeStamp];
+      if (move) change((o) => clean(m, shift(o, move[0]! * by, move[1]! * by)), "move");
       else if (k === "q" || k === "e") change((o) => clean(m, turn(o, mid, ((k === "q" ? 1 : -1) * Math.PI * f) / 180)), "turn");
       else if (k === "z" || k === "x") grow(k === "x" ? by : -by, 0);
       else if (k === "r" || k === "f") grow(0, k === "r" ? by : -by);
@@ -572,7 +579,8 @@ export function Handles() {
           <polyline className="fill-[var(--accent-soft)] stroke-[var(--accent)] stroke-[1.5]" points={at([...d.p, ...(d.to ? [d.to] : [])].map((p) => see(p, 0)))} />
           {d.p.map((p, i) => {
             const q = see(p, 0);
-            return <circle key={i} className={knob} cx={q[0]} cy={q[1]} r={i ? 3 : 5} />;
+            // They only show where the corners are: a click on the first one is for the map, which closes the outline.
+            return <circle key={i} className="fill-[var(--panel)] stroke-[var(--accent)] stroke-[1.5]" cx={q[0]} cy={q[1]} r={i ? 3 : 5} />;
           })}
           {d.to && <Tag p={see(d.to, 0)} text={`${num(Math.hypot(d.to[0] - d.p[d.p.length - 1]![0], d.to[1] - d.p[d.p.length - 1]![1]), 4)}`} />}
         </>
