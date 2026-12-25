@@ -21,7 +21,7 @@ put the program into `~/.local/bin`, on Windows into `%LOCALAPPDATA%\Programs\rr
 | `RRTISAN_BASE_URL` | Another place with the files, such as a mirror. |
 
 ```bash
-curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.1.0/rrtisan-0.1.0-installer.sh | RRTISAN_BIN_DIR="$HOME/bin" sh
+curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.2.0/rrtisan-0.2.0-installer.sh | RRTISAN_BIN_DIR="$HOME/bin" sh
 ```
 
 The `export` line of the README is for the terminal that is open. To keep it, add it to `~/.profile`, or to `~/.zshrc` on

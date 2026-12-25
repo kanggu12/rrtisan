@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/kanggu12/rrtisan/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/kanggu12/rrtisan/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/kanggu12/rrtisan/releases"><img alt="Release v0.1.0" src="docs/assets/badges/release.svg"></a>
+  <a href="https://github.com/kanggu12/rrtisan/releases"><img alt="Release v0.2.0" src="docs/assets/badges/release.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="docs/assets/badges/license.svg"></a>
   <img alt="Runs on Linux, macOS and Windows" src="docs/assets/badges/runs-on.svg">
 </p>
@@ -45,13 +45,13 @@ Paste the lines for your system. They install rrtisan and open it in your browse
 
 ```bash
 # Linux and macOS
-curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.1.0/rrtisan-0.1.0-installer.sh | sh
+curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.2.0/rrtisan-0.2.0-installer.sh | sh
 ~/.local/bin/rrtisan
 ```
 
 ```powershell
 # Windows (PowerShell)
-irm https://github.com/kanggu12/rrtisan/releases/download/v0.1.0/rrtisan-0.1.0-installer.ps1 | iex
+irm https://github.com/kanggu12/rrtisan/releases/download/v0.2.0/rrtisan-0.2.0-installer.ps1 | iex
 rrtisan
 ```
 

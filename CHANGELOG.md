@@ -6,6 +6,30 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
+Maps are lit now, flat ones have some depth, and the editor and the results do all that the JGK RRT Simulator did.
+
+### Added
+
+- Light on every map: a lamp over one corner, shadows, darker feet of the walls, and a glow around the start and the goal.
+  On a flat map the obstacles stand a little above the ground, seen from above as well.
+- In the editor: a raster on the ground that corners snap to, the place of the pointer, Ctrl J to join an obstacle with
+  everything that it touches, Ctrl C, X and V to take obstacles to another map, and Alt with W, A, S or D to lay them flush
+  against an edge of the map.
+- Polygons may cross themselves when they are drawn, and maps of the JGK RRT Simulator that have such outlines can be
+  opened. They become plain shapes with their holes. `untangle` does it over the API.
+- `unlimited`: branches without a greatest length, and every node as a neighbor.
+- `mutual`: neighbors that rewire each other after every new node, for RRT\* and its relatives.
+- All lines of sight of the planner Visibility Graph, as a layer of the map and as an array of the API.
+- The settings of the shown run beside its result, a button that copies both as text, and for several runs the least, the
+  average and the greatest cost, number of samples and time. `rrtisan bench --spread` prints the same.
+
+### Changed
+
+- Z makes an obstacle wider and X narrower, N makes it larger and M smaller. It was the other way around.
+- In perspective the circles of a flat map lie on the ground.
+
 ## [0.1.0] - 2026-12-25
 
 The first release: a path planning simulator for RRT and its relatives, in the plane, in space, and among obstacles that
