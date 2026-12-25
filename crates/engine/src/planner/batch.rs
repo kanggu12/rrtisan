@@ -65,13 +65,7 @@ impl States {
 pub fn plan(c: &mut Ctx) {
     let w = c.w;
     c.set.informed = true;
-    let axes: &[u8] = match (w.dim, w.moving) {
-        (2, false) => &[0, 1],
-        (2, true) => &[0, 1, 3],
-        (_, false) => &[0, 1, 2],
-        _ => &[0, 1, 2, 3],
-    };
-    let mut s = States { e: Vec::new(), node: Vec::new(), fresh: Vec::new(), old: Vec::new(), kd: Kd::new(axes) };
+    let mut s = States { e: Vec::new(), node: Vec::new(), fresh: Vec::new(), old: Vec::new(), kd: Kd::new() };
     let mut tree = Tree::new(c, w.start, false);
     // Which state a node of the tree is.
     let mut state: Vec<u32> = vec![0];
@@ -88,7 +82,7 @@ pub fn plan(c: &mut Ctx) {
         if c.best_cost < pruned * 0.999 {
             pruned = c.best_cost;
             let keep: Vec<u32> = (0..s.e.len() as u32).filter(|&i| i < 2 || s.node[i as usize] != NONE || least(s.e[i as usize]) < pruned).collect();
-            let mut t = States { e: Vec::new(), node: Vec::new(), fresh: Vec::new(), old: Vec::new(), kd: Kd::new(axes) };
+            let mut t = States { e: Vec::new(), node: Vec::new(), fresh: Vec::new(), old: Vec::new(), kd: Kd::new() };
             for i in keep {
                 let k = i as usize;
                 t.add(c, s.e[k]);

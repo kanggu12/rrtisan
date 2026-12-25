@@ -596,12 +596,6 @@ pub struct Tree {
 
 impl Tree {
     pub fn new(c: &mut Ctx, root: Event, back: bool) -> Tree {
-        let axes: &[u8] = match (c.w.dim, c.w.moving) {
-            (2, false) => &[0, 1],
-            (2, true) => &[0, 1, 3],
-            (_, false) => &[0, 1, 2],
-            _ => &[0, 1, 2, 3],
-        };
         let mut t = Tree {
             e: Vec::new(),
             parent: Vec::new(),
@@ -610,7 +604,7 @@ impl Tree {
             next: Vec::new(),
             prev: Vec::new(),
             link: Vec::new(),
-            kd: Kd::new(axes),
+            kd: Kd::new(),
             back,
             id: back as u8,
         };
