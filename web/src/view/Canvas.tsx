@@ -1,8 +1,9 @@
 // The one picture of the map behind every page, and what it shows of the state.
 import { useEffect, useRef, useState } from "react";
-import { cell, clock, compared, layers, map, mode, moment, picked, gale, held, runs, seen, shown, sortiesOf, tables, theme, contest, lap, raced, racers, trial, trialOf, gust, lone, type Done } from "../store";
+import { cell, clock, compared, layers, map, mode, moment, picked, gale, held, runs, seen, shown, sortiesOf, tables, theme, contest, lap, raced, racers, radii, planners, settings, state, trial, trialOf, gust, lone, type Done } from "../store";
 import { lapOf, latest, reached, timed } from "../race";
-import { Stage, type Way } from "./stage";
+import { balls, ellipse } from "./region";
+import { Stage, type Ring, type Way } from "./stage";
 import { t } from "../words";
 
 export const stage = cell<Stage | null>(null);
@@ -69,6 +70,32 @@ export function Canvas() {
       const g = mode.get() === "flight" && trialOf(map.get()) === "wind" && gale.get()?.of === map.get() ? gale.get() : null;
       const of = g?.rows.filter((r) => !lone.get() || r.planner === lone.get()).flatMap((r) => r.runs.filter((b) => b.wind.speed === gust.get() && b.flight.broken !== null)) ?? [];
       s.setWrecks(of.flatMap((b) => b.flight.contacts.filter((c) => c.t === b.flight.broken).map((c) => c.at)));
+    };
+    // The radii around the places that matter: what a step can reach from the roots, and where the nodes of the path
+    // looked for better parents.
+    const drawRadii = () => {
+      const [m, r, page] = [map.get(), radii.get(), mode.get()];
+      const d = page === "plan" || page === "map" ? shown.get() : null;
+      const playing = page === "plan" && !!d?.trace && Number.isFinite(moment.get());
+      const rings: Ring[] = [];
+      const id = page === "plan" && d ? d.run.settings.planner : settings.get().planner;
+      const st = state.get();
+      const step = page === "plan" && d ? d.run.values.step : st?.ok ? st.is.values.step : 0;
+      const search = page === "plan" || page === "map";
+      if (r.step && search && !playing && !r.all && step > 0 && planners.get().find((p) => p.id === id)?.uses.includes("step")) {
+        rings.push({ at: m.start, r: step });
+        if (/connect|contact|st-rrt/.test(id)) rings.push({ at: m.goal, r: step });
+      }
+      if (r.search && d?.trace && !playing && !r.all) {
+        const t = d.trace;
+        const last = t.paths.findLast((p) => p[4] === 0);
+        const nodes = [...(d.run.raw.length ? d.run.raw : last ? way(t.points, last) : [])];
+        const near = (a: ArrayLike<number>, i: number) => [0, 1, 2, 3].every((k) => Math.abs(a[k]! - t.rings[i * 4 + k]!) < 1e-3 * (1 + Math.abs(a[k]!)));
+        for (let i = 0; i < t.ringed.length / 2; i++) if (nodes.some((q) => near(q, i))) rings.push({ at: t.rings.slice(i * 4, i * 4 + 3), r: t.ringed[i * 2 + 1]!, search: true });
+      }
+      const cost = d ? (playing ? known(d, moment.get()).cost : d.run.cost) : null;
+      const still = !(m.duration ?? 0);
+      s.setRadii(r, playing, rings, r.region && cost !== null ? (still ? ellipse(m, cost) : balls(m, cost, clock.get())) : []);
     };
     // The race: one box for each planner, all at the same place on the bar.
     let tiled: unknown = null;
@@ -137,7 +164,8 @@ export function Canvas() {
     };
     const drawMoment = () => {
       const d = shown.get();
-      const at = moment.get();
+      // The map page shows the whole plan, wherever the playback of the other page stands.
+      const at = mode.get() === "map" ? Infinity : moment.get();
       s.setMoment(Number.isFinite(at) ? at : END, Number.isFinite(at) ? Math.max(1, stride.get()) : 2 * END);
       if (mode.get() === "compare" || mode.get() === "flight") return;
       const k = d ? known(d, at) : { path: [], raw: [], tries: [] };
@@ -151,6 +179,9 @@ export function Canvas() {
     };
     s.theme(theme.get());
     drawRun();
+    drawRadii();
+    // The light runs when a plan was asked for, not at every change of a map that is being drawn.
+    let last = shown.get()?.id;
     const off = [
       map.on(drawRun),
       theme.on(() => s.theme(theme.get())),
@@ -159,6 +190,13 @@ export function Canvas() {
       runs.on(() => mode.get() === "plan" && drawRun()),
       mode.on(drawRun),
       tables.on(() => mode.get() === "compare" && drawRun()),
+      ...[radii, map, mode, shown, moment, state, settings, planners, racers].map((c) => c.on(drawRadii)),
+      clock.on(() => radii.get().region && drawRadii()),
+      shown.on(() => {
+        const d = shown.get();
+        if (d && d.id !== last && mode.get() === "plan" && moment.get() === Infinity) s.run();
+        last = d?.id;
+      }),
       ...[racers, contest].map((c) => c.on(() => mode.get() === "compare" && drawRun())),
       lap.on(drawTiles),
       singled.on(() => mode.get() === "compare" && drawRun()),

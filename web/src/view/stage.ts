@@ -3,22 +3,29 @@
 import * as THREE from "three";
 import type { Flight, Map as Plan, Trace } from "../engine/types";
 import { drone } from "./drone";
-import { Dots, Lines, shared, since } from "./marks";
+import { Beam, Dots, Gems, Lines, Pad, shared, since } from "./marks";
 import { along, body, floor, moving, offset, plan, side, span } from "./shape";
 
 const themes = {
-  dark: { floor: "#1b1b1d", rim: "#4a4a4e", still: "#8b8d92", moving: "#4f86b8", edge: "#c9ccd2", moved: "#a8d2f5", tree: "#c9cdd6", twin: "#8fa3b5", fresh: "#ffffff", gold: "#f6c043", case: "#0c0c0d", many: "#9a9ca2", bad: "#ff7468", good: "#79c9a0", ice: "#a6dcff", sky: "#ffffff", ground: "#5a5c63", sun: 2.1, fill: 1.35 },
-  light: { floor: "#f6f6f7", rim: "#a9abb0", still: "#c4c6cb", moving: "#7fb2de", edge: "#75787f", moved: "#2f6ea6", tree: "#4c5058", twin: "#6e8396", fresh: "#000000", gold: "#e09a00", case: "#ffffff", many: "#85888f", bad: "#d33b30", good: "#1d8a57", ice: "#1773ad", sky: "#ffffff", ground: "#c9cbd1", sun: 1.9, fill: 1.9 },
+  dark: { floor: "#1b1b1d", rim: "#4a4a4e", still: "#8b8d92", moving: "#4f86b8", edge: "#c9ccd2", moved: "#a8d2f5", tree: "#c9cdd6", twin: "#8fa3b5", fresh: "#ffffff", gold: "#f6b93b", spark: "#fff4d2", shine: 0.9, node: "#fff4d2", shade: "#5a3a00", glow: 0.42, case: "#0c0c0d", many: "#9a9ca2", bad: "#ff7468", good: "#79c9a0", ice: "#a6dcff", sky: "#ffffff", ground: "#5a5c63", sun: 2.1, fill: 1.35 },
+  light: { floor: "#f6f6f7", rim: "#a9abb0", still: "#c4c6cb", moving: "#7fb2de", edge: "#75787f", moved: "#2f6ea6", tree: "#4c5058", twin: "#6e8396", fresh: "#000000", gold: "#dc9200", spark: "#ffe08a", shine: 0, node: "#a86a00", shade: "#7a4a00", glow: 0.26, case: "#ffffff", many: "#85888f", bad: "#d33b30", good: "#1d8a57", ice: "#1773ad", sky: "#ffffff", ground: "#c9cbd1", sun: 1.9, fill: 1.9 },
 } as const;
 
-export type Layers = { tree: boolean; samples: boolean; checks: boolean; radii: boolean; tries: boolean; motion: boolean };
+export type Layers = { tree: boolean; samples: boolean; checks: boolean; tries: boolean; motion: boolean };
+// Half the height of the stones at the start and at the goal, in pixels.
+const STONES = [8, 10] as const;
+
+// The radii that are drawn: the room of the vehicle, the length of a step, the search for neighbours, and the part of
+// the map in which a better path can still lie; the middle two around every node, or only where the path has them.
+export type Radii = { room: boolean; step: boolean; search: boolean; region: boolean; all: boolean };
+export type Ring = { at: ArrayLike<number>; r: number; search?: boolean };
 export type Way = ArrayLike<number>[];
 type Hit = { x: number; y: number; ground: [number, number]; body: number | null; button: number; shift: boolean; ctrl: boolean; alt: boolean };
 export type Hands = { down?: (h: Hit) => boolean; move?: (h: Hit) => void; up?: (h: Hit) => void; hover?: (h: Hit) => void; twice?: (h: Hit) => void; cursor?: string };
 
 // A box of the window with a picture of its own: the same map, seen from the same place, with another tree and path.
 type Box = { x: number; y: number; w: number; h: number };
-type Tile = { now: number; own: Lines[]; tree: Lines; twin: Lines; path: Lines[] };
+type Tile = { now: number; own: (Lines | Beam)[]; tree: Lines; twin: Lines; path: Beam[] };
 
 type View = { x: number; y: number; z: number; far: number; turn: number; tilt: number; free: boolean };
 
@@ -53,29 +60,32 @@ export class Stage {
   private tree = new Lines({ color: "#888", width: 1.15, alpha: 0.42, cap: false, fresh: 40, lift: 1e-5 });
   private twin = new Lines({ color: "#888", width: 1.15, alpha: 0.42, cap: false, fresh: 40, lift: 1e-5 });
   private samples = new Dots({ color: "#888", radius: 1.7, alpha: 0.6, fresh: 12, lift: 1e-5 });
-  private steps = new Dots({ color: "#888", line: 1, alpha: 0.25, passing: true, lift: 1e-5 });
+  private steps = new Dots({ color: "#888", line: 1, alpha: 0.32, passing: true, lift: 1e-5 });
   private tested = new Lines({ color: "#0a0", width: 1, alpha: 0.4, cap: false, passing: true, lift: 2e-5 });
   private refused = new Lines({ color: "#a00", width: 1.2, alpha: 0.55, cap: false, passing: true, lift: 2e-5 });
   private radii = new Dots({ color: "#888", line: 1.2, alpha: 0.5, passing: true, lift: 1e-5 });
-  private tracks = new Lines({ color: "#888", width: 1.3, alpha: 0.6, dash: 9, boxed: true });
+  // The same around the places that matter, whatever moment is shown.
+  private rings = new Dots({ color: "#888", bright: "#888", line: 1.2, alpha: 0.62, wash: 0.05, lift: 1e-5 });
+  private region = new Lines({ color: "#888", width: 1.4, alpha: 0.7, cap: false, boxed: true });
+  private tracks = new Lines({ color: "#888", width: 1.1, alpha: 0.5, boxed: true });
   private many = new Lines({ color: "#888", width: 1.4, alpha: 0.3 });
   private tries = new Lines({ color: "#888", width: 1.4, alpha: 0.35 });
   private raw = new Lines({ color: "#888", width: 1.6, alpha: 0.75, dash: 8, lift: 2e-5 });
-  private casing = new Lines({ color: "#000", width: 7, lift: 3e-5, alpha: 0.9 });
   // The path behind a body, faint, so that it is never lost.
-  private ghost = new Lines({ color: "#888", width: 3, alpha: 0.6, behind: true, dash: 7, least: 0.8 });
-  private path = new Lines({ color: "#888", width: 3.6, lift: 4e-5, passed: 0.5, least: 0.82 });
-  private bends = new Dots({ color: "#000", radius: 3.4, lift: 5e-5 });
-  private rims = new Dots({ color: "#888", radius: 3.4, line: 1.8, lift: 6e-5 });
+  private ghost = new Beam({ width: 1.5, alpha: 0.6, behind: true });
+  private path = new Beam({ width: 3, halo: 11, glow: 0.4, spark: 0.9, edge: 0.55, lift: 4e-5, least: 0.82 });
+  private bends = new Gems({ lift: 5e-5 });
   private stems = new Lines({ color: "#888", width: 1, alpha: 0.5, cap: false });
-  private ends = new Dots({ color: "#888", bright: "#888", radius: 6, lift: 7e-5, depth: false });
-  private ringed = new Dots({ color: "#888", radius: 10, line: 1.8, lift: 7e-5, depth: false });
+  private ends = new Gems({ lift: 7e-5, depth: false });
+  private pads = [new Pad(false), new Pad(true)] as const;
+  // The light of a path that has just been found runs once from the start to the goal.
+  private ran = 0;
   private craft = drone();
   private blades = this.craft.children.filter((c) => c.name === "blade");
   // The air as it drifts through the map, and where the vehicle broke.
   private air = new Lines({ color: "#888", width: 1.4, alpha: 0.55, cap: false });
   // Where the vehicle is, seen through whatever stands before it.
-  private here = new Dots({ color: "#fff", radius: 11, line: 1.5, alpha: 0.9, lift: 8e-5, depth: false });
+  private here = new Dots({ color: "#fff", radius: 12, line: 1.1, alpha: 0.8, lift: 8e-5, depth: false });
   private reach = Infinity;
   private wrecks = new Dots({ color: "#a00", radius: 3.6, alpha: 0.8, lift: 8e-5, depth: false });
   private crash = new Dots({ color: "#a00", radius: 9, line: 2, lift: 8e-5, depth: false });
@@ -122,7 +132,7 @@ export class Stage {
     this.sun.shadow.bias = -0.0004;
     this.ground.receiveShadow = true;
     // Gold lies over everything else, and what comes later over what came before.
-    const order = [this.radii, this.steps, this.samples, this.twin, this.tree, this.tested, this.refused, this.tracks, this.many, this.tries, this.raw, this.stems, this.casing, this.ghost, this.path, this.bends, this.rims, this.ends, this.ringed, this.air, this.wrecks, this.here, this.crash];
+    const order = [this.radii, this.steps, this.samples, this.twin, this.tree, this.tested, this.refused, this.tracks, this.many, this.tries, this.raw, this.region, this.rings, ...this.pads, this.stems, this.ghost, this.path, this.bends, this.ends, this.air, this.wrecks, this.here, this.crash];
     order.forEach((o, i) => ((o.renderOrder = 10 + i), (o.visible = false)));
     this.marks.add(...order, this.craft);
     this.craft.visible = false;
@@ -167,14 +177,9 @@ export class Stage {
       [this.many, c.many, c.many],
       [this.tries, c.gold, c.gold],
       [this.raw, c.many, c.many],
-      [this.casing, c.case, c.case],
-      [this.ghost, c.gold, c.gold],
-      [this.path, c.gold, c.gold],
-      [this.bends, c.case, c.case],
-      [this.rims, c.gold, c.gold],
+      [this.rings, c.tree, c.ice],
+      [this.region, c.fresh, c.fresh],
       [this.stems, c.gold, c.gold],
-      [this.ends, c.gold, c.gold],
-      [this.ringed, c.gold, c.gold],
       [this.air, c.moved, c.moved],
       [this.here, c.fresh, c.fresh],
       [this.wrecks, c.bad, c.bad],
@@ -182,14 +187,19 @@ export class Stage {
       ...this.tiles.flatMap((t) => [
         [t.tree, c.tree, c.fresh],
         [t.twin, c.twin, c.fresh],
-        [t.path[0], c.case, c.case],
-        [t.path[1], c.gold, c.gold],
-        [t.path[2], c.gold, c.gold],
       ]),
     ] as [Lines | Dots, string, string][]) {
       m.set("color", k);
       m.set("bright", b);
     }
+    for (const g of [this.path, this.ghost, this.bends, this.ends, ...this.tiles.flatMap((t) => t.path)]) {
+      g.set("color", c.gold);
+      g.set("bright", c.spark);
+      g.set("dark", c.case);
+    }
+    for (const g of [this.bends, this.ends]) (g.set("shade", c.shade), g.set("node", c.node));
+    for (const b of [this.path, ...this.tiles.map((t) => t.path[1]!)]) (b.set("glowing", c.glow), b.set("spark", c.shine));
+    this.pads.forEach((p) => p.material.uniforms.color!.value.set(c.gold));
     this.paint();
     this.draw();
   }
@@ -276,8 +286,9 @@ export class Stage {
     const from = [...m.start, 0].slice(0, 3);
     const to = [...m.goal, 0].slice(0, 3);
     const at = new Float32Array([...from, 0, ...to, 0]);
-    this.ends.fill(at.slice(4));
-    this.ringed.fill(at, new Float32Array(6));
+    this.ends.fill(at, new Float32Array([STONES[0], 1, STONES[1], 2]));
+    this.pads.forEach((p, i) => (p.position.set(...((i ? to : from).slice(0, 2) as [number, number]), z), (p.visible = true)));
+    for (const d of [this.steps, this.radii, this.rings]) d.set("level", m.dim === 3 ? 1 : 0);
     if (m.dim === 3) this.stems.chains([[from, [from[0]!, from[1]!, z]], [to, [to[0]!, to[1]!, z]]]);
     else this.stems.visible = false;
     // Vehicles behind each other share a line: the longest one of those that lie on each other is enough.
@@ -308,10 +319,8 @@ export class Stage {
     this.tree.visible = l.tree && has(this.tree);
     this.twin.visible = l.tree && has(this.twin);
     this.samples.visible = l.samples && has(this.samples);
-    this.steps.visible = l.samples && has(this.steps);
     this.tested.visible = l.checks && has(this.tested);
     this.refused.visible = l.checks && has(this.refused);
-    this.radii.visible = l.radii && has(this.radii);
     this.tries.visible = l.tries && has(this.tries);
     this.tracks.visible = l.motion && has(this.tracks);
     this.draw();
@@ -321,6 +330,28 @@ export class Stage {
     const [a, al, b, bl] = split(t.ends, 3, t.life, (i) => [t.life[i * 3]!, t.life[i * 3 + 1]!, 0]);
     tree.fill(a, al);
     twin.fill(b, bl);
+    // The more lines there are, the fainter each: a tree stays a texture behind the path.
+    const n = t.life.length / 3;
+    for (const l of [tree, twin]) l.set("alpha", Math.max(0.2, Math.min(0.42, 0.42 * (700 / Math.max(1, n)) ** 0.4)));
+  }
+
+  // `playing` while a moment of the search is shown: then the radii belong to the nodes that are being made.
+  setRadii(r: Radii, playing: boolean, rings: Ring[], region: number[][][]) {
+    const has = (o: Dots) => o.geometry.instanceCount > 0;
+    const m = this.map!;
+    this.steps.visible = r.step && (playing || r.all) && has(this.steps);
+    this.radii.visible = r.search && (playing || r.all) && has(this.radii);
+    this.rings.fill(new Float32Array(rings.flatMap((q) => [q.at[0]!, q.at[1]!, q.at[2] ?? 0, 0])), new Float32Array(rings.flatMap((q) => [0, q.r, q.search ? 1 : 0])));
+    // Lines fade with their time; these belong to the one that is shown.
+    // In space it would be cut to pieces by the bodies, so there it is drawn through them, and fainter.
+    this.region.material.depthTest = m.dim === 2;
+    this.region.set("alpha", m.dim === 2 ? 0.7 : region.length > 5 ? 0.3 : 0.45);
+    this.region.chains(region.map((c) => c.map((q) => [q[0]!, q[1]!, q[2]!, shared.clock.value])));
+    for (const b of [this.path, ...this.tiles.map((t) => t.path[1]!)]) {
+      b.set("reach", r.room ? m.vehicle.radius : 0);
+      b.set("margin", r.room ? m.vehicle.margin : 0);
+    }
+    this.draw();
   }
 
   // The record of a run; step is the greatest length of a branch.
@@ -369,16 +400,26 @@ export class Stage {
 
   setPath(p: Way, raw: Way = [], tries: Way[] = []) {
     this.way = p;
-    for (const l of [this.casing, this.ghost, this.path]) l.chain(p);
+    for (const l of [this.ghost, this.path]) l.chain(p);
     this.raw.chain(raw);
     this.tries.chains(tries);
     // Inner corners only, and none where there are so many that they would hide the line.
     const n = p.length > 80 ? 0 : Math.max(0, p.length - 2);
     const at = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) at.set([p[i + 1]![0]!, p[i + 1]![1]!, p[i + 1]![2] ?? 0, 0], i * 4);
-    this.bends.fill(at);
-    this.rims.fill(at);
+    // A path along the nodes of a tree has many of them: smaller ones do not hide the line.
+    const small = n > 10;
+    const kind = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) (at.set([p[i + 1]![0]!, p[i + 1]![1]!, p[i + 1]![2] ?? 0, 0], i * 4), (kind[i * 2] = small ? 2.6 : 3.8));
+    this.bends.fill(at, kind);
     this.move();
+    this.draw();
+  }
+
+  // Lets the light run along the path that is shown.
+  run() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    this.ran = performance.now();
+    this.path.set("head", 0);
     this.draw();
   }
 
@@ -458,11 +499,11 @@ export class Stage {
       const like = { cap: false, fresh: 40, lift: 1e-5 };
       const tree = new Lines({ color: "#888", width: 1.05, alpha: 0.42, ...like });
       const twin = new Lines({ color: "#888", width: 1.05, alpha: 0.42, ...like });
-      const path = [new Lines({ color: "#000", width: 6, lift: 3e-5, alpha: 0.9 }), new Lines({ color: "#888", width: 2.6, alpha: 0.6, behind: true, dash: 7, least: 0.8 }), new Lines({ color: "#888", width: 3.2, lift: 4e-5, least: 0.82 })];
+      const path = [new Beam({ width: 1.3, alpha: 0.6, behind: true }), new Beam({ width: 2.6, halo: 8, glow: 0.4, spark: 0.9, edge: 0.55, lift: 4e-5, least: 0.82 })];
       this.grow(t, tree, twin);
       const own = [twin, tree, ...path];
       // Between the marks of the map itself, in the same order as those of a single picture.
-      own.forEach((l, i) => ((l.renderOrder = [13, 14, 22, 23, 24][i]!), this.marks.add(l)));
+      own.forEach((l, i) => ((l.renderOrder = [this.twin, this.tree, this.ghost, this.path][i]!.renderOrder), this.marks.add(l)));
       return { now: 2e9, own, tree, twin, path };
     });
     if (!of.length) this.setBoxes([]);
@@ -693,6 +734,13 @@ export class Stage {
         this.goal = null;
       } else this.draw();
     }
+    if (this.ran) {
+      const k = Math.min(1, (t - this.ran) / 750);
+      // Fast at first, and slower as it comes to the goal.
+      this.path.set("head", k < 1 ? 1 - (1 - k) ** 2.2 : 1);
+      if (k < 1) this.draw();
+      else this.ran = 0;
+    }
     this.shoot();
     this.drawn.forEach((f) => f());
   }
@@ -702,7 +750,9 @@ export class Stage {
     const r = this.renderer;
     if (!this.boxes.length || !this.tiles.length) {
       this.aim();
+      this.sizePads();
       if (this.craft.visible) this.sizeCraft();
+      this.clear();
       return r.render(this.scene, this.camera);
     }
     const now = shared.now.value;
@@ -718,6 +768,7 @@ export class Stage {
       shared.now.value = t.now;
       this.into = b;
       this.aim();
+      if (!i) (this.sizePads(), this.clear());
       r.setScissor(b.x, this.h - b.y - b.h, b.w, b.h);
       r.render(this.scene, this.camera);
       t.own.forEach((l) => (l.visible = false));
@@ -825,8 +876,30 @@ export class Stage {
     this.air.fill(e);
   }
 
+  // Marks are smaller in the boxes of a race.
+  private get small() {
+    return this.boxes.length && this.tiles.length ? 0.68 : 1;
+  }
+
+  // The rings on the floor keep their size on the screen, but are never larger than a part of the map.
+  private sizePads() {
+    if (!this.map) return;
+    for (const p of this.pads) p.scale.setScalar(Math.min(side(this.map) * 0.06, (19 * this.small) / this.scale(p.position.toArray())));
+  }
+
+  // Where the vehicle stands on the start or the goal it is seen itself, and the stone makes room for it.
+  private clear() {
+    const m = this.map;
+    if (!m) return;
+    [m.start, m.goal].forEach((p, i) => {
+      const off = this.craft.position.distanceTo(new THREE.Vector3(p[0], p[1], p[2] ?? 0));
+      this.ends.size(i, this.craft.visible && off < this.craft.scale.x * 1.3 ? 0 : STONES[i]! * this.small);
+    });
+  }
+
   private sizeCraft() {
-    const px = this.scale(this.craft.position.toArray());
+    const q = this.craft.position.toArray();
+    const px = this.scale(q);
     this.craft.scale.setScalar(Math.max(this.map!.vehicle.radius, 13 / px));
   }
 

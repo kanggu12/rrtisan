@@ -1,11 +1,12 @@
 // What is drawn, and from where it is seen.
-import { Box, Camera, Layers as Sheets, Maximize, Minus, Plus, Square } from "lucide-react";
-import { CheckRow, Drop } from "../parts/controls";
-import { layers, map, say, theme, use } from "../store";
+import { Box, Camera, Layers as Sheets, Maximize, Minus, Plus, Radius, Square } from "lucide-react";
+import type { ReactNode } from "react";
+import { CheckRow, Drop, Segments } from "../parts/controls";
+import { layers, map, mode, planners, radii, say, settings, shown, state, theme, use } from "../store";
 import { save } from "../files";
 import { stage } from "../view/Canvas";
-import type { Layers } from "../view/stage";
-import { t } from "../words";
+import type { Layers, Radii as Kinds } from "../view/stage";
+import { num, t } from "../words";
 import { useState } from "react";
 
 export function View({ trace, race = false }: { trace: boolean; race?: boolean }) {
@@ -31,15 +32,15 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
         {() => (
           <div className="w-56 py-1">
             {(trace || race) && row("tree", t("Tree"))}
-            {trace && row("samples", t("Samples and step length"))}
+            {trace && row("samples", t("All samples"))}
             {trace && row("checks", t("Collision checks"))}
-            {trace && row("radii", t("Search radii"))}
             {trace && row("tries", t("Paths on the way"))}
             {(m.duration ?? 0) > 0 && row("motion", t("Ways of moving obstacles"))}
             {!trace && !race && !m.duration && <p className="px-3 py-1 text-ink-3">{t("Nothing to choose here")}</p>}
           </div>
         )}
       </Drop>
+      <Radii className={key} />
       <button type="button" className={key} aria-label={is ? t("From above") : t("In perspective")} data-tip={is ? t("From above") : t("In perspective")} onClick={() => (s?.setFree(!is), setFree(!is))}>
         {is ? <Square /> : <Box />}
       </button>
@@ -56,5 +57,74 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
         <Camera />
       </button>
     </div>
+  );
+}
+
+// The radii that matter for a plan, each with its size on this map and in the colour of its circles.
+function Radii({ className }: { className: string }) {
+  const r = use(radii);
+  const m = use(map);
+  const page = use(mode);
+  const st = use(state);
+  const d = use(shown);
+  const set = use(settings);
+  const uses = use(planners).find((p) => p.id === set.planner)?.uses ?? [];
+  const v = st?.ok ? st.is.values : null;
+  const row = (k: keyof Kinds, label: string, value: string, mark: ReactNode, off = false) => (
+    <CheckRow
+      key={k}
+      disabled={off}
+      on={r[k] && !off}
+      onChange={(x) => radii.set({ ...r, [k]: x })}
+      hint={<span className="mono">{value}</span>}
+      label={
+        <span className="flex items-center gap-2">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="flex-none">
+            {mark}
+          </svg>
+          {label}
+        </span>
+      }
+    />
+  );
+  const ring = (c: string) => <circle cx="8" cy="8" r="6" fill={c} fillOpacity="0.12" stroke={c} strokeWidth="1.4" />;
+  const search = page === "plan" || page === "map";
+  const both = m.vehicle.radius + m.vehicle.margin;
+  // The radius of the last search for neighbours: it shrinks as the tree grows.
+  const last = d?.trace?.ringed.length ? d.trace.ringed[d.trace.ringed.length - 1]! : null;
+  return (
+    <Drop end label={t("Radii")} className={className} tip={t("Radii")} button={<Radius />}>
+      {() => (
+        <div className="w-72 py-1">
+          {row(
+            "room",
+            t("Vehicle and margin"),
+            both > 0 ? `${num(m.vehicle.radius, 3)} + ${num(m.vehicle.margin, 3)}` : "0",
+            <>
+              <rect x="0" y="3" width="16" height="10" fill="var(--gold)" fillOpacity="0.2" />
+              <path d="M0 3.5H16M0 12.5H16" stroke="var(--gold)" strokeOpacity="0.6" />
+              <path d="M0 8H16" stroke="var(--gold)" strokeWidth="2" />
+            </>,
+            both <= 0,
+          )}
+          {search && row("step", t("Step length"), uses.includes("step") && v ? num(v.step, 4) : "–", ring("var(--ink-2)"), !uses.includes("step"))}
+          {search && row("search", t("Search radius"), last ? num(last, 4) : "–", ring("var(--accent)"), !uses.includes("gamma") && !uses.includes("reach"))}
+          {search && row("region", t("Where a better path can be"), "", <ellipse cx="8" cy="8" rx="7" ry="4.5" fill="none" stroke="var(--ink)" strokeWidth="1.4" />)}
+          {page === "plan" && (
+            <div className="mt-1 border-t border-line px-3 pt-2.5 pb-1.5">
+              <Segments
+                label={t("Step length and search radius")}
+                value={r.all ? "all" : "path"}
+                onChange={(x) => radii.set({ ...r, all: x === "all" })}
+                options={[
+                  { value: "path", label: t("Along the path"), tip: t("Step length and search radius only at the start, the goal and the nodes of the path. While the search is played, at the node that is being made.") },
+                  { value: "all", label: t("At every node") },
+                ]}
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </Drop>
   );
 }

@@ -3,8 +3,8 @@
 import { useSyncExternalStore } from "react";
 import { ask, lanes } from "./engine/client";
 import type { Drill, Flight, Flown, Info, Inspect, Map, P4, Run, Settings, Trace, Wind } from "./engine/types";
-import type { Layers } from "./view/stage";
-import { clocked, type By, type Tick } from "./race";
+import type { Layers, Radii } from "./view/stage";
+import { clocked, middling, type By, type Tick } from "./race";
 import { t } from "./words";
 
 export type Cell<T> = { get: () => T; set: (v: T) => void; on: (f: () => void) => () => void };
@@ -168,7 +168,8 @@ export const work = cell<{ samples: number; best: number; done: number; of: numb
 export const moment = cell(Infinity);
 // Seconds on the way.
 export const clock = cell(0);
-export const layers = kept<Layers>("layers", { tree: true, samples: false, checks: false, radii: false, tries: false, motion: true });
+export const layers = kept<Layers>("layers", { tree: true, samples: false, checks: false, tries: false, motion: true });
+export const radii = kept<Radii>("radii", { room: true, step: true, search: false, region: false, all: false });
 
 // Charts of the shown run instead of its numbers.
 export const charts = kept("charts", false);
@@ -373,20 +374,18 @@ export async function race() {
     for (const planner of list) {
       const set = { ...settings.get(), planner, seed: c.first, samples: c.samples, stop_at_goal: !c.all, prove: false, threads: 1 };
       const took = (r: Run) => r.counts.plan_ms + r.counts.post_ms;
-      let run: Run | null = null;
-      // The first run of all pays for memory and caches, so short ones are timed again and the fastest counts.
-      for (let i = 0, sum = 0; i < 7 && sum < 60; i++) {
-        const r = (await ask<{ run: Run }>({ op: "run", map: of, settings: set }, { signal: mine.signal })).run;
-        sum += took(r);
-        if (!run || took(r) < took(run)) run = r;
-      }
+      // Short runs are timed many times: the first ones pay for memory and caches, and the clock of a browser moves
+      // in steps of a tenth of a millisecond, which only a mean can see between.
+      const all: Run[] = [];
+      for (let sum = 0; all.length < 24 && sum < 60; sum += took(all[all.length - 1]!)) all.push((await ask<{ run: Run }>({ op: "run", map: of, settings: set }, { signal: mine.signal })).run);
+      const run = middling(all);
       // A limit of time would end the slower run with a record earlier; its samples end it at the same point.
-      const again = set.time_ms ? { ...set, time_ms: undefined, samples: run!.counts.samples } : set;
+      const again = set.time_ms ? { ...set, time_ms: undefined, samples: run.counts.samples } : set;
       const t = (await ask({ op: "run", map: of, settings: again, trace: true }, { signal: mine.signal })).trace!;
       // Only what a race shows is kept: the checks of ten planners would fill the memory.
       const none = new Float32Array(0);
       const trace: Trace = { ...t, ends: t.ends.slice(), life: t.life.slice(), points: t.points.slice(), clocked: none, samples: none, sampled: none, checks: none, checked: none, rings: none, ringed: none };
-      got.push({ planner, run: run!, trace, clock: clocked(t, run!.gains, took(run!)) });
+      got.push({ planner, run, trace, clock: clocked(t, run.gains, took(run)) });
       racers.set([...got]);
       comparing.set({ done: got.length, of: list.length });
     }
