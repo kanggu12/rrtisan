@@ -42,6 +42,23 @@ jobs:
           "$HOME/.local/bin/rrtisan" serve --no-open &
           curl -fsS --retry 10 --retry-connrefused http://localhost:8797/ | grep "<title>"
 
+  image:
+    name: the image, ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      # Nobody is logged in here: it has to be there for everybody.
+      - run: |
+          image=ghcr.io/${GITHUB_REPOSITORY,,}
+          test "$(docker run --rm "$image:${V#v}" --version)" = "rrtisan ${V#v}"
+          docker run --rm "$image:${V#v}" run city -p contact
+          docker run -d --rm -p 8797:8797 "$image"
+          curl -fsS --retry 10 --retry-all-errors http://localhost:8797/ | grep "<title>"
+
   # In PowerShell 7, and in the Windows PowerShell 5.1 that every Windows has. The shell of a step cannot come from a
   # matrix.
   windows:

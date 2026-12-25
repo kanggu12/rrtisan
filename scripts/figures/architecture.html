@@ -1,0 +1,197 @@
+<!doctype html>
+<!-- The picture "Architecture" of the README. test/ui/pictures.mjs takes it, once for each theme. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>The architecture of rrtisan</title>
+    <link rel="stylesheet" href="../../web/node_modules/pretendard/dist/web/variable/pretendardvariable.css" />
+    <link rel="stylesheet" href="../../web/node_modules/@fontsource/jetbrains-mono/400.css" />
+    <link rel="stylesheet" href="figures.css" />
+    <style>
+      body {
+        height: 744px;
+      }
+      .ask {
+        top: 32px;
+        width: 282px;
+        height: 76px;
+      }
+      .wide {
+        left: 32px;
+        width: 1176px;
+        padding: 0;
+      }
+      .wide > header {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        height: 54px;
+        padding: 0 20px;
+        border-bottom: 1px solid var(--line);
+      }
+      .wide > header b {
+        font-size: 17px;
+        font-weight: 700;
+      }
+      .wide > header i {
+        margin-left: auto;
+        font-style: normal;
+        font-size: 14px;
+        color: var(--ink-2);
+      }
+      .cell {
+        position: absolute;
+        padding: 14px 20px 0;
+        border-left: 1px solid var(--line);
+      }
+      .cell p {
+        margin-top: 4px;
+      }
+      .cell .mono {
+        position: absolute;
+        bottom: 14px;
+      }
+      .how {
+        position: absolute;
+        font:
+          13.5px/20px "JetBrains Mono",
+          monospace;
+        color: var(--ink-2);
+      }
+    </style>
+  </head>
+  <body>
+    <svg class="flow" viewBox="0 0 1240 760">
+      <!-- The four who ask, each with a way there and a way back. -->
+      <path d="M60 114V196M358 114V196M656 114V196M954 114V196" />
+      <path class="tip" d="M60 202l-5-9h10zM358 202l-5-9h10zM656 202l-5-9h10zM954 202l-5-9h10z" />
+      <path class="tip" d="M60 108l-5 9h10zM358 108l-5 9h10zM656 108l-5 9h10zM954 108l-5 9h10z" />
+      <!-- One request goes down into the engine, and one answer comes back. -->
+      <path d="M60 404V460M954 410V466" />
+      <path class="tip" d="M60 466l-5-9h10zM954 404l-5 9h10z" />
+    </svg>
+
+    <section class="ask" style="left: 32px">
+      <h3>Pages in the browser <span>web</span></h3>
+      <p>React, with three.js for the map</p>
+    </section>
+    <section class="ask" style="left: 330px">
+      <h3>Scripts <span>curl, Python</span></h3>
+      <p>The same requests, as plain JSON</p>
+    </section>
+    <section class="ask" style="left: 628px">
+      <h3>Commands <span>run bench fly wind</span></h3>
+      <p>Tables, JSON and files for the shell</p>
+    </section>
+    <section class="ask" style="left: 926px">
+      <h3>A planner of your own <span>--plug</span></h3>
+      <p>Any program that speaks JSON</p>
+    </section>
+
+    <div class="how" style="left: 76px; top: 145px">POST /api, packed</div>
+    <div class="how" style="left: 374px; top: 145px">POST /api, JSON</div>
+    <div class="how" style="left: 672px; top: 145px">arguments and output</div>
+    <div class="how" style="left: 970px; top: 145px">stdin and stdout</div>
+
+    <section class="wide" style="top: 202px; height: 202px">
+      <header>
+        <img class="on-light" src="../../docs/assets/logo-light.svg" alt="" height="28" />
+        <img class="on-dark" src="../../docs/assets/logo-dark.svg" alt="" height="28" />
+        <span class="mono">crates/cli</span>
+        <i>one file, with everything it needs inside</i>
+      </header>
+      <div class="cell" style="left: 0; top: 54px; width: 596px; height: 146px; border: 0">
+        <h3>Server</h3>
+        <p style="width: 500px">
+          Answers this machine, and others only if told to. Each connection has a thread of its own, and a run can be watched and stopped while it goes on.
+        </p>
+        <div class="mono">serve.rs http.rs</div>
+      </div>
+      <div class="cell" style="left: 596px; top: 54px; width: 298px; height: 146px">
+        <h3>Comparisons</h3>
+        <p>Many seeds on all cores, and each run on one of them.</p>
+        <div class="mono">bench.rs wind.rs drill.rs</div>
+      </div>
+      <div class="cell" style="left: 894px; top: 54px; width: 280px; height: 146px">
+        <h3>Built in</h3>
+        <div class="chips" style="margin-top: 10px"><i>pages</i><i>fonts</i><i>example maps</i><i>notices</i></div>
+      </div>
+    </section>
+
+    <div class="how" style="left: 76px; top: 425px">one request, with the map, the planner and the seed</div>
+    <div class="how" style="right: 302px; top: 425px">one answer, and the record of the search</div>
+
+    <section class="wide" style="top: 466px; height: 246px">
+      <header>
+        <b>Engine</b>
+        <span class="mono">crates/engine</span>
+        <i>no files, no network, no clock: equal requests have equal answers</i>
+      </header>
+      <div class="cell" style="left: 0; top: 54px; width: 235px; height: 190px; border: 0">
+        <svg width="195" height="62" viewBox="0 0 195 62">
+          <path class="still" d="M14 12h34v18h18v26H14z" />
+          <path d="M14 30h34v26" fill="none" stroke="var(--panel)" stroke-width="2" />
+          <path d="M92 24l22-8 12 20-18 16-20-8z" fill="var(--blue)" />
+          <path d="M126 34l30 14" stroke="var(--blue)" stroke-width="1.2" stroke-dasharray="3 3" />
+        </svg>
+        <h3>Map</h3>
+        <p>Outlines, heights and motion, cut into convex parts.</p>
+        <div class="mono">scene.rs polygon.rs</div>
+      </div>
+      <div class="cell" style="left: 235px; top: 54px; width: 235px; height: 190px">
+        <svg width="195" height="62" viewBox="0 0 195 62">
+          <path class="still" d="M20 18h46v28H20z" />
+          <path
+            d="M20 8h46a10 10 0 0 1 10 10v28a10 10 0 0 1-10 10H20a10 10 0 0 1-10-10V18A10 10 0 0 1 20 8z"
+            fill="none"
+            stroke="var(--ink-2)"
+            stroke-width="1.2"
+            stroke-dasharray="4 3"
+          />
+          <path class="thin" d="M94 48L176 14" />
+          <path class="thin" d="M94 14L176 48" opacity="0.45" />
+          <circle cx="94" cy="48" r="3" fill="var(--ink)" />
+          <circle cx="176" cy="14" r="3" fill="var(--ink)" />
+        </svg>
+        <h3>World</h3>
+        <p>Grown by the vehicle, with exact tests, also in time.</p>
+        <div class="mono">world.rs exact.rs</div>
+      </div>
+      <div class="cell" style="left: 470px; top: 54px; width: 235px; height: 190px">
+        <svg width="195" height="62" viewBox="0 0 195 62">
+          <path class="tree" d="M10 52L26 40L24 22L36 10M26 40L46 44L62 56M46 44L54 30M178 10L160 20L162 38L180 50M160 20L138 14L122 6M138 14L132 28" />
+          <path class="still" d="M72 26h34v24H72z" />
+          <path class="way" d="M10 52L71 25H107L178 10" />
+        </svg>
+        <h3>Planner</h3>
+        <p>Sixteen of them share the tests and the neighbors.</p>
+        <div class="mono">planner/ kd.rs taut.rs</div>
+      </div>
+      <div class="cell" style="left: 705px; top: 54px; width: 235px; height: 190px">
+        <svg width="195" height="62" viewBox="0 0 195 62">
+          <path class="still" d="M42 34l46-6 16 30H34z" />
+          <path class="way" d="M8 48L42 22L92 16L128 6" />
+          <path class="thin" d="M64 21v10M60 21h8M60 31h8" />
+          <path d="M150 32l9 10 19-22" fill="none" stroke="var(--ok)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <h3>Check</h3>
+        <p>Other code measures it against the drawn shapes.</p>
+        <div class="mono">check.rs</div>
+      </div>
+      <div class="cell" style="left: 940px; top: 54px; width: 234px; height: 190px">
+        <svg width="194" height="62" viewBox="0 0 194 62">
+          <path d="M4 14h30M14 28h30M2 42h26" stroke="var(--blue)" stroke-width="1.6" stroke-linecap="round" />
+          <path class="way" d="M44 56C84 52 122 40 176 8" opacity="0.55" />
+          <g transform="translate(26 -8) rotate(-18 78 42)" fill="none" stroke="var(--ink)" stroke-width="1.7">
+            <path d="M60 42h36" />
+            <path d="M72 42h12v7H72z" fill="var(--ink)" />
+            <path d="M52 36h20M84 36h20M62 36v6M94 36v6" stroke-linecap="round" />
+          </g>
+        </svg>
+        <h3>Flight</h3>
+        <p>A body with rotors and drag follows it in wind.</p>
+        <div class="mono">fly.rs physics.rs</div>
+      </div>
+    </section>
+  </body>
+</html>

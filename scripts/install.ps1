@@ -1,4 +1,4 @@
-# Installs rrtisan on Windows from a GitHub release, for this user. The copy in each release installs that release
+# Installs rrtisan on Windows from a GitHub release, for this user, and starts it. The copy in each release installs that one
 # (Windows PowerShell 5.1 or PowerShell 7):
 #
 #   irm https://github.com/kanggu12/rrtisan/releases/download/vX.Y.Z/rrtisan-X.Y.Z-installer.ps1 | iex
@@ -7,6 +7,7 @@
 #   RRTISAN_VERSION   another release, such as 0.1.0
 #   RRTISAN_BIN_DIR   where the program goes, %LOCALAPPDATA%\Programs\rrtisan by default
 #   RRTISAN_BASE_URL  another place with the files of the release, such as a mirror
+#   RRTISAN_NO_START  anything here: only install it
 # Only .NET and core commands: a Windows PowerShell that another shell has started may find the modules of PowerShell 7.
 & {
   $ErrorActionPreference = 'Stop'
@@ -89,5 +90,9 @@
     $key.Dispose()
   }
   Write-Host "installed: $exe, $said"
-  Write-Host 'start it with: rrtisan'
+  # Where nobody looks, as in a script, it is only installed.
+  if ($env:RRTISAN_NO_START -or [Console]::IsOutputRedirected) { Write-Host 'start it with: rrtisan'; return }
+  Write-Host 'the next time, start it with: rrtisan'
+  Write-Host ''
+  & $exe
 }

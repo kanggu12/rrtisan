@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs rrtisan on Linux or macOS from a GitHub release. The copy in each release installs that release:
+# Installs rrtisan on Linux or macOS from a GitHub release and starts it. The copy in each release installs that release:
 #
 #   curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/vX.Y.Z/rrtisan-X.Y.Z-installer.sh | sh
 #
@@ -7,6 +7,7 @@
 #   RRTISAN_VERSION   another release, such as 0.1.0
 #   RRTISAN_BIN_DIR   where the program goes, ~/.local/bin by default
 #   RRTISAN_BASE_URL  another place with the files of the release, such as a mirror
+#   RRTISAN_NO_START  anything here: only install it
 set -eu
 
 # Written in by scripts/package.sh. Empty in the repository, where the newest release is installed.
@@ -111,10 +112,51 @@ main() {
   mv -f "$new" "$dir/rrtisan"
   new=""
   say "installed: $dir/rrtisan"
+
+  # The usual folder is not in the path of every system. One that was named by hand is left to who named it.
+  start=rrtisan
   case ":$PATH:" in
-    *":$dir:"*) say "start it with: rrtisan" ;;
-    *) say "start it with: $dir/rrtisan, or add $dir to PATH" ;;
+    *":$dir:"*) ;;
+    *)
+      start=$dir/rrtisan
+      if [ -z "${RRTISAN_BIN_DIR:-}" ] && learn; then
+        say "added to your PATH in $file"
+        start="rrtisan, in a new terminal"
+      fi
+      ;;
   esac
+
+  # Where nobody looks, as in a script, it is only installed.
+  if [ -n "${RRTISAN_NO_START:-}" ] || [ ! -t 1 ]; then
+    say "start it with: $start"
+    return
+  fi
+  say "the next time, start it with: $start"
+  say
+  # The program takes the place of this script, and the pipe that the script came through is no input for it.
+  tidy
+  trap - EXIT
+  exec "$dir/rrtisan" </dev/null
+}
+
+# Adds the folder, once, to the file that the shell of this person reads in every new terminal.
+learn() {
+  # $HOME and $PATH are for that shell to fill in.
+  # shellcheck disable=SC2016
+  line='export PATH="$HOME/.local/bin:$PATH"'
+  case ${SHELL:-} in
+    */zsh) file=${ZDOTDIR:-$HOME}/.zshrc ;;
+    */fish)
+      file=${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/rrtisan.fish
+      # shellcheck disable=SC2016
+      line='fish_add_path "$HOME/.local/bin"'
+      mkdir -p "${file%/*}" 2>/dev/null || return 1
+      ;;
+    # On macOS every terminal is a login, and that reads another file.
+    */bash) if [ "$system" = macos ]; then file=$HOME/.bash_profile; else file=$HOME/.bashrc; fi ;;
+    *) file=$HOME/.profile ;;
+  esac
+  grep -qsxF "$line" "$file" || { printf '\n# rrtisan\n%s\n' "$line" >> "$file"; } 2>/dev/null
 }
 
 main

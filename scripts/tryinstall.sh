@@ -32,8 +32,14 @@ if [ "${OS:-}" = Windows_NT ]; then
     RRTISAN_BIN_DIR='a b [x]' powershell -NoProfile -Command "cd '$(cygpath -w "$try")'; irm $script.ps1 | iex; if ((& (Convert-Path -LiteralPath 'a b [x]\rrtisan.exe') --version) -ne 'rrtisan $version') { exit 1 }"
   done
 else
-  curl -fsSL "$script.sh" | sh
+  # A shell that does not find the folder yet is told of it once, however often this is done.
+  export SHELL=/bin/bash
+  if [ "$(uname -s)" = Darwin ]; then file=$HOME/.bash_profile; else file=$HOME/.bashrc; fi
+  for _ in 1 2; do curl -fsSL "$script.sh" | PATH=/usr/bin:/bin:/usr/sbin:/sbin sh; done
+  # shellcheck disable=SC2016
+  test "$(grep -cxF 'export PATH="$HOME/.local/bin:$PATH"' "$file")" = 1
   test "$("$HOME/.local/bin/rrtisan" --version)" = "rrtisan $version"
+  "$python" scripts/tryterminal.py "$script.sh"
   # Over one that runs.
   "$HOME/.local/bin/rrtisan" serve --no-open > /dev/null &
   running=$!

@@ -4,176 +4,12 @@
   <head>
     <meta charset="utf-8" />
     <title>How rrtisan works</title>
-    <link rel="stylesheet" href="../web/node_modules/pretendard/dist/web/variable/pretendardvariable.css" />
-    <link rel="stylesheet" href="../web/node_modules/@fontsource/jetbrains-mono/400.css" />
+    <link rel="stylesheet" href="../../web/node_modules/pretendard/dist/web/variable/pretendardvariable.css" />
+    <link rel="stylesheet" href="../../web/node_modules/@fontsource/jetbrains-mono/400.css" />
+    <link rel="stylesheet" href="figures.css" />
     <style>
-      :root {
-        --desk: url("../web/src/assets/desk-light.webp");
-        --panel: rgb(252 252 253 / 0.86);
-        --edge: rgb(0 0 0 / 0.2);
-        --line: rgb(0 0 0 / 0.13);
-        --ink: #141414;
-        --ink-2: #4a4a4a;
-        --still: #b3b5b9;
-        --tree: #8b8d91;
-        --gold: #dd9a00;
-        --blue: #2f83c4;
-        --flow: #2b7ba6;
-        --ok: #177a3c;
-        --chip: rgb(0 0 0 / 0.07);
-        --p1: #257de0;
-        --p2: #f47230;
-        --p3: #00b894;
-      }
-      :root.dark {
-        --desk: url("../web/src/assets/desk-dark.webp");
-        --panel: rgb(21 21 22 / 0.88);
-        --edge: rgb(255 255 255 / 0.22);
-        --line: rgb(255 255 255 / 0.13);
-        --ink: #f0f0f0;
-        --ink-2: #b2b2b2;
-        --still: #5e6064;
-        --tree: #8f9196;
-        --gold: #f6c043;
-        --blue: #5aa9e6;
-        --flow: #7cc7ea;
-        --ok: #62d18a;
-        --chip: rgb(255 255 255 / 0.1);
-        --p1: #338ced;
-        --p2: #e76624;
-        --p3: #00a888;
-      }
-      * {
-        box-sizing: border-box;
-        margin: 0;
-      }
       body {
-        position: relative;
-        width: 1240px;
         height: 652px;
-        overflow: hidden;
-        background: var(--desk) center / cover;
-        color: var(--ink);
-        font:
-          15px/21px "Pretendard Variable",
-          sans-serif;
-      }
-      h2 {
-        position: absolute;
-        top: 30px;
-        font-size: 19px;
-        line-height: 24px;
-        font-weight: 700;
-        letter-spacing: -0.01em;
-      }
-      h2 + p {
-        position: absolute;
-        top: 33px;
-        color: var(--ink-2);
-      }
-      section {
-        position: absolute;
-        border: 1px solid var(--edge);
-        border-radius: 2px;
-        background: var(--panel);
-        padding: 16px 18px;
-      }
-      h3 {
-        display: flex;
-        justify-content: space-between;
-        font-size: 15px;
-        line-height: 21px;
-        font-weight: 600;
-      }
-      h3 span,
-      .mono {
-        font:
-          13.5px/21px "JetBrains Mono",
-          monospace;
-        color: var(--ink-2);
-        letter-spacing: 0;
-      }
-      p {
-        color: var(--ink-2);
-        font-size: 14px;
-      }
-      pre {
-        font:
-          13.5px/25px "JetBrains Mono",
-          monospace;
-        color: var(--ink-2);
-      }
-      pre b {
-        color: var(--ink);
-        font-weight: 400;
-      }
-      .row {
-        position: absolute;
-        left: 0;
-        right: 0;
-        height: 116px;
-        border-top: 1px solid var(--line);
-        padding: 0 22px 0 172px;
-        display: grid;
-        align-content: center;
-        gap: 3px;
-      }
-      .row svg {
-        position: absolute;
-        left: 22px;
-        top: 16px;
-      }
-      .chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin-top: 12px;
-      }
-      .chips i {
-        font-style: normal;
-        font-size: 14px;
-        padding: 3px 9px;
-        background: var(--chip);
-      }
-      .flow {
-        position: absolute;
-        inset: 0;
-      }
-      .flow path {
-        fill: none;
-        stroke: var(--flow);
-        stroke-width: 1.5;
-      }
-      .flow .tip {
-        fill: var(--flow);
-        stroke: none;
-      }
-      .still {
-        fill: var(--still);
-      }
-      .way {
-        fill: none;
-        stroke: var(--gold);
-        stroke-width: 2.4;
-        stroke-linejoin: round;
-        stroke-linecap: round;
-      }
-      .tree {
-        fill: none;
-        stroke: var(--tree);
-        stroke-width: 1.2;
-      }
-      .thin {
-        fill: none;
-        stroke: var(--ink-2);
-        stroke-width: 1.2;
-      }
-      .on-dark,
-      .dark .on-light {
-        display: none;
-      }
-      .dark .on-dark {
-        display: block;
       }
     </style>
   </head>
@@ -219,8 +55,8 @@ bit-star  seed 1
     <p style="right: 448px">one program, one file</p>
     <section style="left: 372px; top: 76px; width: 420px; height: 544px; padding: 0">
       <div style="display: flex; align-items: center; gap: 10px; height: 62px; padding: 0 22px">
-        <img class="on-light" src="../docs/assets/logo-light.svg" alt="" height="34" />
-        <img class="on-dark" src="../docs/assets/logo-dark.svg" alt="" height="34" />
+        <img class="on-light" src="../../docs/assets/logo-light.svg" alt="" height="34" />
+        <img class="on-dark" src="../../docs/assets/logo-dark.svg" alt="" height="34" />
         <span class="mono" style="margin-left: auto">same seed, same run</span>
       </div>
       <div class="row" style="top: 62px; height: 120px">
