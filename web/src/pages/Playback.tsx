@@ -27,7 +27,7 @@ export function Scrub({ at, to, onChange, label, value, children, over }: { at: 
   return (
     <div
       ref={box}
-      className="scrub min-w-24 flex-1"
+      className="scrub min-w-24 flex-1 basis-28"
       role="slider"
       tabIndex={0}
       aria-label={label}
@@ -89,7 +89,9 @@ export function Playback() {
   // Without a run there is only the time of the map.
   const flight = !plan || which === "flight";
   return (
-    <div className="pane @container pointer-events-auto"><div className="flex items-center gap-3 px-3 py-2">
+    <div className="pane @container pointer-events-auto">
+      {/* In a narrow window the scale and its numbers get a row of their own. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
       {plan && (
         <div className="w-40 flex-none">
           <Segments

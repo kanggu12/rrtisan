@@ -20,12 +20,12 @@ export function Rows<T>({ rows, by, seed, ok: good, on, onKey, pick, head, solve
   const at = (x: number) => 6 + (hi > lo ? (f(x) - f(lo)) / (f(hi) - f(lo)) : 0.5) * Math.max(1, w - 12);
   const med = all.map((a) => (a.v.length ? quantile(a.v, 0.5) : NaN)).filter(Number.isFinite);
   const top = by.more ? Math.max(...med) : Math.min(...med);
-  const cols = "grid grid-cols-[minmax(130px,190px)_minmax(0,1fr)_74px_64px] items-center gap-x-3";
+  // The names keep their room; in a narrow pane the numbers and the gaps give way first.
+  const cols = "grid grid-cols-[158px_minmax(0,1fr)_62px_44px] items-center gap-x-2 @[520px]:grid-cols-[190px_minmax(0,1fr)_74px_64px] @[520px]:gap-x-3";
   return (
     <figure>
       <div className={`${cols} mb-1 text-xs text-ink-3`}>
-        <div className="text-[13px] text-ink">{head}</div>
-        <span />
+        <div className="col-span-2 max-w-[190px] text-[13px] text-ink">{head}</div>
         <span className="text-right">{t("median")}</span>
         <span className="text-right">{solved ?? t("solved")}</span>
       </div>
@@ -83,7 +83,7 @@ export function Duels({ rows, on }: { rows: { key: string; name: string; color: 
       <figcaption className="mb-1 flex min-h-[30px] items-center font-semibold">
         <span data-tip={t("Share of seeds on which the planner of the row finds the better path than the one of the column. A draw counts half.")}>{t("Who beats whom")}</span>
       </figcaption>
-      <div className="grid gap-[2px] text-xs" style={{ gridTemplateColumns: `minmax(0,132px) repeat(${rows.length}, minmax(0,1fr))` }}>
+      <div className="grid gap-[2px] text-xs" style={{ gridTemplateColumns: `minmax(0,160px) repeat(${rows.length}, minmax(0,1fr))` }}>
         <span />
         {rows.map((b) => (
           <span key={b.key} className="flex h-6 items-end justify-center pb-1" data-tip={b.name}>

@@ -299,7 +299,7 @@ export const ko: Record<string, string> = {
   "Share of the map in which the vehicle cannot be, with its radius and margin.": "반지름과 여유 거리를 더했을 때 기체가 있을 수 없는 곳의 비율입니다.",
   "Mean free way": "평균 자유 거리",
   "From a free place chosen by chance, in a direction chosen by chance, to the first obstacle or the edge. The share is that of the way in an empty map.": "빈 곳 아무 데서나 아무 방향으로 갈 때 장애물이나 지도 끝에 닿기까지의 평균 거리입니다. 비율은 장애물이 없는 지도와 견준 값입니다.",
-  "{0}, {1} % of an empty map": "{0}, 빈 지도의 {1} %",
+  "{0} ({1} %)": "{0} ({1} %)",
   "Remove the waypoint": "경유점 삭제",
   "Velocity": "속도",
 

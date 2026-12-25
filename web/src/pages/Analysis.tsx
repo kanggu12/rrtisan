@@ -81,6 +81,8 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
   const time = { label: t("second"), from: 0, say: sec };
   const live = which === "flight" ? now : undefined;
   const solved = group.filter((g) => g.run.cost !== null);
+  // Far below the cost it would only flatten the curve.
+  const bound = run.bound > 0 && run.bound > run.cost! * 0.8;
   return (
     <div className="mt-4 grid gap-5">
       {solved.length > 2 && <Repeats group={group} solved={solved} cost={cost} on={d} />}
@@ -88,14 +90,19 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
         <Figure
           title={t("Cost during the search")}
           note={t("Press into the chart to go to a step.")}
-          keys={search.work.length ? [{ key: "best", name: t("best path"), color: "var(--gold)" }, { key: "work", name: t("path in progress"), color: "var(--ink-3)" }] : []}
+          // The bound is named here: in the chart its line may lie right under the curve.
+          keys={[
+            ...(search.work.length || bound ? [{ key: "best", name: t("best path"), color: "var(--gold)" }] : []),
+            ...(search.work.length ? [{ key: "work", name: t("path in progress"), color: "var(--ink-3)" }] : []),
+            ...(bound ? [{ key: "bound", name: t("bound {0}", num(run.bound, 5)), color: "var(--ink-2)", dash: true }] : []),
+          ]}
         >
           <Curves
             name={t("Cost during the search")}
             curves={[...(search.work.length ? [{ key: "work", name: t("path in progress"), color: "var(--ink-3)", p: search.work, step: true, width: 1.5 }] : []), { key: "best", name: t("best path"), color: "var(--gold)", p: search.best, step: true }]}
             ax={{ label: t("step"), from: 0, to: trace!.moments, say: int }}
             ay={{ label: cost }}
-            lines={run.bound > 0 && run.bound > run.cost! * 0.8 ? [{ y: run.bound, label: t("bound {0}", num(run.bound, 5)) }] : []}
+            lines={bound ? [{ y: run.bound, label: "" }] : []}
             at={Number.isFinite(at) ? at : undefined}
             onPick={(x) => (bar.set("search"), stride.set(Math.max(1, trace!.moments / 400)), moment.set(x >= trace!.moments ? Infinity : Math.round(x)))}
           />

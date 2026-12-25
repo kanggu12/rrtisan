@@ -71,7 +71,7 @@ function Setup() {
   const all = order.flatMap((id) => list.filter((p) => p.id === id));
   return (
     <section className="pane" aria-label={t("Comparison")}>
-      <div className="pane-head !pr-4">
+      <div className="pane-head pane-tabs">
         <div className="flex-1">
           <Segments
             label={t("Comparison")}

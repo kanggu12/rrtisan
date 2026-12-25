@@ -488,6 +488,10 @@ export function Handles() {
     });
 
   const size = b && [b[1][0] - b[0][0], b[1][1] - b[0][1]];
+  // The size is written under the lowest corner that is seen, where no handle is.
+  const under = b && [...rect(b[0], b[1]).map((p) => see(p)), ...rect(b[0], b[1]).map((p) => see(p, 0))];
+  const low = under && Math.max(...under.map((p) => p[1]));
+  const lows = under && under.filter((p) => p[1] > low! - 1);
   const line = "fill-none stroke-[var(--accent)]";
   const knob = "pointer-events-auto fill-[var(--panel)] stroke-[var(--accent)] stroke-[1.5]";
   return (
@@ -524,7 +528,7 @@ export function Handles() {
                   </g>
                 )}
                 {size && (
-                  <text className="fill-[var(--ink)] font-mono text-[11px]" x={see([(b[0][0] + b[1][0]) / 2, b[0][1]])[0]} y={see([(b[0][0] + b[1][0]) / 2, b[0][1]])[1] + 20} textAnchor="middle" paintOrder="stroke" stroke="var(--desk)" strokeWidth="3">
+                  <text className="fill-[var(--ink)] font-mono text-[11px]" x={lows!.reduce((sum, p) => sum + p[0], 0) / lows!.length} y={low! + 20} textAnchor="middle" paintOrder="stroke" stroke="var(--desk)" strokeWidth="3">
                     {`${num(size[0], 4)} × ${num(size[1], 4)}`}
                   </text>
                 )}

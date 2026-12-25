@@ -178,7 +178,7 @@ function Clock({ x }: { x: number }) {
   const say = (v: number) => (by === "ms" ? ms(v) : int(v));
   return (
     <div className="pane @container">
-      <div className="flex items-center gap-3 px-3 py-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
         <div className="w-40 flex-none">
           <Segments
             label={t("Compared at")}

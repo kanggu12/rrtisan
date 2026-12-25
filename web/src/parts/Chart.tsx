@@ -210,6 +210,23 @@ export function Curves({ curves, ax, ay, lines = [], height = 150, at, onAt, onP
     if (e.buttons) onPick?.(v);
   };
   const seen = over ?? null;
+  // Where the name of a line across the chart runs into no curve: at its right or left end, over or under it.
+  const spot = (q: { y: number; label: string }) => {
+    const long = q.label.length * 6.4 + 8;
+    const free = (from: number, base: number) => {
+      const [hi, lo] = [base - 13, base + 5];
+      if (hi < top - 6 || lo > height - b + 2) return false;
+      return curves.every((c) => {
+        const ys = Array.from({ length: 13 }, (_, i) => value(c, x.back(from + (long * i) / 12))).filter((v) => v !== null).map((v) => y(v));
+        // Curves that cross the place count as well as those that lie in it.
+        return !ys.length || Math.max(...ys) < hi || Math.min(...ys) > lo;
+      });
+    };
+    const line = y(q.y);
+    const all = [w - 2 - long, l + 4].flatMap((from) => [line - 5, line + 13].map((base) => [from, base] as const));
+    const [from, base] = all.find(([f, g]) => free(f, g)) ?? all[line - 5 < top + 6 ? 1 : 0]!;
+    return from > l + 4 ? ({ x: w - 2, y: base, textAnchor: "end" } as const) : ({ x: l + 4, y: base, textAnchor: "start" } as const);
+  };
   return (
     <div ref={box} className="relative" style={{ height }}>
       {w > 60 && (
@@ -242,8 +259,8 @@ export function Curves({ curves, ax, ay, lines = [], height = 150, at, onAt, onP
               </g>
             ))}
           </g>
-          {lines.map((q) => (
-            <text key={q.label} x={w - 2} y={y(q.y) - 5 < top + 6 ? y(q.y) + 13 : y(q.y) - 5} textAnchor="end" className="fill-[var(--ink-2)] text-[11px] tabular-nums" paintOrder="stroke" stroke="var(--panel)" strokeWidth="3" strokeLinejoin="round">
+          {lines.filter((q) => q.label).map((q) => (
+            <text key={q.label} {...spot(q)} className="fill-[var(--ink-2)] text-[11px] tabular-nums" paintOrder="stroke" stroke="var(--panel)" strokeWidth="3" strokeLinejoin="round">
               {q.label}
             </text>
           ))}

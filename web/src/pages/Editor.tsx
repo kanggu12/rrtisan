@@ -132,7 +132,7 @@ export function MapPane() {
             <dt className="text-ink-2" data-tip={t("From a free place chosen by chance, in a direction chosen by chance, to the first obstacle or the edge. The share is that of the way in an empty map.")}>
               {t("Mean free way")}
             </dt>
-            <dd className="mono text-right">{t("{0}, {1} % of an empty map", num(st.is.open.way, 3), num(st.is.open.share * 100, 3))}</dd>
+            <dd className="mono text-right">{t("{0} ({1} %)", num(st.is.open.way, 3), num(st.is.open.share * 100, 3))}</dd>
           </dl>
         )}
       </div>
@@ -212,13 +212,13 @@ export function ObstaclePane() {
             {act(<Trash2 />, t("Remove (Delete)"), remove, false, true)}
           </div>
         )}
-        {one ? <One key={on[0]} o={one} m={m} /> : on.length ? <Many all={all} m={m} /> : <List m={m} />}
+        {one ? <One key={on[0]} o={one} i={on[0]!} m={m} /> : on.length ? <Many all={all} m={m} /> : <List m={m} />}
       </div>
     </section>
   );
 }
 
-function One({ o, m }: { o: Obstacle; m: Map }) {
+function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
   const [a, b] = box(plan(o));
   const r = tidy(m);
   const mid = [r((a[0] + b[0]) / 2), r((a[1] + b[1]) / 2)];
@@ -245,7 +245,7 @@ function One({ o, m }: { o: Obstacle; m: Map }) {
   const setKeys = (f: (k: Key[]) => Key[], name = "") => change((x) => ({ ...x, motion: { path: f(x.motion && "path" in x.motion ? x.motion.path : []) } }), name);
   return (
     <div className="grid gap-3" onBlur={seal}>
-      <TextField label={t("Name")} value={o.name ?? ""} placeholder={t("Obstacle")} onChange={(name) => change((x) => ({ ...x, name }), "name")} />
+      <TextField label={t("Name")} value={o.name ?? ""} placeholder={title(o, i)} onChange={(name) => change((x) => ({ ...x, name }), "name")} />
       <div className="grid grid-cols-2 gap-3">
         <NumberField label={t("Middle x")} value={mid[0]} onChange={(x) => move(x! - mid[0]!, 0)} />
         <NumberField label={t("Middle y")} value={mid[1]} onChange={(x) => move(0, x! - mid[1]!)} />

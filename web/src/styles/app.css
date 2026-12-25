@@ -209,6 +209,11 @@
     height: 44px;
     padding: 0 8px 0 16px;
   }
+  /* With keys in place of a title, which need as much room above them as beside them. */
+  .pane-tabs {
+    height: auto;
+    padding: 16px 16px 10px;
+  }
   .pane-body {
     min-height: 0;
     overflow-y: auto;

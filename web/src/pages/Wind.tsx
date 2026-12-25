@@ -13,7 +13,7 @@ export function Trials() {
   const m = use(map);
   use(trial);
   return (
-    <div className="pane-head !pr-4">
+    <div className="pane-head pane-tabs">
       {(m.duration ?? 0) > 0 ? (
         <div className="flex-1">
           <Segments
