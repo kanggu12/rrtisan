@@ -63,12 +63,16 @@ await p.evaluate(() => window.stage.setChase(false));
 s = await once(far);
 // What stands beside the picture: scales along the map, the names of the ends, and how large it is.
 const words = () => p.evaluate(() => window.scales.words);
-let w = await words();
-is(
-  "scales with numbers, both ends and the size of the map",
-  ["Start", "Goal", "20", "x", "z", "260 × 160 × 70 m"].every((x) => w.includes(x)),
-  w,
-);
+// Once they are as they should be: the camera takes its time to come back, and more of it on a slow machine.
+const said = async (right) => {
+  for (const end = Date.now() + 15000; ; await p.waitForTimeout(100)) {
+    const w = await words();
+    if (right(w) || Date.now() > end) return w;
+  }
+};
+const all = (w) => ["Start", "Goal", "20", "x", "z", "260 × 160 × 70 m"].every((x) => w.includes(x));
+let w = await said(all);
+is("scales with numbers, both ends and the size of the map", all(w), w);
 await p.getByRole("radio", { name: "Time", exact: true }).click();
 await p.getByRole("slider", { name: "Time" }).press("PageUp");
 await p.getByRole("slider", { name: "Time" }).press("PageUp");
@@ -92,7 +96,8 @@ await p.getByRole("button", { name: "To the beginning" }).click();
 await p.getByRole("radio", { name: "Search", exact: true }).click();
 await p.getByRole("button", { name: "Layers" }).click();
 await p.getByRole("checkbox", { name: "Scales and readings" }).click();
-is("the scales can be left out", !(await words()).length);
+w = await said((w) => !w.length);
+is("the scales can be left out", !w.length, w);
 await p.getByRole("checkbox", { name: "Scales and readings" }).click();
 await p.keyboard.press("Escape");
 s = await once(far);
