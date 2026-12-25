@@ -171,6 +171,13 @@
       .gem {
         fill: var(--gold);
       }
+      .on-dark,
+      .dark .on-light {
+        display: none;
+      }
+      .dark .on-dark {
+        display: block;
+      }
     </style>
   </head>
   <body>
@@ -214,11 +221,8 @@ bit-star  seed 1
     <p style="right: 448px">native and WebAssembly</p>
     <section style="left: 372px; top: 76px; width: 420px; height: 544px; padding: 0">
       <div style="display: flex; align-items: center; gap: 10px; height: 62px; padding: 0 22px">
-        <svg width="30" height="30" style="margin-top: -5px" viewBox="0 0 24 24">
-          <path d="M9 10h13v12H9z" fill="var(--ink)" />
-          <path d="M3.5 20.5 7.5 8.5 20.5 4" fill="none" stroke="var(--gold)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" />
-        </svg>
-        <b style="font-size: 22px; font-weight: 800; letter-spacing: -0.02em">rrtisan</b>
+        <img class="on-light" src="../docs/assets/logo-light.svg" alt="" height="34" />
+        <img class="on-dark" src="../docs/assets/logo-dark.svg" alt="" height="34" />
         <span class="mono" style="margin-left: auto">same seed, same run</span>
       </div>
       <div class="row" style="top: 62px; height: 120px">
@@ -289,9 +293,9 @@ bit-star  seed 1
       <h3>Commands <span>run bench fly wind map</span></h3>
       <pre style="margin-top: 14px">
 <b>rrtisan bench city.rrtmap</b>
-RRT*                        3413.815
-Informed RRT*               3201.379
-<b>Contact Rewiring            2676.763</b></pre>
+RRT*                        2999.799
+Informed RRT*               2797.433
+<b>Contact Rewiring            2669.960</b></pre>
     </section>
     <section style="left: 880px; top: 476px; width: 328px; height: 144px">
       <h3>Files and an API</h3>

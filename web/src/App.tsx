@@ -140,8 +140,8 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
     // In a narrow window the pages stand in a row of their own.
     <header className="bar fixed inset-x-0 top-0 z-20 flex h-12 items-center gap-x-4 px-4 max-[719px]:h-[90px] max-[719px]:flex-wrap max-[719px]:content-center max-[719px]:gap-x-2 max-[719px]:gap-y-1.5 max-[719px]:px-3">
       <div className="flex items-center gap-2">
-        <Mark />
-        <Name />
+        <Mark className="size-[26px] max-[719px]:size-6" />
+        <Name className="h-[17px] max-[719px]:h-[15px]" />
         <span className="mono mt-0.5 text-ink-3 max-[719px]:hidden">{version}</span>
       </div>
       <div className="w-80 flex-none max-[719px]:order-last max-[719px]:w-full">

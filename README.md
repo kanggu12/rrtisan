@@ -21,6 +21,7 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> |
   <a href="#what-it-does">What it does</a> |
+  <a href="#what-it-finds">What it finds</a> |
   <a href="#how-it-works">How it works</a> |
   <a href="#how-it-compares">How it compares</a> |
   <a href="#what-it-runs-on">What it runs on</a> |
@@ -111,14 +112,30 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
 - **Sixteen planners.** RRT, RRT-Connect, RRT\*, Quick-RRT\*, Informed RRT\*, BIT\*, ST-RRT\*, SIPP, A\*, Theta\*, the
   visibility graph and more, [each with its source](docs/planners.md).
 - **One of them is new.** [Contact Rewiring](docs/contact-rewiring.md) pulls a path tight until it bends only where it
-  touches an obstacle. In the city above, with 200 ms on one thread, the median of 50 seeds is 3,413.8 for RRT\*,
-  2,841.5 for Quick-RRT\*-Connect and 2,676.8 for Contact Rewiring. [All seven maps](docs/measuring.md#results).
+  touches an obstacle, and can prove that no path is better.
 - **Yours too.** Any program that reads and writes JSON [takes part in a comparison](docs/api.md#a-planner-of-your-own)
   and is checked like the others.
 - **Results for a paper.** Charts as SVG, tables for LaTeX, all runs as CSV or JSON, and logs for OMPL's statistics and
   Planner Arena.
 - **All of it as commands**, and as an [HTTP API](docs/api.md) on your own machine.
 - **English and Korean**, dark and light.
+
+## What it finds
+
+The median cost of 50 seeds with 200 ms on one thread each. It is the length on the first map, and [the
+action](docs/planners.md#what-they-look-for) on the others, where obstacles move.
+
+| | Clutter (2D) | City crossing (3D) | Low-altitude traffic (3D) | Eight lanes (2D) |
+| :--- | ---: | ---: | ---: | ---: |
+| RRT-Connect | 1,021.7 | 3,553.8 | 825.6 | 3,695.9 |
+| RRT\* | 897.5 | 2,999.8 | 542.4 | 2,547.4 |
+| Quick-RRT\*-Connect | 896.9 | 2,810.0 | 519.5 | 2,507.7 |
+| Informed RRT\* | 895.8 | 2,797.4 | 476.5 | 2,477.7 |
+| BIT\* | 896.0 | 2,786.4 | 476.6 | 2,474.7 |
+| Contact Rewiring | **894.9** | **2,670.0** | **456.4** | **2,405.3** |
+
+Contact Rewiring ends at the lowest cost with every one of the seeds. [Measuring](docs/measuring.md#results) has all
+seven maps and planners, the commands behind the numbers, and what they do not say.
 
 ## How it works
 
