@@ -51,6 +51,9 @@
   --ring: oklch(0.55 0.1 236 / 0.34);
   /* The path, and words or figures about it. */
   --gold: oklch(0.72 0.15 78);
+  /* The two sides of the block in the logo. */
+  --mark-side: oklch(0.56 0.006 270);
+  --mark-shade: oklch(0.74 0.006 270);
   --gold-ink: oklch(0.5 0.105 74);
   /* What moves. */
   --blue: oklch(0.58 0.13 242);
@@ -103,6 +106,8 @@
   --focus: oklch(0.82 0.08 230);
   --ring: oklch(0.82 0.08 230 / 0.4);
   --gold: oklch(0.83 0.155 84);
+  --mark-side: oklch(0.69 0.006 270);
+  --mark-shade: oklch(0.48 0.006 270);
   --gold-ink: oklch(0.86 0.13 86);
   --blue: oklch(0.7 0.13 240);
   --ok: oklch(0.78 0.15 150);
