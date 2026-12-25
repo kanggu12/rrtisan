@@ -341,6 +341,7 @@ export const ko: Record<string, string> = {
   "{0} beats {1} on {2} % of the seeds": "시드의 {2}%에서 {0}의 경로가 {1}보다 좋습니다",
   "All runs as CSV": "모든 실행을 CSV로 저장",
   "All runs as JSON": "모든 실행을 JSON으로 저장",
+  "Log for OMPL and Planner Arena": "OMPL, Planner Arena용 기록",
   "Copy the table for LaTeX": "표를 LaTeX로 복사",
   "Copy the table for Markdown": "표를 Markdown으로 복사",
 

@@ -7,6 +7,7 @@ pub mod fly;
 pub mod hull;
 pub mod image;
 pub mod kd;
+pub mod log;
 pub mod math;
 pub mod net;
 pub mod open;

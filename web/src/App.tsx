@@ -178,7 +178,7 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
         button={
           <>
             <FolderOpen />
-            <span className="truncate">{m.name || t("Map without a name")}</span>
+            <span className="truncate">{m.name ? t(m.name) : t("Map without a name")}</span>
             {unsaved && <span className="size-1.5 flex-none rounded-full bg-ink-3" aria-label={t("not saved")} />}
           </>
         }

@@ -1,6 +1,7 @@
 // Several planners over the same seeds: how good, how fast, how reliable, and who beats whom.
 import { Download, Play, Square, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ask } from "../engine/client";
 import type { Run } from "../engine/types";
 import { Curves, Figure, Scatter, type Axis, type Curve } from "../parts/Chart";
 import { Drop, NumberField, Segments, Select, Switch, Tick } from "../parts/controls";
@@ -245,6 +246,26 @@ function solved(r: Table, name: string, x: "ms" | "samples"): Curve {
   return { key: r.planner, name, color: colour(r.planner), step: true, p: v.map((a, i) => [a, ((i + 1) / r.runs.length) * 100]) };
 }
 
+// The runs as a benchmark log of OMPL, which its own statistics and Planner Arena read.
+async function omplLog(rows: Table[], name: (id: string) => string, file: string) {
+  const now = new Date();
+  const two = (x: number) => String(x).padStart(2, "0");
+  const m = compared.get()!;
+  const { text } = await ask<{ text: string }>({
+    op: "ompl_log",
+    name: file,
+    date: `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}`,
+    seed: rows[0]!.runs[0]!.settings.seed,
+    samples: rows[0]!.runs[0]!.settings.samples,
+    setup: `${m.dim}D, ${m.obstacles.length} obstacles, ${m.obstacles.filter((o) => o.motion).length} moving`,
+    planners: rows.map((r) => [
+      name(r.planner),
+      r.runs.map(({ verdict: v, counts: c, cost, path, gains }) => ({ ok: v.ok, cost, length: v.length, clearance: v.clearance, plan_ms: c.plan_ms, post_ms: c.post_ms, first_ms: c.first_ms, samples: c.samples, nodes: c.nodes, checks: c.checks, segments: Math.max(0, path.length - 1), gains })),
+    ]),
+  });
+  save(`${file}.log`, text, "text/plain");
+}
+
 function Exports({ rows, name, file }: { rows: Table[]; name: (id: string) => string; file: string }) {
   const line = (r: Table) => {
     const q = (m: Measure<Run>, p: number) => quantile(spread(r.runs, m), p);
@@ -287,6 +308,7 @@ function Exports({ rows, name, file }: { rows: Table[]; name: (id: string) => st
           [
             [t("All runs as CSV"), () => save(`${file}.csv`, csv(), "text/csv")],
             [t("All runs as JSON"), () => save(`${file}.json`, JSON.stringify(rows, null, 1), "application/json")],
+            [t("Log for OMPL and Planner Arena"), () => void omplLog(rows, name, file).catch((e: Error) => say(e.message, true))],
             [t("Copy the table for LaTeX"), () => void copy(latex())],
             [t("Copy the table for Markdown"), () => void copy(markdown())],
           ] as [string, () => void][]

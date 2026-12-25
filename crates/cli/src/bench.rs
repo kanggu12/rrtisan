@@ -4,10 +4,11 @@ use crate::plug::Plug;
 use crate::{Tune, read_map, say, with_margin};
 use clap::Args;
 use rrtisan_engine::exact::each;
+use rrtisan_engine::log::{Line, Log, log};
 use rrtisan_engine::planner::{Run, info, refuses, run};
 use rrtisan_engine::world::World;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Args)]
 pub struct Bench {
@@ -34,6 +35,9 @@ pub struct Bench {
     /// Print one line per run as CSV
     #[arg(long, conflicts_with = "json")]
     csv: bool,
+    /// Also write a benchmark log in the format of OMPL for each map, into this folder
+    #[arg(long, value_name = "FOLDER")]
+    ompl_log: Option<PathBuf>,
     /// Print all runs and the table as JSON
     #[arg(long)]
     json: bool,
@@ -53,6 +57,19 @@ fn sorted(v: impl Iterator<Item = f64>) -> Vec<f64> {
     let mut v: Vec<f64> = v.collect();
     v.sort_by(f64::total_cmp);
     v
+}
+
+/// The time in Greenwich as `2026-12-25 14:03:00`, by the calendar of Hinnant's `civil_from_days`.
+fn now() -> String {
+    let s = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64;
+    let z = s / 86400 + 719_468;
+    let (era, doe) = (z.div_euclid(146_097), z.rem_euclid(146_097));
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02} {:02}:{:02}:{:02}", s / 3600 % 24, s / 60 % 60, s % 60)
 }
 
 pub fn bench(b: &Bench) -> Result<bool, String> {
@@ -119,6 +136,20 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
         } else if !b.json {
             say(&format!("{name}, {} seeds, {jobs} at a time\n", b.runs));
             say(&format!("{:26}{:>8}{:>12}{:>12}{:>12}{:>11}{:>11}{:>10}\n", "", "solved", "cost", "quarter", "three q.", "first ms", "time ms", "checks"));
+        }
+        if let Some(to) = &b.ompl_log {
+            let stem = path.file_stem().map_or("map".into(), |n| n.to_string_lossy().into_owned());
+            let text = log(&Log {
+                name: stem.clone(),
+                date: now(),
+                seed: b.seed,
+                samples: rows.iter().flat_map(|r| &r.1).map(|r| r.settings.samples).max().unwrap_or(0),
+                setup: format!("{}D, {} obstacles, {} moving", s.dim, s.obstacles.len(), s.obstacles.iter().filter(|o| o.motion.is_some()).count()),
+                planners: rows.iter().map(|(p, runs)| (info(p).map_or(p.clone(), |i| i.name.into()), runs.iter().map(Line::from).collect())).collect(),
+            });
+            std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+            let to = to.join(format!("{stem}.log"));
+            std::fs::write(&to, text).map_err(|e| format!("{}: {e}", to.display()))?;
         }
         for (p, runs) in &rows {
             let ok = runs.iter().filter(|r| r.verdict.ok).count();

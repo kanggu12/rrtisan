@@ -44,6 +44,8 @@ enum Ask {
         #[serde(default)]
         moving: f64,
     },
+    /// Results as a benchmark log of OMPL, for its statistics and Planner Arena.
+    OmplLog(crate::log::Log),
     /// Mistakes of a map, the settings that suit it, and why some planners cannot take it.
     Inspect {
         map: Scene,
@@ -169,6 +171,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx)
             map.check()?;
             plain(json!({ "text": map.write() }))
         }
+        Ask::OmplLog(l) => plain(json!({ "text": crate::log::log(&l) })),
         Ask::Random { kind, seed, count, moving } => plain(json!({ "map": random::random(&kind, seed, count, moving)? })),
         Ask::Inspect { map, settings } => {
             let w = World::new(&map)?;

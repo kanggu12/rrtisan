@@ -230,7 +230,7 @@ pub fn refuses(p: &Info, w: &World) -> Option<String> {
 }
 
 /// One point of the curve of cost over effort.
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Gain {
     pub samples: usize,
     pub ms: f64,
