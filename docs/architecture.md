@@ -1,6 +1,6 @@
 # Architecture
 
-- [One engine, two programs](#one-engine-two-programs)
+- [One engine](#one-engine)
 - [The world](#the-world)
 - [Collisions](#collisions)
 - [Neighbors](#neighbors)
@@ -10,16 +10,11 @@
 - [Trust](#trust)
 - [Speed](#speed)
 
-## One engine, two programs
+## One engine
 
-`crates/engine` is a Rust library without files, network or clock. It takes a request as JSON and gives an answer. Two
-programs are built around it:
-
-- `crates/cli`, the program `rrtisan`: the commands, and a small HTTP server with the pages built in.
-- `crates/wasm`, the same library as WebAssembly, for browsers.
-
-The pages ask the program that serves them, which has all threads of the machine. Without one behind them, as in the
-demo, they compute in the browser, in Web Workers. The results are the same.
+`crates/engine` is a Rust library without files, network or clock. It takes a request as JSON and gives an answer.
+`crates/cli` is the program `rrtisan` around it: the commands, and a small HTTP server with the pages built in. Pages,
+commands and API send the same requests, so all three give the same results.
 
 ## The world
 
@@ -57,7 +52,7 @@ A planner whose path fails here is wrong, and `rrtisan bench` says so and ends w
 
 ## Why runs repeat
 
-Equal maps and settings give the same path to the last bit, on every machine and in the browser:
+Equal maps and settings give the same path to the last bit, on every machine:
 
 - Only operations whose result IEEE 754 fixes are used. Sine, logarithm and the like come from the library `libm`, which
   is compiled in, and not from the system.
@@ -65,8 +60,8 @@ Equal maps and settings give the same path to the last bit, on every machine and
 - Threads never decide anything. Restarts have seeds of their own, and their results are taken in the order of these.
 - Rapier runs in double precision with its feature for determinism.
 
-Every run has a hash of its path and counts. The tests compare the hashes of the program and of WebAssembly for every
-planner on every example, and CI compares fixed hashes on Linux, macOS and Windows.
+Every run has a hash of its path and counts. The tests compare those of every planner on every example with fixed ones,
+on Linux, macOS and Windows.
 
 A time limit ends a search after another number of samples on every machine, and the results then differ.
 
@@ -91,8 +86,5 @@ The words of the pages stand in English in the code, and `web/src/ko.ts` has the
 ## Speed
 
 - The first path in the city takes about a tenth of a millisecond with two trees, and under two with Contact Rewiring.
-- The program uses all cores for a round of restarts if the first round took longer than 2 ms. In the browser each run
-  has one thread.
-- WebAssembly takes about a third longer than the program for the same run on one thread: from no difference to 1.9 times
-  over four planners on four of the example maps.
+- Contact Rewiring uses all cores for a round of restarts if the first round took longer than 2 ms.
 - A tree is drawn as one object. A picture with that of 100,000 samples takes 3.6 ms at 3840 × 2160 on an RTX 4090.

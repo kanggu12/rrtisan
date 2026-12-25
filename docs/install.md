@@ -8,7 +8,6 @@ of what it is built from are in it too: **Help** links to them, and `docs/THIRD_
 - [Checking a download](#checking-a-download)
 - [From the source](#from-the-source)
 - [Upgrading and removing](#upgrading-and-removing)
-- [The pages on a web site](#the-pages-on-a-web-site)
 
 ## With the script
 
@@ -77,10 +76,3 @@ rm ~/.local/bin/rrtisan
 
 The pages keep their settings, such as the theme and the last choice of planners, in the storage of the browser, and a
 map that is not saved for as long as its tab is open.
-
-## The pages on a web site
-
-`make web` puts them into `web/dist`, as plain files for any web server and any folder on it. They then compute in the
-browser. A server that sends the headers `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy:
-require-corp` gives them a clock fine enough for short runs; without these the page adds them itself with a service
-worker.

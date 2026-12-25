@@ -23,4 +23,4 @@ move.
 - Flights with a simulated quadrotor in still air and in wind, and flights in which the obstacles change their course.
 - All of it as commands and as an HTTP API, planners from outside, and exports as CSV, JSON, SVG, LaTeX, Markdown and
   OMPL logs.
-- The same pages in the browser without an installation, in English and Korean.
+- The pages in English and Korean, dark and light.

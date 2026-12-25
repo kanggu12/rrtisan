@@ -1,7 +1,7 @@
 name: release
 
-# A tag vX.Y.Z becomes a release: archives for every system, the install scripts, the checksums, a signed record of where
-# each file was built, and the demo on GitHub Pages. Then the release is installed on every system as people would do it.
+# A tag vX.Y.Z becomes a release: archives for every system, the install scripts, the checksums, and a signed record of
+# where each file was built. Then the release is installed on every system as people would do it.
 # By hand it does all up to the installers of the archives, and publishes nothing.
 on:
   push:
@@ -125,16 +125,6 @@ jobs:
         run: |
           sh scripts/notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" dist/*
-
-  demo:
-    needs: release
-    uses: ./.github/workflows/demo.yml
-    with:
-      version: ${{ github.ref_name }}
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
 
   installers:
     needs: release

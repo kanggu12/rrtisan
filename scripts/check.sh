@@ -8,7 +8,7 @@ step() { printf '\n== %s\n' "$*"; }
 step "layout of the code"
 cargo fmt --all --check
 node web/node_modules/prettier/bin/prettier.cjs --check --log-level warn .
-step "the pages, and the engine for browsers"
+step "the pages"
 sh scripts/web.sh
 (cd web && npm run --silent lint && npm run --silent test)
 node test/ui/words.mjs
@@ -17,7 +17,5 @@ cargo clippy --locked --all-targets -- -D warnings
 # Without --release, so that an overflow is an error.
 cargo test --locked --quiet
 cargo build --release --locked -p rrtisan
-step "the program and WebAssembly give the same runs"
-node test/engine/same.mjs
 step "the server"
 node test/server/server.mjs

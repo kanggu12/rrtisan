@@ -1,7 +1,6 @@
 # The first hour
 
-The pages one after the other, and what to try on each. `rrtisan` opens them in the browser, and so does
-[the demo](https://kanggu12.github.io/rrtisan/).
+The pages one after the other, and what to try on each. `rrtisan` opens them in the browser.
 
 - [Around the pages](#around-the-pages)
 - [Plan](#plan)

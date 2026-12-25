@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const cargo = (...a) => execFileSync("cargo", a, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
 
-// ---- crates: what is linked into the program or the WebAssembly on any system, without tools of the build
+// ---- crates: what is linked into the program on any system, without tools of the build
 const systems = ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl", "x86_64-apple-darwin", "aarch64-apple-darwin", "x86_64-pc-windows-msvc"];
 const list = new Set(
   systems.flatMap((s) => cargo("tree", "--locked", "-p", "rrtisan", "-e", "normal", "--target", s, "--prefix", "none", "-f", "{p}").split("\n")),

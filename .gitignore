@@ -4,8 +4,6 @@
 # The web app's dependencies and build output; the binary embeds the build.
 /web/node_modules/
 /web/dist/
-# The engine as WebAssembly, written by scripts/web.sh.
-/web/src/engine/rrtisan.wasm
 *.swp
 .DS_Store
 /test/ui/node_modules

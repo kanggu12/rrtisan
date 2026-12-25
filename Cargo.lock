@@ -701,13 +701,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rrtisan-wasm"
-version = "0.1.0"
-dependencies = [
- "rrtisan-engine",
-]
-
-[[package]]
 name = "rstar"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

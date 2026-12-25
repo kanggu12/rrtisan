@@ -1,11 +1,7 @@
 #!/bin/sh
-# Builds the engine for the browser and the web app around it.
+# Builds the pages into web/dist, from where the program takes them.
 set -eu
-cd "$(dirname "$0")/.."
-# Without the names of its functions, which are a tenth of the file and which nobody sees.
-cargo build --release --locked -p rrtisan-wasm --target wasm32-unknown-unknown --target-dir target/wasm --config 'profile.release.strip=true'
-cp target/wasm/wasm32-unknown-unknown/release/rrtisan_wasm.wasm web/src/engine/rrtisan.wasm
-cd web
+cd "$(dirname "$0")/../web"
 [ -d node_modules ] || npm ci --no-audit --no-fund
 npx tsc --noEmit -p .
 npx vite build --logLevel warn

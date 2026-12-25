@@ -36,21 +36,20 @@ planner that gives a wrong path is the worst thing that can happen.
 | `crates/engine/src/physics.rs`, `fly.rs` | The vehicle with mass, and the flight along a path. |
 | `crates/engine/src/api.rs` | The one entry for requests, used by everything around the engine. |
 | `crates/cli` | The program: the commands and the server. |
-| `crates/wasm` | The engine for browsers. |
 | `web` | The pages: React and TypeScript, three.js for the map, built with Vite. `web/src/view` draws, `web/src/pages` has the panes, `web/src/store.ts` what they share. |
 | `examples` | The example maps, and a planner from outside. |
 | `train` | The training of the ranking network. The program does not need it. |
-| `test` | Tests of the whole: `engine` compares the program with WebAssembly, `server` asks the server what a browser never would, `ui` uses the pages in a browser. |
+| `test` | Tests of the whole: `server` asks the server what a browser never would, `ui` uses the pages in a browser. |
 | `scripts` | What the Makefile and CI call. |
 
 ## Build and try it
 
 You need Rust with `rustup`, Node.js 24 and a C compiler. `rust-toolchain.toml` names the version of Rust, and `rustup`
-gets it with the target for browsers.
+gets it.
 
 ```sh
 git clone https://github.com/kanggu12/rrtisan && cd rrtisan
-make build                      # the engine for browsers, the pages, and the program with them in it
+make build                      # the pages, and the program with them in it
 target/release/rrtisan
 ```
 
@@ -59,7 +58,7 @@ For work on the pages, `npm run dev` in `web` reloads them while you write, besi
 ## Run the tests
 
 ```sh
-make check                      # layout, lints, unit tests, the program against WebAssembly, and the server
+make check                      # layout, lints, unit tests, and the server
 make ui                         # the pages in Chromium: what a person does on them, and nothing cut off at four sizes
 make browsers                   # the pages in Firefox and WebKit, in a container that is gone after; needs Docker
 ```
@@ -94,15 +93,12 @@ test/ui && npx playwright install chromium` gets the browser.
 3. A commit with these goes to `main`. Once CI is green, start the workflow `release` by hand on `main`: it builds and
    installs all archives and publishes nothing.
 4. An annotated tag `vX.Y.Z` on that commit publishes. The workflow builds the archives, the install scripts and the
-   checksums, signs a record of where each was built, puts the demo onto GitHub Pages, and then installs the release on
-   every system as people would.
+   checksums, signs a record of where each was built, and then installs the release on every system as people would.
 
 The repository needs these settings once:
 
 | Setting | Value |
 | :--- | :--- |
-| Pages, source | GitHub Actions |
-| Environment `github-pages`, may deploy | `main`, and tags like `v*` |
 | Private vulnerability reporting | on; SECURITY.md and the issue forms lead there |
 | Labels | `planner`, which one of the issue forms sets |
 

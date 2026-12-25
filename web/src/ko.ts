@@ -548,10 +548,7 @@ export const ko: Record<string, string> = {
 // What the engine says has numbers and names in it: a pattern, and the Korean with its groups.
 export const faults: [RegExp, string][] = [
   [/^the straight way is free$/, "직선으로 갈 수 있습니다"],
-  [/^the engine failed, or its memory ran out$/, "엔진이 멈췄거나 메모리가 부족합니다."],
   [/^the planner failed$/, "실행하는 중에 엔진이 멈췄습니다."],
-  [/^the engine did not start; load the page again$/, "엔진을 시작하지 못했습니다. 페이지를 다시 불러오세요."],
-  [/^the engine could not be loaded.*$/, "엔진을 불러오지 못했습니다."],
   [/^there is no path$/, "경로가 없습니다."],
   [/^the path meets (.*)$/, "경로가 장애물과 충돌합니다: $1"],
   [/^the path comes too close to (.*)$/, "경로가 여유 거리보다 가깝게 지나갑니다: $1"],

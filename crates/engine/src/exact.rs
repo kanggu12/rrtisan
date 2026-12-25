@@ -362,7 +362,7 @@ pub struct Proof {
 /// Runs `f` on all items, on several threads where there are any, and keeps the order.
 pub fn each<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let threads = threads.min(items.len());
-    if threads < 2 || cfg!(target_arch = "wasm32") {
+    if threads < 2 {
         return items.iter().map(f).collect();
     }
     let next = std::sync::atomic::AtomicUsize::new(0);

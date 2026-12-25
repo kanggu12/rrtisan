@@ -8,11 +8,10 @@ const version = /^version = "(.*)"/m.exec(readFileSync(new URL("../Cargo.toml", 
 
 export default defineConfig({
   define: { __VERSION__: JSON.stringify(version) },
-  // Relative addresses: the same build runs from the program and from a folder of a web site.
+  // Relative addresses, so that the pages also work below a path.
   base: "./",
   plugins: [react(), tailwind()],
   // The API of a program that runs beside the development server.
   server: { proxy: { "/api": { target: "http://localhost:8797", headers: { Origin: "http://localhost:8797", Host: "localhost:8797" } } } },
-  worker: { format: "es" },
   build: { target: "es2023", chunkSizeWarningLimit: 900 },
 });

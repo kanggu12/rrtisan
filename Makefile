@@ -2,11 +2,11 @@
 
 .PHONY: build web check ui browsers hashes notices badges
 
-## build: the engine for browsers, the pages, and the program with them in it: target/release/rrtisan
+## build: the pages, and the program with them in it: target/release/rrtisan
 build: web
 	cargo build --release --locked -p rrtisan
 
-## web: the pages with the engine as WebAssembly, in web/dist
+## web: the pages, in web/dist
 web:
 	sh scripts/web.sh
 

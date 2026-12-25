@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <b>A path planning simulator for RRT and its relatives.</b><br>
-  In the plane, in space, and among obstacles that move.
+  <b>Draw a map, and watch sixteen planners find their way through it.</b><br>
+  A path planning simulator for RRT and its relatives, in the plane, in space, and among obstacles that move.
 </p>
 
 <p align="center">
@@ -21,10 +21,9 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> |
   <a href="#what-it-does">What it does</a> |
-  <a href="#what-it-finds">What it finds</a> |
+  <a href="#results">Results</a> |
   <a href="#how-it-works">How it works</a> |
   <a href="#how-it-compares">How it compares</a> |
-  <a href="#what-it-runs-on">What it runs on</a> |
   <a href="#documentation">Documentation</a> |
   <a href="#contributing">Contributing</a>
 </p>
@@ -36,37 +35,37 @@
   </picture>
 </p>
 
-<p align="center">
-  <a href="https://kanggu12.github.io/rrtisan/"><picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/badges/demo-dark.svg">
-    <img alt="Try it in the browser" src="docs/assets/badges/demo-light.svg">
-  </picture></a>
-</p>
-
-rrtisan plans paths for a vehicle through maps that you draw, shows how each planner searched, and flies the result with
-a vehicle that has mass. Sixteen planners run on one engine under the same rules, and every path is checked a second time
-by separate code that measures its distance to the shapes as they were drawn. Equal seeds give equal runs on every
-machine, as long as no time limit ends the search.
+rrtisan plans the path of a drone through a map that you draw, plays back how each planner searched, compares them over
+many seeds, and flies the result with a vehicle that has mass. All planners run on one engine under the same rules, so
+what differs in the result is the planner.
 
 ## Quick start
 
-Linux and macOS:
+Paste the lines for your system. They install rrtisan and open it in your browser, with a city to fly through.
 
 ```bash
+# Linux and macOS
 curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.1.0/rrtisan-0.1.0-installer.sh | sh
-export PATH="$HOME/.local/bin:$PATH"
-rrtisan
+~/.local/bin/rrtisan
 ```
 
-Windows, in PowerShell:
-
 ```powershell
+# Windows (PowerShell)
 irm https://github.com/kanggu12/rrtisan/releases/download/v0.1.0/rrtisan-0.1.0-installer.ps1 | iex
 rrtisan
 ```
 
-It opens in the browser with a city to fly through. [The first hour](docs/guide.md) goes on from there. The
-[same pages without an installation](https://kanggu12.github.io/rrtisan/) run entirely in the browser.
+It is one file and needs nothing else but a browser with WebGL 2. It runs on Linux and macOS on x64 or arm64, and on
+Windows on x64. [The first hour](docs/guide.md) shows the pages one after the other, and [Installing](docs/install.md)
+has the other ways, building it, and removing it.
+
+What the pages do, the commands do as well, on Linux and macOS once `~/.local/bin` is in your `PATH`:
+
+```bash
+rrtisan run city -p contact    # one plan: its cost, its check and its time
+rrtisan bench city             # all planners over 50 seeds, as a table
+rrtisan wind city -r 20        # how many paths a drone can fly in stronger wind
+```
 
 ## What it does
 
@@ -115,12 +114,14 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
   touches an obstacle, and can prove that no path is better.
 - **Yours too.** Any program that reads and writes JSON [takes part in a comparison](docs/api.md#a-planner-of-your-own)
   and is checked like the others.
+- **Checked twice.** Separate code measures every path against the shapes as they were drawn.
+- **Runs that repeat.** The same seed gives the same path on every system, to the last bit, unless a time limit ends
+  the search.
 - **Results for a paper.** Charts as SVG, tables for LaTeX, all runs as CSV or JSON, and logs for OMPL's statistics and
   Planner Arena.
-- **All of it as commands**, and as an [HTTP API](docs/api.md) on your own machine.
-- **English and Korean**, dark and light.
+- **An [HTTP API](docs/api.md)** on your own machine, pages in English and Korean, dark and light.
 
-## What it finds
+## Results
 
 The median cost of 50 seeds with 200 ms on one thread each. It is the length on the first map, and [the
 action](docs/planners.md#what-they-look-for) on the others, where obstacles move.
@@ -147,21 +148,20 @@ seven maps and planners, the commands behind the numbers, and what they do not s
   </picture>
 </p>
 
-The engine is one Rust library. The program has it with the pages built in, and a browser runs the same code as
-WebAssembly, so both give the same path to the last bit. Collisions are tested exactly along each line, also in time,
-and never at points along the way. [Architecture](docs/architecture.md) has the rest.
+The engine is one Rust library, and pages, commands and API all ask it the same way. Collisions are tested exactly along
+each line, also in time, and never at points along the way. [Architecture](docs/architecture.md) has the rest.
 
 ## How it compares
 
-[OMPL](https://ompl.kavrakilab.org) has far more planners, for arms and cars as well as drones. It leaves the map and the
-picture to the program around it, and the collision check to that program or to a library such as VAMP.
-[RotorPy](https://github.com/spencerfolk/rotorpy) simulates a rotorcraft in more depth, and leaves the search for a path
-to you. rrtisan has fewer planners than the one and a simpler flight than the other, and puts a map editor, playback and
-statistics around them.
-
-## What it runs on
-
-Linux and macOS on x64 or arm64, and Windows on x64, with a browser that has WebGL 2. The demo needs only the browser.
+| | rrtisan | [OMPL](https://ompl.kavrakilab.org) | [RotorPy](https://github.com/spencerfolk/rotorpy) |
+| :--- | :--- | :--- | :--- |
+| What it is | A program with pages, commands and an API | A library for C++ and Python | A library for Python |
+| Planners | 16, for a vehicle with a radius | Over 40, for arms and cars as well | None; it flies the trajectory you give it |
+| Map | An editor, imports, random maps | Comes from the program around it | Blocks from a file |
+| Obstacles that move | Tested exactly, in time | Up to your collision check | No |
+| The search | Played back sample by sample | Its tree as data | None |
+| Many seeds | Statistics and races in the pages | Logs for [Planner Arena](https://plannerarena.org) | A script of yours |
+| Flight | Rotors, drag, gusts, collisions | No | In more depth, with sensors |
 
 ## Documentation
 
@@ -182,9 +182,9 @@ if you also give the version, the map, the settings and the seeds.
 
 ## Contributing
 
-[CONTRIBUTING.md](.github/CONTRIBUTING.md) explains how the pieces fit, how to build and test, and what a change needs.
-Report a problem in [Issues](https://github.com/kanggu12/rrtisan/issues/new/choose); the form asks for what helps to find
-it. [CHANGELOG.md](CHANGELOG.md) lists what changed. Report security problems as [SECURITY.md](.github/SECURITY.md) says.
+[CONTRIBUTING.md](.github/CONTRIBUTING.md) has the setup, the tests and how a change goes in. Bugs go to
+[Issues](https://github.com/kanggu12/rrtisan/issues/new/choose), security problems as [SECURITY.md](.github/SECURITY.md)
+says. [CHANGELOG.md](CHANGELOG.md) lists what changed.
 
 ## License
 

@@ -388,9 +388,9 @@ pub struct Ctx<'a> {
     frame: Frame,
 }
 
-/// Threads of this machine; the browser gives one per worker.
+/// Threads of this machine.
 pub fn threads() -> usize {
-    if cfg!(target_arch = "wasm32") { 1 } else { std::thread::available_parallelism().map_or(1, |n| n.get()) }
+    std::thread::available_parallelism().map_or(1, |n| n.get())
 }
 
 /// Axes of the ellipsoid in which a shorter path can pass.

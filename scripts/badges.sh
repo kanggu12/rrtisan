@@ -20,8 +20,6 @@ badge() {
 badge release "release-v$version-1f7a99"
 badge license "license-MIT-555"
 badge runs-on "runs%20on-Linux%20%7C%20macOS%20%7C%20Windows-555"
-badge demo-dark "Try%20it%20in%20the%20browser-1f7a99?style=for-the-badge"
-badge demo-light "Try%20it%20in%20the%20browser-14607a?style=for-the-badge"
 
 for f in README.md docs/install.md; do
   sed -E -e "s/alt=\"Release v[0-9][0-9.]*\"/alt=\"Release v$version\"/" \
