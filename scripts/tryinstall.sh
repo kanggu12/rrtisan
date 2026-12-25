@@ -1,0 +1,46 @@
+#!/bin/sh
+# Installs the archive in dist/ with the install script for this system, the way people do, from a server on this machine.
+# It writes into the home folder and, on Windows, into the user's path: for machines of CI and containers.
+#   sh scripts/tryinstall.sh        after scripts/package.sh
+set -eu
+[ "${CI:-}" = true ] || { echo "this installs rrtisan for the user; set CI=true in a container" >&2; exit 1; }
+cd "$(dirname "$0")/.."
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+try=$(mktemp -d)
+mkdir "$try/dist"
+cp dist/rrtisan-* "$try/dist/"
+sh scripts/package.sh finish
+python=$(command -v python3 || command -v python)
+"$python" -m http.server 8011 --bind 127.0.0.1 --directory dist > "$try/log" 2>&1 &
+server=$!
+trap 'kill $server 2>/dev/null || true' EXIT
+RRTISAN_BASE_URL=http://127.0.0.1:8011
+export RRTISAN_BASE_URL
+script=$RRTISAN_BASE_URL/rrtisan-$version-installer
+curl -fsS --retry 10 --retry-connrefused -o /dev/null "$script.sh"
+
+if [ "${OS:-}" = Windows_NT ]; then
+  # In both shells that people have. The second time there is a program to replace, and it runs.
+  for shell in powershell pwsh; do
+    "$shell" -NoProfile -Command "irm $script.ps1 | iex; if ((rrtisan --version) -ne 'rrtisan $version') { exit 1 }; Start-Process -WindowStyle Hidden rrtisan 'serve --no-open'"
+  done
+  # What a new window gets.
+  pwsh -NoProfile -Command "\$env:Path = [Environment]::GetEnvironmentVariable('Path', 'User'); if ((rrtisan --version) -ne 'rrtisan $version') { exit 1 }"
+  taskkill //F //IM rrtisan.exe
+else
+  curl -fsSL "$script.sh" | sh
+  test "$("$HOME/.local/bin/rrtisan" --version)" = "rrtisan $version"
+  # Over one that runs.
+  "$HOME/.local/bin/rrtisan" serve --no-open > /dev/null &
+  running=$!
+  curl -fsSL "$script.sh" | sh
+  kill $running
+  # A file that has been changed on the way is not installed.
+  for f in dist/*.tar.gz; do printf x >> "$f"; done
+  if curl -fsSL "$script.sh" | RRTISAN_BIN_DIR=$try/no sh; then echo "it took a changed file" >&2; exit 1; fi
+  test ! -e "$try/no"
+fi
+# The archives as they were: the release makes its own checksums over all of them.
+rm -f dist/rrtisan-*
+cp "$try"/dist/* dist/
+echo "installed as people would"

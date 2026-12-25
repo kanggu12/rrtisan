@@ -1,8 +1,9 @@
 // Every English word of the page has its Korean, and no Korean is left without its English.
 import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { ko } from "../../web/src/ko.ts";
 
-const src = new URL("../../web/src/", import.meta.url).pathname;
+const src = fileURLToPath(new URL("../../web/src/", import.meta.url));
 const files = readdirSync(src, { recursive: true }).filter((f) => /\.tsx?$/.test(f) && f !== "ko.ts");
 const code = files.map((f) => readFileSync(src + f, "utf8")).join("\n");
 const known = new Set(Object.keys(ko));

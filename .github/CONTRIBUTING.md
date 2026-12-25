@@ -40,16 +40,16 @@ planner that gives a wrong path is the worst thing that can happen.
 | `web` | The pages: React and TypeScript, three.js for the map, built with Vite. `web/src/view` draws, `web/src/pages` has the panes, `web/src/store.ts` what they share. |
 | `examples` | The example maps, and a planner from outside. |
 | `train` | The training of the ranking network. The program does not need it. |
-| `test` | Tests of the whole: `engine` compares the program with WebAssembly, `ui` uses the pages in a browser. |
+| `test` | Tests of the whole: `engine` compares the program with WebAssembly, `server` asks the server what a browser never would, `ui` uses the pages in a browser. |
 | `scripts` | What the Makefile and CI call. |
 
 ## Build and try it
 
-You need Rust, Node.js 24, and the target for browsers.
+You need Rust with `rustup`, Node.js 24 and a C compiler. `rust-toolchain.toml` names the version of Rust, and `rustup` gets
+it with the target for browsers.
 
 ```sh
 git clone https://github.com/kanggu12/rrtisan && cd rrtisan
-rustup target add wasm32-unknown-unknown
 make build                      # the engine for browsers, the pages, and the program with them in it
 target/release/rrtisan
 ```
@@ -59,13 +59,13 @@ For work on the pages, `npm run dev` in `web` reloads them while you write, besi
 ## Run the tests
 
 ```sh
-make check                      # formats, lints, unit tests, and the program against WebAssembly
-make ui                         # the pages in Chromium
-sh scripts/browsers.sh          # the pages in Firefox and WebKit, in a container that is gone after; needs Docker
-node test/ui/layout.mjs         # every page at eight sizes and in both languages; takes four minutes
+make check                      # layout, lints, unit tests, the program against WebAssembly, and the server
+make ui                         # the pages in Chromium: what a person does on them, and nothing cut off at four sizes
+make browsers                   # the pages in Firefox and WebKit, in a container that is gone after; needs Docker
 ```
 
-`make check` is what CI runs on Linux, macOS and Windows.
+`make check` is what CI runs on Linux, macOS and Windows. `sh scripts/ui.sh race` runs a single test of `test/ui`; before the
+first one, `cd test/ui && npx playwright install chromium` gets the browser.
 
 ## Make a change
 

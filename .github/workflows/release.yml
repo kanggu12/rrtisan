@@ -1,0 +1,140 @@
+name: release
+
+# A tag vX.Y.Z becomes a release: archives for every system, the install scripts, the checksums, a signed record of where
+# each file was built, and the demo on GitHub Pages. Then the release is installed on every system as people would do it.
+# By hand it does all up to the installers of the archives, and publishes nothing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  version:
+    name: the tag, the program and the changelog agree
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: github.ref_type == 'tag'
+        run: sh scripts/notes.sh "$GITHUB_REF_NAME"
+
+  # Once for all systems, so that every program carries the same pages.
+  web:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: sh scripts/web.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web
+          path: web/dist
+          retention-days: 1
+
+  archive:
+    name: ${{ matrix.system }}
+    needs: web
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-24.04, system: linux-x64, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, system: linux-arm64, target: aarch64-unknown-linux-musl }
+          - { os: macos-latest, system: macos-arm64, target: aarch64-apple-darwin }
+          - { os: macos-15-intel, system: macos-x64, target: x86_64-apple-darwin }
+          - { os: windows-latest, system: windows-x64, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web
+          path: web/dist
+      # The allocator is written in C, and is built against musl as well.
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: rustup target add ${{ matrix.target }}
+      - run: sh scripts/package.sh ${{ matrix.system }}
+      - name: what is in the archive runs, and gives the run that every system gives
+        run: |
+          mkdir try && cd try
+          if [ "$RUNNER_OS" = Windows ]; then 7z x -bso0 ../dist/*.zip; else tar -xzf ../dist/*.tar.gz; fi
+          cd rrtisan-*
+          ./rrtisan run city -p contact --samples 2000 --all-samples | tee run.txt
+          grep -q "^run *$(awk '$1 == "city" && $2 == "contact" { print $3 }' ../../crates/engine/tests/hashes.txt)$" <(tr -d '\r' < run.txt)
+      # Before anybody can use them, the install scripts put this archive onto this system.
+      - run: sh scripts/tryinstall.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archive-${{ matrix.system }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+          retention-days: 1
+
+  release:
+    needs: [ci, archive]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      # The record of where each file was built is signed with a token of this run and kept with the repository.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: archive-*
+          path: dist
+          merge-multiple: true
+      - name: all five are there
+        run: test "$(ls dist | wc -l)" = 5
+      - run: sh scripts/package.sh finish
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sh scripts/notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" dist/*
+
+  demo:
+    needs: release
+    uses: ./.github/workflows/demo.yml
+    with:
+      version: ${{ github.ref_name }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+
+  installers:
+    needs: release
+    uses: ./.github/workflows/installers.yml
+    with:
+      version: ${{ github.ref_name }}

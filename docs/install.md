@@ -49,11 +49,10 @@ gh attestation verify rrtisan-X.Y.Z-linux-x64.tar.gz --repo kanggu12/rrtisan
 
 ## From the source
 
-You need Rust with the target `wasm32-unknown-unknown`, and Node.js 24.
+You need Rust with `rustup`, which gets the version and the target of `rust-toolchain.toml`, Node.js 24, and a C compiler.
 
 ```bash
 git clone https://github.com/kanggu12/rrtisan && cd rrtisan
-rustup target add wasm32-unknown-unknown
 make build
 target/release/rrtisan
 ```

@@ -1,0 +1,22 @@
+name: Bug report
+description: Something in rrtisan does not work as the docs say.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: For a path that is wrong, missing or much too long, use "A planner does badly" instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. A screenshot helps for a page.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: What `rrtisan --version` prints, the system, and the browser for a page.
+      placeholder: rrtisan X.Y.Z, macOS 26, Firefox 146
+    validations:
+      required: true

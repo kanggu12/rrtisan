@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # The release workflow runs all of it before it builds anything.
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, name: Linux x64 }
+          - { os: ubuntu-24.04-arm, name: Linux arm64 }
+          - { os: macos-latest, name: macOS arm64 }
+          - { os: macos-15-intel, name: macOS x64 }
+          - { os: windows-latest, name: Windows x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nothing here pushes, so no step after needs the token.
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: check-${{ matrix.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      # Runs and flights have the hashes of crates/engine/tests/hashes.txt on every system.
+      - name: scripts/check.sh
+        shell: bash
+        run: sh scripts/check.sh
+
+  pages:
+    name: the pages in ${{ matrix.browser }}
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            test/ui/package-lock.json
+      - run: make build
+      - run: cd test/ui && npm ci --no-audit --no-fund
+      # The image of Playwright has the browser with the libraries it needs.
+      - name: scripts/browsers.sh
+        env:
+          BROWSERS: ${{ matrix.browser }}
+        run: sh scripts/browsers.sh
+
+  papers:
+    name: notices, scripts and links
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: shellcheck scripts/*.sh
+      - run: node scripts/links.mjs
+      - name: the notices name what is built in now
+        run: |
+          (cd web && npm ci --no-audit --no-fund)
+          node scripts/notices.mjs
+          git diff --exit-code docs/THIRD_PARTY_NOTICES.md
+      - name: no known vulnerability in what the pages carry
+        run: cd web && npm audit --omit=dev --audit-level=high

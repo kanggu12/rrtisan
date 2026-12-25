@@ -1,0 +1,47 @@
+# New versions of what rrtisan is built from, once a week, gathered into one pull request for each kind of thing. A version
+# waits a week before it is proposed, as a bad one is mostly found by then; a fix of a known vulnerability does not wait.
+#
+# docs/THIRD_PARTY_NOTICES.md has the versions of the crates and packages, and CI fails until `make notices` was run on the
+# branch of the pull request.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      crates:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directories: [/web, /test/ui]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      # A new major version changes how something is used, so it comes on its own.
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # The commit and the version in the comment beside it move together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

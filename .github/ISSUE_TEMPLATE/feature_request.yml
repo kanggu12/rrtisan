@@ -1,0 +1,16 @@
+name: Feature request
+description: Something rrtisan could do, or do differently. Planners too.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to find out or to show, and where rrtisan falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How it could work. For a planner, its paper.

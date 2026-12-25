@@ -1,9 +1,11 @@
 // The browser and the terminal must give the same runs, bit for bit: every planner on every example, by the hash
 // of the run, and the flight of its path in wind by everything that the physics gives. `node test/engine/same.mjs` after both programs are built.
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { readFileSync, readdirSync } from "node:fs";
 
-const root = new URL("../..", import.meta.url).pathname;
+// Not the path in the address, which starts with a slash on Windows.
+const root = fileURLToPath(new URL("../..", import.meta.url));
 const program = `${root}target/release/rrtisan`;
 const wasm = readFileSync(`${root}web/src/engine/rrtisan.wasm`);
 const { instance } = await WebAssembly.instantiate(wasm, { host: { now: () => performance.now(), progress: () => 1 } });

@@ -14,7 +14,12 @@ if [ "$1" = finish ]; then
   grep -q "^release=\"$version\"" "dist/rrtisan-$version-installer.sh"
   grep -q "release = '$version'" "dist/rrtisan-$version-installer.ps1"
   cd dist
-  sha256sum "rrtisan-$version"-*.tar.gz "rrtisan-$version"-*.zip "rrtisan-$version"-installer.* > "rrtisan-$version-checksums.txt"
+  rm -f "rrtisan-$version-checksums.txt"
+  # macOS has the other of the two.
+  if command -v sha256sum >/dev/null 2>&1; then sum=sha256sum; else sum="shasum -a 256"; fi
+  # In text mode there are two spaces before the name on every system.
+  $sum "rrtisan-$version"-* | sed 's/ \*/  /' > sums.tmp
+  mv sums.tmp "rrtisan-$version-checksums.txt"
   cat "rrtisan-$version-checksums.txt"
   exit
 fi

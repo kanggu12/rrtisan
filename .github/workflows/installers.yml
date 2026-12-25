@@ -1,0 +1,64 @@
+name: installers
+
+# The commands of the README's quick start, from a published release, on every system. The release workflow calls this once
+# the release is out; by hand it checks any release.
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: release to install, as v1.2.3
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  V: ${{ inputs.version }}
+
+jobs:
+  unix:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: install, as the README says
+        run: curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/$V/rrtisan-${V#v}-installer.sh" | sh
+      - name: it is that release, and it plans
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          test "$(rrtisan --version)" = "rrtisan ${V#v}"
+          rrtisan run city -p contact
+      - name: its pages are there
+        run: |
+          "$HOME/.local/bin/rrtisan" serve --no-open &
+          curl -fsS --retry 10 --retry-connrefused http://localhost:8797/ | grep "<title>"
+
+  # In PowerShell 7, and in the Windows PowerShell 5.1 that every Windows has. The shell of a step cannot come from a
+  # matrix.
+  windows:
+    name: windows, PowerShell ${{ matrix.shell == 'pwsh' && '7' || '5.1' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [pwsh, powershell]
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: install, as the README says, and start it by its name in the same window
+        shell: cmd
+        run: ${{ matrix.shell }} -NoProfile -Command "irm https://github.com/%GITHUB_REPOSITORY%/releases/download/%V%/rrtisan-%V:~1%-installer.ps1 | iex; rrtisan run city -p contact; exit $LASTEXITCODE"
+      # The path in the registry is what a new window gets.
+      - name: a new window finds it, and it is that release
+        shell: pwsh
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if ((rrtisan --version) -ne "rrtisan $($env:V.Substring(1))") { exit 1 }

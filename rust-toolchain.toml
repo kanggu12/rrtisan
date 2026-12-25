@@ -1,0 +1,5 @@
+# The same compiler for everyone, with what the build and `make check` need; rustup gets it by itself.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+targets = ["wasm32-unknown-unknown"]

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Prints the notes of a release, which are its section of CHANGELOG.md, and fails unless the tag, the program and the
+# changelog name the same version.
+#   sh scripts/notes.sh v1.2.3
+set -eu
+cd "$(dirname "$0")/.."
+version=${1#v}
+program=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+[ "$version" = "$program" ] || { echo "the tag is $1 and Cargo.toml has $program" >&2; exit 1; }
+notes=$(awk -v v="[$version]" '/^## / { on = $2 == v; next } on' CHANGELOG.md)
+[ -n "$notes" ] || { echo "CHANGELOG.md has no section for $version" >&2; exit 1; }
+# Links that lead from the changelog into the repository have to be whole in a release.
+printf '%s\n' "$notes" | sed -e '/./,$!d' -e "s|](\(docs/[^)]*\))|](https://github.com/kanggu12/rrtisan/blob/v$version/\1)|g"

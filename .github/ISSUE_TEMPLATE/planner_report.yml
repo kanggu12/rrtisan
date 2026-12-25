@@ -1,0 +1,34 @@
+name: A planner does badly
+description: A path that is wrong, missing or much too long, or a planner that differs from its paper.
+labels: [planner]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong
+      description: What the planner does, and what it should do. For a difference from a paper, the paper and the place in it.
+    validations:
+      required: true
+  - type: textarea
+    id: run
+    attributes:
+      label: The run
+      description: The command that shows it, with the planner, the seed and the settings, and what it prints.
+      placeholder: rrtisan run my.rrtmap -p bit-star --seed 7 --all-samples
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: map
+    attributes:
+      label: The map
+      description: The .rrtmap file, renamed to .json so that it can be dropped here, or the command of `rrtisan map random` that makes it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `rrtisan --version` prints.
+    validations:
+      required: true
