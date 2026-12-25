@@ -1,6 +1,8 @@
 //! rrtisan on the command line: plan, compare, convert maps, and serve the web app.
 
 mod bench;
+mod drill;
+mod lessons;
 mod serve;
 
 use clap::{Args, Parser, Subcommand};
@@ -28,6 +30,11 @@ enum What {
     Run(RunArgs),
     /// Compare planners over many seeds
     Bench(bench::Bench),
+    /// Fly a map whose obstacles change their course, and plan again at every cycle
+    Fly(drill::Fly),
+    /// Write what the ranking network learns from (see train/rank.py)
+    #[command(hide = true)]
+    Lessons(lessons::Lessons),
     /// List the planners
     Planners {
         /// Print JSON
@@ -163,6 +170,8 @@ fn main() -> ExitCode {
         Some(What::Serve(s)) => serve::serve(&s),
         Some(What::Run(a)) => plan(&a),
         Some(What::Bench(b)) => bench::bench(&b),
+        Some(What::Fly(f)) => drill::fly(&f),
+        Some(What::Lessons(l)) => lessons::write(&l),
         Some(What::Planners { json }) => planners(json),
         Some(What::Map { what }) => map(&what),
     };

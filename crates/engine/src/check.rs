@@ -123,17 +123,12 @@ pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
 
 /// Distance between a point at a time and the nearest obstacle as drawn; negative inside.
 pub fn distance_at(s: &Scene, e: Event) -> Option<f64> {
-    let mut best: Option<f64> = None;
-    for o in &s.obstacles {
-        let Some(shape) = Shape::of(s, o) else {
-            continue;
-        };
-        let d = shape.point(e.q - o.offset(if s.moving() { e.t } else { 0.0 }));
-        if best.is_none_or(|b| d < b) {
-            best = Some(d);
-        }
-    }
-    best
+    s.obstacles.iter().filter_map(|o| distance_to(s, o, e)).min_by(f64::total_cmp)
+}
+
+/// The same for a single obstacle.
+pub fn distance_to(s: &Scene, o: &Obstacle, e: Event) -> Option<f64> {
+    Some(Shape::of(s, o)?.point(e.q - o.offset(if s.moving() { e.t } else { 0.0 })))
 }
 
 impl Shape {

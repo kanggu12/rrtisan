@@ -1,6 +1,7 @@
 //! What all planners share: settings, samples, trees, the record of a run, and the list of planners.
 
 pub mod contact;
+pub mod cycle;
 pub mod graph;
 pub mod post;
 pub mod rrt;
@@ -67,6 +68,10 @@ pub struct Settings {
     pub threads: usize,
     /// How the contact planner picks the candidate to rewire: `network`, `cost` or `random`.
     pub ranking: String,
+    /// How often `network` is overruled by a random choice.
+    pub mix: f64,
+    /// Share of the restarts of the contact planner that sample beside the edges at which a better path can bend.
+    pub edges: f64,
 }
 
 impl Default for Settings {
@@ -92,7 +97,9 @@ impl Default for Settings {
             prove: false,
             batch: 8,
             threads: 0,
-            ranking: "network".into(),
+            ranking: "cost".into(),
+            mix: 0.1,
+            edges: 0.5,
         }
     }
 }
@@ -192,7 +199,7 @@ pub const PLANNERS: &[Info] = &[
     info!("theta-star", "Theta*", "Nash et al. 2007", "A* whose nodes hang from any ancestor in sight.", 1 1 1 0, &["cell"]),
     info!("st-rrt-star", "ST-RRT*", "Grothe et al. 2022", "Two trees in space-time that look for the earliest arrival.", 1 1 0 1, &["seed", "samples", "stop_at_goal", "step", "gamma", "reach"]),
     info!("sipp", "SIPP", "Phillips and Likhachev 2011", "A* over the periods in which the cells of a grid stay free.", 1 1 0 1, &["cell", "speed"]),
-    info!("contact", "Contact Rewiring", "Kang 2026", "Pulls paths from RRT-Connect tight until they bend exactly where they touch.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "ranking", "prove"]),
+    info!("contact", "Contact Rewiring", "Kang 2026", "Pulls paths from RRT-Connect tight until they bend exactly where they touch.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "ranking", "mix", "edges", "prove"]),
 ];
 
 pub fn info(id: &str) -> Option<&'static Info> {
@@ -285,6 +292,15 @@ pub fn map_hash(s: &Scene) -> String {
     hash(t.write().bytes().map(u64::from))
 }
 
+/// An edge at which a path can bend, and the best place and time on it for a path that bends nowhere else.
+#[derive(Clone, Copy, Debug)]
+pub struct Hint {
+    pub body: usize,
+    pub edge: usize,
+    pub s: f64,
+    pub t: f64,
+}
+
 /// Everything around a planner while it runs.
 pub struct Ctx<'a> {
     pub w: &'a World,
@@ -303,6 +319,8 @@ pub struct Ctx<'a> {
     pub note: String,
     /// Threads that a planner may use; the result does not depend on them.
     pub threads: usize,
+    /// Edges beside which most samples are drawn, if there are any.
+    pub hints: Vec<Hint>,
     clock: &'a dyn Fn() -> f64,
     born: f64,
     /// Asked now and then; a planner stops when it answers false.
@@ -342,6 +360,7 @@ impl<'a> Ctx<'a> {
             gains: Vec::new(),
             trace: trace.then(Trace::default),
             note: String::new(),
+            hints: Vec::new(),
             clock,
             born: clock(),
             go,
@@ -410,6 +429,13 @@ impl<'a> Ctx<'a> {
 
     fn draw(&mut self) -> Event {
         let w = self.w;
+        if !self.hints.is_empty() && self.rng.unit() < 0.8 {
+            for _ in 0..20 {
+                if let Some(e) = self.draw_hint() {
+                    return e;
+                }
+            }
+        }
         if self.set.informed && self.best_cost.is_finite() {
             for _ in 0..200 {
                 let e = self.draw_informed();
@@ -421,6 +447,25 @@ impl<'a> Ctx<'a> {
         let r = &mut self.rng;
         let q = v3(r.range(w.lo.x, w.hi.x), r.range(w.lo.y, w.hi.y), if w.dim == 3 { r.range(w.lo.z, w.hi.z) } else { 0.0 });
         ev(q, if w.moving { r.range(0.0, w.goal.t) } else { 0.0 })
+    }
+
+    /// An event beside an edge at which a better path can bend.
+    fn draw_hint(&mut self) -> Option<Event> {
+        let w = self.w;
+        let Hint { body, edge, s: s0, t: t0 } = self.hints[self.rng.below(self.hints.len())];
+        let b = &w.bodies[body];
+        let e = &b.edges[edge];
+        let s = (s0 + self.rng.range(-1.0, 1.0) * e.len).clamp(0.0, e.len);
+        let t = if w.moving { (t0 + self.rng.range(-0.25, 0.25) * w.goal.t).clamp(b.t0.max(0.0), b.t1.min(w.goal.t)) } else { 0.0 };
+        let mut y = w.on(body, edge, s, t);
+        if w.moving && !(t > 0.0 && t < w.goal.t) {
+            return None;
+        }
+        if w.cost(w.start, y) + w.cost(y, w.goal) >= self.best_cost {
+            return None;
+        }
+        y.q += (e.n[0] + e.n[1]).unit() * (self.rng.range(0.001, 0.1) * self.val.step);
+        w.inside(y.q, 0.0).then_some(y)
     }
 
     fn draw_informed(&mut self) -> Event {
@@ -606,6 +651,27 @@ impl Tree {
     }
 }
 
+/// Runs a planner on its own.
+pub(crate) fn start(c: &mut Ctx, id: &str) {
+    let w = c.w;
+    match id {
+        "visibility-graph" => graph::visibility(c),
+        "a-star" => graph::grid(c, false),
+        "theta-star" => graph::grid(c, true),
+        "sipp" => {
+            graph::sipp(c);
+            // A slow vehicle may be late on a map with long detours. A speed that the user has chosen stays.
+            while c.best.is_empty() && c.set.speed.is_none() && c.val.speed < w.vmax && !c.stopped() {
+                c.val.speed = (c.val.speed * 1.5).min(w.vmax);
+                graph::sipp(c);
+            }
+        }
+        "st-rrt-star" => rrt::earliest(c),
+        "contact" => contact::plan(c),
+        _ => rrt::plan(c, id),
+    }
+}
+
 /// Plans on a map. `clock` gives milliseconds; `go` is asked now and then and can end the run.
 pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx) -> bool) -> Result<(Run, Option<Trace>), String> {
     let p = info(&set.planner).ok_or_else(|| format!("there is no planner \"{}\"", set.planner))?;
@@ -624,6 +690,11 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &dyn Fn() -
     if !["once", "repeat", "fine"].contains(&set.post_mode.as_str()) {
         return Err(format!("there is no post_mode \"{}\"", set.post_mode));
     }
+    for (name, x) in [("mix", set.mix), ("edges", set.edges)] {
+        if !(0.0..=1.0).contains(&x) {
+            return Err(format!("{name} must lie between 0 and 1"));
+        }
+    }
     if !["network", "cost", "random"].contains(&set.ranking.as_str()) {
         return Err(format!("there is no ranking \"{}\"", set.ranking));
     }
@@ -634,22 +705,7 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &dyn Fn() -
     }
     let val = Values::of(w, set)?;
     let mut c = Ctx::new(w, set.clone(), val, set.seed, trace, clock, go);
-    match p.id {
-        "visibility-graph" => graph::visibility(&mut c),
-        "a-star" => graph::grid(&mut c, false),
-        "theta-star" => graph::grid(&mut c, true),
-        "sipp" => {
-            graph::sipp(&mut c);
-            // A slow vehicle may be late on a map with long detours. A speed that the user has chosen stays.
-            while c.best.is_empty() && set.speed.is_none() && c.val.speed < w.vmax && !c.stopped() {
-                c.val.speed = (c.val.speed * 1.5).min(w.vmax);
-                graph::sipp(&mut c);
-            }
-        }
-        "st-rrt-star" => rrt::earliest(&mut c),
-        "contact" => contact::plan(&mut c),
-        _ => rrt::plan(&mut c, p.id),
-    }
+    start(&mut c, p.id);
     let plan_ms = c.clock_ms();
     let mut raw = Vec::new();
     if set.post != "none" && c.best.len() > 1 {

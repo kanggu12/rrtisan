@@ -3,12 +3,13 @@
 //! A path from RRT-Connect is contracted once, which costs little and tells which edges it touches. The candidate
 //! that promises the best result is then pulled tight. Later rounds sample only where a better path can pass.
 
-use super::{Ctx, Settings, Values, post, rrt};
+use super::{Ctx, Hint, Settings, Values, post, rrt};
 use crate::exact::{certify, each};
-use crate::math::Event;
+use crate::math::{Event, Rng};
+use crate::net::{self, Sight};
 use crate::taut::{Chain, Rewirer, chain_of, events};
 use crate::trace::Trace;
-use crate::world::{TOUCH, World};
+use crate::world::{Probe, TOUCH, World};
 
 /// A path on the way from a restart to a tight one.
 struct Candidate {
@@ -25,14 +26,20 @@ struct Restart {
     trace: Option<Trace>,
 }
 
-/// A single restart does not search longer than this; the next one may be luckier.
-const PATIENCE: usize = 50_000;
+/// Once a path is known, a single restart does not search longer than this; the next one may be luckier.
+const PATIENCE: usize = 1000;
 
 /// Grows a pair of trees with random numbers of its own and contracts the path once. Nothing here depends on
 /// other restarts of the round, so any number of threads gives the same result.
-fn restart(w: &World, set: &Settings, val: Values, seed: u64, best: f64, limit: usize, trace: bool) -> Restart {
-    let mut c = Ctx::new(w, Settings { samples: limit.min(PATIENCE), time_ms: None, ..set.clone() }, val, seed, trace, &|| 0.0, &|_| true);
+#[allow(clippy::too_many_arguments)]
+fn restart(w: &World, set: &Settings, val: Values, seed: u64, best: f64, hints: &[Hint], limit: usize, trace: bool) -> Restart {
+    let mut c = Ctx::new(w, Settings { samples: limit, time_ms: None, ..set.clone() }, val, seed, trace, &|| 0.0, &|_| true);
     c.best_cost = best;
+    // Some restarts look everywhere, others beside the edges at which a better path can bend. Which is better depends
+    // on the map.
+    if !hints.is_empty() && c.rng.unit() < set.edges {
+        c.hints = hints.to_vec();
+    }
     let path = rrt::restart(&mut c).map(|p| {
         let mut x = timed(&c, &p);
         Rewirer::new(&c.probe).contract(&mut x, 1, 0.0, true);
@@ -42,6 +49,11 @@ fn restart(w: &World, set: &Settings, val: Values, seed: u64, best: f64, limit: 
 }
 
 pub fn plan(c: &mut Ctx) {
+    search(c, &mut Vec::new());
+}
+
+/// Fills `pool` with the paths that were pulled tight.
+pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
     let w = c.w;
     if !c.probe.hits(w.start, w.goal, -1e-9) && w.reachable(w.start, w.goal) {
         c.offer(vec![w.start, w.goal], w.floor());
@@ -58,7 +70,25 @@ pub fn plan(c: &mut Ctx) {
         let seeds: Vec<u64> = (0..c.set.batch.max(1)).map(|_| c.rng.bits()).collect();
         let (set, val, best, trace) = (c.set.clone(), c.val, c.best_cost, c.trace.is_some());
         let began = c.clock_ms();
-        let all = each(&seeds, threads, |&s| restart(w, &set, val, s, best, left, trace));
+        let patience = if best.is_finite() { PATIENCE } else { left };
+        let hints = if best.is_finite() { Rewirer::new(&c.probe).promising(best) } else { Vec::new() };
+        let one = |s: u64| restart(w, &set, val, s, best, &hints, left.min(patience), trace);
+        let all = if threads > 1 {
+            each(&seeds, threads, |&s| one(s))
+        } else {
+            // One after the other, the restarts beyond the limit need not even begin.
+            let mut used = 0;
+            let mut all = Vec::new();
+            for &s in &seeds {
+                if used >= left {
+                    break;
+                }
+                let r = one(s);
+                used += r.samples;
+                all.push(r);
+            }
+            all
+        };
         threads = if threads > 1 || c.clock_ms() - began > 2.0 { c.threads } else { 1 };
         let mut set: Vec<Candidate> = Vec::new();
         for r in all {
@@ -92,26 +122,20 @@ pub fn plan(c: &mut Ctx) {
         if set.is_empty() {
             continue;
         }
+        let least = (0..set.len()).min_by(|&a, &b| set[a].cost.total_cmp(&set[b].cost)).unwrap_or(0);
         let pick = match c.set.ranking.as_str() {
             "random" => c.rng.below(set.len()),
-            _ => (0..set.len()).min_by(|&a, &b| set[a].cost.total_cmp(&set[b].cost)).unwrap_or(0),
-        };
-        let mut x = set.swap_remove(pick).x;
-        let mut r = Rewirer::new(&c.probe);
-        r.watch = c.trace.is_some();
-        let out = r.rewire(&mut x, true);
-        let seen = std::mem::take(&mut r.seen);
-        post::steps(c, seen);
-        tight += out.taut as usize;
-        let p = events(&x);
-        if w.path_free(&p, -TOUCH) && p.windows(2).all(|s| w.reachable(s[0], s[1])) {
-            let cost = length(c, &x);
-            let mut p = p;
-            if !w.moving {
-                p.iter_mut().for_each(|e| e.t = 0.0);
+            // Now and then a random one: then every path has its chance, however wrong the network may be.
+            "network" if set.len() > 1 && c.rng.unit() < c.set.mix => c.rng.below(set.len()),
+            "network" if set.len() > 1 => {
+                let r = Rewirer::new(&c.probe);
+                let seen: Vec<Sight> = set.iter().map(|s| net::look(&r, &s.x)).collect();
+                net::choose(&seen).unwrap_or(least)
             }
-            c.offer(p, cost);
-        }
+            _ => least,
+        };
+        let x = set.swap_remove(pick).x;
+        tight += tighten(c, x, pool) as usize;
         if c.set.stop_at_goal {
             break;
         }
@@ -128,6 +152,76 @@ pub fn plan(c: &mut Ctx) {
         }
         c.note = format!("{}; {}", c.note, proof.note);
     }
+}
+
+/// Pulls a candidate tight, offers it, and keeps it if it is a new one. Tells whether it became taut.
+fn tighten(c: &mut Ctx, mut x: Chain, pool: &mut Vec<Chain>) -> bool {
+    let w = c.w;
+    let mut r = Rewirer::new(&c.probe);
+    r.watch = c.trace.is_some();
+    let out = r.rewire(&mut x, true);
+    let seen = std::mem::take(&mut r.seen);
+    post::steps(c, seen);
+    let mut p = events(&x);
+    if w.path_free(&p, -TOUCH) && p.windows(2).all(|s| w.reachable(s[0], s[1])) {
+        let cost = length(c, &x);
+        if !w.moving {
+            p.iter_mut().for_each(|e| e.t = 0.0);
+        }
+        c.offer(p, cost);
+        let at = pool.partition_point(|y| length(c, y) < cost * (1.0 - 1e-9));
+        if pool.get(at).is_none_or(|y| length(c, y) > cost * (1.0 + 1e-9)) {
+            pool.insert(at, x);
+            pool.truncate(POOL);
+        }
+    }
+    out.taut
+}
+
+/// Tight paths that are kept.
+const POOL: usize = 16;
+
+/// One round as the network learns from it: what it sees of each candidate, and what rewiring made of its excess cost.
+pub struct Lesson {
+    pub seen: Vec<Sight>,
+    pub left: Vec<f64>,
+}
+
+/// Rounds on one map in which every candidate is rewired. Later rounds look only for ways that can be better than
+/// the best of the earlier ones, as the planner does.
+pub fn lessons(w: &World, set: &Settings, rounds: usize) -> Result<Vec<Lesson>, String> {
+    let val = Values::of(w, set)?;
+    let mut rng = Rng::new(set.seed);
+    let (mut best, mut out) = (f64::INFINITY, Vec::new());
+    for _ in 0..rounds {
+        let mut l = Lesson { seen: Vec::new(), left: Vec::new() };
+        let mut costs: Vec<f64> = Vec::new();
+        let hints = if best.is_finite() { Rewirer::new(&Probe::new(w)).promising(best) } else { Vec::new() };
+        for _ in 0..set.batch {
+            let c = Ctx::new(w, set.clone(), val, 1, false, &|| 0.0, &|_| true);
+            let Some((_, mut x)) = restart(w, &Settings { informed: true, ..set.clone() }, val, rng.bits(), best, &hints, set.samples, false).path else {
+                continue;
+            };
+            let cost = length(&c, &x);
+            if costs.iter().any(|s| (s - cost).abs() <= 1e-9 * cost) {
+                continue;
+            }
+            costs.push(cost);
+            let mut r = Rewirer::new(&c.probe);
+            let seen = net::look(&r, &x);
+            r.rewire(&mut x, true);
+            let p = events(&x);
+            // A path that rewiring could not keep free is worth nothing.
+            let end = if w.path_free(&p, -TOUCH) && p.windows(2).all(|s| w.reachable(s[0], s[1])) { length(&c, &x) } else { f64::INFINITY };
+            best = best.min(end);
+            l.left.push((end - w.floor()) / seen.excess.max(1e-12));
+            l.seen.push(seen);
+        }
+        if l.seen.len() > 1 {
+            out.push(l);
+        }
+    }
+    Ok(out)
 }
 
 /// The path as a chain with times: those of its events, or the arc length on maps without motion.

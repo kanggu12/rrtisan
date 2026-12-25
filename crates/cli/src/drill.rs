@@ -1,0 +1,88 @@
+//! Flights in which the obstacles change their course, for one planner or several over many seeds.
+
+use crate::{Tune, read_map, say, with_margin};
+use clap::Args;
+use rrtisan_engine::exact::each;
+use rrtisan_engine::planner::cycle::{Drill, Flown, drill};
+use rrtisan_engine::planner::threads;
+use std::path::PathBuf;
+use std::time::Instant;
+
+#[derive(Args)]
+pub struct Fly {
+    map: PathBuf,
+    /// Planners, separated by commas. `contact` keeps its paths from cycle to cycle, the others start again;
+    /// `contact:again` and `contact:once` fly it without that
+    #[arg(short, long, default_value = "contact,contact:again,rrt-connect", value_delimiter = ',')]
+    planners: Vec<String>,
+    /// Flights per planner, each with other changes
+    #[arg(short, long, default_value_t = 1)]
+    runs: u64,
+    /// Seconds between two cycles
+    #[arg(long, default_value_t = 1.0)]
+    every: f64,
+    /// Greatest change of the velocity of an obstacle at a cycle
+    #[arg(long, default_value_t = 1.5)]
+    change: f64,
+    /// Share of the moving obstacles that change at a cycle
+    #[arg(long, default_value_t = 0.3)]
+    share: f64,
+    /// Seed of the changes of the first flight
+    #[arg(long, default_value_t = 1)]
+    changes: u64,
+    /// Seed of the planner in the first flight
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
+    /// Print JSON with every cycle
+    #[arg(long)]
+    json: bool,
+    #[command(flatten)]
+    tune: Tune,
+}
+
+fn middle(mut v: Vec<f64>) -> f64 {
+    v.sort_by(f64::total_cmp);
+    v.get(v.len() / 2).copied().unwrap_or(f64::NAN)
+}
+
+pub fn fly(a: &Fly) -> Result<bool, String> {
+    let s = with_margin(read_map(&a.map)?, a.tune.margin);
+    let mut jobs = Vec::new();
+    for name in &a.planners {
+        let (id, how) = name.split_once(':').unwrap_or((name, if name == "contact" { "cycle" } else { "again" }));
+        for k in 0..a.runs {
+            let mut set = a.tune.settings(id, a.seed + k)?;
+            // Flights run side by side, so that each planner has one thread.
+            set.threads = if a.runs > 1 { 1 } else { set.threads };
+            jobs.push((name.clone(), set, Drill { how: how.into(), every: a.every, change: a.change, share: a.share, seed: a.changes + k }));
+        }
+    }
+    let n = if a.runs > 1 { threads().div_ceil(2) } else { 1 };
+    let all = each(&jobs, n, |(_, set, d)| {
+        let t = Instant::now();
+        drill(&s, set, d, &|| t.elapsed().as_secs_f64() * 1000.0, &|_| true)
+    });
+    let all: Vec<Flown> = all.into_iter().collect::<Result<_, _>>()?;
+    if a.json {
+        say(&serde_json::to_string(&all).map_err(|e| e.to_string())?);
+        return Ok(true);
+    }
+    say(&format!("{:24} {:>10} {:>9} {:>10} {:>12} {:>10} {:>9}\n", "planner", "cost", "over best", "ms/cycle", "longest ms", "rewired", "arrived"));
+    for name in &a.planners {
+        let r: Vec<&Flown> = jobs.iter().zip(&all).filter(|(j, _)| j.0 == *name).map(|(_, r)| r).collect();
+        let ok: Vec<&&Flown> = r.iter().filter(|r| r.verdict.ok).collect();
+        let steps: Vec<_> = r.iter().flat_map(|r| &r.steps[1..]).collect();
+        let (some, of): (usize, usize) = steps.iter().filter(|s| s.kept > 0).fold((0, 0), |x, s| (x.0 + s.rewired, x.1 + s.corners));
+        say(&format!(
+            "{:24} {:>10.2} {:>8.2}% {:>10.2} {:>12.2} {:>10} {:>9}\n",
+            name,
+            middle(ok.iter().map(|r| r.cost).collect()),
+            middle(ok.iter().filter_map(|r| r.hindsight.map(|h| (r.cost / h - 1.0) * 100.0)).collect()),
+            middle(steps.iter().map(|s| s.ms).collect()),
+            steps.iter().map(|s| s.ms).fold(0.0, f64::max),
+            if of > 0 { format!("{:.0} %", 100.0 * some as f64 / of as f64) } else { "-".into() },
+            format!("{}/{}", ok.len(), r.len())
+        ));
+    }
+    Ok(all.iter().any(|r| r.verdict.ok))
+}

@@ -5,6 +5,7 @@
 
 use crate::check::judge;
 use crate::math::{Event, ev, v3};
+use crate::planner::cycle::{Drill, drill};
 use crate::planner::{Ctx, PLANNERS, Settings, Values, refuses, run};
 use crate::polygon::{Region, minus, union};
 use crate::scene::{Obstacle, Scene};
@@ -64,6 +65,14 @@ enum Ask {
     Tighten {
         map: Scene,
         path: Vec<Vec<f64>>,
+    },
+    /// A flight in which the obstacles change their course and the vehicle plans again.
+    Drill {
+        map: Scene,
+        #[serde(default)]
+        settings: Settings,
+        #[serde(default)]
+        drill: Drill,
     },
     Fly {
         map: Scene,
@@ -193,6 +202,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx)
                 json!({ "path": out(&q), "cost": w.path_cost(&q), "taut": o.taut, "gradient": if o.gradient.is_finite() { json!(o.gradient) } else { Value::Null }, "verdict": judge(&map, &q) }),
             )
         }
+        Ask::Drill { map, settings, drill: d } => plain(json!({ "flown": drill(&map, &settings, &d, clock, go)? })),
         Ask::Fly { map, path: p } => {
             map.check()?;
             plain(json!({ "flight": fly::fly(&map, &path(&p)?) }))

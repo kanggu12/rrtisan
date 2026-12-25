@@ -93,11 +93,49 @@ impl Edge {
     }
 }
 
+/// The obstacles of a map, grown by the room that the vehicle needs. They stay the same while their motion changes.
+pub struct Shapes(Vec<Vec<Solid>>);
+
+impl Shapes {
+    /// `room` tells by how much each obstacle grows.
+    pub fn new(s: &Scene, room: &[f64]) -> Result<Shapes, String> {
+        let mut all = Shapes(Vec::new());
+        for (i, &r) in room.iter().enumerate() {
+            all.0.push(Vec::new());
+            all.set(s, i, r)?;
+        }
+        Ok(all)
+    }
+
+    pub fn set(&mut self, s: &Scene, i: usize, r: f64) -> Result<(), String> {
+        let o = &s.obstacles[i];
+        self.0[i] = if o.points.is_empty() {
+            let (mut lo, mut hi) = (s.area[0].0, s.area[1].0);
+            if s.dim == 2 {
+                (lo.z, hi.z) = (0.0, 0.0);
+            }
+            let g = o.region().ok_or("the outline encloses no area")?;
+            let z = o.z.filter(|_| s.dim == 3).map(|[a, b]| [a - r, b + r]);
+            g.grown(r).iter().map(|g| prism(g, z, s.dim, lo, hi)).collect()
+        } else {
+            let p = hull::hull(&o.points).ok_or("the points enclose no volume")?;
+            vec![polytope(&p.grown(r).ok_or("the body cannot be grown by the radius")?)]
+        };
+        Ok(())
+    }
+}
+
 impl World {
     pub fn new(s: &Scene) -> Result<World, String> {
+        let r = s.vehicle.radius + s.vehicle.margin;
+        World::from(s, &Shapes::new(s, &vec![r; s.obstacles.len()])?, ev(s.start.0, 0.0))
+    }
+
+    /// The map as it is from a moment on for a vehicle that is somewhere else by then. That moment is time zero.
+    pub fn from(s: &Scene, shapes: &Shapes, start: Event) -> Result<World, String> {
         s.check()?;
         let moving = s.moving();
-        let t = if moving { s.duration.unwrap_or(1.0) } else { 0.0 };
+        let t = if moving { s.duration.unwrap_or(1.0) - start.t } else { 0.0 };
         let (mut lo, mut hi) = (s.area[0].0, s.area[1].0);
         if s.dim == 2 {
             (lo.z, hi.z) = (0.0, 0.0);
@@ -108,7 +146,7 @@ impl World {
             moving,
             lo,
             hi,
-            start: ev(s.start.0, 0.0),
+            start: ev(start.q, 0.0),
             goal: ev(s.goal.0, t),
             vmax: if moving { s.vehicle.speed } else { f64::INFINITY },
             bodies: Vec::new(),
@@ -117,22 +155,15 @@ impl World {
             order: Vec::new(),
             volume: d.x * d.y * if s.dim == 3 { d.z } else { 1.0 } * if moving { t } else { 1.0 },
         };
-        let r = s.vehicle.radius + s.vehicle.margin;
-        for (i, o) in s.obstacles.iter().enumerate() {
-            let solids: Vec<Solid> = if o.points.is_empty() {
-                let g = o.region().ok_or("the outline encloses no area")?;
-                let z = o.z.filter(|_| s.dim == 3).map(|[a, b]| [a - r, b + r]);
-                g.grown(r).iter().map(|g| prism(g, z, s.dim, lo, hi)).collect()
-            } else {
-                let p = hull::hull(&o.points).ok_or("the points enclose no volume")?;
-                vec![polytope(&p.grown(r).ok_or("the body cannot be grown by the radius")?)]
-            };
+        for (i, (o, solids)) in s.obstacles.iter().zip(&shapes.0).enumerate() {
             for (t0, t1, by, u) in o.legs() {
+                // Seen from the moment of the start.
+                let (t0, t1, by) = (t0 - start.t, t1 - start.t, if u == V3::ZERO { by } else { by + u * start.t });
                 // Pieces of the motion outside the time of the path.
                 if moving && (t1 < 0.0 || t0 > t) {
                     continue;
                 }
-                for g in &solids {
+                for g in solids {
                     w.add(g, i, t0, t1, by, u);
                 }
             }

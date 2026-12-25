@@ -9,6 +9,7 @@
 //! shortest one, at constant speed.
 
 use crate::math::{Event, Rng, V3, action, ev};
+use crate::planner::Hint;
 use crate::world::{Probe, TOUCH, World};
 
 const NONE: usize = usize::MAX;
@@ -24,11 +25,13 @@ pub struct Contact {
     pub y: Event,
     pub body: usize,
     pub edge: usize,
+    /// Part and plane of another body that covers the rest of the edge from here on.
+    wall: Option<(u32, u32)>,
 }
 
 impl Contact {
     fn loose(y: Event) -> Contact {
-        Contact { y, body: NONE, edge: NONE }
+        Contact { y, body: NONE, edge: NONE, wall: None }
     }
 
     pub fn touches(&self) -> bool {
@@ -100,7 +103,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
     }
 
     fn at(&self, body: usize, edge: usize, s: f64, t: f64) -> Contact {
-        Contact { y: self.w().on(body, edge, s, t), body, edge }
+        Contact { y: self.w().on(body, edge, s, t), body, edge, wall: None }
     }
 
     /// Coordinate of a contact along its edge.
@@ -245,6 +248,41 @@ impl<'a, 'b> Rewirer<'a, 'b> {
         Some((s, t.clamp(b.t0.max(a.t), b.t1.min(c.t))))
     }
 
+    /// Where contact `n` is on its edge, where it would go, the length and direction of the edge, and its velocity.
+    pub fn on_edge(&self, x: &Chain, n: usize) -> Option<(f64, f64, f64, V3, V3)> {
+        let c = x[n];
+        if !c.touches() {
+            return None;
+        }
+        let b = &self.w().bodies[c.body];
+        let e = &b.edges[c.edge];
+        let s = self.along(&c);
+        let goal = self.unfold(x[n - 1].y, x[n + 1].y, c.body, c.edge).map_or(s, |g| g.0);
+        Some((s, goal, e.len, e.e, b.u))
+    }
+
+    /// Edges at which a path from start to goal can bend and still cost less than `limit`, with the best place and
+    /// time on each.
+    pub fn promising(&self, limit: f64) -> Vec<Hint> {
+        let w = self.w();
+        let (a, mut c) = (w.start, w.goal);
+        if !w.moving {
+            c.t = (c.q - a.q).len();
+        }
+        let mut out = Vec::new();
+        for (i, b) in w.bodies.iter().enumerate() {
+            for j in 0..b.edges.len() {
+                if let Some((s, t)) = self.unfold(a, c, i, j) {
+                    let y = w.on(i, j, s, t);
+                    if w.cost(a, y) + w.cost(y, w.goal) < limit {
+                        out.push(Hint { body: i, edge: j, s, t });
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Moves contact `n` to its best place on an edge, or as far as it gets and adds the edge that blocks it.
     /// Returns the new number of the contact and the gain.
     fn slide(&self, x: &mut Chain, n: usize, body: usize, edge: usize) -> (usize, f64) {
@@ -369,6 +407,56 @@ impl<'a, 'b> Rewirer<'a, 'b> {
         (s < END && slope > 0.0) || (s > len - END && slope < 0.0)
     }
 
+    /// The way into the open at a wall, in the coordinates of a contact: along its edge and in time.
+    fn open(&self, c: &Contact) -> Option<[f64; 2]> {
+        let (p, k) = c.wall?;
+        let (o, b) = (&self.w().parts[p as usize], &self.w().bodies[c.body]);
+        let n = o.planes[k as usize].n;
+        let d = [n.dot(b.edges[c.edge].e), n.dot(b.u - o.u)];
+        let l = (d[0] * d[0] + d[1] * d[1]).sqrt();
+        (l > 1e-9).then(|| d.map(|v| v / l))
+    }
+
+    /// Whether a contact still touches its wall.
+    fn at_wall(&self, c: &Contact) -> bool {
+        c.wall.is_some_and(|(p, k)| {
+            let o = &self.w().parts[p as usize];
+            let z = c.y.q - o.u * c.y.t;
+            (o.planes[k as usize].n.dot(z) - o.planes[k as usize].d).abs() < 1e-5
+                && o.planes.iter().all(|h| h.n.dot(z) - h.d < 1e-5)
+                && (o.t0..=o.t1).contains(&c.y.t)
+        })
+    }
+
+    /// `z` is the chain a little further on. A contact that has gone under another body there gets a wall. In space
+    /// a path would rather go around that body, so walls are for the plane.
+    fn insert_wall(&self, x: &mut Chain, z: &Chain) -> bool {
+        let w = self.w();
+        if w.dim == 3 {
+            return false;
+        }
+        for n in 1..z.len() - 1 {
+            let y = z[n].y;
+            let mut found = None;
+            w.near(y, ev(y.q, y.t + 1e-9), |i| {
+                let o = &w.parts[i];
+                let q = y.q - o.u * y.t;
+                if o.body != z[n].body && (o.t0..=o.t1).contains(&y.t) && o.planes.iter().all(|h| h.n.dot(q) < h.d) {
+                    // The face through which it went in is the one that was in front of it before.
+                    let q = x[n].y.q - o.u * x[n].y.t;
+                    let k = (0..o.planes.len()).max_by(|&a, &b| (o.planes[a].n.dot(q) - o.planes[a].d).total_cmp(&(o.planes[b].n.dot(q) - o.planes[b].d)));
+                    found = k.map(|k| (i as u32, k as u32));
+                }
+                found.is_some()
+            });
+            if found.is_some() && found != x[n].wall {
+                x[n].wall = found;
+                return true;
+            }
+        }
+        false
+    }
+
     /// Violation of the contact law at every contact: the jump of the velocity along the edge and of half the
     /// squared relative speed. These are the derivatives of the action.
     fn gradient(&self, x: &Chain, g: &mut Vec<f64>) -> f64 {
@@ -381,6 +469,13 @@ impl<'a, 'b> Rewirer<'a, 'b> {
             // best way past an inner corner of a building leads through that corner.
             g.push(if self.pinned(&w[1], along) { 0.0 } else { along });
             g.push(0.5 * ((v1 - b.u).len2() - (v0 - b.u).len2()));
+            // A wall takes what presses against it, and leaves what pulls along it.
+            if let Some(d) = self.open(&w[1]) {
+                let k = g.len() - 2;
+                let push = (g[k] * d[0] + g[k + 1] * d[1]).max(0.0);
+                g[k] -= push * d[0];
+                g[k + 1] -= push * d[1];
+            }
         }
         g.iter().fold(0.0, |m, v| m.max(v.abs()))
     }
@@ -422,6 +517,12 @@ impl<'a, 'b> Rewirer<'a, 'b> {
             if self.pinned(&w[1], slope) {
                 q[0] += 1e9 * trace;
             }
+            if let Some(d) = self.open(&w[1]) {
+                q[0] += 1e9 * trace * d[0] * d[0];
+                q[1] += 1e9 * trace * d[0] * d[1];
+                q[2] = q[1];
+                q[3] += 1e9 * trace * d[1] * d[1];
+            }
             q[3] += 1e-13 * trace;
         }
         let mut y: Vec<f64> = g.iter().map(|v| -v).collect();
@@ -459,6 +560,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
             if k < 1 || !x[1..=k].iter().all(Contact::touches) || x.windows(2).any(|w| w[1].y.t <= w[0].y.t) {
                 return false;
             }
+            self.release(x);
             let worst = self.gradient(x, &mut g);
             if worst < 1e-10 {
                 return true;
@@ -472,7 +574,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
                     let (i, j) = (x[m + 1].body, x[m + 1].edge);
                     let b = &self.w().bodies[i];
                     let to = (s[m] + r * d[2 * m]).clamp(0.0, b.edges[j].len);
-                    c[m + 1] = self.at(i, j, to, (x[m + 1].y.t + r * d[2 * m + 1]).clamp(b.t0, b.t1));
+                    c[m + 1] = Contact { wall: x[m + 1].wall, ..self.at(i, j, to, (x[m + 1].y.t + r * d[2 * m + 1]).clamp(b.t0, b.t1)) };
                 }
                 c
             };
@@ -504,12 +606,28 @@ impl<'a, 'b> Rewirer<'a, 'b> {
             }
             let (y, z) = (step(lo), step((hi + 1e-6).min(r)));
             *x = y;
-            if !self.insert_blocker(x, &z) {
+            if !self.insert_blocker(x, &z) && !self.insert_wall(x, &z) {
                 return false;
             }
             self.note(x);
         }
         false
+    }
+
+    /// Drops the walls that a contact has left or that it is pulled away from.
+    fn release(&self, x: &mut Chain) {
+        for n in 1..x.len() - 1 {
+            let Some(d) = self.open(&x[n]) else {
+                x[n].wall = None;
+                continue;
+            };
+            let b = &self.w().bodies[x[n].body];
+            let (v0, v1) = (speed(x[n - 1].y, x[n].y), speed(x[n].y, x[n + 1].y));
+            let push = (v0 - v1).dot(b.edges[x[n].edge].e) * d[0] + 0.5 * ((v1 - b.u).len2() - (v0 - b.u).len2()) * d[1];
+            if push < 0.0 || !self.at_wall(&x[n]) {
+                x[n].wall = None;
+            }
+        }
     }
 
     /// `z` is the chain a little further on, where it enters a body. Adds the edge that it crosses.
@@ -564,7 +682,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
                 let s = self.along(&w[1]);
                 s < END || s > self.w().bodies[w[1].body].edges[w[1].edge].len - END
             };
-            self.wraps_at(w) || (w[1].touches() && at_end())
+            self.wraps_at(w) || (w[1].touches() && (at_end() || w[1].wall.is_some()))
         })
     }
 
@@ -736,14 +854,124 @@ impl<'a, 'b> Rewirer<'a, 'b> {
                 break;
             }
             self.contract(x, 4, 1e-9, true);
-            if before - cost(x) < 1e-12 && !moved {
+            let gain = before - cost(x);
+            // A corner between two bodies can creep on for long. What is left there is not worth the time.
+            if (gain < 1e-12 && !moved) || (r > 5 && gain < 2e-6 * before) {
                 break;
+            }
+        }
+        // Loose corners that the path does not need, left behind where two bodies meet.
+        let mut n = 1;
+        while n + 1 < x.len() {
+            if !x[n].touches() && !self.probe.hits(x[n - 1].y, x[n + 1].y, -TOUCH / 2.0) {
+                x.remove(n);
+            } else {
+                n += 1;
             }
         }
         let mut g = Vec::new();
         out.gradient = if x[1..x.len() - 1].iter().all(Contact::touches) { self.gradient(x, &mut g) } else { f64::INFINITY };
         out.taut = out.taut || (out.gradient < 1e-7 && self.wraps(x));
         out
+    }
+
+    /// The contact of an obstacle nearest to an event, if it is within `tol`.
+    pub fn touch(&self, obstacle: usize, y: Event, tol: f64) -> Contact {
+        let w = self.w();
+        (0..w.bodies.len())
+            .filter(|&b| w.bodies[b].obstacle == obstacle && w.bodies[b].t0 <= y.t && y.t <= w.bodies[b].t1)
+            .find_map(|b| self.label(b, y, tol))
+            .unwrap_or(Contact::loose(y))
+    }
+
+    /// The cheapest way around whatever blocks the side from `a` to `c`, over one edge of it or over two.
+    fn detour(&self, a: Event, c: Event) -> Option<Chain> {
+        let w = self.w();
+        let mut hit = Vec::new();
+        w.near(a, c, |i| {
+            let b = w.parts[i].body;
+            if !hit.contains(&b) && w.parts[i].cut(a, c, -2.0 * GRAZE).is_some() {
+                hit.push(b);
+            }
+            false
+        });
+        hit.sort_unstable();
+        let mut best: Option<(f64, Chain)> = None;
+        let mut take = |x: Chain| {
+            let k = cost(&x);
+            if best.as_ref().is_none_or(|b| k < b.0) && self.free(&x, -TOUCH) {
+                best = Some((k, x));
+            }
+        };
+        for &b in &hit {
+            let over = |a: Event, c: Event, j: usize| self.unfold(a, c, b, j).map(|(s, t)| self.at(b, j, s, t));
+            let n = w.bodies[b].edges.len();
+            for j in 0..n {
+                let Some(y) = over(a, c, j) else { continue };
+                take(vec![Contact::loose(a), y, Contact::loose(c)]);
+                // The second edge shares a face with the first.
+                let f = w.bodies[b].edges[j].f;
+                for k in (0..n).filter(|&k| k != j && w.bodies[b].edges[k].f.iter().any(|g| f.contains(g))) {
+                    if let Some(z) = over(y.y, c, k) {
+                        take(vec![Contact::loose(a), y, z, Contact::loose(c)]);
+                    }
+                }
+            }
+        }
+        best.map(|b| b.1[1..b.1.len() - 1].to_vec())
+    }
+
+    /// Repairs a tight path after some obstacles have changed their motion, by rewiring only the interval that the
+    /// change has reached. `stale` marks the contacts that have moved. Returns how many corners were rewired, or
+    /// nothing if the path is blocked and no way around was found nearby.
+    pub fn interval(&mut self, x: &mut Chain, stale: &dyn Fn(&Contact) -> bool) -> Option<usize> {
+        let mut span: Option<(usize, usize)> = None;
+        let mut reach = |a: usize, b: usize| span = Some(span.map_or((a, b), |s| (s.0.min(a), s.1.max(b))));
+        for n in 1..x.len() - 1 {
+            if !x[n].touches() || stale(&x[n]) {
+                reach(n, n);
+            }
+        }
+        // Blocked sides from the end to the beginning, so that the numbers of the earlier corners stay.
+        for n in (0..x.len() - 1).rev() {
+            if self.probe.hits(x[n].y, x[n + 1].y, -2.0 * GRAZE) {
+                let way = self.detour(x[n].y, x[n + 1].y)?;
+                let m = way.len();
+                x.splice(n + 1..n + 1, way);
+                span = Some(span.map_or((n + 1, n + m), |s| (s.0.min(n + 1), (s.1 + m).max(n + m))));
+            }
+        }
+        let Some((a, b)) = span else { return Some(0) };
+        // One corner more on each side stays where it is.
+        let (mut lo, mut hi) = (a - 1, b + 1);
+        let limit = 1e-6 * (1.0 + (x[x.len() - 1].y.q - x[0].y.q).len() / (x[x.len() - 1].y.t - x[0].y.t));
+        let mut most = 0;
+        for _ in 0..64 {
+            let mut part = x[lo..=hi].to_vec();
+            self.rewire(&mut part, true);
+            most = most.max(part.len() - 2);
+            let m = part.len();
+            x.splice(lo..=hi, part);
+            hi = lo + m - 1;
+            // The rest of the path is as good as before if the contact law holds where the interval ends.
+            let (mut left, mut right) = (false, false);
+            if lo > 0 {
+                left = !self.holds(&x[lo - 1..=lo + 1], limit);
+            }
+            if hi + 1 < x.len() {
+                right = !self.holds(&x[hi - 1..=hi + 1], limit);
+            }
+            if !left && !right {
+                break;
+            }
+            lo -= left as usize;
+            hi += right as usize;
+        }
+        Some(most)
+    }
+
+    fn holds(&self, w: &[Contact], limit: f64) -> bool {
+        w[1].touches() && self.gradient(&w.to_vec(), &mut Vec::new()) < limit && self.wraps_at(w)
     }
 
     /// Rewires a path of the world, in maps with and without motion, and returns it with its outcome. A path that

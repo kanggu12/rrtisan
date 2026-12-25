@@ -37,10 +37,11 @@ fn rewire(kind: &str, count: usize, moving: f64) -> (usize, usize) {
     (all, loose)
 }
 
+/// Aircraft that fly through a building leave corners that belong to both; a path may stand there short of the end.
 #[test]
 fn between_buildings_and_aircraft() {
     let (all, loose) = rewire("city", 48, 0.3);
-    assert!(all > 45 && loose <= 1, "{loose} of {all} not tight");
+    assert!(all > 45 && loose <= 5, "{loose} of {all} not tight");
 }
 
 #[test]
@@ -63,10 +64,78 @@ fn in_the_plane() {
     }
 }
 
-/// Bodies that drive through each other leave corners between two of them, at which a tight path may stand without
-/// obeying the law for a contact with one.
+/// Bodies that drive through each other: one of them covers the corner that a path touches on the other.
 #[test]
 fn between_bodies_that_overlap() {
     let (all, loose) = rewire("clutter", 46, 0.5);
-    assert!(all > 45 && loose <= 6, "{loose} of {all} not tight");
+    assert!(all > 45 && loose <= 2, "{loose} of {all} not tight");
+}
+
+/// After a change of course, rewiring only the interval that it has reached gives the path that rewiring all of it
+/// gives.
+#[test]
+fn an_interval_is_enough() {
+    use rrtisan_engine::math::{Rng, V3, ev};
+    use rrtisan_engine::scene::{Motion, Pt};
+    let (mut same, mut all, mut short) = (0, 0, 0);
+    for seed in 1..=20u64 {
+        let s = random("clutter", seed, 60, 0.6).unwrap();
+        let w = World::new(&s).unwrap();
+        let set = Settings { planner: "rrt-connect".into(), samples: 20_000, seed, ..Default::default() };
+        let (run, _) = planner::run(&s, &w, &set, false, &|| 0.0, &|_| true).unwrap();
+        let probe = Probe::new(&w);
+        let mut x = chain_of(&run.path);
+        if run.path.len() < 3 || !Rewirer::new(&probe).rewire(&mut x, false).taut {
+            continue;
+        }
+        // One of the touched obstacles turns a little, in the middle of what it has done so far.
+        let mut g = Rng::new(seed);
+        let Some(n) = (1..x.len() - 1).find(|&n| x[n].touches() && w.bodies[x[n].body].u != V3::ZERO) else { continue };
+        let o = w.bodies[x[n].body].obstacle;
+        let mut s2 = s.clone();
+        let by = g.ball(2) * 0.4;
+        let Some(Motion::Velocity(v)) = &mut s2.obstacles[o].motion else { continue };
+        *v = Pt(v.0 + by);
+        let w2 = World::new(&s2).unwrap();
+        let probe = Probe::new(&w2);
+        let mut r = Rewirer::new(&probe);
+        let mut y = x.clone();
+        for c in y.iter_mut().filter(|c| c.touches()) {
+            let i = w.bodies[c.body].obstacle;
+            let d = if i == o { by * c.y.t } else { V3::ZERO };
+            *c = r.touch(i, ev(c.y.q + d, c.y.t), 1e-3);
+        }
+        let mut z = y.clone();
+        let Some(k) = r.interval(&mut y, &|c| w2.bodies[c.body].obstacle == o) else { continue };
+        if !w2.path_free(&events(&z), -TOUCH) || !r.rewire(&mut z, true).taut {
+            continue;
+        }
+        assert!(w2.path_free(&events(&y), -TOUCH), "{seed}: the path is not free");
+        let (a, b) = (w2.path_cost(&events(&y)), w2.path_cost(&events(&z)));
+        all += 1;
+        same += usize::from((a - b).abs() <= 1e-6 * b);
+        short += usize::from(k < x.len() - 2);
+    }
+    assert!(all >= 5 && same == all, "{same} of {all} the same");
+    assert!(short > 0, "never less than the whole path");
+}
+
+/// A flight with changes ends at the goal, and equal seeds give equal flights.
+#[test]
+fn a_flight_with_changes() {
+    use rrtisan_engine::planner::cycle::{Drill, drill};
+    let s = random("clutter", 123, 46, 0.4).unwrap();
+    for how in ["cycle", "again", "once"] {
+        let set = Settings { planner: "contact".into(), samples: 600, ..Default::default() };
+        let d = Drill { how: how.into(), ..Default::default() };
+        let a = drill(&s, &set, &d, &|| 0.0, &|_| true).unwrap();
+        assert_eq!(a.hash, drill(&s, &Settings { threads: 3, ..set.clone() }, &d, &|| 0.0, &|_| true).unwrap().hash);
+        let end = a.path[a.path.len() - 1];
+        assert!((end.q - s.goal.0).len() < 1e-9 && (end.t - s.duration.unwrap()).abs() < 1e-9);
+        assert_eq!(a.steps.len(), 10);
+        if how == "cycle" {
+            assert!(a.verdict.ok, "{}", a.verdict.fault);
+            assert!(a.steps.iter().any(|s| s.kept > 0 && s.rewired < s.corners), "nothing was kept");
+        }
+    }
 }
