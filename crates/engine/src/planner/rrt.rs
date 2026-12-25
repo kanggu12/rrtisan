@@ -150,7 +150,9 @@ fn one(c: &mut Ctx, k: Kind) {
     while c.next() {
         // Once the goal is a node, going there again would only add copies of it.
         let to = if end == NONE && c.set.goal_bias > 0.0 && c.rng.unit() < c.set.goal_bias { goal } else { c.sample() };
-        let Some((new, _)) = extend(c, &mut t, k, to) else { continue };
+        let Some((new, _)) = extend(c, &mut t, k, to) else {
+            continue;
+        };
         let e = t.e[new as usize];
         if end == NONE {
             if e == goal {
@@ -388,7 +390,12 @@ fn extend_early(c: &mut Ctx, t: &mut Tree, to: Event, last: f64) -> Option<(u32,
     let id = t.add(c, new, parent, cost);
     for &i in &around {
         // Roots stay roots.
-        if i != parent && t.parent[i as usize] != NONE && cost < t.cost[i as usize].min(last) && t.causal(c.w, new, t.e[i as usize]) && t.free(c, new, t.e[i as usize]) {
+        if i != parent
+            && t.parent[i as usize] != NONE
+            && cost < t.cost[i as usize].min(last)
+            && t.causal(c.w, new, t.e[i as usize])
+            && t.free(c, new, t.e[i as usize])
+        {
             t.rehang(c, i, id, cost);
         }
     }

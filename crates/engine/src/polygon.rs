@@ -114,11 +114,8 @@ impl Region {
 
     /// Whether two edges of the same outline cross: such a drawing has no clear inside.
     pub fn crosses_itself(&self) -> bool {
-        let e: Vec<(usize, usize, P2, P2)> = self
-            .rings()
-            .enumerate()
-            .flat_map(|(k, r)| (0..r.len()).map(move |i| (k, i, r[i], r[(i + 1) % r.len()])))
-            .collect();
+        let e: Vec<(usize, usize, P2, P2)> =
+            self.rings().enumerate().flat_map(|(k, r)| (0..r.len()).map(move |i| (k, i, r[i], r[(i + 1) % r.len()]))).collect();
         for (x, &(k, i, a, b)) in e.iter().enumerate() {
             for &(l, j, c, d) in &e[x + 1..] {
                 let n = if k == 0 { self.outer.len() } else { self.holes[k - 1].len() };
@@ -230,11 +227,9 @@ impl Region {
                 let (p, q) = (pts[ring[(i + n - 1) % n]], pts[ring[(i + 1) % n]]);
                 let wide = turn(p, b, q) <= 0.0;
                 let into = if wide { turn(p, b, a) > 0.0 || turn(b, q, a) > 0.0 } else { turn(p, b, a) > 0.0 && turn(b, q, a) > 0.0 };
-                let blocks = |c: P2, d: P2| {
-                    c != b && d != b && c != a && d != a && turn(a, b, c) * turn(a, b, d) <= 0.0 && turn(c, d, a) * turn(c, d, b) <= 0.0
-                };
-                into && (0..n).all(|k| !blocks(pts[ring[k]], pts[ring[(k + 1) % n]]))
-                    && (0..h.len()).all(|k| !blocks(pts[h[k]], pts[h[(k + 1) % h.len()]]))
+                let blocks =
+                    |c: P2, d: P2| c != b && d != b && c != a && d != a && turn(a, b, c) * turn(a, b, d) <= 0.0 && turn(c, d, a) * turn(c, d, b) <= 0.0;
+                into && (0..n).all(|k| !blocks(pts[ring[k]], pts[ring[(k + 1) % n]])) && (0..h.len()).all(|k| !blocks(pts[h[k]], pts[h[(k + 1) % h.len()]]))
             };
             let i = order.iter().copied().find(|&i| clear(i)).unwrap_or(order[0]);
             let at = h.iter().position(|&x| x == m).unwrap();
@@ -370,7 +365,9 @@ fn join_convex(pts: &[P2], polys: &mut Vec<Vec<usize>>) {
             for k in 0..polys[i].len() {
                 let (a, b) = (polys[i][k], polys[i][(k + 1) % polys[i].len()]);
                 let twin = |g: &Vec<usize>| (0..g.len()).position(|m| g[m] == b && g[(m + 1) % g.len()] == a);
-                let Some((j, m)) = polys.iter().enumerate().skip(i + 1).find_map(|(j, g)| twin(g).map(|m| (j, m))) else { continue };
+                let Some((j, m)) = polys.iter().enumerate().skip(i + 1).find_map(|(j, g)| twin(g).map(|m| (j, m))) else {
+                    continue;
+                };
                 let (f, g) = (&polys[i], &polys[j]);
                 // Around f from b to a, then around g from a to b.
                 let mut u: Vec<usize> = (0..f.len()).map(|x| f[(k + 1 + x) % f.len()]).collect();
@@ -397,9 +394,7 @@ mod tests {
         let parts = r.parts();
         assert!(!parts.is_empty());
         let mut g = Rng::new(seed);
-        let (lo, hi) = r.outer.iter().fold(([f64::MAX; 2], [f64::MIN; 2]), |(l, h), p| {
-            ([l[0].min(p[0]), l[1].min(p[1])], [h[0].max(p[0]), h[1].max(p[1])])
-        });
+        let (lo, hi) = r.outer.iter().fold(([f64::MAX; 2], [f64::MIN; 2]), |(l, h), p| ([l[0].min(p[0]), l[1].min(p[1])], [h[0].max(p[0]), h[1].max(p[1])]));
         for _ in 0..4000 {
             let p = [g.range(lo[0] - 1.0, hi[0] + 1.0), g.range(lo[1] - 1.0, hi[1] + 1.0)];
             let slack = |l: &Line| if l.seam { SEAM } else { 0.0 };

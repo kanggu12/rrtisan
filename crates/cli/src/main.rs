@@ -216,7 +216,10 @@ fn plan(a: &RunArgs) -> Result<bool, String> {
         None => line("length", "no path".into()),
     }
     line("check", if r.verdict.ok { "passed".into() } else { format!("failed: {}", r.verdict.fault) });
-    line("time", format!("{:.3} ms, first path after {}", r.counts.plan_ms + r.counts.post_ms, r.counts.first_ms.map_or("never".into(), |t| format!("{t:.3} ms"))));
+    line(
+        "time",
+        format!("{:.3} ms, first path after {}", r.counts.plan_ms + r.counts.post_ms, r.counts.first_ms.map_or("never".into(), |t| format!("{t:.3} ms"))),
+    );
     line("effort", format!("{} samples, {} nodes, {} collision checks", r.counts.samples, r.counts.nodes, r.counts.checks));
     if !r.note.is_empty() {
         line("note", r.note.clone());
@@ -238,7 +241,10 @@ fn map(w: &MapWhat) -> Result<bool, String> {
             let blocked: Vec<&str> = [("start", w.start), ("goal", w.goal)].iter().filter(|e| !w.free_at(e.1, -1e-6)).map(|e| e.0).collect();
             let edges: usize = w.bodies.iter().map(|b| b.edges.len()).sum();
             if *json {
-                say(&format!("{}\n", serde_json::json!({ "ok": blocked.is_empty(), "dim": s.dim, "obstacles": s.obstacles.len(), "moving": s.moving(), "edges": edges, "blocked": blocked })));
+                say(&format!(
+                    "{}\n",
+                    serde_json::json!({ "ok": blocked.is_empty(), "dim": s.dim, "obstacles": s.obstacles.len(), "moving": s.moving(), "edges": edges, "blocked": blocked })
+                ));
             } else {
                 let moving = s.obstacles.iter().filter(|o| o.motion.is_some()).count();
                 say(&format!("{}D, {} obstacles, {moving} of them moving, {edges} edges\n", s.dim, s.obstacles.len()));
@@ -296,7 +302,9 @@ fn pgm(b: &[u8]) -> Result<(usize, usize, Vec<u8>), String> {
         return Err(bad());
     }
     let mut number = || word().and_then(|w| std::str::from_utf8(w).ok()).and_then(|w| w.parse::<usize>().ok());
-    let (Some(w), Some(h), Some(255)) = (number(), number(), number()) else { return Err(bad()) };
+    let (Some(w), Some(h), Some(255)) = (number(), number(), number()) else {
+        return Err(bad());
+    };
     let gray = b.get(at + 1..).filter(|g| w.checked_mul(h) == Some(g.len())).ok_or_else(bad)?;
     Ok((w, h, gray.to_vec()))
 }

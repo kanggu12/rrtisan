@@ -26,9 +26,13 @@ enum Ask {
     /// The list of planners.
     Planners {},
     /// Text of a map file, of either kind, to a map.
-    Read { text: String },
+    Read {
+        text: String,
+    },
     /// A map to the text of its file.
-    Write { map: Scene },
+    Write {
+        map: Scene,
+    },
     /// A map by chance.
     Random {
         kind: String,
@@ -52,15 +56,31 @@ enum Ask {
         trace: bool,
     },
     /// Checks a path from anywhere.
-    Judge { map: Scene, path: Vec<Vec<f64>> },
+    Judge {
+        map: Scene,
+        path: Vec<Vec<f64>>,
+    },
     /// Pulls a path from anywhere tight.
-    Tighten { map: Scene, path: Vec<Vec<f64>> },
-    Fly { map: Scene, path: Vec<Vec<f64>> },
-    Union { obstacles: Vec<Obstacle> },
+    Tighten {
+        map: Scene,
+        path: Vec<Vec<f64>>,
+    },
+    Fly {
+        map: Scene,
+        path: Vec<Vec<f64>>,
+    },
+    Union {
+        obstacles: Vec<Obstacle>,
+    },
     /// The first obstacles without the area of the others.
-    Subtract { from: Vec<Obstacle>, cut: Vec<Obstacle> },
+    Subtract {
+        from: Vec<Obstacle>,
+        cut: Vec<Obstacle>,
+    },
     /// Corners and faces of the hull of points.
-    Hull { points: Vec<[f64; 3]> },
+    Hull {
+        points: Vec<[f64; 3]>,
+    },
     /// Outlines of the dark areas of a picture whose gray values follow the request.
     Picture {
         width: usize,
@@ -105,7 +125,11 @@ fn regions(o: &[Obstacle]) -> Result<Vec<Region>, String> {
 }
 
 fn shapes(r: Vec<Region>) -> Value {
-    json!(r.into_iter().map(|r| if r.holes.is_empty() { json!({ "outline": r.outer }) } else { json!({ "outline": r.outer, "holes": r.holes }) }).collect::<Vec<_>>())
+    json!(
+        r.into_iter()
+            .map(|r| if r.holes.is_empty() { json!({ "outline": r.outer }) } else { json!({ "outline": r.outer, "holes": r.holes }) })
+            .collect::<Vec<_>>()
+    )
 }
 
 /// Answers a request. `bytes` follow the request where an operation takes them.
@@ -165,7 +189,9 @@ pub fn call(text: &str, bytes: &[u8], clock: &dyn Fn() -> f64, go: &dyn Fn(&Ctx)
             }
             let probe = crate::world::Probe::new(&w);
             let (q, o) = taut::Rewirer::new(&probe).path(&p);
-            plain(json!({ "path": out(&q), "cost": w.path_cost(&q), "taut": o.taut, "gradient": if o.gradient.is_finite() { json!(o.gradient) } else { Value::Null }, "verdict": judge(&map, &q) }))
+            plain(
+                json!({ "path": out(&q), "cost": w.path_cost(&q), "taut": o.taut, "gradient": if o.gradient.is_finite() { json!(o.gradient) } else { Value::Null }, "verdict": judge(&map, &q) }),
+            )
         }
         Ask::Fly { map, path: p } => {
             map.check()?;
@@ -236,6 +262,12 @@ mod tests {
     fn outlines_join_and_part() {
         let bar = |x: f64| json!({ "outline": [[x, 0], [x + 4.0, 0], [x + 4.0, 2], [x, 2]] });
         assert_eq!(ask(json!({ "op": "union", "obstacles": [bar(0.0), bar(3.0)] })).unwrap().json["obstacles"].as_array().unwrap().len(), 1);
-        assert_eq!(ask(json!({ "op": "subtract", "from": [bar(0.0)], "cut": [{ "outline": [[1, -1], [2, -1], [2, 3], [1, 3]] }] })).unwrap().json["obstacles"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            ask(json!({ "op": "subtract", "from": [bar(0.0)], "cut": [{ "outline": [[1, -1], [2, -1], [2, 3], [1, 3]] }] })).unwrap().json["obstacles"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
     }
 }

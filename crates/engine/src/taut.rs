@@ -12,6 +12,11 @@ use crate::math::{Event, Rng, V3, action, ev};
 use crate::world::{Probe, TOUCH, World};
 
 const NONE: usize = usize::MAX;
+/// How deep a side may run in a body while contacts slide. Contraction allows for more, or it would see every such
+/// side as a wall.
+const GRAZE: f64 = 1e-8;
+/// Closer than this to the end of its edge a contact is at the end.
+const END: f64 = 1e-6;
 
 /// A corner of the path; `body` and `edge` say where it touches, if it does.
 #[derive(Clone, Copy, Debug)]
@@ -204,16 +209,18 @@ impl<'a, 'b> Rewirer<'a, 'b> {
         let n = hull.len();
         hull[1..n - 1]
             .iter()
-            .filter_map(|&(p, q, i)| {
+            .map(|&(p, q, i)| {
                 let y = ev(b.q + (a.q - b.q) * p + (c.q - b.q) * q, b.t + (a.t - b.t) * p + (c.t - b.t) * q);
-                self.label(i, y, 1e-5)
+                // A corner in the middle of a face comes from a side that already ran a little inside the body.
+                // It stays as it is: without it the way would lead right through.
+                self.label(i, y, 1e-5).unwrap_or(Contact::loose(y))
             })
             .collect()
     }
 
     fn blocked(&self, a: Event, b: Event, c: Event) -> bool {
         let mut sec = Vec::new();
-        self.sections(a, b, c, 1e-8, &mut sec);
+        self.sections(a, b, c, GRAZE, &mut sec);
         !sec.is_empty()
     }
 
@@ -242,7 +249,9 @@ impl<'a, 'b> Rewirer<'a, 'b> {
     /// Returns the new number of the contact and the gain.
     fn slide(&self, x: &mut Chain, n: usize, body: usize, edge: usize) -> (usize, f64) {
         let (a, y, c) = (x[n - 1].y, x[n].y, x[n + 1].y);
-        let Some((s1, t1)) = self.unfold(a, c, body, edge) else { return (n, 0.0) };
+        let Some((s1, t1)) = self.unfold(a, c, body, edge) else {
+            return (n, 0.0);
+        };
         let b = &self.w().bodies[body];
         let e = &b.edges[edge];
         let s0 = (y.q - b.u * y.t - e.w).dot(e.e);
@@ -271,7 +280,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
         let yh = step((hi + 1e-7).min(1.0)).y;
         let mut sec = Vec::new();
         for (side, (p0, p1, p2)) in [(a, y, yh), (y, yh, c)].into_iter().enumerate() {
-            self.sections(p0, p1, p2, 1e-8, &mut sec);
+            self.sections(p0, p1, p2, GRAZE, &mut sec);
             let (l0, l1) = if side == 0 { (a.t, y2.y.t) } else { (y2.y.t, c.t) };
             for s in &sec {
                 for p in &s.p {
@@ -298,7 +307,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
             while n + 1 < x.len() && k < 4000 {
                 k += 1;
                 let (a, b, c) = (x[n - 1].y, x[n].y, x[n + 1].y);
-                let ch = self.tight(a, b, c, 1e-9);
+                let ch = self.tight(a, b, c, 2.0 * GRAZE);
                 if ch.len() == 1 && ch[0].y.gap2(b) < 9e-16 {
                     // Already tight; now the corner knows its edge.
                     if !x[n].touches() {
@@ -326,7 +335,13 @@ impl<'a, 'b> Rewirer<'a, 'b> {
                     let (i, j) = (x[n].body, x[n].edge);
                     let b = &self.w().bodies[i];
                     let (s, e) = (self.along(&x[n]), &b.edges[j]);
-                    let v = if s < 1e-9 { e.ends[0] } else if s > e.len - 1e-9 { e.ends[1] } else { NONE };
+                    let v = if s < 1e-9 {
+                        e.ends[0]
+                    } else if s > e.len - 1e-9 {
+                        e.ends[1]
+                    } else {
+                        NONE
+                    };
                     if v != NONE {
                         for &j2 in &b.rings[v] {
                             if j2 != x[n].edge {
@@ -348,6 +363,12 @@ impl<'a, 'b> Rewirer<'a, 'b> {
         }
     }
 
+    /// Whether a contact is at an end of its edge and the cost falls with `slope` only beyond it.
+    fn pinned(&self, c: &Contact, slope: f64) -> bool {
+        let (s, len) = (self.along(c), self.w().bodies[c.body].edges[c.edge].len);
+        (s < END && slope > 0.0) || (s > len - END && slope < 0.0)
+    }
+
     /// Violation of the contact law at every contact: the jump of the velocity along the edge and of half the
     /// squared relative speed. These are the derivatives of the action.
     fn gradient(&self, x: &Chain, g: &mut Vec<f64>) -> f64 {
@@ -355,7 +376,10 @@ impl<'a, 'b> Rewirer<'a, 'b> {
         for w in x.windows(3) {
             let b = &self.w().bodies[w[1].body];
             let (v0, v1) = (speed(w[0].y, w[1].y), speed(w[1].y, w[2].y));
-            g.push((v0 - v1).dot(b.edges[w[1].edge].e));
+            let along = (v0 - v1).dot(b.edges[w[1].edge].e);
+            // At the end of its edge a contact stays if it would only get better beyond. This is no accident: the
+            // best way past an inner corner of a building leads through that corner.
+            g.push(if self.pinned(&w[1], along) { 0.0 } else { along });
             g.push(0.5 * ((v1 - b.u).len2() - (v0 - b.u).len2()));
         }
         g.iter().fold(0.0, |m, v| m.max(v.abs()))
@@ -390,9 +414,14 @@ impl<'a, 'b> Rewirer<'a, 'b> {
             }
         }
         let trace: f64 = d.iter().map(|q| q[0] + q[3]).sum();
-        for q in &mut d {
+        for (q, w) in d.iter_mut().zip(x.windows(3)) {
             q[2] = q[1];
             q[0] += 1e-13 * trace;
+            let slope = (speed(w[0].y, w[1].y) - speed(w[1].y, w[2].y)).dot(self.w().bodies[w[1].body].edges[w[1].edge].e);
+            // As good as infinitely stiff: the others move as if this one could not.
+            if self.pinned(&w[1], slope) {
+                q[0] += 1e9 * trace;
+            }
             q[3] += 1e-13 * trace;
         }
         let mut y: Vec<f64> = g.iter().map(|v| -v).collect();
@@ -461,7 +490,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
             }
             let good = |r: f64| {
                 let c = step(r);
-                forward(&c) && c.windows(2).all(|w| !self.probe.hits(w[0].y, w[1].y, -1e-9))
+                forward(&c) && c.windows(2).all(|w| !self.probe.hits(w[0].y, w[1].y, -2.0 * GRAZE))
             };
             if good(r) {
                 *x = step(r);
@@ -490,7 +519,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
             let (a, b) = (z[n].y, z[n + 1].y);
             let mut hit = NONE;
             w.near(a, b, |i| {
-                if w.parts[i].cut(a, b, -1e-9).is_some() {
+                if w.parts[i].cut(a, b, -2.0 * GRAZE).is_some() {
                     hit = w.parts[i].body;
                 }
                 hit != NONE
@@ -526,21 +555,33 @@ impl<'a, 'b> Rewirer<'a, 'b> {
     /// Whether every corner bends around its obstacle and not away from it: the jump of the velocity must point
     /// between the two faces.
     fn wraps(&self, x: &Chain) -> bool {
+        x.windows(3).all(|w| self.wraps_at(w))
+    }
+
+    fn wraps_but_at_corners(&self, x: &Chain) -> bool {
         x.windows(3).all(|w| {
-            if !w[1].touches() {
-                return false;
-            }
-            let e = &self.w().bodies[w[1].body].edges[w[1].edge];
-            let j = speed(w[0].y, w[1].y) - speed(w[1].y, w[2].y);
-            let m = j.len();
-            if m < 1e-12 {
-                return true;
-            }
-            let j = j / m;
-            let c = e.n[0].dot(e.n[1]);
-            let (a, b, d) = (j.dot(e.n[0]), j.dot(e.n[1]), 1.0 - c * c);
-            (a - c * b) / d >= -1e-7 / m - 1e-6 && (b - c * a) / d >= -1e-7 / m - 1e-6
+            let at_end = || {
+                let s = self.along(&w[1]);
+                s < END || s > self.w().bodies[w[1].body].edges[w[1].edge].len - END
+            };
+            self.wraps_at(w) || (w[1].touches() && at_end())
         })
+    }
+
+    fn wraps_at(&self, w: &[Contact]) -> bool {
+        if !w[1].touches() {
+            return false;
+        }
+        let e = &self.w().bodies[w[1].body].edges[w[1].edge];
+        let j = speed(w[0].y, w[1].y) - speed(w[1].y, w[2].y);
+        let m = j.len();
+        if m < 1e-12 {
+            return true;
+        }
+        let j = j / m;
+        let c = e.n[0].dot(e.n[1]);
+        let (a, b, d) = (j.dot(e.n[0]), j.dot(e.n[1]), 1.0 - c * c);
+        (a - c * b) / d >= -1e-7 / m - 1e-6 && (b - c * a) / d >= -1e-7 / m - 1e-6
     }
 
     /// Replaces contacts that are stuck at a corner of a body by the best way over the edges around it.
@@ -679,7 +720,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
                 keep
             });
             if x.len() == 2 {
-                out.taut = !self.probe.hits(x[0].y, x[1].y, -1e-9);
+                out.taut = !self.probe.hits(x[0].y, x[1].y, -2.0 * GRAZE);
                 return out;
             }
             let settled = self.newton(x, 30);
@@ -689,6 +730,11 @@ impl<'a, 'b> Rewirer<'a, 'b> {
                 break;
             }
             let moved = (!settled && self.fan(x)) || self.lift(x);
+            // The faces around a corner say little about ways through it; there it counts that no lift helps.
+            if settled && !moved && self.wraps_but_at_corners(x) {
+                out.taut = true;
+                break;
+            }
             self.contract(x, 4, 1e-9, true);
             if before - cost(x) < 1e-12 && !moved {
                 break;

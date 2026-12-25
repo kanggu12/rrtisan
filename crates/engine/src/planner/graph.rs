@@ -214,7 +214,11 @@ pub fn grid(c: &mut Ctx, any_angle: bool) {
         for e in p {
             while q.len() >= 2 {
                 let (a, b) = (q[q.len() - 2].q, q[q.len() - 1].q);
-                if (b - a).cross(e.q - b).len() <= 1e-9 * h * h && (b - a).dot(e.q - b) > 0.0 { q.pop() } else { break };
+                if (b - a).cross(e.q - b).len() <= 1e-9 * h * h && (b - a).dot(e.q - b) > 0.0 {
+                    q.pop()
+                } else {
+                    break;
+                };
             }
             q.push(e);
         }
@@ -308,7 +312,9 @@ pub fn sipp(c: &mut Ctx) {
     let mut spans: std::collections::HashMap<usize, Vec<(f64, f64, u32)>> = Default::default();
     let mut st: Vec<State> = Vec::new();
     let start = ((lo[2] * size[1] + lo[1]) * size[0] + lo[0]) as usize;
-    let Some(&(_, until)) = free(c, s).first() else { return };
+    let Some(&(_, until)) = free(c, s).first() else {
+        return;
+    };
     st.push(State { cell: start, until, t: 0.0, left: 0.0, up: 0, done: false });
     let mut open = BinaryHeap::from([Open((w.goal.q - s).len() / v, 0)]);
     let near_goal = h * (w.dim as f64).sqrt() * 1.0001;
@@ -374,7 +380,9 @@ pub fn sipp(c: &mut Ctx) {
                 if known && (st[span.2 as usize].done || st[span.2 as usize].t <= a + dur) {
                     continue;
                 }
-                let Some(left) = depart(c, q, p, dur, a, b) else { continue };
+                let Some(left) = depart(c, q, p, dur, a, b) else {
+                    continue;
+                };
                 let there = left + dur;
                 if known {
                     let o = &mut st[span.2 as usize];

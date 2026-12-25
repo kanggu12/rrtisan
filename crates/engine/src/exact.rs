@@ -373,8 +373,12 @@ pub fn certify(w: &World, best: &[Event], threads: usize, go: &dyn Fn(u64) -> bo
     let time = if w.moving { w.goal.t } else { far };
     let (ks, kt) = (85.0 / far, 8.0 / time);
     // Actions in the units of the problem, and back to the cost of the map.
-    let inner = |c: f64| if w.moving { c * ks * ks / kt } else { c * c / (2.0 * time) * ks * ks / kt };
-    let outer = |a: f64| if w.moving { a * kt / (ks * ks) } else { (a * kt / (ks * ks) * 2.0 * time).sqrt() };
+    let inner = |c: f64| {
+        if w.moving { c * ks * ks / kt } else { c * c / (2.0 * time) * ks * ks / kt }
+    };
+    let outer = |a: f64| {
+        if w.moving { a * kt / (ks * ks) } else { (a * kt / (ks * ks) * 2.0 * time).sqrt() }
+    };
     let mut u = inner(w.path_cost(best));
     let eta = 2e-6 * u;
     let mut chosen: Vec<usize> = Vec::new();
@@ -430,7 +434,8 @@ pub fn certify(w: &World, best: &[Event], threads: usize, go: &dyn Fn(u64) -> bo
         // Free of the chosen obstacles; the others come into play when the path runs through them.
         let free = |order: &[u32], x: &[f64]| -> bool {
             let q = path(order, x);
-            q.windows(2).all(|s| s[1].t > s[0].t && !chosen.iter().any(|&b| w.parts[w.bodies[b].parts.clone()].iter().any(|k| k.cut(s[0], s[1], -TOUCH).is_some())))
+            q.windows(2)
+                .all(|s| s[1].t > s[0].t && !chosen.iter().any(|&b| w.parts[w.bodies[b].parts.clone()].iter().any(|k| k.cut(s[0], s[1], -TOUCH).is_some())))
         };
         match p.search(&mut u, eta, threads, &mut out.problems, &free, go) {
             Some(Some((order, x))) => {

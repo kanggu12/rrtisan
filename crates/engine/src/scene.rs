@@ -201,11 +201,7 @@ impl Scene {
     /// Reads a map of either kind.
     pub fn read(text: &str) -> Result<Scene, String> {
         let text = text.trim_start_matches('\u{feff}');
-        let s = if text.trim_start().starts_with('{') {
-            serde_json::from_str::<Scene>(text).map_err(|e| format!("not a map: {e}"))?
-        } else {
-            jgk(text)?
-        };
+        let s = if text.trim_start().starts_with('{') { serde_json::from_str::<Scene>(text).map_err(|e| format!("not a map: {e}"))? } else { jgk(text)? };
         s.check()?;
         Ok(s)
     }
@@ -456,10 +452,8 @@ mod tests {
 
     #[test]
     fn legs_follow_the_motion() {
-        let o = Obstacle {
-            motion: Some(Motion::Path(vec![Key { t: 1.0, by: Pt(v3(0., 0., 0.)) }, Key { t: 3.0, by: Pt(v3(4., 2., 0.)) }])),
-            ..Default::default()
-        };
+        let o =
+            Obstacle { motion: Some(Motion::Path(vec![Key { t: 1.0, by: Pt(v3(0., 0., 0.)) }, Key { t: 3.0, by: Pt(v3(4., 2., 0.)) }])), ..Default::default() };
         assert_eq!((o.offset(0.0), o.offset(2.0), o.offset(9.0)), (V3::ZERO, v3(2., 1., 0.), v3(4., 2., 0.)));
     }
 }

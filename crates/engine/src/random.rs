@@ -19,7 +19,9 @@ pub fn random(kind: &str, seed: u64, count: usize, moving: f64) -> Result<Scene,
         "traffic" => traffic(&mut r, count),
         "city" => city(&mut r, count, moving),
         "forest" => forest(&mut r, count),
-        _ => return Err(format!("there is no kind of map \"{kind}\"; choose one of {}", KINDS.join(", "))),
+        _ => {
+            return Err(format!("there is no kind of map \"{kind}\"; choose one of {}", KINDS.join(", ")));
+        }
     };
     s.name = format!("{}{} {seed}", kind[..1].to_uppercase(), &kind[1..]);
     // What stands on the start or the goal, or passes there at the wrong moment, goes.
@@ -124,7 +126,11 @@ fn maze(r: &mut Rng, n: usize) -> Scene {
             continue;
         }
         let (p, q) = next[r.below(next.len())];
-        if p != x { right[y * cols + x.min(p)] = false } else { above[y.min(q) * cols + x] = false }
+        if p != x {
+            right[y * cols + x.min(p)] = false
+        } else {
+            above[y.min(q) * cols + x] = false
+        }
         seen[q * cols + p] = true;
         path.push((p, q));
     }
@@ -172,7 +178,8 @@ fn maze(r: &mut Rng, n: usize) -> Scene {
     }
     // What touches is one obstacle: no lines where walls meet.
     let all: Vec<Region> = s.obstacles.iter().filter_map(|o| Region::new(&o.outline, &[])).collect();
-    s.obstacles = union(&all).into_iter().map(|g| Obstacle { outline: tidy(g.outer), holes: g.holes.into_iter().map(tidy).collect(), ..Default::default() }).collect();
+    s.obstacles =
+        union(&all).into_iter().map(|g| Obstacle { outline: tidy(g.outer), holes: g.holes.into_iter().map(tidy).collect(), ..Default::default() }).collect();
     s
 }
 
@@ -200,7 +207,12 @@ fn traffic(r: &mut Rng, n: usize) -> Scene {
         for k in 0..count {
             let (lw, ld) = (r.range(5.0, 8.0), r.range(9.0, 24.0).min(gap * 0.6));
             let y = k as f64 * gap + r.range(0.0, gap - ld) - if up > 0.0 { v.abs() * time } else { 0.0 };
-            s.obstacles.push(Obstacle { kind: "car".into(), outline: block(x - lw / 2.0, y, lw, ld), motion: Some(Motion::Velocity(Pt(v3(0.0, v, 0.0)))), ..Default::default() });
+            s.obstacles.push(Obstacle {
+                kind: "car".into(),
+                outline: block(x - lw / 2.0, y, lw, ld),
+                motion: Some(Motion::Velocity(Pt(v3(0.0, v, 0.0)))),
+                ..Default::default()
+            });
         }
     }
     s
@@ -259,7 +271,12 @@ fn city(r: &mut Rng, n: usize, moving: f64) -> Scene {
                 points.push(v3(round(g.x), round(g.y), round(g.z)));
             }
         }
-        s.obstacles.push(Obstacle { kind: if ship { "airship" } else { "drone" }.into(), points, motion: Some(Motion::Velocity(Pt(u * (round(v.abs()) / v.abs())))), ..Default::default() });
+        s.obstacles.push(Obstacle {
+            kind: if ship { "airship" } else { "drone" }.into(),
+            points,
+            motion: Some(Motion::Velocity(Pt(u * (round(v.abs()) / v.abs())))),
+            ..Default::default()
+        });
     }
     s
 }
@@ -274,7 +291,12 @@ fn forest(r: &mut Rng, n: usize) -> Scene {
         let top = r.range(16.0, 34.0);
         let from = r.range(0.08, 0.3) * top;
         let turn = r.range(0.0, 1.0);
-        s.obstacles.push(Obstacle { kind: "trunk".into(), outline: ring(c, 6, turn, |_| (q * 0.14).max(0.3)), z: Some([0.0, round(from + 1.0)]), ..Default::default() });
+        s.obstacles.push(Obstacle {
+            kind: "trunk".into(),
+            outline: ring(c, 6, turn, |_| (q * 0.14).max(0.3)),
+            z: Some([0.0, round(from + 1.0)]),
+            ..Default::default()
+        });
         let mut points = Vec::new();
         for (k, z) in [(0.75, from), (1.0, from + 0.14 * top), (0.5, from + 0.62 * (top - from))] {
             points.extend(ring(c, 7, turn + z, |i| q * k * if i % 2 == 0 { 1.0 } else { 0.86 }).into_iter().map(|p| v3(p[0], p[1], round(z))));

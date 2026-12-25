@@ -69,7 +69,11 @@ impl Kd {
             if next == NONE {
                 let k = self.axes.iter().position(|&a| a == q.axis).unwrap_or(0);
                 self.n[id as usize].axis = self.axes[(k + 1) % self.axes.len()];
-                if low { self.n[at as usize].left = id } else { self.n[at as usize].right = id }
+                if low {
+                    self.n[at as usize].left = id
+                } else {
+                    self.n[at as usize].right = id
+                }
                 break;
             }
             at = next;
@@ -255,7 +259,8 @@ mod tests {
                                 let dt = (q[3] - e[3]) * side;
                                 dt > 0.0 && d2(&[q[0], q[1], q[2], 0.0], &[e[0], e[1], e[2], 0.0]) <= 4.0 * dt * dt
                             };
-                            let slow = (0..all.len() as u32).filter(|&i| cone(i)).min_by(|&a, &b| d2(&q, &all[a as usize]).total_cmp(&d2(&q, &all[b as usize])));
+                            let slow =
+                                (0..all.len() as u32).filter(|&i| cone(i)).min_by(|&a, &b| d2(&q, &all[a as usize]).total_cmp(&d2(&q, &all[b as usize])));
                             assert_eq!(kd.nearest_in_cone(&q, side, 2.0).map(|x| x.0), slow);
                         }
                     }

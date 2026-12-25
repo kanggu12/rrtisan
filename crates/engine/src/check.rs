@@ -81,7 +81,9 @@ pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
     let r = s.vehicle.radius;
     let mut worst = f64::INFINITY;
     for (k, o) in s.obstacles.iter().enumerate() {
-        let Some(shape) = Shape::of(s, o) else { return fail(v, format!("obstacle {} has no volume", k + 1)) };
+        let Some(shape) = Shape::of(s, o) else {
+            return fail(v, format!("obstacle {} has no volume", k + 1));
+        };
         for (t0, t1, by, u) in o.legs() {
             for (i, w) in path.windows(2).enumerate() {
                 let (mut x, mut y) = (0.0, 1.0);
@@ -122,7 +124,9 @@ pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
 pub fn distance_at(s: &Scene, e: Event) -> Option<f64> {
     let mut best: Option<f64> = None;
     for o in &s.obstacles {
-        let Some(shape) = Shape::of(s, o) else { continue };
+        let Some(shape) = Shape::of(s, o) else {
+            continue;
+        };
         let d = shape.point(e.q - o.offset(if s.moving() { e.t } else { 0.0 }));
         if best.is_none_or(|b| d < b) {
             best = Some(d);
@@ -285,7 +289,9 @@ fn lines(a: V3, b: V3, c: V3, d: V3) -> (f64, f64) {
         }
     }
     // Otherwise one of the four ends is nearest.
-    let near = |x: f64, l: f64| if l > 0.0 { (x / l).clamp(0.0, 1.0) } else { 0.0 };
+    let near = |x: f64, l: f64| {
+        if l > 0.0 { (x / l).clamp(0.0, 1.0) } else { 0.0 }
+    };
     take(0.0, near(vw, vv));
     take(1.0, near(vw + uv, vv));
     take(near(-uw, uu), 0.0);

@@ -64,7 +64,18 @@ pub fn fly(s: &Scene, path: &[Event]) -> Option<Flight> {
     let steps = ((end / DT).ceil() as usize).clamp(1, 2_000_000);
     let dt = end / steps as f64;
     let every = ((0.02 / dt) as usize).max(1);
-    let mut f = Flight { track: Vec::new(), accel: Vec::new(), near: Vec::new(), seconds: end, off: 0.0, clearance: None, closest_at: 0.0, top_speed: 0.0, top_accel: 0.0, hit: false };
+    let mut f = Flight {
+        track: Vec::new(),
+        accel: Vec::new(),
+        near: Vec::new(),
+        seconds: end,
+        off: 0.0,
+        clearance: None,
+        closest_at: 0.0,
+        top_speed: 0.0,
+        top_accel: 0.0,
+        hit: false,
+    };
     let rate = |t: f64, q: V3, v: V3, a: V3| -> (V3, V3, V3) {
         // The command looks ahead by the delay of the thrust.
         let (rq, rv, _) = at(t);

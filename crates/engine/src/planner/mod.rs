@@ -609,11 +609,8 @@ impl Tree {
 
     pub fn nearest(&self, c: &Ctx, to: Event) -> Option<u32> {
         let p = c.point(to);
-        let found = if c.w.moving {
-            self.kd.nearest_in_cone(&p, if self.back { -1.0 } else { 1.0 }, c.w.vmax / c.val.pace)
-        } else {
-            self.kd.nearest(&p, |_| true)
-        };
+        let found =
+            if c.w.moving { self.kd.nearest_in_cone(&p, if self.back { -1.0 } else { 1.0 }, c.w.vmax / c.val.pace) } else { self.kd.nearest(&p, |_| true) };
         found.map(|x| x.0)
     }
 

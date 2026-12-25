@@ -89,7 +89,20 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
                 let c = &r.counts;
                 say(&format!(
                     "\"{}\",{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
-                    name.replace('"', "\"\""), r.settings.planner, r.settings.seed, r.verdict.ok, n(r.cost), r.verdict.length, n(r.verdict.clearance), n(c.first_ms), c.plan_ms, c.post_ms, c.samples, c.nodes, c.checks, r.hash
+                    name.replace('"', "\"\""),
+                    r.settings.planner,
+                    r.settings.seed,
+                    r.verdict.ok,
+                    n(r.cost),
+                    r.verdict.length,
+                    n(r.verdict.clearance),
+                    n(c.first_ms),
+                    c.plan_ms,
+                    c.post_ms,
+                    c.samples,
+                    c.nodes,
+                    c.checks,
+                    r.hash
                 ));
             }
         } else if !b.json {
@@ -109,11 +122,20 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
                 let q = |v: &[f64]| serde_json::json!({ "min": quantile(v, 0.0), "q1": quantile(v, 0.25), "median": quantile(v, 0.5), "q3": quantile(v, 0.75), "max": quantile(v, 1.0) });
                 tables.push(serde_json::json!({ "map": name, "planner": p, "runs": runs.len(), "solved": ok, "wrong": wrong, "cost": q(&cost), "first_ms": q(&first), "time_ms": q(&time), "checks": q(&checks), "all": runs }));
             } else if !b.csv {
-                let n = |x: f64, d: usize| if x.is_nan() { "-".into() } else { format!("{x:.d$}") };
+                let n = |x: f64, d: usize| {
+                    if x.is_nan() { "-".into() } else { format!("{x:.d$}") }
+                };
                 say(&format!(
                     "{:26}{:>8}{:>12}{:>12}{:>12}{:>11}{:>11}{:>10}{}\n",
-                    info(p).map_or(p.as_str(), |i| i.name), format!("{ok}/{}", runs.len()), n(quantile(&cost, 0.5), 3), n(quantile(&cost, 0.25), 3), n(quantile(&cost, 0.75), 3),
-                    n(quantile(&first, 0.5), 3), n(quantile(&time, 0.5), 3), n(quantile(&checks, 0.5), 0), if wrong > 0 { format!("  {wrong} wrong") } else { String::new() }
+                    info(p).map_or(p.as_str(), |i| i.name),
+                    format!("{ok}/{}", runs.len()),
+                    n(quantile(&cost, 0.5), 3),
+                    n(quantile(&cost, 0.25), 3),
+                    n(quantile(&cost, 0.75), 3),
+                    n(quantile(&first, 0.5), 3),
+                    n(quantile(&time, 0.5), 3),
+                    n(quantile(&checks, 0.5), 0),
+                    if wrong > 0 { format!("  {wrong} wrong") } else { String::new() }
                 ));
             }
         }

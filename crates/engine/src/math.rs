@@ -109,11 +109,7 @@ impl V3 {
 
     #[inline(always)]
     pub fn cross(self, b: V3) -> V3 {
-        v3(
-            self.y * b.z - self.z * b.y,
-            self.z * b.x - self.x * b.z,
-            self.x * b.y - self.y * b.x,
-        )
+        v3(self.y * b.z - self.z * b.y, self.z * b.x - self.x * b.z, self.x * b.y - self.y * b.x)
     }
 
     /// Square of the length: enough to compare two distances, and it needs no root.
@@ -249,11 +245,7 @@ impl Rng {
     /// Uniform in the unit ball of dimension 2 or 3, by rejection: no sine or root whose last digit could differ.
     pub fn ball(&mut self, dim: usize) -> V3 {
         loop {
-            let p = v3(
-                self.range(-1.0, 1.0),
-                self.range(-1.0, 1.0),
-                if dim == 3 { self.range(-1.0, 1.0) } else { 0.0 },
-            );
+            let p = v3(self.range(-1.0, 1.0), self.range(-1.0, 1.0), if dim == 3 { self.range(-1.0, 1.0) } else { 0.0 });
             if p.len2() <= 1.0 {
                 return p;
             }

@@ -132,7 +132,13 @@ fn answer(mut r: Request, port: u16) {
             // Files with a hash in their name never change.
             let keep = if name.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
             let n = f.data.len();
-            r.respond(Response::new(200.into(), vec![header("Content-Type", &kind), header("Cache-Control", keep)], Cursor::new(f.data.into_owned()), Some(n), None))
+            r.respond(Response::new(
+                200.into(),
+                vec![header("Content-Type", &kind), header("Cache-Control", keep)],
+                Cursor::new(f.data.into_owned()),
+                Some(n),
+                None,
+            ))
         }
         None => r.respond(Response::from_string("not found").with_status_code(404)),
     };
