@@ -1,20 +1,22 @@
 // What is drawn, and from where it is seen.
 import { Box, Camera, Layers as Sheets, Maximize, Minus, Plus, Radius, Square } from "lucide-react";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { CheckRow, Drop, Segments } from "../parts/controls";
 import { layers, map, mode, planners, radii, say, settings, shown, state, theme, use } from "../store";
 import { save } from "../files";
 import { stage } from "../view/Canvas";
 import type { Layers, Radii as Kinds } from "../view/stage";
 import { num, t } from "../words";
-import { useState } from "react";
 
 export function View({ trace, race = false }: { trace: boolean; race?: boolean }) {
   const l = use(layers);
   const s = use(stage);
   const m = use(map);
-  const [free, setFree] = useState<boolean | null>(null);
-  const is = free ?? m.dim === 3;
+  // The view itself knows from where it looks: another map or another page may have changed it.
+  const is = useSyncExternalStore(
+    (f) => (s?.drawn.add(f), () => void s?.drawn.delete(f)),
+    () => s?.free ?? m.dim === 3,
+  );
   const row = (k: keyof Layers, label: string) => <CheckRow key={k} label={label} on={l[k]} onChange={(v) => layers.set({ ...l, [k]: v })} />;
   const picture = async () => {
     try {
@@ -46,7 +48,7 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
         className={key}
         aria-label={is ? t("From above") : t("In perspective")}
         data-tip={is ? t("From above") : t("In perspective")}
-        onClick={() => (s?.setFree(!is), setFree(!is))}
+        onClick={() => s?.setFree(!is)}
       >
         {is ? <Square /> : <Box />}
       </button>
