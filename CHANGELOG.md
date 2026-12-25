@@ -43,7 +43,7 @@ do all that the JGK RRT Simulator did.
 - **Whole map** also ends going with the vehicle.
 - A press on an obstacle that lies within another one chooses the smaller of the two.
 - A double click on the button that cuts one obstacle out of others took another obstacle away as well.
-- `untangle`, `union` and `subtract` give no outline any more that touches itself in a point, which the check refuses.
+- What `union` and `subtract` give never touches itself in a point any more, which the check refuses.
 
 ## [0.1.0] - 2026-12-25
 
@@ -63,3 +63,7 @@ move.
 - All of it as commands and as an HTTP API, planners from outside, and exports as CSV, JSON, SVG, LaTeX, Markdown and
   OMPL logs.
 - The pages in English and Korean, dark and light.
+
+[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/kanggu12/rrtisan/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/kanggu12/rrtisan/releases/tag/v0.1.0

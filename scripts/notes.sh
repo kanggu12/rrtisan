@@ -8,7 +8,8 @@ version=${1#v}
 program=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
 [ "$version" = "$program" ] || { echo "the tag is $1 and Cargo.toml has $program" >&2; exit 1; }
 grep -q "^version: $version\$" CITATION.cff || { echo "CITATION.cff has another version" >&2; exit 1; }
-notes=$(awk -v v="[$version]" '/^## / { on = $2 == v; next } on' CHANGELOG.md)
+# The addresses at the end of the file belong to no section.
+notes=$(awk -v v="[$version]" '/^## / { on = $2 == v; next } /^\[[^]]*\]: / { next } on' CHANGELOG.md)
 [ -n "$notes" ] || { echo "CHANGELOG.md has no section for $version" >&2; exit 1; }
 # GitHub breaks the lines of a release where they end in the file, so a paragraph has to be one line.
 notes=$(printf '%s\n' "$notes" | awk '
