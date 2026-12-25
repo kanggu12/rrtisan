@@ -371,18 +371,46 @@ impl Kd {
 
     /// All points within `r`, in the order in which they were added.
     pub fn within(&self, p: &P4, r: f64, out: &mut Vec<u32>) {
+        self.around(p, r, out);
+        out.sort_unstable();
+    }
+
+    /// The same points in no order, for those who do not ask for one: to sort them takes longer than to find them.
+    pub fn around(&self, p: &P4, r: f64, out: &mut Vec<u32>) {
+        self.list(r, |b| b.gap2(p), p, out);
+    }
+
+    /// The same without most of those that `nearest_in_cone` would not find. Some of these can be left: only boxes that
+    /// have no other points are passed over.
+    pub fn around_in_cone(&self, p: &P4, r: f64, side: f64, fast: f64, out: &mut Vec<u32>) {
+        // A little more than the cone, for what rounding does to the times.
+        let (f2, hair) = (fast * fast * (1.0 + 1e-6), 1e-12 * p[3].abs() + 1e-300);
+        let bound = |b: &Bounds| -> f64 {
+            let most = if side > 0.0 { p[3] - b.lo[3] } else { b.hi[3] - p[3] } + hair;
+            let d = b.off(p);
+            let s2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+            if most <= 0.0 || s2 > f2 * most * most { f64::INFINITY } else { s2 + d[3] * d[3] }
+        };
+        self.list(r, bound, p, out);
+    }
+
+    #[inline(always)]
+    fn list(&self, r: f64, bound: impl Fn(&Bounds) -> f64, p: &P4, out: &mut Vec<u32>) {
         out.clear();
         let r2 = r * r;
-        self.walk(
-            r2,
-            |b| b.gap2(p),
-            |l, _| {
-                let d = l.far(p);
-                out.extend(d.iter().zip(&l.id).take(l.n).filter(|(d, _)| **d <= r2).map(|(_, &i)| i));
-                r2
-            },
-        );
-        out.sort_unstable();
+        self.walk(r2, bound, |l, _| {
+            let d = l.far(p);
+            // All sixteen are written, and only those that count are kept: no branch that could be guessed wrong.
+            let at = out.len();
+            out.resize(at + ROOM, 0);
+            let (to, mut n) = (&mut out[at..at + ROOM], 0);
+            for j in 0..l.n.min(ROOM) {
+                to[n & (ROOM - 1)] = l.id[j];
+                n += (d[j] <= r2) as usize;
+            }
+            out.truncate(at + n);
+            r2
+        });
     }
 }
 
@@ -426,6 +454,12 @@ mod tests {
                             let slow =
                                 (0..all.len() as u32).filter(|&i| cone(i)).min_by(|&a, &b| d2(&q, &all[a as usize]).total_cmp(&d2(&q, &all[b as usize])));
                             assert_eq!(kd.nearest_in_cone(&q, side, 2.0).map(|x| x.0), slow);
+                            // Every one in the cone, and none beyond the radius.
+                            let mut some = Vec::new();
+                            kd.around_in_cone(&q, 3.0, side, 2.0, &mut some);
+                            some.sort_unstable();
+                            let near = |i: &u32| d2(&q, &all[*i as usize]) <= 9.0;
+                            assert!(some.iter().all(near) && (0..all.len() as u32).filter(near).all(|i| !cone(i) || some.binary_search(&i).is_ok()));
                         }
                     }
                     let mut near = Vec::new();

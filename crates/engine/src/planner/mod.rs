@@ -615,6 +615,8 @@ pub struct Tree {
     pub news: Option<Vec<u32>>,
     /// How much of the news each node has read.
     pub read: Vec<usize>,
+    /// Room for the neighbors of a new node, kept from one to the next.
+    near: Vec<u32>,
 }
 
 impl Tree {
@@ -632,6 +634,7 @@ impl Tree {
             id: back as u8,
             news: (c.set.mutual && c.set.unlimited).then(Vec::new),
             read: Vec::new(),
+            near: Vec::new(),
         };
         t.add(c, root, NONE, 0.0);
         t

@@ -114,33 +114,51 @@ fn branch(c: &mut Ctx, t: &mut Tree, k: Kind, near: u32, to: Event) -> Option<(u
     }
 
     let r = radius(c, t);
-    let mut around = Vec::new();
-    t.kd.within(&c.point(new), r, &mut around);
+    let mut around = std::mem::take(&mut t.near);
+    t.kd.around(&c.point(new), r, &mut around);
     if let Some(tr) = &mut c.trace {
         tr.ring(new, r);
     }
-    // Candidates for the parent, cheapest first: the first free one is the best, and the rest need no check.
-    let mut from: Vec<(f64, u32)> = Vec::with_capacity(around.len() + 1);
-    let consider = |i: u32, from: &mut Vec<(f64, u32)>| {
+    // Candidates for the parent, cheapest first: the first free one is the best, and the rest need no check. The way
+    // from the nearest node is free already, so nothing that costs more than it is ever looked at.
+    let price = |i: u32| {
         let e = t.e[i as usize];
-        if t.causal(c.w, e, new) {
-            from.push((t.cost[i as usize] + t.step_cost(c.w, e, new), i));
+        t.causal(c.w, e, new).then(|| (t.cost[i as usize] + t.step_cost(c.w, e, new), i))
+    };
+    let first = |a: &(f64, u32), b: &(f64, u32)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1));
+    let sure = price(near);
+    let mut from: Vec<(f64, u32)> = Vec::new();
+    let mut consider = |i: u32| {
+        // What a node costs is known without a look at the way from it.
+        if sure.is_none_or(|s| t.cost[i as usize] <= s.0) {
+            from.extend(price(i).filter(|x| sure.is_none_or(|s| first(x, &s).is_lt())));
         }
     };
-    consider(near, &mut from);
     for &i in &around {
         let mut j = i;
         for _ in 0..=k.up {
-            consider(j, &mut from);
+            consider(j);
             j = t.parent[j as usize];
             if j == NONE {
                 break;
             }
         }
     }
-    from.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    from.dedup_by_key(|x| x.1);
-    let &(cost, parent) = from.iter().find(|&&(_, i)| i == near || t.free(c, t.e[i as usize], new))?;
+    let free = |x: &(f64, u32)| t.free(c, t.e[x.1 as usize], new);
+    // Mostly the cheapest one is free, and the others need no order.
+    let best = match from.iter().copied().min_by(first) {
+        Some(x) if free(&x) => Some(x),
+        Some(x) => {
+            from.sort_unstable_by(first);
+            from.dedup_by_key(|x| x.1);
+            from.iter().copied().filter(|y| y.1 != x.1).find(free).or(sure)
+        }
+        None => sure,
+    };
+    let Some((cost, parent)) = best else {
+        t.near = around;
+        return None;
+    };
     let id = t.add(c, new, parent, cost);
 
     // The new node, and in Quick-RRT* its ancestors, may be better parents for the neighbors.
@@ -153,10 +171,20 @@ fn branch(c: &mut Ctx, t: &mut Tree, k: Kind, near: u32, to: Event) -> Option<(u
         roots.push(j);
         j = t.parent[j as usize];
     }
-    for &i in &around {
-        if i == parent {
-            continue;
-        }
+    // Costs only fall while the neighbors are looked at, so one that has nothing to gain now has nothing to gain later.
+    // (An ancestor in Quick-RRT* could become cheaper on the way, which would need two shortcuts in one place.) Of the
+    // others there are few, and they take their turns in the order in which they were added.
+    let gains = |i: u32| {
+        let (e, most) = (t.e[i as usize], t.cost[i as usize] * (1.0 - 1e-12));
+        let better = |&q: &u32| {
+            let f = t.e[q as usize];
+            t.cost[q as usize] < most && t.causal(c.w, f, e) && t.cost[q as usize] + t.step_cost(c.w, f, e) < most
+        };
+        i != parent && roots.iter().any(better)
+    };
+    let mut some: Vec<u32> = around.iter().copied().filter(|&i| gains(i)).collect();
+    some.sort_unstable();
+    for &i in &some {
         let e = t.e[i as usize];
         for &q in &roots {
             let f = t.e[q as usize];
@@ -171,8 +199,10 @@ fn branch(c: &mut Ctx, t: &mut Tree, k: Kind, near: u32, to: Event) -> Option<(u
         }
     }
     if c.set.mutual {
+        around.sort_unstable();
         among(c, t, &around);
     }
+    t.near = around;
     Some((id, there))
 }
 
