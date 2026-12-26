@@ -19,7 +19,7 @@ desk = Image.open(root / "web/src/assets/desk-dark.webp").convert("RGB")
 k = max(WIDTH / desk.width, HEIGHT / desk.height)
 desk = desk.resize((round(desk.width * k), round(desk.height * k)), Image.LANCZOS).crop((0, 0, WIDTH, HEIGHT))
 
-for name in ["search", "map", "compare", "race", "flight", "wind"]:
+for name in ["search", "steps", "map", "compare", "race", "study", "flight", "wind"]:
     shot = Image.open(shots / f"{name}.png").convert("RGB")
     x, y = (WIDTH - shot.width) // 2, (HEIGHT - shot.height) // 2
     box = (x - 2, y - 2, x + shot.width + 1, y + shot.height + 1)
@@ -53,6 +53,21 @@ for i, name in enumerate(names):
         sheet.paste(Image.open(shots / f"paper-{i}-{d}.png").convert("RGB").resize((SIDE, SIDE), Image.LANCZOS), at)
         draw.rectangle((*at, at[0] + SIDE - 1, at[1] + SIDE - 1), outline="#3a3c3f")
 sheet.save(out / "maps-of-the-papers-dark.webp", quality=88, method=6)
+
+# Taut-RRT* at work, for docs/taut-rrt-star.md and the README: four moments of one search, each with its words over it.
+words = ["Two trees find a path", "Its corners go, one after the other", "Taut: it bends only where it touches"]
+words += ["The best of all, and where a better one could still be"]
+wide, high, edge, line = 640, 383, 24, 40
+sheet = Image.new("RGB", (2 * wide + 3 * edge, 2 * (high + line) + 2 * edge), "#0d0d0e")
+draw = ImageDraw.Draw(sheet)
+font = ImageFont.truetype(root / "web/node_modules/pretendard/dist/public/static/Pretendard-SemiBold.otf", 19)
+for i, said in enumerate(words):
+    x, y = edge + i % 2 * (wide + edge), 8 + i // 2 * (high + line + edge // 2)
+    draw.text((x, y + line - 13), str(i + 1), "#adadad", font, anchor="ls")
+    draw.text((x + 22, y + line - 13), said, "#ececee", font, anchor="ls")
+    sheet.paste(Image.open(shots / f"taut-{i}.png").convert("RGB").resize((wide, high), Image.LANCZOS), (x, y + line))
+    draw.rectangle((x, y + line, x + wide - 1, y + line + high - 1), outline="#3a3c3f")
+sheet.save(out / "taut-dark.webp", quality=90, method=6)
 
 # The moving picture, and one still of it for those who asked their system for less motion.
 frames = [Image.open(f).convert("RGB") for f in sorted(shots.glob("hero-*.png"))]

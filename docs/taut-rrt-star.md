@@ -5,6 +5,8 @@ sample happened to fall, so the path comes closer to the best one with every sam
 puts the corners where they belong. A best path is straight until it touches an obstacle, and it bends there and nowhere
 else, like a string that is pulled tight.
 
+<img alt="Four pictures of one search among 46 obstacles. First two trees join, and the path between them has many corners. Then the corners at its left are gone. Then it is straight between the places where it touches an obstacle. In the last one a shorter path goes another way, with the graph around it and the ellipse in which a better one could still be." src="assets/taut-dark.webp" width="100%">
+
 - [The name](#the-name)
 - [The law at a contact](#the-law-at-a-contact)
 - [Pulling a path tight](#pulling-a-path-tight)

@@ -1,5 +1,6 @@
 // The pictures of the README, taken from the running program: `node pictures.mjs <folder> [name ...]`.
 // scripts/pictures.py starts the program, runs this and puts the pictures into their frames.
+import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 
@@ -90,6 +91,29 @@ const shots = {
     await press(p, p.getByRole("checkbox", { name: "Search radius" }));
     await p.keyboard.press("Escape");
     await wait(p, 500);
+  },
+  // One step of a search, with what happened in it.
+  async steps(p) {
+    await map(p, "Forest");
+    await planner(p, /^Quick-RRT\*/);
+    await p.getByRole("switch", { name: "Stop at the first path" }).setChecked(false);
+    await field(p, "Samples", 1500);
+    await press(p, button(p, "Plan"));
+    await wait(p, 2500);
+    await press(p, button(p, "To the beginning"));
+    await press(p, button(p, "Next path"));
+    for (let i = 0; i < 6; i++) await press(p, button(p, "Next rewiring"));
+    await wait(p, 600);
+  },
+  // A contact of a tight path, chosen in the charts and on the map.
+  async study(p) {
+    await map(p, "Low-altitude traffic");
+    await press(p, radio(p, "Study"));
+    await field(p, "Margin", 0);
+    await press(p, button(p, "Run"));
+    await until(p, () => document.querySelector("svg[data-chart] g.group"));
+    await press(p, p.locator("svg[data-chart] g.group").nth(8));
+    await wait(p, 1500);
   },
   async map(p) {
     await press(p, radio(p, "Map"));
@@ -203,6 +227,68 @@ if (!only.length || only.includes("papers")) {
     }
   await p.context().close();
   console.log("papers ok");
+}
+
+// Taut-RRT* at work, for docs/taut-rrt-star.md: a path as a restart found it, the same one while its corners go and when it is
+// tight, and the best path of all with the region in which a better one could still be.
+if (!only.length || only.includes("taut")) {
+  const p = await open(1360, 900, 2);
+  await map(p, "Clutter");
+  await p.getByRole("switch", { name: "Stop at the first path" }).setChecked(false);
+  await field(p, "Samples", 20000);
+  // With this seed the path of the first restart is the one that is pulled tight.
+  await field(p, "Seed", 14);
+  await press(p, button(p, "Plan"));
+  await wait(p, 3000);
+  await press(p, button(p, "Layers"));
+  await press(p, p.getByRole("checkbox", { name: "Scales and readings", exact: true }));
+  await p.keyboard.press("Escape");
+  // The command tells the same search step by step: which steps are the ones to look at.
+  const told = execFileSync(new URL("../../target/release/rrtisan", import.meta.url).pathname, [
+    ..."run clutter -p taut-rrt-star --all-samples --samples 20000 --seed 14 --steps".split(" "),
+  ]);
+  const rows = String(told)
+    .trim()
+    .split("\n")
+    .map((l) => l.split(","));
+  const steps = (name) =>
+    rows
+      .filter((r) => r[rows[0].indexOf(name)])
+      .slice(1)
+      .map((r) => +r[0]);
+  const pulls = steps("tight");
+  const first = pulls.slice(0, pulls.findIndex((k, i) => pulls[i + 1] !== k + 1) + 1);
+  const at = [steps("candidate")[0], first[Math.round(first.length * 0.25)], first.at(-1), 0];
+  const go = async (k) => {
+    if (!k) return press(p, button(p, "To the end"));
+    await press(p, button(p, "To the beginning"));
+    await press(p, button(p, "Step and speed"));
+    await field(p, "Own step", k - 1);
+    await p.keyboard.press("Escape");
+    await press(p, button(p, `${(k - 1).toLocaleString("en")} steps`));
+    // The marks are those of the last press, so that one is a single step.
+    await press(p, button(p, "One step"));
+    await wait(p, 600);
+  };
+  for (const [i, k] of at.entries()) {
+    await go(k);
+    if (i === 3) {
+      await press(p, button(p, "Radii"));
+      await press(p, p.getByRole("checkbox", { name: "Where a better path can be" }));
+      await p.keyboard.press("Escape");
+      await wait(p, 600);
+    }
+    const bare = await p.addStyleTag({ content: "* { visibility: hidden } canvas { visibility: visible } html, body { background: #0d0d0e !important }" });
+    const clip = await p.evaluate(() => {
+      const [a, b] = window.stage.map.area;
+      const [x, y] = [window.stage.project([a[0], b[1], 0]), window.stage.project([b[0], a[1], 0])];
+      return { x: x[0], y: x[1], width: y[0] - x[0], height: y[1] - x[1] };
+    });
+    await p.screenshot({ path: `${out}/taut-${i}.png`, clip });
+    await bare.evaluate((e) => e.remove());
+  }
+  await p.context().close();
+  console.log("taut ok");
 }
 
 // The drawings, for pages in both themes: scripts/figures has them, each with its height.

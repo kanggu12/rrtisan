@@ -21,6 +21,7 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> |
   <a href="#what-it-does">What it does</a> |
+  <a href="#the-new-planner">The new planner</a> |
   <a href="#results">Results</a> |
   <a href="#how-it-works">How it works</a> |
   <a href="#how-it-compares">How it compares</a> |
@@ -69,24 +70,36 @@ other ways, and how to remove it.
 <td width="50%" valign="top">
 <img alt="A flat map with 46 gray obstacles, the tree of RRT* over all of it, the golden path from the start to the goal, and blue circles for the radius in which its nodes looked for neighbors." src="docs/assets/readme-search-dark.webp" width="100%"><br>
 <b>Watch the search</b><br>
-Every sample, branch and rewiring, played, paused and stepped through.
+Every sample, branch and rewiring, played as slowly as you like.
 </td>
+<td width="50%" valign="top">
+<img alt="One step of a search in a forest: a line of numbers over the bar says which sample it is, how many lines were tested and blocked, and that one node was rewired." src="docs/assets/readme-steps-dark.webp" width="100%"><br>
+<b>Go step by step</b><br>
+One sample forward or back, with what it changed in the tree.
+</td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 <img alt="The map editor with a building chosen: its corners as handles, its place and size as numbers, and the path that is planned again after each change." src="docs/assets/readme-map-dark.webp" width="100%"><br>
 <b>Draw the map</b><br>
 Obstacles with height and motion, and the path follows while you edit.
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 <img alt="Statistics of several planners over many seeds: costs as one mark per run, solved runs, and the cost over time with the middle half as a band." src="docs/assets/readme-compare-dark.webp" width="100%"><br>
 <b>Compare planners</b><br>
 Many seeds of each, as distributions, curves and who beats whom.
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 <img alt="Five planners side by side on the same map at the same moment, each with its tree and its cost, and a chart of their costs over time." src="docs/assets/readme-race-dark.webp" width="100%"><br>
 <b>Race them</b><br>
 Side by side, at the same moment or after the same number of samples.
+</td>
+<td width="50%" valign="top">
+<img alt="A golden path that touches an airship, with the contact circled on the map, and at the right a circle for each contact in which the path bends around the obstacle and both ends lie on the circle." src="docs/assets/readme-study-dark.webp" width="100%"><br>
+<b>Take the method apart</b><br>
+Eight experiments show why a path is best, and what others lose.
 </td>
 </tr>
 <tr>
@@ -105,8 +118,8 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
 
 - **Sixteen planners.** RRT, RRT-Connect, RRT\*, Quick-RRT\*, Informed RRT\*, BIT\*, ST-RRT\*, SIPP, A\*, Theta\*, the
   visibility graph and more, [each with its source](docs/planners.md).
-- **One of them is new.** [Taut-RRT\*](docs/taut-rrt-star.md) pulls a path tight until it bends only where it
-  touches an obstacle, and can prove that no path is better.
+- **One of them is new.** [Taut-RRT\*](#the-new-planner) pulls a path tight until it bends only where it touches an
+  obstacle, and can prove that no path is better.
 - **Yours too.** Any program that reads and writes JSON [takes part in a comparison](docs/api.md#a-planner-of-your-own)
   and is checked like the others.
 - **Maps to begin with.** A city, a forest, traffic and a maze, and [the ten maps of two
@@ -114,11 +127,25 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
 - **Checked twice.** Separate code measures every path against the shapes as they were drawn.
 - **Runs that repeat.** The same seed gives the same path on every system, to the last bit, unless a time limit ends
   the search.
-- **From the shell as well.** `rrtisan run city -p taut-rrt-star` plans once, `rrtisan bench city` compares all planners over
-  50 seeds, and `rrtisan wind city` flies their paths: [every command](docs/commands.md).
+- **From the shell as well.** `rrtisan run city -p taut-rrt-star` plans once, `rrtisan bench city` compares all planners
+  over 50 seeds, and `rrtisan wind city` flies their paths: [every command](docs/commands.md).
 - **Results for a paper.** Charts as SVG, tables for LaTeX, all runs as CSV or JSON, and logs for OMPL's statistics and
   Planner Arena.
 - **An [HTTP API](docs/api.md)** on your own machine, pages in English and Korean, dark and light.
+
+## The new planner
+
+<p align="center">
+  <img alt="Four pictures of one search among 46 obstacles. First two trees join, and the path between them has many corners. Then the corners at its left are gone. Then it is straight between the places where it touches an obstacle. In the last one a shorter path goes another way, with the graph around it and the ellipse in which a better one could still be." src="docs/assets/taut-dark.webp" width="100%">
+</p>
+
+RRT\* and its relatives shorten a path by connecting samples in a better way, so its corners lie where samples happened
+to fall. **Taut-RRT\*** puts them where they belong: on the edges of the obstacles, at the place and the time that cost
+least. Restarts find new ways around the obstacles, and a graph beside them forgets none. The star stands for the same
+promise as in RRT\*: with ever more samples the cost goes to that of the best path.
+
+[Its page](docs/taut-rrt-star.md) has the law behind it and the proof, and [Studies](docs/studies.md) take it apart, on
+any map that you draw.
 
 ## Results
 
@@ -134,8 +161,8 @@ action](docs/planners.md#what-they-look-for) on the others, where obstacles move
 | BIT\* | 895.8 | 2,757.5 | 487.3 | 2,464.8 |
 | Taut-RRT\* | **894.9** | **2,670.0** | **471.2** | **2,405.3** |
 
-Taut-RRT\* ends at the lowest cost with every one of the seeds. [Measuring](docs/measuring.md#results) has all
-27 maps, the other planners, the commands behind the numbers, one map on which it loses, and what the numbers do not say.
+Taut-RRT\* ends at the lowest cost with every one of the seeds. [Measuring](docs/measuring.md#results) has all 27 maps,
+the other planners, the commands behind the numbers, one map on which it loses, and what the numbers do not say.
 
 ## How it works
 
@@ -147,8 +174,8 @@ Taut-RRT\* ends at the lowest cost with every one of the seeds. [Measuring](docs
   </picture>
 </p>
 
-Every planner gets the same map, the same collision tests and the same random numbers, and its path goes through the same
-check. The search is recorded on the way, which is what the pages play back.
+Every planner gets the same map, the same collision tests and the same random numbers, and its path goes through the
+same check. The search is recorded on the way, which is what the pages play back.
 
 ### Architecture
 
@@ -162,14 +189,14 @@ check. The search is recorded on the way, which is what the pages play back.
 
 - **One engine, in Rust.** Pages, commands and API ask it the same way and get the same results. It opens no file and no
   connection, and reads no clock of its own.
-- **Exact collisions.** A line and an obstacle are tested as a whole, also while both move, and never at points along the
-  way. There is no resolution to choose, and no wall too thin to be seen.
+- **Exact collisions.** A line and an obstacle are tested as a whole, also while both move, and never at points along
+  the way. There is no resolution to choose, and no wall too thin to be seen.
 - **Threads do not change a result.** Every restart has a seed of its own, and results are taken in the order of these.
 - **It stays on your machine.** The server answers this machine only, unless you [tell it
   otherwise](docs/install.md#on-another-machine), and the program makes no connections.
 
-[Architecture](docs/architecture.md) goes deeper: how a request travels, how the world and the tests work, where the code
-is, and how to add a planner.
+[Architecture](docs/architecture.md) goes deeper: how a request travels, how the world and the tests work, where the
+code is, and how to add a planner.
 
 ## How it compares
 
@@ -188,6 +215,7 @@ is, and how to add a planner.
 - [The first hour](docs/guide.md): the pages one after the other, and all keys
 - [Planners](docs/planners.md): how each one works, where it comes from, and its settings
 - [Taut-RRT\*](docs/taut-rrt-star.md): the idea, the law at a contact, and the proof of the optimum
+- [Studies](docs/studies.md): eight experiments with it, for every map
 - [Flight](docs/flight.md): the vehicle, the wind and replanning
 - [Measuring](docs/measuring.md): what is compared and how, with results
 - [Maps](docs/maps.md): the file format, imports and random maps

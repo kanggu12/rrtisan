@@ -339,7 +339,9 @@ function Happened({ s, at, attempts }: { s: Step; at: number; attempts: [number,
   const m = use(map);
   const p = s.sample;
   const place = p ? [...p.subarray(0, m.dim), ...(changing(m) ? [p[3]!] : [])].map((x) => fixed(x, 1)).join(" ") : "";
-  const wide = 6 * (m.dim + +changing(m)) - 1;
+  // As many letters as the farthest corner of the map takes.
+  const ends = [...m.area[1].slice(0, m.dim), ...(changing(m) ? [m.duration!] : [])];
+  const wide = ends.reduce((n, x) => n + fixed(x, 1).replace(",", "").length + 1, -1);
   const path: [string, string] =
     s.tight !== null
       ? [t("Pulled tight"), num(s.tight, 6)]
@@ -359,7 +361,7 @@ function Happened({ s, at, attempts }: { s: Step; at: number; attempts: [number,
     [...path, "text-gold-ink"],
   ];
   return (
-    <dl className="order-first flex w-full flex-wrap gap-x-5 gap-y-1 border-b border-line pb-2" aria-label={t("Step {0}", int(at))}>
+    <dl className="order-first flex w-full flex-wrap gap-x-4 gap-y-1 border-b border-line pb-2" aria-label={t("Step {0}", int(at))}>
       {cells.map(([k, v, tone], i) => (
         <div key={i}>
           <dt className="text-xs whitespace-nowrap text-ink-3">{k}</dt>

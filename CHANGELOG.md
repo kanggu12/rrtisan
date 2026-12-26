@@ -6,6 +6,118 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
+The planner that is new here has a name with RRT in it, Taut-RRT\*, and a graph beside its restarts, so that it wins on
+every example. A new page takes it apart in eight experiments, every search can be gone through one step at a time, and a
+review of the whole program has brought many repairs.
+
+### Added
+
+**Studies and steps**
+
+- The page **Study**, `rrtisan study` and the operation `study`: [eight experiments](docs/studies.md) for any map. They show
+  the law at every contact of a tight path, what shortcuts, contraction and contact rewiring leave of the length, how large
+  the proof is, what one contact costs at another place or time, how far a change of course reaches, and what samples, a
+  grid of times and a small network lose.
+- [Step by step](docs/guide.md#step-by-step): one step back as well as on, by the keys `,` and `.` too, with a line that
+  says what the step did, and jumps to the next path, rewiring or new beginning. `rrtisan run --steps` prints the steps.
+- While a path is pulled tight, the playback shows how its corners go one after the other.
+- The contacts of a tight path are marked on the map, and arrows go from one to the next.
+- The example **Air corridor**, with 13 drones between houses.
+- [A comparison with OMPL](docs/measuring.md#against-other-programs) on 23 maps: the planners of both under the same
+  collision test, with the program for it in `scripts/ompl`.
+
+**Pages**
+
+- A map with height can be seen from the front and from the side, in which heights are read off the scale. The arrow keys
+  turn the view, + and - come closer and go farther, and 0 shows the whole map.
+- **Cut at** under **Layers** takes off what is above a height, so that the path, the tree and the bodies under a roof are
+  seen, can be pressed on the page **Map**, and are in saved pictures.
+- A body that is chosen is also drawn where others hide it.
+- **Keep** leaves the rows of a comparison beside the next one on the same map. A planner stands there with two settings,
+  each row under what it was set to and in a color of its own.
+- **Average** beside **Median** over the rows of a comparison: the page and the copied tables take either, and so does
+  `rrtisan bench --table` with `--spread`. The number of samples is among the measures and in the tables.
+- The result of a comparison ends with the settings that it was made with, and a copied table has them in a line below.
+- **Cut out** on a map with height leaves what is under and over the cutter: one press makes a window in a wall. The
+  operation `subtract` gives that part as `common`.
+- The note of a map, such as the paper that it comes from, stands under its name on the page **Map** and can be written
+  there.
+- A crash is told with what the vehicle hit and how fast: a body by its name, or the ground.
+- The flight in wind that is shown has its words under the table, and opens on the page **Plan** in the same wind.
+- A screen reader is told when a plan, a comparison, a race or flights are done, and what a plan has found.
+
+**Commands and API**
+
+- `rrtisan bench` compares [one planner with several settings](docs/commands.md#one-planner-with-several-settings), as in
+  `-p "rrt-star,rrt-star:gamma=390+reach=72"`.
+- After [several maps](docs/commands.md#several-maps) `rrtisan bench` says how many runs each planner solved on all of them
+  and how far it is over the best cost. `papers` and `papers-3d` stand for the ten maps of the papers.
+- `rrtisan bench --table latex` and `--table markdown` print [a table for a paper](docs/commands.md#tables-for-a-paper), and
+  `--duels` who beats whom.
+- [`rrtisan path`](docs/commands.md#path) checks a path from a file, improves it with `--post` and flies it with `--fly`.
+- [`rrtisan map free`](docs/commands.md#map) and the operation `free` tell a program of your own which lines are free, by the
+  exact test of the planners.
+- [A planner of your own](docs/api.md#a-planner-of-your-own) can tell its samples, nodes, collision checks and better paths.
+  `-p` runs it alone, and `--post` improves its path.
+- The API lists the examples and gives them (`examples`), makes tables (`table`), and sends the usual settings with
+  `planners`.
+- In a terminal a long comparison says which map and planner is done.
+
+### Changed
+
+- **Contact Rewiring is now [Taut-RRT\*](docs/taut-rrt-star.md)**, `taut-rrt-star`. The old name `contact` still works in
+  commands and requests.
+- Beside its restarts grows a graph that forgets nothing, which takes a third of the work (`--set graph=0` leaves it out).
+  After 100 ms its paths on 16 maps lie 0.1 % over the best one on average, where they were 1.6 % over it, and on the
+  spiral in 3D it no longer loses to BIT\*.
+- Pulling a path tight takes half the time, and a quarter of it on the spiral in 3D. No path is given up on the way any
+  more.
+- On still maps in 3D a flight takes what the rotors can give into account: 87 of 87 flights arrive where 80 did, and the
+  vehicle stays within 0.15 m of the path on average in place of 0.74 m.
+- `--post` repeats until nothing gets shorter, as on the pages. `--set post_mode=once` does it once, as before.
+- Compare takes the number of samples and **Stop at the first path** from the page **Plan**, as it does all other settings;
+  it had 2000 samples of its own and the switch the other way round, "Use all samples".
+- In the list of maps a press on the name of a paper's map opens it, letters go to a name and the arrows to its map in 3D.
+  The open map is marked, the examples tell whether they are flat, and that the list goes on below is seen.
+- The right button moves a view in perspective, as it does one from above; it turned it before, as the left one does. On
+  **Map**, where the left button is a tool, the right one turns, and moves with Shift.
+- The heights of the next obstacle are in meters, as in the pane of a body. They were percent of the height of the map.
+- The line under **Plan while editing** says what its number is: meters, or the action where obstacles move.
+- For a vehicle without a size, such as the robot of the papers, a flight says nothing of touching.
+- The CSV of the pages has the name of the map in front, and their JSON the names of `rrtisan bench --json`.
+- `rrtisan fly` and `rrtisan wind` print the names of the planners, as `bench` does. Their CSV keeps the short ones.
+
+### Fixed
+
+- A path in 3D could lead so low that half of the vehicle was under the ground, and it broke there in calm air. The middle
+  stays above the ground by the radius and the margin now, unless the start or the goal is lower.
+- With a limit of time the search used all of it, and the proof after it had none. It gets half now.
+- A vehicle without a size could pass through a point in which several bodies meet.
+- An obstacle that is put in on another map lies in the same place there; it moved 2 % to the right and down. If the map
+  has no time, or no height for a body made of points, a message says what was left out.
+- Compare showed two medians of the same runs side by side, one of the solved runs and one of all. Where not every run has
+  a path, each says which it is.
+- "Who beats whom" gave points for seeds on which neither planner has a path. A planner that never found one beat others.
+- With nine and more planners the numbers of "Who beats whom" ran into each other on a phone.
+- Cost over time is not drawn where every run stops at its first path: the median fell only as more runs had one.
+- The wheel comes closer to the wall or the roof under the pointer. It went for the ground behind it, and through the
+  building.
+- A proof that gives up or is stopped says so in the result, and while it runs the button says that it is proving.
+- A map whose obstacles are let move begins with enough time for the path that it has.
+- A message about a fault stood half under the head of the page.
+- On a phone the cost of a run that is held in a comparison was cut off.
+- The settings in a CSV are those that the planner of the row looks at, so `--set` takes them again. For a planner of your
+  own they are the limits that it was given; they were missing.
+- A run without a path has no length in the CSV; it had a length of 0. What a planner of your own does not tell of its
+  search is empty and no longer 0.
+- A wrong path of a planner of your own is counted as wrong and ends the command with 1, also if it has no times where
+  obstacles move.
+- `rrtisan bench` without `-p` refuses options that change nothing, as it does with `-p`.
+- `rrtisan planners` says which ones work only where obstacles move.
+- If a planner of your own prints something that is no answer, the message shows how that begins.
+- Corners that stood twice are gone from three of the example maps.
+- The example in [the API](docs/api.md#requests) says what it really prints.
+
 ## [0.4.0] - 2026-12-26
 
 The maps of two papers are among the examples, each of them flat as it was published and in 3D as a place built on the
