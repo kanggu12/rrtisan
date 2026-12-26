@@ -365,6 +365,45 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await end();
 }
 
+// ---- one planner with two settings, side by side
+{
+  const { p, go, file, end } = await visit({ compare: JSON.stringify({ list: ["rrt-star", "rrt-connect"], seeds: 5, first: 1 }) });
+  const result = p.getByRole("region", { name: "Result" });
+  const lists = () => result.getByRole("listbox").evaluateAll((all) => all.map((x) => x.getAttribute("aria-label").replace(/:.*/, "")));
+  const run = async (step) => {
+    await go("Plan");
+    await p.getByLabel("Step length", { exact: true }).fill(String(step));
+    await p.keyboard.press("Tab");
+    await go("Compare");
+    await p.getByRole("button", { name: "Compare", exact: true }).click();
+    await p.waitForFunction(() => [...document.querySelectorAll('[role="listbox"]')].every((x) => x.querySelectorAll('[role="option"]').length === 5));
+    await p.getByRole("button", { name: "Compare", exact: true }).waitFor();
+  };
+  const keep = p.getByRole("button", { name: "Keep", exact: true });
+  await p.getByRole("button", { name: "Maps" }).click();
+  await p.getByRole("button", { name: "Clutter 2D", exact: true }).click();
+  await p.waitForFunction(() => window.stage.map.name === "Clutter");
+  await run(10);
+  await keep.click();
+  await result.getByRole("button", { name: "Remove RRT-Connect" }).click();
+  await run(30);
+  const two = ["RRT-Connect", "RRT*, step length 10", "RRT*, step length 30"];
+  is("a kept row stands beside the next one, each under its setting", String(await lists()) === String(two), await lists());
+  const tints = await result.locator(".pane-body").evaluate((x) => [...x.querySelectorAll('[role="option"] path')].map((y) => y.getAttribute("stroke")));
+  is("and each has a color of its own", new Set(tints).size === 3, [...new Set(tints)]);
+  await p.getByRole("button", { name: "Save", exact: true }).click();
+  const [, table] = await file(() => p.getByRole("button", { name: "All runs as CSV" }).click());
+  is(
+    "a file has the runs of both",
+    (table.match(/rrt-star,.*step=10\b/g) ?? []).length === 5 && (table.match(/rrt-star,.*step=30\b/g) ?? []).length === 5,
+    table,
+  );
+  await keep.click();
+  await run(30);
+  is("the same once more takes the place of its row", String(await lists()) === String(two), await lists());
+  await end();
+}
+
 // ---- a narrow window
 {
   const { p, end } = await visit({}, { width: 390, height: 844 });

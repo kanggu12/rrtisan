@@ -48,7 +48,7 @@ export const bar = cell<"search" | "flight">("search");
 // How many moments one step of the time bar has just gone.
 export const stride = cell(1);
 // The run of the comparison under the pointer.
-export const singled = cell<{ planner: string; seed: number } | null>(null);
+export const singled = cell<{ key: string; seed: number } | null>(null);
 
 const END = 1e8;
 
@@ -225,10 +225,10 @@ export function Canvas() {
         const [over, one] = [singled.get(), singled.get() ?? pinned.get()];
         const rows = alike(compared.get(), map.get()) ? tables.get() : [];
         // The planner that is pointed at is alone on the map; a run that is held lies on the paths of all.
-        const of = over ? rows.filter((r) => r.planner === over.planner) : rows;
+        const of = over ? rows.filter((r) => r.key === over.key) : rows;
         const list = of.flatMap((r) => r.runs).filter((r) => r.path.length);
         const best = one
-          ? list.find((r) => r.settings.planner === one.planner && r.settings.seed === one.seed)
+          ? rows.find((r) => r.key === one.key)?.runs.find((r) => r.settings.seed === one.seed)
           : list.reduce<(typeof list)[number] | null>((a, b) => (!a || b.cost! < a.cost! ? b : a), null);
         s.setTrace(null);
         s.setMany(list.map((r) => r.path));

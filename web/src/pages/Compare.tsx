@@ -1,5 +1,5 @@
 // Several planners over the same seeds: how good, how fast, how reliable, and who beats whom.
-import { Download, Play, Square, X } from "lucide-react";
+import { Download, Pin, Play, Square, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ask } from "../engine/client";
 import type { Map, Run } from "../engine/types";
@@ -23,6 +23,7 @@ import {
   early,
   endCompare,
   face,
+  lookOf,
   map,
   order,
   pinned,
@@ -42,7 +43,7 @@ import { singled } from "../view/Canvas";
 import { full, int, meters, ms, num, t } from "../words";
 import { Race } from "./Race";
 import { no } from "./Settings";
-import { Held, Hurdle, Row, Shared, csv, headOf, madeAll, openRun, useHurdle } from "./shared";
+import { Held, Hurdle, Row, Shared, apartBy, csv, headOf, madeAll, openRun, told, useHurdle } from "./shared";
 import { View } from "./View";
 
 const n5 = (x: number) => full(x, 5);
@@ -163,7 +164,7 @@ function Setup() {
             type="button"
             className="btn btn-main w-full"
             disabled={!some || !st?.ok || !!hurdle}
-            onClick={() => (reveal(racing ? "map" : "right"), void (racing ? race() : compare()))}
+            onClick={() => (reveal(racing ? "map" : "right"), void (racing ? race() : compare(alikeMade)))}
           >
             <Play />
             {racing ? t("Race") : t("Compare")}
@@ -173,6 +174,9 @@ function Setup() {
     </section>
   );
 }
+
+// Whether two runs of a planner were told the same.
+const alikeMade = (a: Run, b: Run) => told(a.settings) === told(b.settings);
 
 // ---- what came out
 
@@ -186,19 +190,36 @@ function Report({ rows }: { rows: Table[] }) {
   use(slots);
   const [what, setWhat] = useState("cost");
   const [x, setX] = useState<"ms" | "samples">("ms");
-  const on = use(singled)?.planner ?? null;
+  const on = use(singled)?.key ?? null;
   const held = use(pinned);
-  const setOn = (k: string | null) => singled.set(k ? { planner: k, seed: best(rows.find((r) => r.planner === k)?.runs ?? [])?.settings.seed ?? -1 } : null);
-  const name = (id: string) => list.find((p) => p.id === id)?.name ?? id;
+  const busy = use(comparing) !== null;
+  const setOn = (k: string | null) => singled.set(k ? { key: k, seed: best(rows.find((r) => r.key === k)?.runs ?? [])?.settings.seed ?? -1 } : null);
+  const uses = (id: string) => list.find((p) => p.id === id)?.uses ?? [];
+  // A planner that is there more than once has its settings behind its name.
+  const subs = Object.fromEntries(
+    [...new Set(rows.map((r) => r.planner))].flatMap((id) => {
+      const all = rows.filter((r) => r.planner === id && r.runs.length);
+      const words = apartBy(
+        all.map((r) => r.runs[0]!),
+        uses(id),
+        m,
+      );
+      return all.map((r, i) => [r.key, words[i]!]);
+    }),
+  );
+  const alone = (r: Table) => list.find((p) => p.id === r.planner)?.name ?? r.planner;
+  const name = (r: Table) => [alone(r), subs[r.key]].filter(Boolean).join(", ");
+  const keep = rows.every((r) => r.kept);
   const measures = measuresOf(m);
   const by = measures.find((q) => q.id === what && (what !== "arrival" || changing(m))) ?? measures[0]!;
   const cost: Axis = changing(m) ? { label: t("action") } : { label: t("length"), unit: meters(m) };
   const some = rows.filter((r) => r.runs.length);
-  const place = (r: Run) => ({ planner: r.settings.planner, seed: r.settings.seed });
+  const place = (r: Run) => ({ key: rows.find((q) => q.runs.includes(r))!.key, seed: r.settings.seed });
   const peek = (r: Run) => singled.set(place(r));
   // The same one once more lets it go.
-  const pick = (r: Run) => pinned.set(held && held.planner === r.settings.planner && held.seed === r.settings.seed ? null : place(r));
-  const run = held && rows.find((r) => r.planner === held.planner)?.runs.find((r) => r.settings.seed === held.seed);
+  const pick = (r: Run) => pinned.set(held && held.key === place(r).key && held.seed === r.settings.seed ? null : place(r));
+  const row = held && rows.find((r) => r.key === held.key);
+  const run = row && row.runs.find((r) => r.settings.seed === held.seed);
   const line = (() => {
     const c = spread(
       rows.flatMap((r) => r.runs),
@@ -218,14 +239,14 @@ function Report({ rows }: { rows: Table[] }) {
             p.map((q) => q[k]).sort((a, b) => a - b),
             0.5,
           );
-        return { key: r.planner, name: name(r.planner), ...face(r.planner), p, mid: p.length ? ([mid("x"), mid("y")] as [number, number]) : undefined };
+        return { key: r.key, name: name(r), ...lookOf(r), p, mid: p.length ? ([mid("x"), mid("y")] as [number, number]) : undefined };
       }),
     [rows, list, held],
   );
-  const curves = useMemo(() => some.map((r) => progress(r, name(r.planner), x)).filter((c) => c.p.length), [rows, list, x]);
-  const share = useMemo(() => some.map((r) => solved(r, name(r.planner), x)), [rows, list, x]);
+  const curves = useMemo(() => some.map((r) => progress(r, name(r), x)).filter((c) => c.p.length), [rows, list, x]);
+  const share = useMemo(() => some.map((r) => solved(r, name(r), x)), [rows, list, x]);
   const axis: Axis = x === "ms" ? { label: t("planning time"), unit: "ms", log: true } : { label: t("samples"), log: true };
-  const keys = some.map((r) => ({ key: r.planner, name: name(r.planner), ...face(r.planner) }));
+  const keys = some.map((r) => ({ key: r.key, name: name(r), ...lookOf(r) }));
   // With first paths only nothing falls but the share of runs without one, and that has a chart of its own.
   const better = some.some((r) => r.runs.some((q) => q.gains.length > 1));
   const all = some.every((r) => r.runs.every((q) => q.cost !== null));
@@ -246,16 +267,37 @@ function Report({ rows }: { rows: Table[] }) {
   const made: [string, string][] = [
     ...(seeds.length ? [[t("Seed"), least(seeds) < most(seeds) ? `${least(seeds)}–${most(seeds)}` : String(seeds[0])] as [string, string]] : []),
     ...madeAll(
-      some.map((r) => ({ name: name(r.planner), run: r.runs[0]!, uses: list.find((p) => p.id === r.planner)?.uses ?? [] })),
+      some.map((r) => ({ name: alone(r), run: r.runs[0]!, uses: uses(r.planner) })),
       m,
     ),
   ];
-  const table: Line<Run>[] = rows.map((r) => ({ key: r.planner, name: name(r.planner), ...face(r.planner), runs: r.runs, of: r.of }));
+  const table: Line<Run>[] = rows.map((r) => ({
+    key: r.key,
+    name: alone(r),
+    sub: subs[r.key],
+    ...lookOf(r),
+    runs: r.runs,
+    of: r.of,
+    drop: r.kept ? () => tables.set(rows.filter((q) => q !== r)) : undefined,
+  }));
   return (
     <About value={m.name || ""}>
       <section className="pane" aria-label={t("Result")}>
         <div className="pane-head">
           <h2 className="flex-1 truncate">{headOf(was, now)}</h2>
+          {!stale && (
+            <button
+              type="button"
+              className="btn"
+              aria-pressed={keep}
+              disabled={busy}
+              data-tip={t("Leaves these rows beside the next comparison")}
+              onClick={() => tables.set(rows.map((r) => ({ ...r, kept: !keep })))}
+            >
+              <Pin />
+              {t("Keep")}
+            </button>
+          )}
           <Exports rows={some} name={name} file={m.name || "comparison"} made={made.map(([k, v]) => `${k}: ${v}`).join("; ")} />
           <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Remove the result")} data-tip={t("Remove the result")} onClick={dropCompare}>
             <X />
@@ -271,7 +313,7 @@ function Report({ rows }: { rows: Table[] }) {
             onKey={setOn}
             peek={peek}
             pick={pick}
-            held={held && { key: held.planner, seed: held.seed }}
+            held={held}
             head={
               <Select
                 label={t("Measure")}
@@ -285,7 +327,7 @@ function Report({ rows }: { rows: Table[] }) {
           />
           {run && (
             <Held
-              name={name(run.settings.planner)}
+              name={name(row)}
               seed={run.settings.seed}
               said={run.cost === null ? t("no path") : num(run.cost, 6)}
               onOpen={stale ? undefined : () => openRun(run.settings)}
@@ -308,7 +350,7 @@ function Report({ rows }: { rows: Table[] }) {
                 ay={cost}
                 on={on}
                 onKey={(k) => k !== on && setOn(k)}
-                held={held && { key: held.planner, say: `#${held.seed}` }}
+                held={held && { key: held.key, say: `#${held.seed}` }}
               />
             </Figure>
             {better && (
@@ -346,9 +388,9 @@ function Report({ rows }: { rows: Table[] }) {
               <div className={some.length > 8 ? "@[640px]:col-span-2" : ""}>
                 <Duels
                   rows={some.map((r) => ({
-                    key: r.planner,
-                    name: name(r.planner),
-                    ...face(r.planner),
+                    key: r.key,
+                    name: name(r),
+                    ...lookOf(r),
                     // Without a seed there is one run, and it stands for all of them.
                     once: !usesSeed(r.planner),
                     seen: r.runs.map((x) => ({ seed: x.settings.seed, cost: x.verdict.ok ? x.cost : null })),
@@ -379,7 +421,7 @@ function progress(r: Table, name: string, x: "ms" | "samples"): Curve {
   const g = r.runs.map((q) => q.gains.map((k) => [Math.max(x === "ms" ? 1e-3 : 1, k[x]), k.cost] as const));
   const end = Math.max(most(r.runs.map((q) => (x === "ms" ? q.counts.plan_ms : q.counts.samples))), 1e-3);
   const from = least(g.flatMap((k) => (k[0] ? [k[0][0]] : [])));
-  const out: Curve = { key: r.planner, name, ...face(r.planner), p: [], band: [], step: true };
+  const out: Curve = { key: r.key, name, ...lookOf(r), p: [], band: [], step: true };
   if (!Number.isFinite(from)) return out;
   const n = 140;
   // How many of its paths each run has had, and what the last of them costs. Moments only go forward, so nothing is read twice.
@@ -403,13 +445,13 @@ function progress(r: Table, name: string, x: "ms" | "samples"): Curve {
 
 function solved(r: Table, name: string, x: "ms" | "samples"): Curve {
   const v = r.runs.flatMap((q) => (q.gains[0] ? [Math.max(x === "ms" ? 1e-3 : 1, q.gains[0][x])] : [])).sort((a, b) => a - b);
-  return { key: r.planner, name, ...face(r.planner), step: true, p: v.map((a, i) => [a, ((i + 1) / r.runs.length) * 100]) };
+  return { key: r.key, name, ...lookOf(r), step: true, p: v.map((a, i) => [a, ((i + 1) / r.runs.length) * 100]) };
 }
 
 // What the engine counts of the runs, for each planner under its name.
-const lines = (rows: Table[], name: (id: string) => string) =>
+const lines = (rows: Table[], name: (r: Table) => string) =>
   rows.map((r) => [
-    name(r.planner),
+    name(r),
     r.runs.map(({ verdict: v, counts: c, cost, path, gains }) => ({
       ok: v.ok,
       cost,
@@ -427,7 +469,7 @@ const lines = (rows: Table[], name: (id: string) => string) =>
   ]);
 
 // The runs as a benchmark log of OMPL, which its own statistics and Planner Arena read.
-async function omplLog(rows: Table[], name: (id: string) => string, file: string) {
+async function omplLog(rows: Table[], name: (r: Table) => string, file: string) {
   const now = new Date();
   const two = (x: number) => String(x).padStart(2, "0");
   const m = compared.get()!;
@@ -443,7 +485,7 @@ async function omplLog(rows: Table[], name: (id: string) => string, file: string
   save(`${file}.log`, text, "text/plain");
 }
 
-function Exports({ rows, name, file, made }: { rows: Table[]; name: (id: string) => string; file: string; made: string }) {
+function Exports({ rows, name, file, made }: { rows: Table[]; name: (r: Table) => string; file: string; made: string }) {
   const of = use(compared)!;
   // What the runs have in common, and a table of it, as `rrtisan bench` counts and writes them.
   type Counted = { text: string; maps: { rows: object[]; duels: (number | null)[][] }[] };
@@ -458,8 +500,8 @@ function Exports({ rows, name, file, made }: { rows: Table[]; name: (id: string)
   // In the form of `rrtisan bench --json`.
   const json = async () => {
     const [m] = (await table("markdown")).maps;
-    const all = rows.map((r, i) => ({ ...m!.rows[i], map: of.name ?? "", planner: r.planner, name: name(r.planner), all: r.runs }));
-    const duels = [{ map: of.name ?? "", names: rows.map((r) => name(r.planner)), share: m!.duels }];
+    const all = rows.map((r, i) => ({ ...m!.rows[i], map: of.name ?? "", planner: r.planner, name: name(r), all: r.runs }));
+    const duels = [{ map: of.name ?? "", names: rows.map(name), share: m!.duels }];
     save(`${file}.json`, JSON.stringify({ version, rows: all, duels }, null, 1), "application/json");
   };
   return (

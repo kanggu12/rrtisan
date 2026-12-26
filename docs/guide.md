@@ -139,6 +139,10 @@ the row of its planner, so you see the spread as well as the median.
 | Who beats whom | On how many of the same seeds one is better than the other |
 
 - Press on a run to see it on the map. A trial that was stopped keeps what is done and says how much that is.
+- **Keep** leaves the rows where they are, beside the next comparison on the same map. Change a setting on the page **Plan**
+  in between, and a planner stands there with both, each row under what it was set to.
+- **Median** and **Average** stand over the rows. Where some runs found no path, the cost is that of the solved ones, and the
+  head says so.
 - Beyond six planners the lines differ by their style as well as by their color, and the last table numbers them.
 - **Save** has all runs as CSV or JSON, a log for Planner Arena, and the table for LaTeX or Markdown. The arrow at a
   chart saves it as SVG, on white and without the glass.

@@ -1,4 +1,5 @@
 // Tables of runs as pictures: every row a planner, every mark a run.
+import { X } from "lucide-react";
 import { useContext, useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { kept, use } from "../cell";
 import { average, duel, labels, least, most, quantile, ticks, type Seen } from "../stats";
@@ -18,7 +19,8 @@ export type Measure<T> = {
   more?: boolean;
   say: (x: number) => string;
 };
-export type Line<T> = { key: string; name: string; color: string; style?: number; runs: T[]; of: number };
+// `sub` stands small below the name, and `drop` takes the line away.
+export type Line<T> = { key: string; name: string; sub?: string; color: string; style?: number; runs: T[]; of: number; drop?: () => void };
 
 export const spread = <T,>(rows: T[], m: Measure<T>) => rows.flatMap((r) => (m.of(r) === null ? [] : [m.of(r)!])).sort((a, b) => a - b);
 
@@ -139,7 +141,24 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
           >
             <span className="flex min-w-0 items-center gap-2">
               <Swatch color={r.color} style={r.style} />
-              <span className="truncate">{r.name}</span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className={`truncate ${r.sub ? "leading-4" : ""}`}>{r.name}</span>
+                {r.sub && (
+                  <span className="truncate text-[11px] leading-3 text-ink-3" data-tip={r.sub}>
+                    {r.sub}
+                  </span>
+                )}
+              </span>
+              {r.drop && !paper && (
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-icon !size-6 flex-none"
+                  aria-label={t("Remove {0}", [r.name, r.sub].filter(Boolean).join(", "))}
+                  onClick={r.drop}
+                >
+                  <X className="!size-3" />
+                </button>
+              )}
             </span>
             <div ref={i ? undefined : box} className={`h-[30px] ${strip}`}>
               <svg
@@ -147,7 +166,7 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
                 height="30"
                 className="block"
                 role="listbox"
-                aria-label={v.length ? `${r.name}: ${by.say(m!)}` : r.name}
+                aria-label={[r.name, r.sub].filter(Boolean).join(", ") + (v.length ? `: ${by.say(m!)}` : "")}
                 tabIndex={paper || !v.length ? undefined : 0}
                 onKeyDown={(e) => step(r, e)}
               >
@@ -278,13 +297,19 @@ export function Duels({ rows, on }: { rows: Side[]; on: string | null }) {
 function Field({ rows, on: lit }: { rows: Side[]; on: string | null }) {
   const on = useContext(Paper) ? null : lit;
   const ink = useInk();
+  const [box, w] = useWidth();
   const many = rows.length > 9;
+  // The names have the room that they need, and the cells share what is left. Where that is too little for three digits, the
+  // names give way, and at last the color alone tells.
+  const wide = (names: number) => (w - names) / rows.length - 2;
+  const names = wide(many ? 150 : 176) < 22 ? 84 : many ? 150 : 176;
+  const digits = wide(names) >= 20;
   return (
     <>
       <div
-        className={`grid gap-[2px] ${many ? "text-[11px]" : "text-xs"}`}
-        // The names have the room that they need, and the cells share what is left.
-        style={{ gridTemplateColumns: `minmax(${many ? 150 : 176}px,1fr) repeat(${rows.length}, minmax(0,40px))` }}
+        ref={box}
+        className={`grid gap-[2px] ${many || names < 150 ? "text-[11px]" : "text-xs"}`}
+        style={{ gridTemplateColumns: `minmax(${names}px,1fr) repeat(${rows.length}, minmax(0,40px))` }}
       >
         <span />
         {/* Names have no room over the columns. The numbers are those of the rows. */}
@@ -299,7 +324,9 @@ function Field({ rows, on: lit }: { rows: Side[]; on: string | null }) {
             <span className="flex h-7 min-w-0 items-center gap-1.5 pr-2" style={{ opacity: on && on !== a.key ? 0.45 : 1 }}>
               <span className={`${rows.length > 9 ? "w-3.5" : "w-2"} flex-none text-right text-ink-3 tabular-nums`}>{i + 1}</span>
               <Swatch color={a.color} style={a.style} />
-              <span className="truncate">{a.name}</span>
+              <span className="truncate" data-tip={names < 150 ? a.name : undefined}>
+                {a.name}
+              </span>
             </span>
             {rows.map((b) => {
               const v = a === b ? null : duel(a.seen, b.seen, { a: a.once, b: b.once });
@@ -317,7 +344,7 @@ function Field({ rows, on: lit }: { rows: Side[]; on: string | null }) {
                   }}
                   data-tip={v === null ? undefined : t("{0} beats {1} on {2} % of the seeds", a.name, b.name, fixed(v * 100, 0))}
                 >
-                  {v === null ? (a === b ? "" : "–") : fixed(v * 100, 0)}
+                  {v === null ? (a === b ? "" : "–") : digits && fixed(v * 100, 0)}
                 </span>
               );
             })}

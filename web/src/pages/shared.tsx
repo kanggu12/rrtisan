@@ -253,16 +253,30 @@ export function madeWith(r: Run, uses: string[], m: Map): [string, string][] {
 }
 
 // What the rows of a comparison were made with. A setting that they have in common stands there once; where they differ
-// the names say whose it is.
+// the names say whose it is. A planner that is there more than once has all its values together.
 export function madeAll(rows: { name: string; run: Run; uses: string[] }[], m: Map): [string, string][] {
   const by: Record<string, Record<string, string[]>> = {};
   for (const { name, run, uses } of rows)
     // Each row has many seeds.
-    for (const [k, v] of madeWith(run, uses, m)) if (k !== t("Seed")) ((by[k] ??= {})[v] ??= []).push(name);
-  return Object.entries(by).flatMap(([k, vs]) => {
-    const all = Object.entries(vs);
-    return all.map(([v, names]) => [all.length > 1 ? `${k}, ${names.join(", ")}` : k, v] as [string, string]);
+    for (const [k, v] of madeWith(run, uses, m)) if (k !== t("Seed")) ((by[k] ??= {})[name] ??= []).push(v);
+  return Object.entries(by).flatMap(([k, of]) => {
+    const all: Record<string, string[]> = {};
+    for (const [name, v] of Object.entries(of)) (all[[...new Set(v)].join(" / ")] ??= []).push(name);
+    return Object.entries(all).map(([v, names]) => [names.length < Object.keys(of).length ? `${k}, ${names.join(", ")}` : k, v] as [string, string]);
   });
+}
+
+// What tells runs of one planner apart: the settings that were set in other ways, as few words for each run. What only
+// follows from them, such as a radius from the length of a step, is not among them.
+export function apartBy(runs: Run[], uses: string[], m: Map): string[] {
+  const set = uses.filter((k) => k !== "seed" && runs.some((r) => r.settings[k as keyof Settings] !== runs[0]!.settings[k as keyof Settings]));
+  const all = runs.map((r) => madeWith(r, set, m).map(([k, v]) => (v === t("yes") ? k : `${k} ${v}`)));
+  return all.map((mine) =>
+    mine
+      .filter((x) => !all.every((o) => o.includes(x)))
+      .map((x) => x[0]!.toLowerCase() + x.slice(1))
+      .join(", "),
+  );
 }
 
 // What became of a proof that was asked for and has no result; empty if it has one, or if none was asked for.
