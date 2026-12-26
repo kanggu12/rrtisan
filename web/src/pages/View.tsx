@@ -33,7 +33,8 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
   };
   const key = "btn btn-quiet btn-icon";
   // Beside the tools for drawing the words need more room than alone.
-  const roomy = use(mode) === "map" ? "@max-[740px]:hidden" : "@max-[330px]:hidden";
+  const page = use(mode);
+  const roomy = page === "map" ? "@max-[740px]:hidden" : "@max-[330px]:hidden";
   return (
     <div className="pane !flex-row p-1" role="toolbar" aria-label={t("View")}>
       <Drop
@@ -54,6 +55,7 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
             {trace && row("samples", t("All samples"))}
             {trace && row("checks", t("Collision checks"))}
             {trace && row("tries", t("Paths on the way"))}
+            {(trace || page === "study") && row("touches", t("Contacts of a tight path"))}
             {(m.duration ?? 0) > 0 && row("motion", t("Paths of moving obstacles"))}
             {!race && row("scales", t("Scales and readings"))}
             {m.dim === 3 && <Cut />}

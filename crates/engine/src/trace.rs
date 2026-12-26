@@ -71,9 +71,10 @@ impl Trace {
         }
     }
 
-    /// Ends the branches that are still alive when a planner starts over. The graph beside it stays.
+    /// Ends the branches that are still alive when a planner starts over: they go with its next step, so that the last one
+    /// before still has its tree. The graph beside it stays.
     pub fn clear(&mut self) {
-        let now = self.now as f32;
+        let now = self.now as f32 + 1.0;
         self.life.chunks_mut(3).filter(|l| l[1] == EVER && l[2] != GRAPH as f32).for_each(|l| l[1] = now);
     }
 
@@ -113,5 +114,121 @@ impl Trace {
 
     pub fn path(&mut self, p: &[Event], cost: f64, kind: u32) {
         self.paths.push(PathAt { at: self.now, cost, kind, p: p.to_vec() });
+    }
+}
+
+/// What one step of a search did.
+#[derive(Default, Clone)]
+pub struct Step {
+    /// The points that were drawn; planners that work in batches draw many.
+    pub samples: Vec<[f32; 4]>,
+    /// Lines that were tested, and how many of them met an obstacle.
+    pub tested: u32,
+    pub blocked: u32,
+    /// Branches to new nodes, those that a node got in place of another one, and those that went for good.
+    pub grown: u32,
+    pub rewired: u32,
+    pub gone: u32,
+    /// The planner started over: the tree of the step before is gone.
+    pub again: bool,
+    /// Costs of a new best path, of a path to choose from, and of one that is being pulled tight.
+    pub best: Option<f64>,
+    pub candidate: Option<f64>,
+    pub tight: Option<f64>,
+}
+
+impl Trace {
+    /// The search told step by step, from the state before the first one on.
+    pub fn steps(&self) -> Vec<Step> {
+        let n = self.now as usize + 1;
+        let mut out = vec![Step::default(); n];
+        // A record can end in the step after the last one, which nobody sees.
+        let at = |t: f32| (t < n as f32).then_some(t as usize);
+        for (p, &t) in self.samples.chunks(4).zip(&self.sampled) {
+            if let Some(k) = at(t) {
+                out[k].samples.push([p[0], p[1], p[2], p[3]]);
+            }
+        }
+        for c in self.checked.borrow().chunks(2) {
+            if let Some(k) = at(c[0]) {
+                out[k].tested += 1;
+                out[k].blocked += (c[1] == 0.0) as u32;
+            }
+        }
+        // Where the new branches of each step end: a branch that goes from such a node has been replaced.
+        let end = |i: usize| -> [u32; 4] { std::array::from_fn(|k| self.ends[i * 8 + 4 + k].to_bits()) };
+        let mut new: std::collections::HashSet<(usize, [u32; 4])> = Default::default();
+        let (mut born, mut died) = (vec![0u32; n], vec![0u32; n]);
+        for (i, l) in self.life.chunks(3).enumerate() {
+            let Some(k) = at(l[0]) else { continue };
+            out[k].grown += 1;
+            new.insert((k, end(i)));
+            born[k] += (l[2] != GRAPH as f32) as u32;
+        }
+        for (i, l) in self.life.chunks(3).enumerate() {
+            let Some(k) = at(l[1]) else { continue };
+            died[k] += (l[2] != GRAPH as f32) as u32;
+            if new.contains(&(k, end(i))) {
+                out[k].rewired += 1;
+                out[k].grown -= 1;
+            } else {
+                out[k].gone += 1;
+            }
+        }
+        let mut alive = 0;
+        for k in 0..n {
+            // All that there was before this step is gone, and not because it hangs elsewhere now.
+            out[k].again = died[k] > 0 && died[k] == alive && out[k].gone > 0;
+            alive = alive + born[k] - died[k];
+        }
+        for p in &self.paths {
+            let s = &mut out[p.at as usize];
+            match p.kind {
+                BEST => s.best = Some(p.cost),
+                CANDIDATE => s.candidate = Some(p.cost),
+                _ => s.tight = Some(p.cost),
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::math::{ev, v3};
+
+    fn e(x: f64) -> Event {
+        ev(v3(x, 0.0, 0.0), 0.0)
+    }
+
+    #[test]
+    fn a_search_is_told_step_by_step() {
+        let mut t = Trace::default();
+        // Two branches, the second in a step that also tests a line that is blocked.
+        t.now = 1;
+        t.sample(e(1.0));
+        let a = t.link(e(0.0), e(1.0), 0);
+        t.now = 2;
+        t.sample(e(2.0));
+        t.check(e(1.0), e(2.0), false);
+        t.check(e(0.0), e(2.0), true);
+        t.link(e(0.0), e(2.0), 0);
+        // The first node gets another parent.
+        t.now = 3;
+        t.cut(a);
+        t.link(e(2.0), e(1.0), 0);
+        t.path(&[e(0.0), e(1.0)], 5.0, BEST);
+        // It starts over, beside a graph that stays.
+        t.link(e(0.0), e(7.0), GRAPH);
+        t.clear();
+        t.now = 4;
+        t.link(e(0.0), e(4.0), 0);
+        let s = t.steps();
+        assert_eq!(s.len(), 5);
+        assert_eq!((s[1].samples.len(), s[1].grown, s[1].rewired, s[1].again), (1, 1, 0, false));
+        assert_eq!((s[2].tested, s[2].blocked, s[2].grown), (2, 1, 1));
+        assert_eq!((s[3].grown, s[3].rewired, s[3].gone, s[3].best), (1, 1, 0, Some(5.0)));
+        assert_eq!((s[4].grown, s[4].gone, s[4].again), (1, 2, true));
     }
 }

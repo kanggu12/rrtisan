@@ -1,5 +1,5 @@
 // The two time bars: how the search went, sample by sample, and the way of the vehicle, second by second.
-import { ChevronDown, Flag, Pause, Play, SkipBack, SkipForward, Video, Wind as Air } from "lucide-react";
+import { ChevronDown, Flag, GitFork, Pause, Play, RotateCw, SkipBack, SkipForward, Video, Wind as Air } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Dial, Drop, NumberField, Segments } from "../parts/controls";
 import { useWidth } from "../parts/Chart";
@@ -9,6 +9,7 @@ import type { Flight } from "../engine/types";
 import { bar, known, stage, stride } from "../view/Canvas";
 import { step as graduation } from "../view/scales";
 import { least, most } from "../stats";
+import { type Events, type Step, stepsOf } from "../steps";
 import { pace } from "../view/shape";
 import { fixed, int, num, swift, t } from "../words";
 
@@ -232,12 +233,41 @@ function Search({ d, tight }: { d: Done; tight: boolean }) {
     return `${s}H100`;
   }, [best, end]);
   const cost = useMemo(() => known(d, at).cost, [d, at]);
-  const first = best[0]?.[2];
-  const steps = [1, 10, 100, custom].map((n, i) => (
-    <Key key={i} off={none} label={n === 1 ? t("One step") : t("{0} steps", int(n))} onClick={() => step(n)}>{`+${n}`}</Key>
+  const steps = [-1, 1, 10, 100, custom].map((n, i) => (
+    <Key key={i} off={none} label={n === -1 ? t("One step back") : n === 1 ? t("One step") : t("{0} steps", int(n))} onClick={() => step(n)}>
+      {n < 0 ? "−1" : `+${n}`}
+    </Key>
   ));
+  // From event to event; behind the last one it goes on with the first.
+  const told = useMemo(() => (d.trace && end ? stepsOf(d.trace) : null), [d.trace, end]);
+  const next = (kind: keyof Events) => {
+    setOn(false);
+    go((now < end ? told!.next(kind, now) : null) ?? told!.events[kind][0]!, 1);
+  };
+  const events = (
+    [
+      ["paths", t("Next path"), Flag],
+      ["rewired", t("Next rewiring"), GitFork],
+      ["again", t("Next new beginning"), RotateCw],
+    ] as const
+  ).filter(([kind]) => told?.events[kind].length);
+  // The keys that step through a film.
+  const keyed = useRef(step);
+  keyed.current = step;
+  useEffect(() => {
+    const key = (e: globalThis.KeyboardEvent) => {
+      const by = { ",": -1, ".": 1 }[e.key];
+      if (!by || none || !free(e)) return;
+      e.preventDefault();
+      keyed.current(by);
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [none]);
   return (
     <>
+      {/* It stands above the keys, so that they stay under the pointer when it comes. */}
+      {told && now < end && <Happened s={told.at(now)} at={now} attempts={told.events.again.length ? [told.begun(now), told.events.again.length] : null} />}
       <div className="flex flex-none items-center">
         <Key off={none} label={t("To the beginning")} onClick={() => (setOn(false), go(0, 1))}>
           <SkipBack />
@@ -254,16 +284,26 @@ function Search({ d, tight }: { d: Done; tight: boolean }) {
           {() => (
             <div className="grid w-52 gap-3 p-3">
               {tight && <div className="-mx-2 flex justify-between">{steps}</div>}
+              {tight && events.length > 1 && (
+                <div className="-mx-2 grid">
+                  {events.slice(1).map(([kind, label, Icon]) => (
+                    <button key={kind} type="button" className="btn btn-quiet !justify-start !px-2" onClick={() => next(kind)}>
+                      <Icon />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <NumberField label={t("Own step")} value={custom} onChange={(x) => setCustom(x!)} min={1} max={5_000_000} whole />
               <NumberField label={t("Whole search in")} value={seconds} onChange={(x) => setSeconds(x!)} min={0.5} max={600} step={1} unit="s" />
             </div>
           )}
         </Drop>
-        {first !== undefined && (
-          <Key label={t("To the first path")} onClick={() => (setOn(false), go(first, 1))}>
-            <Flag />
+        {(tight ? events.slice(0, 1) : events).map(([kind, label, Icon]) => (
+          <Key key={kind} label={label} onClick={() => next(kind)}>
+            <Icon />
           </Key>
-        )}
+        ))}
       </div>
       {/* The scale and its numbers stay together where they need a row of their own. */}
       <div className="flex min-w-60 flex-1 items-center gap-3">
@@ -276,6 +316,44 @@ function Search({ d, tight }: { d: Done; tight: boolean }) {
         </div>
       </div>
     </>
+  );
+}
+
+// What the step that is looked at has done. Every number has its place, so that it can be followed while the search runs.
+function Happened({ s, at, attempts }: { s: Step; at: number; attempts: [number, number] | null }) {
+  const m = use(map);
+  const p = s.sample;
+  const place = p ? [...p.subarray(0, m.dim), ...(changing(m) ? [p[3]!] : [])].map((x) => fixed(x, 1)).join(" ") : "";
+  const path: [string, string] =
+    s.tight !== null
+      ? [t("Pulled tight"), num(s.tight, 6)]
+      : s.best !== null
+        ? [t("Best path"), num(s.best, 6)]
+        : s.candidate !== null
+          ? [t("Candidate"), num(s.candidate, 6)]
+          : [t("Best path"), ""];
+  const cells: [string, string, string?][] = [
+    ...(attempts ? [[t("Attempt"), t("{0} of {1}", int(attempts[0] + 1), int(attempts[1] + 1))] as [string, string]] : []),
+    [s.samples > 1 ? t("Samples") : t("Sample"), s.samples > 1 ? int(s.samples) : place],
+    [t("Lines tested"), s.tested ? int(s.tested) : ""],
+    [t("Lines blocked"), s.blocked ? int(s.blocked) : ""],
+    [t("New branches"), s.grown ? int(s.grown) : ""],
+    [t("Rewired"), s.rewired ? int(s.rewired) : ""],
+    [t("Removed"), s.gone ? int(s.gone) : ""],
+    [...path, "text-gold-ink"],
+  ];
+  return (
+    <dl
+      className="order-first grid w-full grid-cols-[repeat(auto-fit,minmax(82px,auto))] gap-x-4 gap-y-1 border-b border-line pb-2"
+      aria-label={t("Step {0}", int(at))}
+    >
+      {cells.map(([k, v, tone], i) => (
+        <div key={i} className="min-w-0">
+          <dt className="truncate text-xs text-ink-3">{k}</dt>
+          <dd className={`mono whitespace-nowrap ${v ? (tone ?? "") : "text-ink-3"}`}>{v || "–"}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

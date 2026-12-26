@@ -93,3 +93,49 @@ export function thin(p: [number, number][], wide = 1): [number, number][] {
   }
   return out;
 }
+
+// The rings around everything in a grid that is at least a level: as SVG paths take them, to be filled by the rule "evenodd". `v` has a row
+// for each y; the points come in steps of the grid. Outside of the grid everything counts as lower, so every ring is closed.
+export function rings(v: number[][], level: number): [number, number][][] {
+  const [h, w] = [v.length, v[0]?.length ?? 0];
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? -Infinity : v[y]![x]!);
+  // Where the level is crossed between two neighbors. At the border that is the border itself.
+  const between = (x0: number, y0: number, x1: number, y1: number): [number, number] => {
+    const [a, b] = [at(x0, y0), at(x1, y1)];
+    const k = a === -Infinity ? 1 : b === -Infinity ? 0 : (level - a) / (b - a);
+    return [x0 + (x1 - x0) * k, y0 + (y1 - y0) * k];
+  };
+  // Every square of four neighbors has up to two pieces, from one of its sides to another, with the higher part on their left.
+  const next = new Map<string, { to: string; p: [number, number] }[]>();
+  for (let y = -1; y < h; y++)
+    for (let x = -1; x < w; x++) {
+      const on = [at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)].map((q) => q >= level);
+      const n = on.filter(Boolean).length;
+      if (n === 0 || n === 4) continue;
+      // The sides: below, right, above, left. Each has a name of its own, which the square beside it knows as well.
+      const side = [
+        { id: `h${x},${y}`, p: () => between(x, y, x + 1, y) },
+        { id: `v${x + 1},${y}`, p: () => between(x + 1, y, x + 1, y + 1) },
+        { id: `h${x},${y + 1}`, p: () => between(x, y + 1, x + 1, y + 1) },
+        { id: `v${x},${y}`, p: () => between(x, y, x, y + 1) },
+      ];
+      for (let k = 0; k < 4; k++) {
+        // A piece begins where, going around the square, the higher part ends.
+        if (!on[k] || on[(k + 1) % 4]) continue;
+        let j = (k + 1) % 4;
+        while (!on[(j + 1) % 4]) j = (j + 1) % 4;
+        const a = side[k]!;
+        next.set(a.id, [...(next.get(a.id) ?? []), { to: side[j]!.id, p: a.p() }]);
+      }
+    }
+  const out: [number, number][][] = [];
+  for (const first of next.keys()) {
+    const ring: [number, number][] = [];
+    for (let id = first, q = next.get(id)?.pop(); q; q = next.get(id)?.pop()) {
+      ring.push(q.p);
+      id = q.to;
+    }
+    if (ring.length > 2) out.push(ring);
+  }
+  return out;
+}

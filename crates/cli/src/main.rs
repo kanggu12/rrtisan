@@ -16,6 +16,7 @@ use rrtisan_engine::physics::Wind;
 use rrtisan_engine::planner::{PLANNERS, Run, Settings, info, run};
 use rrtisan_engine::random::{MOVES, random};
 use rrtisan_engine::scene::{Pt, Scene};
+use rrtisan_engine::trace::Trace;
 use rrtisan_engine::world::{MARGIN, World};
 use rrtisan_engine::{api, examples, image, polygon};
 use std::io::{Read, Write};
@@ -169,6 +170,9 @@ struct RunArgs {
     fly: bool,
     #[command(flatten)]
     air: Air,
+    /// Print what every step of the search did instead, as CSV
+    #[arg(long, conflicts_with_all = ["json", "fly", "wind"])]
+    steps: bool,
     /// Print the whole result as JSON
     #[arg(long)]
     json: bool,
@@ -471,8 +475,34 @@ fn plan(a: &RunArgs) -> Result<bool, String> {
     a.air.wind().check()?;
     let w = World::new(&s)?;
     let t = Instant::now();
-    let (r, _) = run(&s, &w, &set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_, _| true)?;
+    let (r, trace) = run(&s, &w, &set, a.steps, &|| t.elapsed().as_secs_f64() * 1e3, &|_, _| true)?;
+    if let Some(t) = trace {
+        steps(&t, s.dim == 3, s.moving());
+        return Ok(r.verdict.ok);
+    }
     report(&s, &w, &r, a.air.asked(a.fly), a.json)
+}
+
+/// The search as a table with one line for each step. Planners that draw many samples at once name the first one.
+fn steps(t: &Trace, height: bool, moving: bool) {
+    let cost = |c: Option<f64>| c.map_or(String::new(), |c| format!("{c:.6}"));
+    let z = if height { ",z" } else { "" };
+    let time = if moving { ",t" } else { "" };
+    say(&format!("step,x,y{z}{time},samples,tested,blocked,grown,rewired,gone,again,candidate,tight,best\n"));
+    for (k, s) in t.steps().iter().enumerate() {
+        let mut p: Vec<String> = s.samples.first().map_or(vec![String::new(); 4], |p| p.iter().map(|x| x.to_string()).collect());
+        if !moving {
+            p.remove(3);
+        }
+        if !height {
+            p.remove(2);
+        }
+        let n = [s.samples.len() as u32, s.tested, s.blocked, s.grown, s.rewired, s.gone, s.again as u32].map(|n| n.to_string()).join(",");
+        say(&format!("{k},{},{n},{},{},{}\n", p.join(","), cost(s.candidate), cost(s.tight), cost(s.best)));
+        if gone() {
+            return;
+        }
+    }
 }
 
 /// Prints a run, with the flight of its path if there is wind for one.

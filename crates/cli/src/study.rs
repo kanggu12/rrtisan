@@ -419,9 +419,10 @@ fn show(s: &Scene, ask: &Study, r: &Value, csv: bool) {
         }
         Study::Candidates { .. } => {
             above(format!(
-                "the network takes path {}, the cheapest is path {}",
+                "the network takes path {}, the lowest cost path {}, and path {} ends as the best",
                 r["network"].as_u64().map_or(0, |k| k + 1),
-                r["least"].as_u64().map_or(0, |k| k + 1)
+                r["least"].as_u64().map_or(0, |k| k + 1),
+                r["right"].as_u64().map_or(0, |k| k + 1)
             ));
             let rows = list("rows")
                 .iter()

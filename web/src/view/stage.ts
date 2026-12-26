@@ -74,7 +74,7 @@ const themes = {
   },
 } as const;
 
-export type Layers = { tree: boolean; samples: boolean; checks: boolean; tries: boolean; motion: boolean; sights: boolean; scales: boolean };
+export type Layers = { tree: boolean; samples: boolean; checks: boolean; tries: boolean; motion: boolean; sights: boolean; scales: boolean; touches: boolean };
 // The radius of the hoops at the start and the goal, and that of the light in the goal, in pixels.
 const HOOP = 11;
 const LIGHT = 4.6;
@@ -228,6 +228,11 @@ export class Stage {
   private ghost = new Beam({ width: 1.5, alpha: 0.6, behind: true });
   private path = new Beam({ width: 3, halo: 11, glow: 0.4, spark: 0.9, edge: 0.55, lift: 4e-5, least: 0.82 });
   private bends = new Knots({ lift: 5e-5 });
+  // The edges that a tight path touches, each where it lies at the moment of its contact: bright, and fainter through bodies.
+  private grips = new Lines({ color: "#fff", width: 3, lift: 6e-5, least: 0.4 });
+  private gripped = new Lines({ color: "#fff", width: 1.4, alpha: 0.4, behind: true, least: 0.3 });
+  // The contact that is looked at.
+  private focus = new Dots({ color: "#fff", radius: 13, line: 1.6, alpha: 0.95, lift: 9e-5, depth: false });
   // The start and the goal: their hoops, the same behind bodies, their rays, and the light of the goal.
   private hoops = [new Hoop(false, false), new Hoop(true, false)] as const;
   private dim = [new Hoop(false, true), new Hoop(true, true)] as const;
@@ -327,7 +332,10 @@ export class Stage {
       ...this.rays,
       this.ghost,
       this.path,
+      this.gripped,
+      this.grips,
       this.bends,
+      this.focus,
       ...this.dim,
       ...this.hoops,
       this.light,
@@ -391,6 +399,9 @@ export class Stage {
       [this.region, c.fresh, c.fresh],
       [this.air, c.moved, c.moved],
       [this.here, c.fresh, c.fresh],
+      [this.grips, c.ice, c.ice],
+      [this.gripped, c.ice, c.ice],
+      [this.focus, c.fresh, c.fresh],
       [this.wrecks, c.bad, c.bad],
       [this.crash, c.bad, c.bad],
       ...this.tiles.flatMap((t) => [
@@ -702,6 +713,30 @@ export class Stage {
     this.draw();
   }
 
+  // The contacts of a path: the place and the time of each, and the edge that it lies on at that time. One of them may be
+  // the one that is looked at.
+  setContacts(of: { at: ArrayLike<number>; line: readonly [ArrayLike<number>, ArrayLike<number>] }[], at: number | null = null) {
+    const ends = of.map((c) => c.line.map((p) => [p[0]!, p[1]!, p[2] ?? 0, c.at[3] ?? 0]));
+    for (const l of [this.grips, this.gripped]) l.chains(ends);
+    const c = at === null ? undefined : of[at];
+    this.focus.fill(new Float32Array(c ? [c.at[0]!, c.at[1]!, c.at[2] ?? 0, 0] : []));
+    this.draw();
+  }
+
+  // Goes close to a point, so that about `wide` units of the map around it are seen. The direction of the eye stays.
+  visit(p: ArrayLike<number>, wide: number) {
+    const m = this.map;
+    if (!m) return;
+    this.setChase(false);
+    this.all = false;
+    this.framed = null;
+    const { w, h } = this.room;
+    // Units over the height of the window, or for the eye the distance at which it sees as many.
+    const tall = (wide * this.h) / Math.max(1, Math.min(w, h));
+    const v = { ...this.view, x: p[0]!, y: p[1]!, z: m.dim === 3 ? p[2]! : floor(m) };
+    this.go({ ...v, far: v.free ? tall / (2 * Math.tan((LENS * Math.PI) / 360)) : tall }, true);
+  }
+
   // Lets the light run along the path that is shown.
   run() {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -820,10 +855,39 @@ export class Stage {
 
   // The whole map: in space from the usual corner, or from where `from` says, as turn and tilt.
   fit(smooth = true, from: readonly [number, number] = CORNER) {
-    const m = this.map;
-    if (!m) return;
+    if (!this.map) return;
     this.all = true;
-    const [lo, hi] = m.area;
+    this.framed = null;
+    this.see(this.map.area, smooth, from);
+  }
+
+  // The part of the map that a path goes through, with some room around it, from where the eye is.
+  around(p: Way, smooth = true) {
+    const m = this.map;
+    if (!m || p.length < 2) return this.fit(smooth);
+    this.setChase(false);
+    this.all = false;
+    this.framed = p;
+    const [lo, hi] = [0, 1, 2]
+      .map((k) => {
+        const v = p.map((q) => q[k] ?? 0);
+        return [Math.min(...v), Math.max(...v)];
+      })
+      .reduce((a, [x, y]) => (a[0]!.push(x!), a[1]!.push(y!), a), [[], []] as number[][]) as [number[], number[]];
+    const wide = Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!);
+    for (const k of [0, 1]) {
+      // A path along a wall is a line: what lies beside it is seen as well.
+      const room = Math.max(0.08 * wide, (0.45 * wide - (hi[k]! - lo[k]!)) / 2);
+      [lo[k], hi[k]] = [Math.max(m.area[0][k]!, lo[k]! - room), Math.min(m.area[1][k]!, hi[k]! + room)];
+    }
+    if (m.dim === 3) [lo[2], hi[2]] = [m.area[0][2]!, Math.min(m.area[1][2]!, hi[2]! + 0.08 * wide)];
+    this.see([lo, hi], smooth, this.view.free ? [this.view.turn, this.view.tilt] : CORNER);
+  }
+  // The path that the picture is about, as long as no hand has moved it.
+  private framed: Way | null = null;
+
+  private see([lo, hi]: readonly [number[], number[]], smooth: boolean, from: readonly [number, number]) {
+    const m = this.map!;
     const { w, h } = this.room;
     const [x, y] = [hi[0]! - lo[0]!, hi[1]! - lo[1]!];
     const v = { ...this.view, x: (lo[0]! + hi[0]!) / 2, y: (lo[1]! + hi[1]!) / 2, z: floor(m) };
@@ -935,7 +999,8 @@ export class Stage {
     Object.assign(this.inset, i);
     if (JSON.stringify(this.inset) === old) return;
     // Who looks at a corner of the map goes on looking at it, in the middle of the room that is left.
-    if (this.chase || !this.all) this.draw();
+    if (this.framed && !this.chase) this.around(this.framed, this.last > 0);
+    else if (this.chase || !this.all) this.draw();
     else this.fit(this.last > 0);
   }
 
@@ -944,6 +1009,7 @@ export class Stage {
     const m = this.map!;
     if (this.chase) return this.go({ ...v, far: Math.max(m.vehicle.radius * 6, side(m) * 0.01, v.far * by) }, false);
     this.all = false;
+    this.framed = null;
     // What is under the pointer stays there: a place on a roof, or one on the ground.
     const a = this.struck(x, y)?.point ?? new THREE.Vector3(...this.onGround(x, y, floor(m)), floor(m));
     let far = Math.min(1e7, Math.max(side(m) * 1e-3, v.far * by));
@@ -970,6 +1036,7 @@ export class Stage {
     // What is followed stays in the middle.
     if (this.chase) return this.turn(dx, dy);
     this.all = false;
+    this.framed = null;
     const v = this.goal ?? this.view;
     const [x, y] = [this.room.x + this.room.w / 2, this.room.y + this.room.h / 2];
     // At the height of what is looked at. In a flat map that is the ground.
@@ -980,6 +1047,7 @@ export class Stage {
   private turn(dx: number, dy: number) {
     const v = this.goal ?? this.view;
     this.all = false;
+    this.framed = null;
     if (this.chase) this.chase.turn -= dx * 0.006;
     this.go({ ...v, turn: v.turn - dx * 0.006, tilt: Math.min(LEVEL, Math.max(0.02, v.tilt - dy * 0.006)) }, false);
   }
@@ -1163,7 +1231,10 @@ export class Stage {
       const k = 1 - 0.5 ** (dt / 55);
       const [v, g] = [this.view, this.goal];
       for (const n of ["x", "y", "z", "far", "turn", "tilt"] as const) v[n] += (g[n] - v[n]) * k;
-      if (Math.abs(v.far / g.far - 1) + (Math.hypot(v.x - g.x, v.y - g.y) / g.far) * 4 + Math.abs(v.turn - g.turn) + Math.abs(v.tilt - g.tilt) < 1e-3) {
+      if (
+        Math.abs(v.far / g.far - 1) + (Math.hypot(v.x - g.x, v.y - g.y, v.z - g.z) / g.far) * 4 + Math.abs(v.turn - g.turn) + Math.abs(v.tilt - g.tilt) <
+        1e-3
+      ) {
         this.view = g;
         this.goal = null;
       } else this.draw();

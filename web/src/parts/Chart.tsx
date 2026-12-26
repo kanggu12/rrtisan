@@ -19,8 +19,8 @@ const united = (s: string, unit?: string) => (!unit ? s : unit === "Â°" ? `${s}Â
 const said_ = (a: Axis, v: number[]) => (a.say ? v.map(a.say) : labels(v, a.log));
 const read = (a: Axis, s: Scale, v: number) => united(a.say ? a.say(v) : reading(v, s.lo, s.hi, a.log), a.unit);
 
-type Scale = { (x: number): number; back: (y: number) => number; lo: number; hi: number };
-function scale(lo: number, hi: number, a: number, b: number, log = false): Scale {
+export type Scale = { (x: number): number; back: (y: number) => number; lo: number; hi: number };
+export function scale(lo: number, hi: number, a: number, b: number, log = false): Scale {
   const f = log ? (x: number) => Math.log10(Math.max(x, 1e-12)) : (x: number) => x;
   const [l, h] = [f(lo), f(hi)];
   const s = ((x: number) => a + (h > l ? (f(x) - l) / (h - l) : 0.5) * (b - a)) as Scale;
@@ -29,7 +29,7 @@ function scale(lo: number, hi: number, a: number, b: number, log = false): Scale
   return s;
 }
 
-function domain(v: number[], a: Axis, pad = 0.06): [number, number] {
+export function domain(v: number[], a: Axis, pad = 0.06): [number, number] {
   const f = v.filter((x) => Number.isFinite(x) && (!a.log || x > 0));
   let [lo, hi] = f.length ? [least(f), most(f)] : [a.log ? 0.1 : 0, 1];
   if (a.log) [lo, hi] = [lo / 1.15, hi * 1.15];
@@ -162,16 +162,16 @@ export function Figure(p: Framed) {
   );
 }
 
-const text = "fill-[var(--ink-3)] text-[11px] tabular-nums";
+export const text = "fill-[var(--ink-3)] text-[11px] tabular-nums";
 
 // The ticks of the axis at the left, and the room that their numbers take.
-function upright(lo: number, hi: number, a: Axis, height: number, room = 46): { v: number[]; said: string[]; l: number } {
+export function upright(lo: number, hi: number, a: Axis, height: number, room = 46): { v: number[]; said: string[]; l: number } {
   const v = ticks(lo, hi, Math.max(2, Math.floor(height / 34)), a.log);
   const said = said_(a, v);
   return { v, said, l: Math.max(room, Math.ceil(Math.max(...said.map((s) => s.length)) * 6.2) + 9) };
 }
 
-function Axes({
+export function Axes({
   x,
   y,
   ax,
@@ -219,7 +219,7 @@ function Axes({
   );
 }
 
-function Said({ x, w, head, rows }: { x: number; w: number; head: string; rows: { name?: string; color?: string; style?: number; value: string }[] }) {
+export function Said({ x, w, head, rows }: { x: number; w: number; head: string; rows: { name?: string; color?: string; style?: number; value: string }[] }) {
   return (
     <div className="tip !absolute top-3 !z-10 !animate-none whitespace-nowrap" style={x > w / 2 ? { right: w - x + 10 } : { left: x + 10 }}>
       <div className="text-ink-3">{head}</div>

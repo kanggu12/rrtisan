@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { choose, dimOf, draft, example, keep, leave, named, openFile, papers, saveMap, speak, titles } from "./files";
 import { Compare } from "./pages/Compare";
 import { EditorLayer, MapPane, ObstaclePane, Tools } from "./pages/Editor";
+import { StudyPage, Tour } from "./pages/Study";
 import { FlightPage } from "./pages/Flight";
 import { Help } from "./pages/Help";
 import { Playback } from "./pages/Playback";
@@ -97,7 +98,9 @@ export function App() {
       <Canvas />
       {page === "map" && <EditorLayer />}
       <Header onHelp={() => setHelp(true)} onRandom={() => setDice(true)} />
-      <Safe key={page}>{page === "compare" ? <Compare /> : page === "flight" ? <FlightPage /> : <Desk page={page} />}</Safe>
+      <Safe key={page} page>
+        {page === "compare" ? <Compare /> : page === "flight" ? <FlightPage /> : page === "study" ? <StudyPage /> : <Desk page={page} />}
+      </Safe>
       {dice && <Random onClose={closeDice} />}
       {help && <Help onClose={closeHelp} />}
       {over && (
@@ -144,6 +147,7 @@ function Desk({ page }: { page: "plan" | "map" }) {
               <span className="!pointer-events-none flex-1" />
             </>
           )}
+          {!draw && <Tour />}
           <View trace={!draw} />
         </>
       }
@@ -172,7 +176,7 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
         <Name className="h-[17px] max-[719px]:h-[15px]" />
         <span className="mono mt-0.5 text-ink-3 max-[719px]:hidden">{version}</span>
       </div>
-      <div className="w-80 flex-none max-[719px]:order-last max-[719px]:w-full">
+      <div className="w-96 flex-none max-[719px]:order-last max-[719px]:w-full">
         <Segments<Mode>
           label={t("Page")}
           value={page}
@@ -182,6 +186,7 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
             { value: "map", label: t("Map") },
             { value: "compare", label: t("Compare") },
             { value: "flight", label: t("Flight") },
+            { value: "study", label: t("Study") },
           ]}
         />
       </div>

@@ -320,7 +320,10 @@ impl Lab<'_> {
             }
         }
         orders.sort_by(|a, b| rows[a.1[0]].cost[3].total_cmp(&rows[b.1[0]].cost[3]));
-        let best = rows.iter().map(|r| r.cost[3]).fold(f64::INFINITY, f64::min);
+        // The best path that is known: of these runs, or of the planner with all of its samples.
+        let own = Settings { planner: taut_rrt::ID.into(), stop_at_goal: false, post: "none".into(), prove: false, ..self.set.clone() };
+        let known = run(self.s, &self.w, &own, false, self.clock, self.go)?.0.cost.unwrap_or(f64::INFINITY);
+        let best = rows.iter().map(|r| r.cost[3]).fold(known, f64::min);
         let place = |k: usize| orders.iter().position(|o| o.1.contains(&k));
         let list: Vec<Value> = rows
             .iter()
@@ -776,7 +779,10 @@ impl Lab<'_> {
                 })
             })
             .collect();
-        Ok(json!({ "what": "candidates", "floor": floor, "network": pick, "least": least, "rows": rows }))
+        // The one that is taken by its cost alone, and the one that would have been right.
+        let end = |c: &Tried| if c.free { cost(&c.tight) } else { f64::INFINITY };
+        let right = (0..all.len()).min_by(|&a, &b| end(&all[a]).total_cmp(&end(&all[b])));
+        Ok(json!({ "what": "candidates", "floor": floor, "network": pick, "least": least, "right": right, "rows": rows }))
     }
 }
 

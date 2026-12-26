@@ -43,7 +43,7 @@ pub fn improve(c: &mut Ctx, p: &[Event]) -> Vec<Event> {
         let (q, dropped, added) = pass(c, &p, cut);
         if let Some(t) = &mut c.trace {
             t.now += 1;
-            t.path(&q, 0.0, crate::trace::STEP);
+            t.path(&q, c.w.path_cost(&q), crate::trace::STEP);
         }
         p = q;
         if !(again && (dropped || (fine && added))) || c.stopped() {

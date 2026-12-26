@@ -37,6 +37,7 @@ import {
   type Done,
 } from "../store";
 import { lapOf, latest, reached, timed } from "../race";
+import { grips, gripped, near, scene } from "../study";
 import { balls, ellipse } from "./region";
 import { Scales } from "./scales";
 import { Stage, type Ring, type Way } from "./stage";
@@ -60,8 +61,8 @@ const boundless = (s: { planner: string; unlimited: boolean }) =>
     .find((p) => p.id === s.planner)
     ?.uses.includes("unlimited");
 
-// What the search knew at a moment: the best path so far, what it was working on, and what it had tried.
-export function known(d: Done, at: number): { path: Way; raw: Way; tries: Way[]; cost: number | null } {
+// What the search knew at a moment: the best path so far, what it was working on in the last steps, and what it had tried.
+export function known(d: Done, at: number, by = 1): { path: Way; raw: Way; tries: Way[]; cost: number | null } {
   const { run, trace } = d;
   if (!trace || at >= trace.moments)
     return {
@@ -84,9 +85,14 @@ export function known(d: Done, at: number): { path: Way; raw: Way; tries: Way[];
     else if (p[4] === 1) tries.push(way(trace.points, p));
     else step = p;
   }
-  // A step belongs to the picture until its path is done.
-  const now = step && step[2] >= (best?.[2] ?? -1) ? step : best;
-  return { path: now ? way(trace.points, now) : [], raw: [], tries: tries.slice(-60), cost: now ? now[3] : null };
+  // While a path is pulled tight it is the one to look at, with the best one so far behind it.
+  const now = step && step[2] > at - by ? step : best;
+  return {
+    path: now ? way(trace.points, now) : [],
+    raw: now === step && best ? way(trace.points, best) : [],
+    tries: tries.slice(-60),
+    cost: best ? best[3] : null,
+  };
 }
 
 function way(points: Float32Array, [from, n]: [number, number, number, number, number]): Way {
@@ -173,6 +179,20 @@ export function Canvas() {
       const still = !changing(m);
       s.setRadii(r, playing, rings, r.region && cost !== null ? (still ? ellipse(m, cost) : balls(m, cost, clock.get())) : []);
     };
+    // What the path touches, and the contact that is looked at.
+    const drawContacts = () => s.setContacts(layers.get().touches ? (gripped()?.touches ?? []) : [], near.get());
+    // Goes to a contact: as close as its obstacle, or the lines beside it, need. And back to the whole path.
+    const goNear = () => {
+      drawContacts();
+      const of = gripped();
+      if (!of) return;
+      const k = near.get();
+      const c = k === null ? undefined : of.touches[k];
+      if (!c) return mode.get() === "study" ? s.around(scene.get()!.path) : s.fit();
+      const all = Math.hypot(...[0, 1, 2].map((i) => (of.map.area[1][i] ?? 0) - (of.map.area[0][i] ?? 0)));
+      const edge = Math.hypot(...[0, 1, 2].map((i) => c.line[1][i]! - c.line[0][i]!));
+      s.visit(c.at, Math.min(all / 3, Math.max(all / 14, edge * 3)));
+    };
     // The race: one box for each planner, all at the same place on the bar.
     let tiled: unknown = null;
     const drawTiles = () => {
@@ -195,6 +215,7 @@ export function Canvas() {
     };
     const drawRun = () => {
       if (mode.get() === "flight") {
+        drawContacts();
         drawTiles();
         const [f, b] = [sortie(), blown()];
         drawWrecks();
@@ -208,6 +229,20 @@ export function Canvas() {
         s.setFlight((f ?? b)?.flight ?? null);
         return;
       }
+      if (mode.get() === "study") {
+        drawTiles();
+        drawWrecks();
+        const of = scene.get();
+        s.setMap(of?.map ?? map.get());
+        s.setTrace(null);
+        s.setFlight(null);
+        s.setMany(of?.many ?? []);
+        s.setPath(of?.path ?? [], of?.before ?? []);
+        s.setLayers(layers.get());
+        drawContacts();
+        return;
+      }
+      drawContacts();
       s.setMap(map.get());
       drawWrecks();
       if (drawTiles() || (mode.get() === "compare" && contest.get().what === "race")) {
@@ -246,8 +281,8 @@ export function Canvas() {
       // The map page shows the whole plan, wherever the playback of the other page stands.
       const at = mode.get() === "map" ? Infinity : moment.get();
       s.setMoment(Number.isFinite(at) ? at : END, Number.isFinite(at) ? Math.max(1, stride.get()) : 2 * END);
-      if (mode.get() === "compare" || mode.get() === "flight") return;
-      const k = d ? known(d, at) : { path: [], raw: [], tries: [] };
+      if (mode.get() !== "plan" && mode.get() !== "map") return;
+      const k = d ? known(d, at, stride.get()) : { path: [], raw: [], tries: [] };
       s.setPath(k.path, k.raw, k.tries);
       s.setLayers(layers.get());
       drawFlight();
@@ -266,7 +301,7 @@ export function Canvas() {
     const off = [
       map.on(drawRun),
       theme.on(() => (s.theme(theme.get()), scales.theme())),
-      layers.on(() => (s.setLayers(layers.get()), scales.show(layers.get().scales))),
+      layers.on(() => (s.setLayers(layers.get()), scales.show(layers.get().scales), drawContacts())),
       shown.on(drawRun),
       runs.on(() => mode.get() === "plan" && drawRun()),
       mode.on(drawRun),
@@ -279,13 +314,21 @@ export function Canvas() {
         last = d?.id;
       }),
       ...[racers, contest].map((c) => c.on(() => mode.get() === "compare" && drawRun())),
+      scene.on(() => {
+        if (mode.get() !== "study") return;
+        drawRun();
+        // A path of its own is seen as a whole, until one of its contacts is asked for.
+        if (scene.get() && near.get() === null) s.around(scene.get()!.path);
+      }),
+      near.on(goNear),
+      grips.on(drawContacts),
       lap.on(drawTiles),
       ...[singled, pinned].map((c) => c.on(() => mode.get() === "compare" && drawRun())),
       // Another map is seen as a whole, whatever part of the last one was looked at.
       opened.on(() => s.fit(false)),
       ...[seen, held, trial].map((c) => c.on(() => mode.get() === "flight" && drawRun())),
       ...[gale, gust, lone].map((c) => c.on(() => mode.get() === "flight" && drawWrecks())),
-      moment.on(drawMoment),
+      moment.on(() => (drawMoment(), drawContacts())),
       bar.on(drawFlight),
       clock.on(() => (s.setClock(clock.get()), drawCycle(false))),
       cut.on(() => s.setCut(cut.get())),

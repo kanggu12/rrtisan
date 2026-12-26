@@ -10,7 +10,7 @@ import { t, told } from "./words";
 
 export { cell, kept, stored, use, type Cell };
 
-export type Mode = "plan" | "map" | "compare" | "flight";
+export type Mode = "plan" | "map" | "compare" | "flight" | "study";
 export const mode = cell<Mode>("plan");
 
 export const theme = cell<"dark" | "light">((document.documentElement.dataset.theme as "dark" | "light") ?? "dark");
@@ -246,7 +246,16 @@ export const work = cell<{ share: number; best: number; done: number; of: number
 export const moment = cell(Infinity);
 // Seconds on the way.
 export const clock = cell(0);
-export const layers = kept<Layers>("layers", { tree: true, samples: false, checks: false, tries: false, motion: true, sights: true, scales: true });
+export const layers = kept<Layers>("layers", {
+  tree: true,
+  samples: false,
+  checks: false,
+  tries: false,
+  motion: true,
+  sights: true,
+  scales: true,
+  touches: true,
+});
 // The height above which the bodies of a map in space are cut off, so that one sees what is under a roof.
 export const cut = cell<number | undefined>(undefined);
 export const radii = kept<Radii>("radii", { room: true, step: true, search: false, region: false, all: false });

@@ -1,7 +1,7 @@
 // The experiments behind Taut-RRT*: what is asked of the engine, what came out, and what the map shows of it.
 import { ask, Gone } from "./engine/client";
 import type { Map, P3, P4 } from "./engine/types";
-import { alike, cell, changing, clock, kept, map, say, settings } from "./store";
+import { alike, cell, changing, clock, type Done, kept, map, mode, moment, say, settings, shown } from "./store";
 
 export type What = "contacts" | "rules" | "search" | "action" | "change" | "samples" | "steps" | "candidates";
 
@@ -9,7 +9,16 @@ export type What = "contacts" | "rules" | "search" | "action" | "change" | "samp
 export type Touch = { obstacle: number; edge: number; at: P4; line: [P3, P3]; before: number; after: number; along: [number, number]; jump: number };
 export type Order = { runs: number; cost: number; before: number; contacts: [number, number][]; path: P4[] };
 export type Search = { problems: number; done: boolean; open: number[] };
-export type Candidate = { raw: number; contracted: number; cost: number; expected: number; came: number; tokens: number[][]; first: P4[]; path: P4[] };
+export type Candidate = {
+  raw: number;
+  contracted: number;
+  cost: number | null;
+  expected: number;
+  came: number | null;
+  tokens: number[][];
+  first: P4[];
+  path: P4[];
+};
 
 // The answers, as crates/engine/src/study.rs gives them. Contacts count from 1 along the path.
 export type Answers = {
@@ -19,7 +28,7 @@ export type Answers = {
     best: number;
     floor: number;
     lost: number;
-    runs: { seed: number; order: number; first: number; shortcut: number; contracted: number; tight: number; taut: boolean }[];
+    runs: { seed: number; order: number | null; first: number; shortcut: number; contracted: number; tight: number; taut: boolean }[];
     orders: Order[];
   };
   search: {
@@ -65,7 +74,8 @@ export type Answers = {
     path: P4[];
   };
   steps: { contacts: number; cost: number; trace: number; rows: { steps: number; loss: number; bound: number; free: boolean }[]; path: P4[] };
-  candidates: { floor: number; least: number; network: number; rows: Candidate[] };
+  // The one that the network takes, the one that costs least before it is pulled tight, and the one that does after it.
+  candidates: { floor: number; network: number; least: number; right: number; rows: Candidate[] };
 };
 export type Found = { [W in What]?: { of: Map; got: Answers[W]; ms: number } };
 
@@ -89,7 +99,7 @@ export const labs = kept<{
   count: number;
 }>(
   "studies",
-  { samples: 60000, seed: 1, runs: 200, tries: 4000, bare: false, most: 1_000_000, points: 100_000, repeats: 100, finest: 1000, count: 12 },
+  { samples: 60000, seed: 1, runs: 200, tries: 4000, bare: false, most: 200_000, points: 100_000, repeats: 100, finest: 1000, count: 12 },
   { numbers: ["margin", "contact", "speed", "turn", "from"] },
 );
 // A step of time has to be chosen only where something moves.
@@ -197,7 +207,7 @@ export async function put(m: Map, path: P4[], more: { before?: P4[]; many?: P4[]
   const touches = more.touches ?? (await touching(m, path));
   if (me !== turn) return;
   scene.set({ map: m, path, before: more.before, many: more.many, touches });
-  if (more.chosen !== undefined && touches[more.chosen]) near.set(more.chosen);
+  if (more.chosen !== undefined && touches[more.chosen]) visit(more.chosen);
 }
 
 // What the map shows first of an answer.
@@ -220,10 +230,36 @@ export async function stage_(what: What) {
   return put(m, g.path, { chosen: "contact" in g ? g.contact - 1 : undefined });
 }
 
+// ---- the run on the Plan page
+
+// Where its path touches, if it is a tight one.
+export const grips = cell<{ of: Done; touches: Touch[] } | null>(null);
+shown.on(async () => {
+  const d = shown.get();
+  if (grips.get()?.of === d) return;
+  if (mode.get() !== "study") near.set(null);
+  grips.set(null);
+  const s = d?.run.settings;
+  if (!d || !s || (s.planner !== "taut-rrt-star" && s.post !== "contact")) return;
+  const touches = await touching(d.of, d.run.path);
+  if (shown.get() === d && touches.length) grips.set({ of: d, touches });
+});
+
+// What the map shows on the page that is open: the path of a study, or that of the run once its search is over.
+export function gripped(): { map: Map; touches: Touch[] } | null {
+  if (mode.get() === "study") return scene.get();
+  const g = grips.get();
+  return mode.get() === "plan" && g && g.of === shown.get() && moment.get() === Infinity && alike(g.of.of, map.get())
+    ? { map: g.of.of, touches: g.touches }
+    : null;
+}
+mode.on(() => near.set(null));
+moment.on(() => mode.get() === "plan" && near.set(null));
+
 // Shows a contact from close by, at the moment at which the path is there.
 export function visit(k: number | null) {
   near.set(k);
-  const s = scene.get();
+  const s = gripped();
   const c = k === null ? undefined : s?.touches[k];
   if (c && s && changing(s.map)) clock.set(c.at[3]);
 }

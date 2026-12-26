@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { joined } from "../../web/src/ko.ts";
-import { duel, labels, quantile, reading, thin, ticks } from "../../web/src/stats.ts";
+import { duel, labels, quantile, reading, rings, thin, ticks } from "../../web/src/stats.ts";
+import { Steps } from "../../web/src/steps.ts";
 
 const runs = (...c) => c.map((cost, i) => ({ seed: i + 1, cost }));
 
@@ -142,4 +143,54 @@ test("boxes are laid out so that the map is large", () => {
   assert.equal(columns(5, 1100, 700, 1.6, 12, 60), 3);
   assert.equal(columns(4, 1100, 700, 1.6, 12, 60), 2);
   assert.equal(columns(6, 1500, 700, 1, 12, 60), 3);
+});
+
+test("a ring runs around what lies above its level, also at the rim", () => {
+  // One high point in the middle of a field of three by three: a ring of four corners around it.
+  const v = [
+    [0, 0, 0],
+    [0, 2, 0],
+    [0, 0, 0],
+  ];
+  const all = rings(v, 1);
+  assert.equal(all.length, 1);
+  for (const [x, y] of all[0]) assert.ok(Math.abs(Math.abs(x - 1) + Math.abs(y - 1) - 0.5) < 1e-9, `${x} ${y}`);
+  // Everything above: one ring around the whole field.
+  assert.equal(
+    rings(
+      v.map((r) => r.map(() => 5)),
+      1,
+    ).length,
+    1,
+  );
+  assert.equal(rings(v, 9).length, 0);
+});
+
+test("a search is told step by step", () => {
+  // The same search as in the test of the engine: two branches, another parent, and a new beginning beside a graph.
+  const at = (x) => [x, 0, 0, 0];
+  const EVER = 1e9;
+  const links = [
+    [0, 1, 1, 3, 0],
+    [0, 2, 2, 4, 0],
+    [2, 1, 3, 4, 0],
+    [0, 7, 3, EVER, 2],
+    [0, 4, 4, EVER, 0],
+  ];
+  const s = new Steps({
+    moments: 4,
+    ends: new Float32Array(links.flatMap(([a, b]) => [...at(a), ...at(b)])),
+    life: new Float32Array(links.flatMap((l) => l.slice(2))),
+    samples: new Float32Array([...at(1), ...at(2)]),
+    sampled: new Float32Array([1, 2]),
+    checked: new Float32Array([2, 0, 2, 1]),
+    paths: [[0, 2, 3, 5, 0]],
+  });
+  assert.deepEqual(s.events, { paths: [3], rewired: [3], again: [4] });
+  const { sample, ...one } = s.at(2);
+  assert.deepEqual([...sample], at(2));
+  assert.deepEqual(one, { samples: 1, tested: 2, blocked: 1, grown: 1, rewired: 0, gone: 0, best: null, candidate: null, tight: null });
+  assert.deepEqual([s.at(3).grown, s.at(3).rewired, s.at(3).gone, s.at(3).best], [1, 1, 0, 5]);
+  assert.deepEqual([s.at(4).grown, s.at(4).gone], [1, 2]);
+  assert.deepEqual([s.next("paths", 0), s.next("paths", 3), s.begun(3), s.begun(4)], [3, null, 0, 1]);
 });
