@@ -5,9 +5,10 @@
 //! obstacles that it has not met yet, so its cost only rises, and as soon as it reaches that of the best path it is given up.
 
 use super::taut::{Chain, Contact, Rewirer};
-use crate::map::world::{Edge, World};
-use crate::math::{Event, V3, action};
+use crate::map::world::World;
+use crate::math::{Event, Rng, V3, action};
 use std::collections::HashSet;
+use std::sync::OnceLock;
 
 /// How deep a side may run in a body and still count as beside it.
 const GRAZE: f64 = 2e-8;
@@ -21,18 +22,25 @@ pub struct Tally {
     pub better: usize,
 }
 
-/// The edges of a body side by side in memory, so that a processor can price several at once.
+/// What of the edges of a body lies in the open, side by side in memory, so that a processor can price several pieces at once.
+/// Where another body that moves with this one covers an edge no path can touch it.
+#[derive(Default)]
 struct Rails {
-    /// One end, the direction, and that between the two normals: x, y and z of all edges one after the other.
+    /// One end, the direction, and that between the two normals: x, y and z of all pieces one after the other.
     w: [Vec<f64>; 3],
     e: [Vec<f64>; 3],
     m: [Vec<f64>; 3],
     len: Vec<f64>,
+    /// The edge of each piece, and where on it the piece begins.
+    edge: Vec<u32>,
+    lo: Vec<f64>,
+    /// The pieces of edge `k` are those from `of[k]` to `of[k + 1]`.
+    of: Vec<u32>,
 }
 
-/// The rails of all bodies of a map.
+/// The rails of the bodies of a map. They are laid when a path first comes near the body: most bodies are never touched.
 pub struct Yarn {
-    rails: Vec<Rails>,
+    rails: Vec<OnceLock<Rails>>,
 }
 
 /// One contact in the equations of a Newton step: derivatives for its place and time, and the tie to the next one.
@@ -45,15 +53,63 @@ struct Row {
 
 impl Yarn {
     pub fn new(w: &World) -> Yarn {
-        let rails = w
-            .bodies
-            .iter()
-            .map(|b| {
-                let of = |f: &dyn Fn(&Edge) -> V3| [0, 1, 2].map(|k| b.edges.iter().map(|e| f(e)[k]).collect());
-                Rails { w: of(&|e| e.w), e: of(&|e| e.e), m: of(&|e| (e.n[0] + e.n[1]).unit()), len: b.edges.iter().map(|e| e.len).collect() }
-            })
-            .collect();
-        Yarn { rails }
+        Yarn { rails: w.bodies.iter().map(|_| OnceLock::new()).collect() }
+    }
+
+    fn of(&self, w: &World, b: usize) -> &Rails {
+        self.rails[b].get_or_init(|| Rails::new(w, b))
+    }
+}
+
+impl Rails {
+    fn new(w: &World, i: usize) -> Rails {
+        let b = &w.bodies[i];
+        let mut r = Rails::default();
+        // A moment at which the body is there. What moves with it is where it is now for as long as it is there.
+        let t = b.t0.max(0.0);
+        let mut cuts: Vec<(f64, f64)> = Vec::new();
+        for (k, e) in b.edges.iter().enumerate() {
+            r.of.push(r.len.len() as u32);
+            let (p, q) = (e.w + b.u * t, e.w + e.e * e.len + b.u * t);
+            // The edges of a flat map stand upright, and only their middle counts.
+            let (p, q) = if w.dim == 2 { ((p + q) * 0.5, (p + q) * 0.5) } else { (p, q) };
+            cuts.clear();
+            w.near(Event { q: p, t }, Event { q, t }, |j| {
+                let o = &w.parts[j];
+                if o.body != i && o.u == b.u && o.t0 <= b.t0 && o.t1 >= b.t1 {
+                    if w.dim == 2 {
+                        if o.holds(Event { q: p, t }, -GRAZE) {
+                            cuts.push((0.0, 1.0));
+                        }
+                    } else if let Some(c) = o.cut(Event { q: p, t }, Event { q, t }, -GRAZE) {
+                        cuts.push(c);
+                    }
+                }
+                false
+            });
+            cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut lo = 0.0;
+            for &(x, y) in cuts.iter().chain([&(1.0, 1.0)]) {
+                if (x - lo) * e.len > 1e-9 {
+                    r.edge.push(k as u32);
+                    r.lo.push(lo * e.len);
+                    r.len.push((x - lo) * e.len);
+                    let (w, m) = (e.w + e.e * (lo * e.len), (e.n[0] + e.n[1]).unit());
+                    for c in 0..3 {
+                        r.w[c].push(w[c]);
+                        r.e[c].push(e.e[c]);
+                        r.m[c].push(m[c]);
+                    }
+                }
+                lo = lo.max(y);
+            }
+        }
+        r.of.push(r.len.len() as u32);
+        r
+    }
+
+    fn pieces(&self, k: usize) -> std::ops::Range<usize> {
+        self.of[k] as usize..self.of[k + 1] as usize
     }
 }
 
@@ -68,8 +124,14 @@ pub struct Weaver<'a, 'b, 'c> {
     pub look: usize,
     /// Two ways whose directions have a greater cosine than this count as one.
     pub near: f64,
+    /// How far chance may turn the order in which the ways around an obstacle are tried.
+    pub noise: f64,
     /// Chains that wait for their turn, with what they cost and the sides that are free, and the orders that had it.
-    open: Vec<(f64, usize, Chain)>,
+    open: Vec<(f64, (usize, usize), Chain, f64)>,
+    pub near_by: usize,
+    pub quick: usize,
+    /// A free way to follow: what is in the way of a chain is passed on the side on which this one passes it.
+    pub guide: Vec<Event>,
     past: HashSet<u64>,
     /// Memory of chains that are not needed any more.
     spare: Vec<Chain>,
@@ -82,6 +144,8 @@ pub struct Weaver<'a, 'b, 'c> {
     round: Vec<(usize, f64, f64)>,
     rows: Vec<Row>,
     old: Chain,
+    /// Square of the way from the start to the goal, as a measure of what is small.
+    size: f64,
     /// What was done, in checks.
     pub work: f64,
 }
@@ -96,7 +160,11 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
             wide: 4,
             look: 5,
             near: 0.7,
+            noise: 0.0,
             open: Vec::new(),
+            near_by: 2,
+            quick: 1,
+            guide: Vec::new(),
             past: HashSet::new(),
             spare: Vec::new(),
             price: Vec::new(),
@@ -106,6 +174,7 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
             round: Vec::new(),
             rows: Vec::new(),
             old: Vec::new(),
+            size: (r.probe.w.goal.q - r.probe.w.start.q).len2(),
             work: 0.0,
         }
     }
@@ -116,7 +185,7 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
     /// is straight. With `p` the point where it crosses, and `x` and `z` the ways from `p` to both ends, it costs
     /// `(|x| |z| + x.z) / T` more than the straight way in space. The motion of the body does not come into it.
     fn appraise(&mut self, a: Event, c: Event, b: usize) {
-        let g = &self.yarn.rails[b];
+        let g = self.yarn.of(self.w, b);
         let n = g.len.len();
         let u = self.w.bodies[b].u;
         let (a, c, t) = (a.q - u * a.t, c.q - u * c.t, c.t - a.t);
@@ -148,8 +217,15 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         }
     }
 
+    /// A contact on a piece of an edge.
+    #[inline]
+    fn on(&self, b: usize, j: usize, s: f64, t: f64) -> Contact {
+        let g = self.yarn.of(self.w, b);
+        Contact { piece: j as u32, ..self.r.at(b, g.edge[j] as usize, g.lo[j] + s, t) }
+    }
+
     /// The part that a side runs into first.
-    fn first(&self, a: Event, b: Event) -> Option<usize> {
+    fn first(&self, a: Event, b: Event) -> Option<(usize, f64)> {
         let mut best = (f64::INFINITY, usize::MAX);
         self.r.probe.checks.set(self.r.probe.checks.get() + 1);
         self.w.near(a, b, |i| {
@@ -160,21 +236,21 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
             }
             false
         });
-        (best.1 != usize::MAX).then_some(best.1)
+        (best.1 != usize::MAX).then_some((best.1, best.0))
     }
 
-    /// The best place for a contact on an edge between two events: what it adds to the straight way, the place, the time, and
-    /// whether the way bends around the body there. The same as in `appraise`, for one edge.
-    fn over(&self, a: Event, c: Event, b: usize, k: usize) -> (f64, f64, f64, bool) {
-        let body = &self.w.bodies[b];
-        let e = &body.edges[k];
-        let (x, z, t) = (a.q - body.u * a.t - e.w, c.q - body.u * c.t - e.w, c.t - a.t);
-        let (sa, sc) = (x.dot(e.e), z.dot(e.e));
+    /// The best place for a contact on a piece of an edge between two events: what it adds to the straight way, the place, the
+    /// time, and whether the way bends around the body there. The same as in `appraise`, for one piece.
+    fn over(&self, a: Event, c: Event, b: usize, j: usize) -> (f64, f64, f64, bool) {
+        let g = self.yarn.of(self.w, b);
+        let u = self.w.bodies[b].u;
+        let (w, e, m) = (crate::math::v3(g.w[0][j], g.w[1][j], g.w[2][j]), crate::math::v3(g.e[0][j], g.e[1][j], g.e[2][j]), crate::math::v3(g.m[0][j], g.m[1][j], g.m[2][j]));
+        let (x, z, t) = (a.q - u * a.t - w, c.q - u * c.t - w, c.t - a.t);
+        let (sa, sc) = (x.dot(e), z.dot(e));
         let (da, dc) = ((x.len2() - sa * sa).max(0.0).sqrt(), (z.len2() - sc * sc).max(0.0).sqrt());
-        let s = (sa + (sc - sa) * (da / (da + dc + 1e-300))).max(0.0).min(e.len);
-        let (x, z) = (x - e.e * s, z - e.e * s);
+        let s = (sa + (sc - sa) * (da / (da + dc + 1e-300))).max(0.0).min(g.len[j]);
+        let (x, z) = (x - e * s, z - e * s);
         let (ra, rc) = (x.len(), z.len());
-        let m = e.n[0] + e.n[1];
         ((ra * rc + x.dot(z)) / t, s, a.t + t * ra / (ra + rc + 1e-300), x.dot(m) * rc + z.dot(m) * ra < 0.0 && ra > 1e-12 && rc > 1e-12)
     }
 
@@ -185,6 +261,7 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         let b = o.body;
         let body = &self.w.bodies[b];
         let whole = body.parts.len() == 1;
+        let g = self.yarn.of(self.w, b);
         let (za, zc, t) = (a.q - body.u * a.t, c.q - body.u * c.t, c.t - a.t);
         let (d, far) = ((zc - za).unit(), (zc - za).len());
         let up = y - d * y.dot(d);
@@ -206,7 +283,11 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
             let p = z + e.e * s;
             let v = p.dot(up);
             if v > 1e-9 && (whole || o.planes.iter().all(|h| h.n.dot(p + za) - h.d < 1e-6)) {
-                self.cross.push((p.dot(d), v, k, s));
+                // Where something covers the edge the way goes to the nearest place that is open.
+                let off = |j: usize| (g.lo[j] - s).max(s - g.lo[j] - g.len[j]).max(0.0);
+                if let Some(j) = g.pieces(k).min_by(|&i, &j| off(i).total_cmp(&off(j))) {
+                    self.cross.push((p.dot(d), v, j, (s - g.lo[j]).clamp(0.0, g.len[j])));
+                }
             }
         }
         // The hull of these points and both ends, walked from one end to the other over the top.
@@ -246,31 +327,41 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         if !x[n].touches() {
             return true;
         }
+        // Two edges of one body met in a point where they come together: one of them is enough, and the pair would only hold up all
+        // the others.
+        let e = &x[n + 1];
+        if e.body == x[n].body && (e.y.q - x[n].y.q).len2() < 1e-12 * self.size {
+            return true;
+        }
         let (a, c) = (x[n - 1].y, x[n + 1].y);
-        let (b, k) = (x[n].body, x[n].edge);
+        let (b, k, i) = (x[n].body, x[n].edge, x[n].piece as usize);
         let body = &self.w.bodies[b];
-        let mut best = (self.over(a, c, b, k), k);
+        let g = self.yarn.of(self.w, b);
+        let mut best = (self.over(a, c, b, i), i);
         if !best.0.3 {
             return true;
         }
         // Where its edge ends the way may be shorter over another edge that ends there too.
-        let len = body.edges[k].len;
-        if self.w.dim == 3 && (best.0.1 <= 0.0 || best.0.1 >= len) {
-            let v = body.edges[k].ends[(best.0.1 > 0.0) as usize];
-            if v != usize::MAX {
-                for &j in body.rings[v].iter().filter(|&&j| j != k) {
-                    let o = self.over(a, c, b, j);
-                    if o.3 && o.0 < best.0.0 * (1.0 - 1e-9) {
-                        best = (o, j);
+        if self.w.dim == 3 && (best.0.1 <= 0.0 || best.0.1 >= g.len[i]) {
+            let far = best.0.1 > 0.0;
+            let open = if far { g.lo[i] + g.len[i] >= body.edges[k].len } else { g.lo[i] <= 0.0 };
+            let v = body.edges[k].ends[far as usize];
+            if open && v != usize::MAX {
+                for &k in body.rings[v].iter().filter(|&&j| j != k) {
+                    for j in g.pieces(k) {
+                        let o = self.over(a, c, b, j);
+                        if o.3 && o.0 < best.0.0 * (1.0 - 1e-9) {
+                            best = (o, j);
+                        }
                     }
                 }
             }
         }
-        let ((_, s, t, _), k) = best;
+        let ((_, s, t, _), j) = best;
         if t < body.t0 || t > body.t1 || !(t > a.t && t < c.t) {
             return true;
         }
-        x[n] = self.r.at(b, k, s, t);
+        x[n] = Contact { from: x[n].from, ..self.on(b, j, s, t) };
         false
     }
 
@@ -317,8 +408,8 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
             }
             // A contact at the end of its edge that wants to go beyond it stays.
             for (r, c) in self.rows.iter_mut().zip(&x[from..to]) {
-                let s = self.r.along(c);
-                let len = w.bodies[c.body].edges[c.edge].len;
+                let g = self.yarn.of(w, c.body);
+                let (s, len) = (self.r.along(c) - g.lo[c.piece as usize], g.len[c.piece as usize]);
                 if (s <= 0.0 && r.g[0] > 0.0) || (s >= len && r.g[0] < 0.0) || w.dim == 2 {
                     (r.d[0], r.d[1], r.g[0], r.o[0], r.o[1]) = (1.0, 0.0, 0.0, 0.0, 0.0);
                     r.y[0] = 1.0;
@@ -376,8 +467,10 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
                     let c = self.old[m];
                     let body = &w.bodies[c.body];
                     let y = self.rows[m].y;
-                    let s = (self.r.along(&c) + far * y[0]).clamp(0.0, body.edges[c.edge].len);
-                    x[from + m] = self.r.at(c.body, c.edge, s, (c.y.t + far * y[1]).clamp(body.t0, body.t1));
+                    let g = self.yarn.of(w, c.body);
+                    let (lo, len) = (g.lo[c.piece as usize], g.len[c.piece as usize]);
+                    let s = (self.r.along(&c) - lo + far * y[0]).clamp(0.0, len);
+                    x[from + m] = Contact { from: c.from, ..self.on(c.body, c.piece as usize, s, (c.y.t + far * y[1]).clamp(body.t0, body.t1)) };
                 }
                 let now: f64 = (from..=to).map(|n| action(x[n - 1].y, x[n].y)).sum();
                 if now <= cost * (1.0 + 1e-14) {
@@ -440,9 +533,10 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
 
     /// All ways to get the first obstacle out of the way of a chain, each a chain of its own that costs less than `limit`. The sides
     /// of `x` before `n` are known to be free. Gives false if nothing was in the way.
-    fn branch(&mut self, x: &mut Chain, mut n: usize, limit: f64) -> bool {
+    fn branch(&mut self, x: &mut Chain, mut n: usize, limit: f64, rng: &mut Rng) -> bool {
         let mut full = false;
-        let part = loop {
+        let mut rounds = 0;
+        let (part, share) = loop {
             let mut hit = None;
             while n + 1 < x.len() {
                 hit = self.first(x[n].y, x[n + 1].y);
@@ -461,25 +555,45 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
             if full && x.len() == had && was - cost(x) <= 1e-9 * was {
                 return false;
             }
+            rounds += 1;
+            if rounds > 8 {
+                return false;
+            }
             (n, full) = (0, true);
         };
         let b = self.w.parts[part].body;
         let body = &self.w.bodies[b];
         self.tally.steps += 1;
+        let was = cost(x);
+        if std::env::var("WHY2").is_ok() {
+            println!("      {was:.3} {b} in the way of side {n} at {share:.2} deep {} : {}", n + 2 < x.len() && self.w.parts[part].holds(x[n + 1].y, -GRAZE), x.iter().map(|c| format!("{}/{}.{}", c.body as isize, c.edge as isize, c.piece)).collect::<Vec<_>>().join(" "));
+        }
         // The contact at the end of this side may itself have slid into the body. Then the way around can also come after it, or in
         // its place.
         let deep = n + 2 < x.len() && self.w.parts[part].holds(x[n + 1].y, -GRAZE);
         for (p, q) in [(n, n + 1), (n + 1, n + 2), (n, n + 2)].into_iter().take(if deep { 3 } else { 1 }) {
             let (a, c) = (x[p].y, x[q].y);
             self.work += 1.0 + self.w.bodies[b].edges.len() as f64 / 16.0;
+            let g = self.yarn.of(self.w, b);
             self.appraise(a, c, b);
             // The edges at which the side begins or ends do not lead around the body.
             for q in [&x[p], &x[q]] {
                 if q.body == b {
-                    self.price[q.edge] = f64::INFINITY;
+                    g.pieces(q.edge).for_each(|j| self.price[j] = f64::INFINITY);
                 }
             }
             let (za, d) = (a.q - body.u * a.t, (c.q - body.u * c.t - a.q + body.u * a.t).unit());
+            if !self.guide.is_empty() {
+                // Where the way that is followed goes past the place of the hit, seen from the body.
+                let (from, to) = (x[p].from, x[q].from);
+                let at = if (p, q) == (n, n + 1) { za + d * ((c.q - body.u * c.t - za).dot(d) * share) } else { x[n + 1].y.q - body.u * x[n + 1].y.t };
+                if let Some((y, when)) = self.beside(at, d, body.u, from, to)
+                    && self.wrap(a, c, part, y - za)
+                    && self.child(x, (p, q), b, when, was, None)
+                {
+                    continue;
+                }
+            }
             let mut sides: [V3; 8] = [V3::ZERO; 8];
             // The cheapest edge on each side.
             let mut m = 0;
@@ -489,8 +603,7 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
                     break;
                 }
                 self.price[k] = f64::INFINITY;
-                let e = &body.edges[k];
-                let y = e.w + e.e * self.place[k] - za;
+                let y = crate::math::v3(g.w[0][k], g.w[1][k], g.w[2][k]) + crate::math::v3(g.e[0][k], g.e[1][k], g.e[2][k]) * self.place[k] - za;
                 let side = (y - d * y.dot(d)).unit();
                 if self.w.dim == 3 && sides[..m].iter().any(|s| s.dot(side) > self.near) {
                     continue;
@@ -501,31 +614,106 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
                     self.round.clear();
                     self.round.push((k, self.place[k], a.t + (c.t - a.t) * self.share[k]));
                 }
-                if self.round.iter().any(|&(k, s, t)| t < body.t0 || t > body.t1 || !self.w.inside(self.r.at(b, k, s, t).y.q, 1e-9)) {
-                    continue;
-                }
-                let mut z = self.spare.pop().unwrap_or_default();
-                z.clear();
-                z.extend_from_slice(&x[..=p]);
-                z.extend(self.round.iter().map(|&(k, s, t)| self.r.at(b, k, s, t)));
-                z.extend_from_slice(&x[q..]);
-                let (from, to) = ((p + 1).saturating_sub(self.wide).max(1), (p + 1 + self.round.len() + self.wide).min(z.len() - 1));
-                let alive = self.settle(&mut z, from, to, 3, limit);
-                self.work += 2.0;
-                let now = cost(&z);
-                if alive && now < limit && self.past.insert(name(&z)) {
-                    self.open.push((now, from - 1, z));
-                } else {
-                    self.spare.push(z);
-                }
+                self.child(x, (p, q), b, 0.5 * (x[p].from + x[q].from), was, Some(&mut *rng));
             }
         }
         true
     }
 
+    /// Where the way that is followed crosses the plane through `at` with the normal `d` between two of its moments, seen from a
+    /// body with the velocity `u`, and when.
+    fn beside(&self, at: V3, d: V3, u: V3, from: f64, to: f64) -> Option<(V3, f64)> {
+        let g = &self.guide;
+        let on = |t: f64| {
+            let k = g.partition_point(|e| e.t <= t).clamp(1, g.len() - 1);
+            let (a, b) = (g[k - 1], g[k]);
+            a.q + (b.q - a.q) * ((t - a.t) / (b.t - a.t)).clamp(0.0, 1.0) - u * t
+        };
+        let (mut p, mut t) = (on(from), from);
+        for e in g.iter().filter(|e| e.t > from && e.t < to).copied().chain([Event { q: V3::ZERO, t: to }]) {
+            let q = on(e.t);
+            let (a, b) = ((p - at).dot(d), (q - at).dot(d));
+            if a <= 0.0 && b > 0.0 {
+                let k = a / (a - b);
+                return Some((p + (q - p) * k, t + (e.t - t) * k));
+            }
+            (p, t) = (q, e.t);
+        }
+        None
+    }
+
+    /// Puts the contacts in `round` between two others of a chain, lets what is next to them move, and hands in the result.
+    fn child(&mut self, x: &Chain, (p, q): (usize, usize), b: usize, when: f64, was: f64, rng: Option<&mut Rng>) -> bool {
+        let body = &self.w.bodies[b];
+        if self.round.iter().any(|&(k, s, t)| t < body.t0 || t > body.t1 || !self.w.inside(self.on(b, k, s, t).y.q, 1e-9)) {
+            return false;
+        }
+        let mut z = self.spare.pop().unwrap_or_default();
+        z.clear();
+        z.extend_from_slice(&x[..=p]);
+        z.extend(self.round.iter().map(|&(k, s, t)| Contact { from: when, ..self.on(b, k, s, t) }));
+        z.extend_from_slice(&x[q..]);
+        let (first, last) = (p + 1, p + 1 + self.round.len());
+        // Only what is next to it moves for now: that is enough to tell which way comes first.
+        let near = self.near_by;
+        let (from, to) = (first.saturating_sub(near).max(1), (last + near).min(z.len() - 1));
+        let had = z.len();
+        self.settle(&mut z, from, to, self.quick, f64::INFINITY);
+        self.work += 2.0;
+        let now = cost(&z);
+        if !self.past.insert(name(&z)) {
+            self.spare.push(z);
+            return false;
+        }
+        let key = match rng {
+            Some(rng) if self.noise > 0.0 => was + (now - was).max(1e-12) * libm::exp(self.noise * (rng.unit() + rng.unit() + rng.unit() - 1.5) * 2.0),
+            _ => now,
+        };
+        self.open.push((now, (first, (last + z.len()).saturating_sub(had)), z, key));
+        true
+    }
+
+    /// Tells every contact of a chain from outside on which piece of its edge it is.
+    pub fn place_on(&self, x: &mut Chain) {
+        for c in x.iter_mut().filter(|c| c.touches()) {
+            let g = self.yarn.of(self.w, c.body);
+            let s = self.r.along(c);
+            let off = |j: usize| (g.lo[j] - s).max(s - g.lo[j] - g.len[j]);
+            match g.pieces(c.edge).min_by(|&i, &j| off(i).total_cmp(&off(j))) {
+                Some(j) => c.piece = j as u32,
+                None => c.body = usize::MAX,
+            }
+        }
+    }
+
+    /// Mends a free chain that is not tight: everything moves to its place, and what gets in the way is passed on the side on which
+    /// the chain passes it now.
+    pub fn follow(&mut self, x: &Chain, most: usize, rng: &mut Rng) -> Option<Chain> {
+        self.guide.clear();
+        self.guide.extend(x.iter().map(|c| c.y));
+        let mut y: Chain = x.iter().map(|c| Contact { from: c.y.t, ..*c }).collect();
+        self.place_on(&mut y);
+        let had = self.tally.steps;
+        let (z, done) = self.explore(&y, f64::INFINITY, most, rng);
+        if std::env::var("WHY").is_ok() {
+            println!("   {} contacts, {} steps, {} -> {:?} done {done}", x.len(), self.tally.steps - had, cost(x), z.as_ref().map(|z| cost(z)));
+        }
+        self.guide.clear();
+        z
+    }
+
+    /// Draws how the next try looks for ways around: no one way is best on every map.
+    pub fn dress(&mut self, rng: &mut Rng) {
+        self.wide = [2, 3, 4, 6][rng.below(4)];
+        self.look = [2, 3, 5, 8][rng.below(4)];
+        self.near = [0.4, 0.7, 0.85][rng.below(3)];
+        self.noise = [0.0, 0.5, 1.5][rng.below(3)];
+        self.near_by = 1 + rng.below(2);
+    }
+
     /// The best free chain that costs less than `limit` among those that come from `x` by going around what is in the way, one
     /// obstacle after the other. Looks at no more than `most` chains, and says whether these were all.
-    pub fn explore(&mut self, x: &Chain, limit: f64, most: usize) -> (Option<Chain>, bool) {
+    pub fn explore(&mut self, x: &Chain, limit: f64, most: usize, rng: &mut Rng) -> (Option<Chain>, bool) {
         self.tally.tries += 1;
         self.past.clear();
         self.spare.extend(self.open.drain(..).map(|o| o.2));
@@ -534,14 +722,16 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         let mut z = self.spare.pop().unwrap_or_default();
         z.clear();
         z.extend_from_slice(x);
-        let mut next = Some((0.0, 0, z));
+        let mut next = Some((0.0, (1usize, 1usize), z, 0.0));
         for _ in 0..most {
-            let Some((was, n, mut x)) = next else { return (best, true) };
-            if was < limit {
+            let Some((_, (first, last), mut x, _)) = next else { return (best, true) };
+            let (from, to) = (first.saturating_sub(self.wide).max(1), (last + self.wide).min(x.len() - 1));
+            let n = from - 1;
+            if self.settle(&mut x, from, to, 3, limit) && cost(&x) < limit {
                 let had = self.open.len();
-                if self.branch(&mut x, n, limit) {
+                if self.branch(&mut x, n, limit, rng) {
                     // The cheapest of them comes next.
-                    self.open[had..].sort_by(|a, b| b.0.total_cmp(&a.0));
+                    self.open[had..].sort_by(|a, b| b.3.total_cmp(&a.3));
                 } else {
                     let c = cost(&x);
                     if c < limit {
@@ -558,6 +748,127 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         }
         let done = next.is_none();
         (best, done)
+    }
+}
+
+/// A path of the pool.
+#[derive(Clone, Debug)]
+pub struct Strand {
+    pub cost: f64,
+    pub x: Chain,
+    /// Whether everything on it is in its place: only then is a stretch of it worth a try.
+    pub woven: bool,
+    /// Whether it went through the full rewiring.
+    pub tight: bool,
+}
+
+/// How a loom divides its tries, for trials.
+#[derive(Clone, Debug)]
+pub struct Mix {
+    /// Steps of a try of length one.
+    pub unit: usize,
+    /// Share of tries from nothing.
+    pub whole: f64,
+    /// Chance that a stretch takes in one more obstacle.
+    pub span: f64,
+    /// Paths that are kept.
+    pub pool: usize,
+}
+
+/// Several paths that get better side by side: a stretch of one is taken out and woven anew, and now and then one is woven from
+/// nothing.
+pub struct Loom {
+    pub rng: Rng,
+    pub mix: Mix,
+    /// The best path first.
+    pub pool: Vec<Strand>,
+    /// Tries of each kind so far, for their lengths.
+    count: [u64; 2],
+    pub line: Chain,
+    /// What each kind of try has brought.
+    pub won: [usize; 2],
+}
+
+impl Loom {
+    pub fn new(line: Chain, seed: u64) -> Loom {
+        let mix = Mix { unit: 10, whole: 0.1, span: 0.5, pool: 8 };
+        Loom { rng: Rng::new(seed), mix, pool: Vec::new(), count: [0; 2], line, won: [0; 2] }
+    }
+
+    pub fn best(&self) -> f64 {
+        self.pool.first().map_or(f64::INFINITY, |p| p.cost)
+    }
+
+    /// Takes a free path into the pool. True if it is the best one.
+    pub fn offer(&mut self, x: Chain, woven: bool, tight: bool) -> bool {
+        let c = cost(&x);
+        if let Some(p) = self.pool.iter_mut().find(|p| (p.cost - c).abs() <= 1e-9 * c) {
+            p.tight |= tight;
+            p.woven |= woven;
+            return false;
+        }
+        let at = self.pool.partition_point(|p| p.cost < c);
+        self.pool.insert(at, Strand { cost: c, x, woven, tight });
+        self.pool.truncate(self.mix.pool);
+        at == 0
+    }
+
+    /// One try. True if there is a new best path.
+    pub fn turn(&mut self, v: &mut Weaver) -> bool {
+        let rng = &mut self.rng;
+        v.dress(rng);
+        let best = self.pool.first().map_or(f64::INFINITY, |p| p.cost);
+        let n = self.pool.len();
+        let (kind, from, x, limit);
+        // The better a path the more often it is taken up.
+        let ripe = self.pool.iter().filter(|p| p.woven).count();
+        let a = ((rng.unit() * rng.unit()) * ripe as f64) as usize;
+        let a = self.pool.iter().enumerate().filter(|p| p.1.woven).nth(a).map(|p| p.0);
+        if a.is_none() || rng.unit() < self.mix.whole {
+            // From nothing: the limit is drawn over all scales, for a tight one keeps the search near the straight way.
+            let floor = cost(&self.line);
+            (kind, from) = (0, None);
+            x = self.line.clone();
+            limit = (floor * (1.0 + libm::exp(rng.unit() * 8.0 - 5.0))).min(self.pool.last().map_or(f64::INFINITY, |p| if n < self.mix.pool { best * 1.5 } else { p.cost }));
+        } else {
+            let a = a.unwrap_or(0);
+            let g = groups(&self.pool[a].x);
+            let mut span = 1;
+            while span + 1 < g.len() && rng.unit() < self.mix.span {
+                span += 1;
+            }
+            let mut y = self.pool[a].x.clone();
+            if g.len() > 1 {
+                let k = rng.below(g.len() - span);
+                y.drain(g[k]..g[k + span]);
+            }
+            (kind, from, x) = (1, Some(a), y);
+            limit = self.pool[a].cost;
+        }
+        self.count[kind] += 1;
+        let steps = self.mix.unit * luby(self.count[kind]) as usize;
+        let (Some(x), _) = v.explore(&x, limit * (1.0 - 1e-9), steps, &mut self.rng) else { return false };
+        // The new path takes the place of the one it came from.
+        if let Some(a) = from {
+            self.pool.remove(a);
+        }
+        self.offer(x, true, false);
+        let better = self.best() < best * (1.0 - 1e-9);
+        self.won[kind] += better as usize;
+        better
+    }
+}
+
+/// The Luby sequence 1 1 2 1 1 2 4 ...: tries of these lengths are within a logarithm of the best plan of tries, whatever the
+/// law of the length that a try needs.
+pub fn luby(mut n: u64) -> u64 {
+    // `n` counts from one.
+    loop {
+        let k = 64 - n.leading_zeros();
+        if n == (1 << k) - 1 {
+            return 1 << (k - 1);
+        }
+        n -= (1 << (k - 1)) - 1;
     }
 }
 

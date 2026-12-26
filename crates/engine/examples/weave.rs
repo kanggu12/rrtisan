@@ -3,7 +3,7 @@ use rrtisan_engine::map::scene::Scene;
 use rrtisan_engine::map::world::{Probe, TOUCH, World};
 use rrtisan_engine::math::ev;
 use rrtisan_engine::rewire::taut::{Rewirer, chain_of, events};
-use rrtisan_engine::rewire::weave::{Weaver, Yarn, cost, groups, name};
+use rrtisan_engine::rewire::weave::{Weaver, Yarn, Loom, Mix, cost, groups};
 
 #[repr(C)]
 struct Spec(i64, i64);
@@ -30,6 +30,7 @@ fn main() {
         let w = World::new(&s).unwrap();
         let yarn = Yarn::new(&w);
         let goal = known[m].as_f64().unwrap();
+        let mut won = [0; 2];
         let (dup, mut full_n, mut full_ms) = (0, 0, 0.0);
         let (mut whole_n, mut better_n) = (0, 0);
         let (mut hit, mut ex, mut tries, mut steps, mut ms) = (vec![], vec![], 0, 0, 0.0);
@@ -50,43 +51,13 @@ fn main() {
             let (mut best, mut bc) = (line.clone(), f64::INFINITY);
             let mut at = f64::INFINITY;
             
-            let budget = env("BUDGET", 200.0) as usize;
-            let (mut span, mut at_group) = (1usize, 0usize);
-            // From nothing first, then stretch by stretch.
-            let mut first = 0;
-            let floor = cost(&line);
-            let mut known_windows = std::collections::HashSet::new();
+            let mut loom = Loom::new(line.clone(), seed);
+            loom.mix = Mix { unit: env("UNIT", 10.0) as usize, whole: env("WHOLE", 0.1), span: env("SPAN", 0.5), pool: env("POOL", 8.0) as usize };
             while now() < limit {
-                let mut x;
-                let mut most = bc * (1.0 - 1e-9);
-                let mut steps = budget;
-                if bc.is_infinite() {
-                    x = line.clone();
-                    // The limit rises until something is found below it.
-                    let k = first % 12;
-                    most = floor * (1.0 + env("RISE", 0.02) * (1u64 << k) as f64);
-                    steps = (env("FIRST", 60.0) as usize) << (first / 12);
-                    first += 1;
-                } else {
-                    let g = groups(&best);
-                    if at_group + span >= g.len() {
-                        (span, at_group) = (span + 1, 0);
-                        if span >= g.len() {
-                            break;
-                        }
-                    }
-                    x = best.clone();
-                    let (i, j) = (g[at_group], g[at_group + span]);
-                    x.drain(i..j);
-                    at_group += 1;
-                    // What was looked through once with the same neighbors has nothing better to give now.
-                    let id = name(&best[i.saturating_sub(4)..(j + 4).min(best.len())]) ^ ((i.min(4) * 64 + j - i) as u64).wrapping_mul(0x9e3779b97f4a7c15);
-                    if !known_windows.insert(id) {
-                        continue;
-                    }
+                if !loom.turn(&mut v) {
+                    continue;
                 }
-                let (found, _) = v.explore(&x, most, steps);
-                let Some(mut x) = found else { continue };
+                let mut x = loom.pool[0].x.clone();
                 let t1 = now();
                 full.newton(&mut x, 12);
                 full_n += 1;
@@ -95,13 +66,14 @@ fn main() {
                 if c < bc * (1.0 - 1e-9) && w.path_free(&p, -TOUCH) && p.windows(2).all(|s| w.reachable(s[0], s[1])) {
                     v.tally.better += 1;
                     (best, bc) = (x.clone(), c);
-                    (span, at_group) = (1, 0);
                     if at.is_infinite() && out(bc) <= goal * (1.0 + 1e-6) {
                         at = now();
                         break;
                     }
                 }
             }
+            (0..2).for_each(|k| won[k] += loom.won[k]);
+            let mut rng = loom.rng;
             if std::env::var("SHOW").is_ok() && seed == 1 {
                 let show = |n: &str, x: &rrtisan_engine::rewire::taut::Chain| {
                     println!("  {n} {:.6}", out(cost(x)));
@@ -130,7 +102,7 @@ fn main() {
                         let mut x = o.clone();
                         x.drain(g[k]..g[k + span]);
                         let (steps, t) = (v.tally.steps, now());
-                        let (f, done) = v.explore(&x, goal * 1.0001, env("MOST", 2000.0) as usize);
+                        let (f, done) = v.explore(&x, goal * 1.0001, env("MOST", 2000.0) as usize, &mut rng);
                         println!(
                             "   out {} back {} all {done} in {} steps {:.2} ms",
                             o[g[k]..g[k + span]].iter().map(|c| format!("{}/{}", c.body, c.edge)).collect::<Vec<_>>().join(" "),
@@ -152,7 +124,7 @@ fn main() {
         hit.sort_by(f64::total_cmp);
         ex.sort_by(f64::total_cmp);
         let share = |t: f64| 100 * hit.iter().filter(|h| **h <= t).count() / hit.len();
-        println!("{m:22} {:10.4} {:8.2} {:8.2}  {:7} {:7} {:7}  {:8.1} {:8.1}", ex[ex.len() / 2], hit[hit.len() / 2], hit[(hit.len() * 9 / 10).min(hit.len() - 1)], share(1.0), share(10.0), share(100.0), tries as f64 / ms, steps as f64 / tries as f64);
+        println!("{m:22} {:9.4} {:7.2} {:7.2}  {:5} {:5} {:5} {:5}  {:7.1} {:7.1}  {won:?}", ex[ex.len() / 2], hit[hit.len() / 2], hit[(hit.len() * 9 / 10).min(hit.len() - 1)], share(1.0), share(3.0), share(10.0), share(100.0), tries as f64 / ms, steps as f64 / tries as f64);
         if std::env::var("MORE").is_ok() { println!("   whole {whole_n} better {better_n} full {full_n} in {full_ms:.1} of {ms:.0} ms, dup {dup}"); }
     }
 }

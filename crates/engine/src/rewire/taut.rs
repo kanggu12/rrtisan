@@ -26,16 +26,20 @@ pub struct Contact {
     pub body: usize,
     pub edge: usize,
     /// Part and plane of another body that covers the rest of the edge from here on.
-    wall: Option<(u32, u32)>,
+    pub(crate) wall: Option<(u32, u32)>,
     /// Stays where it is while the others move together.
-    held: bool,
+    pub(crate) held: bool,
     /// Walls that it has got in the present Newton steps.
-    walls: u8,
+    pub(crate) walls: u8,
+    /// The moment on the way that a weaver follows from which this contact comes.
+    pub(crate) from: f64,
+    /// Which free piece of its edge it is on, for a weaver.
+    pub(crate) piece: u32,
 }
 
 impl Contact {
     fn loose(y: Event) -> Contact {
-        Contact { y, body: NONE, edge: NONE, wall: None, held: false, walls: 0 }
+        Contact { y, body: NONE, edge: NONE, wall: None, held: false, walls: 0, from: 0.0, piece: 0 }
     }
 
     pub fn touches(&self) -> bool {
@@ -117,7 +121,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
     pub(crate) fn at(&self, body: usize, edge: usize, s: f64, t: f64) -> Contact {
         // The edges of a flat map stand upright, and the plane cuts them in the middle.
         let s = if self.w().dim == 2 { self.w().bodies[body].edges[edge].len / 2.0 } else { s };
-        Contact { y: self.w().on(body, edge, s, t), body, edge, wall: None, held: false, walls: 0 }
+        Contact { y: self.w().on(body, edge, s, t), body, edge, wall: None, held: false, walls: 0, from: 0.0, piece: 0 }
     }
 
     /// Coordinate of a contact along its edge.
@@ -383,7 +387,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
     }
 
     /// One walk along the path that replaces every corner by the tightest chain on its side.
-    pub(crate) fn corners(&mut self, x: &mut Chain) {
+    pub fn corners(&mut self, x: &mut Chain) {
         let (mut n, mut k) = (1, 0);
         while n + 1 < x.len() && k < 4000 {
             k += 1;
@@ -660,7 +664,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
                     let (i, j) = (x[m + 1].body, x[m + 1].edge);
                     let b = &self.w().bodies[i];
                     let to = (s[m] + r * d[2 * m]).clamp(0.0, b.edges[j].len);
-                    c[m + 1] = Contact { wall: x[m + 1].wall, walls: x[m + 1].walls, ..self.at(i, j, to, (x[m + 1].y.t + r * d[2 * m + 1]).clamp(b.t0, b.t1)) };
+                    c[m + 1] = Contact { wall: x[m + 1].wall, walls: x[m + 1].walls, from: x[m + 1].from, ..self.at(i, j, to, (x[m + 1].y.t + r * d[2 * m + 1]).clamp(b.t0, b.t1)) };
                 }
                 c
             };
