@@ -170,8 +170,10 @@ export function back(by: -1 | 1) {
 // ---- the planner
 
 export const planners = cell<Info[]>([]);
-void ask<{ planners: Info[] }>({ op: "planners" }).then(
-  (r) => planners.set(r.planners),
+// What the engine does without being told.
+export const usual = cell<Partial<Settings>>({});
+void ask<{ planners: Info[]; settings: Settings }>({ op: "planners" }).then(
+  (r) => (usual.set(r.settings), planners.set(r.planners)),
   (e: Error) => say(e.message, true),
 );
 

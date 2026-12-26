@@ -41,7 +41,15 @@ export function Result() {
   if (!d) return null;
   const group = all.filter((r) => r.group === d.group).map((r) => r.run);
   const uses = list.find((p) => p.id === d.run.settings.planner)?.uses ?? [];
-  const table = () => save(`${m.name || "runs"}.csv`, csv(all.map((r) => r.run)), "text/csv");
+  const table = () =>
+    save(
+      `${m.name || "runs"}.csv`,
+      csv(
+        all.map((r) => r.run),
+        m,
+      ),
+      "text/csv",
+    );
   return (
     <section className="pane" aria-label={t("Result")}>
       <div className="pane-head">

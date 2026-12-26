@@ -36,8 +36,9 @@ import {
   use,
   usesSeed,
 } from "../store";
+import { version } from "../version";
 import { singled } from "../view/Canvas";
-import { fixed, full, int, meters, ms, num, t } from "../words";
+import { full, int, meters, ms, num, t } from "../words";
 import { Race } from "./Race";
 import { no } from "./Settings";
 import { Hurdle, Shared, csv, headOf, openRun, useHurdle } from "./shared";
@@ -384,6 +385,26 @@ function solved(r: Table, name: string, x: "ms" | "samples"): Curve {
   return { key: r.planner, name, ...face(r.planner), step: true, p: v.map((a, i) => [a, ((i + 1) / r.runs.length) * 100]) };
 }
 
+// What the engine counts of the runs, for each planner under its name.
+const lines = (rows: Table[], name: (id: string) => string) =>
+  rows.map((r) => [
+    name(r.planner),
+    r.runs.map(({ verdict: v, counts: c, cost, path, gains }) => ({
+      ok: v.ok,
+      cost,
+      length: v.length,
+      clearance: v.clearance,
+      plan_ms: c.plan_ms,
+      post_ms: c.post_ms,
+      first_ms: c.first_ms,
+      samples: c.samples,
+      nodes: c.nodes,
+      checks: c.checks,
+      segments: Math.max(0, path.length - 1),
+      gains,
+    })),
+  ]);
+
 // The runs as a benchmark log of OMPL, which its own statistics and Planner Arena read.
 async function omplLog(rows: Table[], name: (id: string) => string, file: string) {
   const now = new Date();
@@ -396,81 +417,47 @@ async function omplLog(rows: Table[], name: (id: string) => string, file: string
     seed: rows[0]!.runs[0]!.settings.seed,
     samples: rows[0]!.runs[0]!.settings.samples,
     setup: `${m.dim}D, ${m.obstacles.length} obstacles, ${m.obstacles.filter((o) => o.motion).length} moving`,
-    planners: rows.map((r) => [
-      name(r.planner),
-      r.runs.map(({ verdict: v, counts: c, cost, path, gains }) => ({
-        ok: v.ok,
-        cost,
-        length: v.length,
-        clearance: v.clearance,
-        plan_ms: c.plan_ms,
-        post_ms: c.post_ms,
-        first_ms: c.first_ms,
-        samples: c.samples,
-        nodes: c.nodes,
-        checks: c.checks,
-        segments: Math.max(0, path.length - 1),
-        gains,
-      })),
-    ]),
+    planners: lines(rows, name),
   });
   save(`${file}.log`, text, "text/plain");
 }
 
 function Exports({ rows, name, file }: { rows: Table[]; name: (id: string) => string; file: string }) {
-  const measures = measuresOf(use(map));
-  const line = (r: Table) => {
-    const q = (m: Measure<Run>, p: number) => quantile(spread(r.runs, m), p);
-    const [c, time, checks] = ["cost", "time", "checks"].map((k) => measures.find((q) => q.id === k)!) as [Measure<Run>, Measure<Run>, Measure<Run>];
-    return {
-      name: name(r.planner),
-      solved: `${r.runs.filter((x) => x.verdict.ok).length}/${r.runs.length}`,
-      cost: [q(c, 0.5), q(c, 0.25), q(c, 0.75)],
-      time: q(time, 0.5),
-      checks: q(checks, 0.5),
-    };
+  const of = use(compared)!;
+  // What the runs have in common, and a table of it, as `rrtisan bench` counts and writes them.
+  type Counted = { text: string; maps: { rows: object[]; duels: (number | null)[][] }[] };
+  const table = (form: "latex" | "markdown") => ask<Counted>({ op: "table", form, maps: [[of.name ?? "", lines(rows, name)]] });
+  const copy = (form: "latex" | "markdown") =>
+    copyText(
+      table(form).then((r) => r.text),
+      file,
+    );
+  // In the form of `rrtisan bench --json`.
+  const json = async () => {
+    const [m] = (await table("markdown")).maps;
+    const all = rows.map((r, i) => ({ ...m!.rows[i], map: of.name ?? "", planner: r.planner, name: name(r.planner), all: r.runs }));
+    const duels = [{ map: of.name ?? "", names: rows.map((r) => name(r.planner)), share: m!.duels }];
+    save(`${file}.json`, JSON.stringify({ version, rows: all, duels }, null, 1), "application/json");
   };
-  const copy = (s: string) => copyText(s, file);
-  const latex = () => {
-    const all = rows.map(line);
-    // A planner without a path has no cost, and is not the best one for it.
-    const min = Math.min(...all.map((r) => r.cost[0]!).filter(Number.isFinite));
-    const cell = (r: (typeof all)[number]) => {
-      if (!Number.isFinite(r.cost[0])) return "--";
-      const c = `${fixed(r.cost[0]!, 2)} (${fixed(r.cost[1]!, 2)}--${fixed(r.cost[2]!, 2)})`;
-      return r.cost[0] === min ? `\\textbf{${c}}` : c;
-    };
-    return [
-      "\\begin{tabular}{lrrrr}",
-      "\\toprule",
-      "Planner & Solved & Cost, median (quartiles) & Time (ms) & Checks \\\\",
-      "\\midrule",
-      ...all.map((r) => `${r.name.replace(/\*/g, "$^*$")} & ${r.solved} & ${cell(r)} & ${fixed(r.time, 2)} & ${int(r.checks)} \\\\`),
-      "\\bottomrule",
-      "\\end{tabular}",
-      "",
-    ].join("\n");
-  };
-  const markdown = () =>
-    [
-      "| Planner | Solved | Cost, median (quartiles) | Time (ms) | Checks |",
-      "|---|--:|--:|--:|--:|",
-      ...rows
-        .map(line)
-        .map(
-          (r) =>
-            `| ${r.name.replace(/\*/g, "\\*")} | ${r.solved} | ${Number.isFinite(r.cost[0]) ? `${fixed(r.cost[0]!, 2)} (${fixed(r.cost[1]!, 2)}–${fixed(r.cost[2]!, 2)})` : "–"} | ${fixed(r.time, 2)} | ${int(r.checks)} |`,
-        ),
-      "",
-    ].join("\n");
   return (
     <Saves
       items={[
-        [t("All runs as CSV"), () => save(`${file}.csv`, csv(rows.flatMap((r) => r.runs)), "text/csv")],
-        [t("All runs as JSON"), () => save(`${file}.json`, JSON.stringify(rows, null, 1), "application/json")],
+        [
+          t("All runs as CSV"),
+          () =>
+            save(
+              `${file}.csv`,
+              csv(
+                rows.flatMap((r) => r.runs),
+                of,
+              ),
+              "text/csv",
+            ),
+        ],
+        [t("All runs as JSON"), () => void json().catch((e: Error) => say(e.message, true))],
         [t("Log for OMPL and Planner Arena"), () => void omplLog(rows, name, file).catch((e: Error) => say(e.message, true))],
-        [t("Copy the table for LaTeX"), () => void copy(latex())],
-        [t("Copy the table for Markdown"), () => void copy(markdown())],
+        [t("Copy the table for LaTeX"), () => void copy("latex")],
+        [t("Copy the table for Markdown"), () => void copy("markdown")],
       ]}
     />
   );

@@ -15,12 +15,17 @@ export function save(name: string, data: string | Blob, type = "application/octe
 }
 
 // Puts text on the clipboard, or into a file where the browser does not let a page do that.
-export async function copyText(s: string, name: string) {
+// A text that is still on its way is handed over as such: Safari lets a page write only while the press is fresh.
+export async function copyText(s: string | Promise<string>, name: string) {
   try {
-    await navigator.clipboard.writeText(s);
+    if (typeof s === "string") await navigator.clipboard.writeText(s);
+    else await navigator.clipboard.write([new ClipboardItem({ "text/plain": s.then((x) => new Blob([x], { type: "text/plain" })) })]);
     say("Copied");
   } catch {
-    save(`${name}.txt`, s, "text/plain");
+    await Promise.resolve(s).then(
+      (x) => save(`${name}.txt`, x, "text/plain"),
+      (e: Error) => say(e.message, true),
+    );
   }
 }
 

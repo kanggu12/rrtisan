@@ -76,7 +76,11 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await p.waitForTimeout(600);
   const planner = async (name) => {
     await p.getByLabel("Planner", { exact: true }).last().click();
-    await p.getByRole("option", { name }).first().click();
+    // From its beginning on: Taut-RRT* has RRT* in its name.
+    await p
+      .getByRole("option", { name: new RegExp(`^${name.replace("*", "\\*")}`) })
+      .first()
+      .click();
   };
   const run = async () => {
     await p.locator(".pane-foot").getByRole("button", { name: "Plan", exact: true }).click();
@@ -244,7 +248,22 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   );
   await p.getByRole("button", { name: "Save", exact: true }).click();
   const [, table] = await file(() => p.getByRole("button", { name: "All runs as CSV" }).click());
-  is("a table says which settings were not the proposed ones", table.split("\n")[1].includes("step=9"), table.split("\n").slice(0, 2));
+  const [head, row] = table.split("\n");
+  is("a table says which settings were not the usual ones", row.includes("step=9") && !row.includes("post_mode"), row);
+  is("and names the map", head.startsWith("map,planner,") && row.startsWith('"City crossing",'), row);
+  await p.getByRole("button", { name: "Save", exact: true }).click();
+  const [, json] = await file(() => p.getByRole("button", { name: "All runs as JSON" }).click());
+  const [one] = JSON.parse(json).rows;
+  is(
+    "the JSON has the names of the command",
+    one.runs === one.all.length && one.solved <= one.runs && one.cost.median > 0 && one.map === "City crossing",
+    one.name,
+  );
+  // Without a clipboard the text comes as a file.
+  await p.evaluate(() => (navigator.clipboard.write = () => Promise.reject(new Error("no"))));
+  await p.getByRole("button", { name: "Save", exact: true }).click();
+  const [, latex] = await file(() => p.getByRole("button", { name: "Copy the table for LaTeX" }).click());
+  is("a table for a paper has the best cost in bold", latex.startsWith("\\begin{tabular}") && latex.includes("\\textbf{"), latex);
   await go("Plan");
   await p.getByLabel("Step length", { exact: true }).fill("30");
   await go("Compare");
