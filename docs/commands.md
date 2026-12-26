@@ -129,7 +129,8 @@ RRT* mutual=true             50/50     899.162     898.393     899.750      0.12
 ```
 
 `--duels` adds the lower part: on how many of the same seeds the planner of the row finds a better path than the one with
-the number of the column. A seed on which both cost the same counts half for each.
+the number of the column. A seed on which both cost the same counts half for each, and one on which neither has a path is
+left out.
 
 ### Several maps
 

@@ -112,18 +112,24 @@ pub fn over(fields: &[Field]) -> Vec<Over> {
     names.into_iter().map(one).collect()
 }
 
-/// The share of seeds on which `a` finds a better path than `b`. A path beats none, and a draw gives half a point.
+/// The share of seeds on which `a` finds a better path than `b`. A path beats none, and a draw gives half a point. A seed on
+/// which neither has a path says nothing about them.
 pub fn duel(a: &[Line], b: &[Line]) -> Option<f64> {
     // A planner without a seed has one run, which meets every run of the other.
     let n = if a.len() == 1 || b.len() == 1 { a.len().max(b.len()) } else { a.len().min(b.len()) };
     let of = |r: &[Line], i: usize| r[if r.len() == 1 { 0 } else { i }].cost.filter(|_| r[if r.len() == 1 { 0 } else { i }].ok);
     let point = |i| match (of(a, i), of(b, i)) {
+        (None, None) => None,
         // Equal up to a millionth is a draw.
-        (Some(x), Some(y)) if (x - y).abs() <= 1e-6 * x.abs().max(y.abs()) => 0.5,
-        (Some(x), Some(y)) => (x < y) as u8 as f64,
-        (x, y) => 0.5 + 0.5 * (x.is_some() as i8 - y.is_some() as i8) as f64,
+        (Some(x), Some(y)) if (x - y).abs() <= 1e-6 * x.abs().max(y.abs()) => Some(0.5),
+        (Some(x), Some(y)) => Some((x < y) as u8 as f64),
+        (x, _) => Some(x.is_some() as u8 as f64),
     };
-    (!a.is_empty() && !b.is_empty()).then(|| (0..n).map(point).sum::<f64>() / n as f64)
+    if a.is_empty() || b.is_empty() {
+        return None;
+    }
+    let points: Vec<f64> = (0..n).filter_map(point).collect();
+    (!points.is_empty()).then(|| points.iter().sum::<f64>() / points.len() as f64)
 }
 
 /// Every planner of a map against every other one, row by row.
@@ -256,6 +262,9 @@ mod tests {
     #[test]
     fn a_duel_counts_draws_and_missing_paths() {
         assert_eq!(duel(&runs(&[1.0, 1.0, 0.0, 0.0]), &runs(&[2.0, 1.0, 5.0, 0.0])), Some(0.5));
+        // Where neither has a path nobody wins.
+        assert_eq!(duel(&runs(&[0.0, 0.0, 0.0]), &runs(&[5.0, 0.0, 0.0])), Some(0.0));
+        assert_eq!(duel(&runs(&[0.0, 0.0]), &runs(&[0.0, 0.0])), None);
         // One run for all seeds.
         assert_eq!(duel(&runs(&[2.0]), &runs(&[1.0, 3.0, 3.0, 3.0])), Some(0.75));
         assert_eq!(duel(&runs(&[1.0, 3.0, 3.0, 3.0]), &runs(&[2.0])), Some(0.25));
