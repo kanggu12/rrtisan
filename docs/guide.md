@@ -92,9 +92,10 @@ in which [a better path can still be](contact-rewiring.md#where-a-better-path-ca
 
 ## Map
 
-**Maps** at the top has the examples, new and random maps, and opens and saves files. A file or a picture can also be
-dropped onto the page. A map that is not saved is still there after the page was loaded again, and before you leave it
-for another one the page offers to save it.
+**Maps** at the top has the examples, new and random maps, and opens and saves files. [The maps of two
+papers](maps.md#maps-of-two-papers) are among them, each flat and in 3D. A file or a picture can also be dropped onto the
+page. A map that is not saved is still there after the page was loaded again, and before you leave it for another one the
+page offers to save it.
 
 1. Draw an obstacle with **Polygon**, **Rectangle** or **Regular polygon**. In space it stands on
    the ground and is as high as **Height** beside the tools says; the arrow above it changes that.

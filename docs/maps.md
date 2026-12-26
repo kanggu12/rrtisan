@@ -12,6 +12,7 @@ a line.
 - [Reading other files](#reading-other-files)
 - [Random maps](#random-maps)
 - [The examples](#the-examples)
+- [Maps of two papers](#maps-of-two-papers)
 
 ## An example
 
@@ -142,3 +143,44 @@ Start and goal are always free. Whether a way leads from one to the other is for
 how far one gets from a free place in a random direction, as a share of the same in an empty map. It says how open a map
 is, and is the traversability of [Nous et al. (2016)](https://doi.org/10.1109/IROS.2016.7759532), given as a share as in
 AvoidBench ([Yu, de Croon and De Wagter 2023](https://arxiv.org/abs/2301.07430)).
+
+## Maps of two papers
+
+Ten more of the examples are the maps of two papers, each of them twice: flat as in the paper, and in 3D as a place that
+was built for rrtisan on the same ground plan. In the list of the pages every one has a button for either. The commands
+take the names in the second column, with `-3d` for the one with height, such as `spiral` and `spiral-3d`.
+
+<img alt="Ten pairs of maps, each flat and in 3D with the same ground plan and a golden path through both: a winding pass with cliffs in steps, a box as a hall with a barred roof, walls with hooks and windows, rocks, cobblestones, rubble, a narrow slit in a dam, a spiral under bars, rooms, and round columns as tanks." src="assets/maps-of-the-papers-dark.webp" width="100%">
+
+| Map | Name | From | Obstacles | Blocked, % | Mean free way, % | What the height adds |
+| :--- | :--- | :-- | ---: | ---: | ---: | :--- |
+| Winding pass | `pass` | A 1 | 2 / 13 | 73.1 / 64.8 | 29.0 / 49.9 | Cliffs in steps that open upward, a saddle to cross, rock and arches in the way. |
+| Box trap | `trap` | A 2 | 1 / 41 | 8.6 / 6.9 | 54.9 / 78.9 | A hall with a low door and a barred roof, which has one opening. |
+| Hooked walls | `hooks` | A 3 | 4 / 16 | 9.0 / 11.7 | 41.1 / 62.0 | Walls up to the ceiling with windows, each at another height. |
+| Scattered rocks | `rocks` | A 4 | 25 / 33 | 15.2 / 9.9 | 38.2 / 66.4 | Rocks that taper, some low enough to fly over. The goal is 14 m up. |
+| Cobblestones | `cobbles` | A 5 | 60 / 180 | 35.6 / 36.0 | 20.3 / 37.7 | Stones in three layers, from the ground to a goal at the top. |
+| Rubble | `rubble` | A 6 | 47 / 54 | 21.5 / 12.9 | 29.6 / 70.6 | A heap that is highest along its ridge, with plates leaning over the gaps. |
+| Narrow slit | `slit` | A 7 | 2 / 15 | 16.5 / 15.2 | 50.8 / 71.6 | A dam: over the top, or past the sills and beams in the slit. |
+| Spiral | `spiral` | A 8 | 3 / 34 | 25.1 / 18.2 | 28.9 / 62.0 | The inner turns lie under bars, and the outer wall is low. |
+| Rooms | `rooms` | B 3 | 6 / 17 | 17.7 / 22.4 | 33.0 / 57.4 | A low ceiling, a high window in the slanting wall, ducts and cupboards. |
+| Round columns | `columns` | B 4 | 27 / 43 | 56.7 / 44.7 | 15.8 / 42.9 | Tanks of different heights with walkways between them. |
+
+Where a cell has two numbers, the first is of the flat map and the second of the one in 3D. **From** is the paper and the
+number of the map in it:
+
+- **A**: Kang, Lim, Choi, Jang and Jung 2021. Improved RRT-Connect algorithm based on triangular inequality for robot
+  path planning. Sensors 21(2), 333. [doi:10.3390/s21020333](https://doi.org/10.3390/s21020333)
+- **B**: Kang, Kang and Jung 2021. A bidirectional interpolation method for post-processing in sampling-based robot path
+  planning. Sensors 21(21), 7425. [doi:10.3390/s21217425](https://doi.org/10.3390/s21217425)
+
+The flat maps measure 600 × 600 pixels, and the robot is a point. The papers plan with steps of 30, draw no samples at
+the goal, and stop at the first path. As commands:
+
+```bash
+rrtisan bench spiral -p rrt,tri-rrt -r 50 --step 30 --set goal_bias=0 --samples 200000
+rrtisan bench spiral -p rrt-connect,tri-rrt-connect -r 50 --step 30 --samples 200000
+```
+
+In 3D a pixel is 0.2 m, which makes 120 × 120 m under a ceiling of 14 to 34 m. The vehicle has a radius of 0.4 m and a
+margin of 0.3 m, and wherever a gap is too narrow for it, as between the bars of the roofs, it has to find another way.
+[Measuring](measuring.md#maps-of-two-papers) has the results of the planners on all twenty.

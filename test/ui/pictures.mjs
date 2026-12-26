@@ -24,8 +24,8 @@ const browser = await chromium.launch({
   env,
 });
 
-const open = async (width, height) => {
-  const c = await browser.newContext({ viewport: { width, height }, colorScheme: "dark", locale: "en-US" });
+const open = async (width, height, deviceScaleFactor = 1) => {
+  const c = await browser.newContext({ viewport: { width, height }, deviceScaleFactor, colorScheme: "dark", locale: "en-US" });
   const p = await c.newPage();
   p.setDefaultTimeout(60000);
   p.on("pageerror", (e) => console.log("page error:", e.message));
@@ -175,6 +175,35 @@ const film = async () => {
   console.log("hero", n, "frames");
 };
 if (!only.length || only.includes("hero")) await film();
+
+// The maps of the papers for docs/maps.md, flat and with height, each with its best path and nothing else.
+if (!only.length || only.includes("papers")) {
+  const p = await open(1220, 800, 2);
+  await press(p, button(p, "Layers"));
+  for (const name of ["Tree", "Scales and readings"]) await press(p, p.getByRole("checkbox", { name, exact: true }));
+  await p.keyboard.press("Escape");
+  await field(p, "Samples", 20000);
+  const ids = ["Winding pass", "Box trap", "Hooked walls", "Scattered rocks", "Cobblestones", "Rubble", "Narrow slit", "Spiral", "Rooms", "Round columns"];
+  for (const [i, name] of ids.entries())
+    for (const d of ["2D", "3D"]) {
+      await press(p, button(p, "Maps"));
+      await press(p, button(p, `${name} ${d}`));
+      await until(p, ([n]) => window.stage.map.name === n && window.stage.path.visible, [d === "3D" ? `${name} 3D` : name]);
+      const bare = await p.addStyleTag({ content: "* { visibility: hidden } canvas { visibility: visible } html, body { background: #0d0d0e !important }" });
+      // The square around all corners of the map.
+      const clip = await p.evaluate((flat) => {
+        const [a, b] = window.stage.map.area;
+        const at = [a, b].flatMap((x) => [a, b].flatMap((y) => [a, b].map((z) => window.stage.project([x[0], y[1], z[2] ?? 0]))));
+        const [x, y] = [0, 1].map((k) => [Math.min(...at.map((q) => q[k])), Math.max(...at.map((q) => q[k]))]);
+        const n = Math.max(x[1] - x[0], y[1] - y[0]) * (flat ? 1 : 0.94);
+        return { x: (x[0] + x[1] - n) / 2, y: (y[0] + y[1] - n) / 2, width: n, height: n };
+      }, d === "2D");
+      await p.screenshot({ path: `${out}/paper-${i}-${d}.png`, clip });
+      await bare.evaluate((e) => e.remove());
+    }
+  await p.context().close();
+  console.log("papers ok");
+}
 
 // The drawings, for pages in both themes: scripts/figures has them, each with its height.
 for (const [name, height] of [

@@ -7,7 +7,7 @@
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 shots = Path(sys.argv[1])
 root = Path(__file__).resolve().parent.parent
@@ -35,6 +35,24 @@ for name in ["search", "map", "compare", "race", "flight", "wind"]:
 for name in ["how-it-works", "architecture", "request"]:
     for theme in ["dark", "light"]:
         Image.open(shots / f"{name}-{theme}.png").convert("RGB").save(out / f"{name}-{theme}.webp", quality=90, method=6)
+
+# The maps of the papers for docs/maps.md: every one flat and with height beside each other, two pairs in a row.
+names = ["Winding pass", "Box trap", "Hooked walls", "Scattered rocks", "Cobblestones"]
+names += ["Rubble", "Narrow slit", "Spiral", "Rooms", "Round columns"]
+SIDE, GAP, HEAD = 470, 8, 52  # one picture, the room between two of a pair, and that of the name over them
+# The letters of the pages.
+font = ImageFont.truetype(root / "web/node_modules/pretendard/dist/public/static/Pretendard-SemiBold.otf", 26)
+pair, wide = 2 * SIDE + GAP, 40
+sheet = Image.new("RGB", (2 * pair + 3 * wide, 5 * (HEAD + SIDE + 24) + 32), "#0d0d0e")
+draw = ImageDraw.Draw(sheet)
+for i, name in enumerate(names):
+    x, y = wide + i % 2 * (pair + wide), 16 + i // 2 * (HEAD + SIDE + 24)
+    draw.text((x, y + HEAD - 16), name, "#ececee", font, anchor="ls")
+    for k, d in enumerate(["2D", "3D"]):
+        at = (x + k * (SIDE + GAP), y + HEAD)
+        sheet.paste(Image.open(shots / f"paper-{i}-{d}.png").convert("RGB").resize((SIDE, SIDE), Image.LANCZOS), at)
+        draw.rectangle((*at, at[0] + SIDE - 1, at[1] + SIDE - 1), outline="#3a3c3f")
+sheet.save(out / "maps-of-the-papers-dark.webp", quality=88, method=6)
 
 # The moving picture, and one still of it for those who asked their system for less motion.
 frames = [Image.open(f).convert("RGB") for f in sorted(shots.glob("hero-*.png"))]

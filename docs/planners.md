@@ -123,8 +123,8 @@ the map in which a better path can pass.
 | Value | What it does |
 | :--- | :--- |
 | `shortcut` | Leaves out corners from which one can see past the next one (Kang and Jung 2021). |
-| `midpoint` | Also cuts the corners that remain, at the middle of their sides, a quarter, and so on. |
-| `bisect` | Goes on in both directions until the cut is as wide as `epsilon` allows. |
+| `midpoint` | Also cuts the corners that remain, at the middle of their sides, a quarter, and so on (Kang, Choi and Jung 2021). |
+| `bisect` | Goes on in both directions until the cut is as wide as `epsilon` allows (Kang, Kang and Jung 2021). |
 | `contact` | Pulls the path tight, as Contact Rewiring does. |
 
 `post_mode` is `once`, `repeat` until nothing gets shorter, or `fine` to repeat also after every new corner. A path that
@@ -148,6 +148,10 @@ was pulled tight once can still have a corner that a longer straight line goes p
   [doi:10.1016/j.eswa.2019.01.032](https://doi.org/10.1016/j.eswa.2019.01.032)
 - Kang, Lim, Choi, Jang and Jung 2021. Improved RRT-Connect algorithm based on triangular inequality for robot path
   planning. Sensors 21(2), 333. [doi:10.3390/s21020333](https://doi.org/10.3390/s21020333)
+- Kang, Choi and Jung 2021. A method of enhancing rapidly-exploring random tree robot path planning using midpoint
+  interpolation. Applied Sciences 11(18), 8483. [doi:10.3390/app11188483](https://doi.org/10.3390/app11188483)
+- Kang, Kang and Jung 2021. A bidirectional interpolation method for post-processing in sampling-based robot path
+  planning. Sensors 21(21), 7425. [doi:10.3390/s21217425](https://doi.org/10.3390/s21217425)
 - Kang and Jung 2021. Post triangular rewiring method for shorter RRT robot path planning. International Journal of Fuzzy
   Logic and Intelligent Systems 21(3). [doi:10.5391/IJFIS.2021.21.3.213](https://doi.org/10.5391/IJFIS.2021.21.3.213)
 - Kang 2026. Contact Rewiring and Interval Rewiring, introduced with rrtisan. [Their page](contact-rewiring.md) has the

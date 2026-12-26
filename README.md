@@ -109,6 +109,8 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
   touches an obstacle, and can prove that no path is better.
 - **Yours too.** Any program that reads and writes JSON [takes part in a comparison](docs/api.md#a-planner-of-your-own)
   and is checked like the others.
+- **Maps to begin with.** A city, a forest, traffic and a maze, and [the ten maps of two
+  papers](docs/maps.md#maps-of-two-papers), each flat as it was published and in 3D on the same ground plan.
 - **Checked twice.** Separate code measures every path against the shapes as they were drawn.
 - **Runs that repeat.** The same seed gives the same path on every system, to the last bit, unless a time limit ends
   the search.
@@ -133,7 +135,7 @@ action](docs/planners.md#what-they-look-for) on the others, where obstacles move
 | Contact Rewiring | **894.9** | **2,670.0** | **471.2** | **2,405.3** |
 
 Contact Rewiring ends at the lowest cost with every one of the seeds. [Measuring](docs/measuring.md#results) has all
-seven maps and planners, the commands behind the numbers, and what they do not say.
+27 maps, the other planners, the commands behind the numbers, one map on which it loses, and what the numbers do not say.
 
 ## How it works
 

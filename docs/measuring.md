@@ -6,6 +6,7 @@ What a comparison in rrtisan says, how it is made, and results on the example ma
 - [The numbers](#the-numbers)
 - [The charts](#the-charts)
 - [Results](#results)
+- [Maps of two papers](#maps-of-two-papers)
 - [The search radius](#the-search-radius)
 - [What the results do not say](#what-the-results-do-not-say)
 
@@ -99,6 +100,59 @@ graph, which is the best there is. The planners with two trees have a path soone
 The number of samples matters here too. On the city map 28 of the 50 seeds end at 2,670.0 with 5000 samples, 47 with
 100,000 and all with 400,000. Seed 1, which the pages start with, is one of the last: it shows 2,673.9 until then.
 
+## Maps of two papers
+
+The same for [the ten maps of two papers](maps.md#maps-of-two-papers), flat and in 3D: the median length of 50 seeds
+after 200 ms. The first paper introduced the triangular RRT-Connect.
+
+```bash
+rrtisan bench spiral spiral-3d -r 50 -j 8 --time-ms 200 --all-samples --samples 20000000
+```
+
+**Flat, as in the papers**, in pixels.
+
+| | RRT | RRT-Connect | Tri. RRT | Tri. RRT-Connect | RRT\* | Informed RRT\* | BIT\* | Contact Rewiring |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Winding pass | 1,277.0 | 1,279.5 | 1,199.5 | 1,174.9 | 1,120.8 | 1,121.0 | 1,121.7 | **1,116.8** |
+| Box trap | 568.9 | 545.5 | 479.1 | 451.4 | 437.4 | 436.1 | 436.2 | **435.5** |
+| Hooked walls | 1,928.9 | 1,768.4 | 1,511.3 | 1,414.7 | 1,190.3 | 1,191.3 | 1,197.6 | **1,172.1** |
+| Scattered rocks | 655.0 | 549.0 | 505.0 | 490.9 | 490.7 | **490.0** | 490.2 | **490.0** |
+| Cobblestones | 518.5 | 440.6 | 485.3 | 403.4 | 379.1 | 377.6 | 377.8 | **377.1** |
+| Rubble | 807.1 | 623.2 | 695.8 | 588.4 | 577.8 | 576.2 | 576.4 | **575.8** |
+| Narrow slit | 860.5 | 570.2 | 737.7 | 484.5 | 482.1 | 481.3 | 481.3 | **481.0** |
+| Spiral | 1,582.7 | 1,507.4 | 1,353.8 | 1,305.9 | 1,235.6 | 1,235.4 | 1,236.2 | **1,225.1** |
+| Rooms | 953.0 | 945.5 | 792.5 | 768.8 | 718.0 | 717.5 | 717.5 | **714.2** |
+| Round columns | 568.9 | 553.6 | 506.7 | 489.8 | 471.1 | 470.4 | 470.6 | **470.0** |
+
+**In 3D**, in meters.
+
+| | RRT | RRT-Connect | Tri. RRT | Tri. RRT-Connect | RRT\* | Informed RRT\* | BIT\* | Contact Rewiring |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Winding pass | 266.1 | 252.3 | 210.3 | 196.3 | 176.6 | 176.3 | 175.4 | **173.8** |
+| Box trap | 145.5 | 127.5 | 102.7 | 92.2 | 87.6 | 84.7 | 84.7 | **84.0** |
+| Hooked walls | 350.9 | 255.5 | 254.7 | 180.3 | 168.9 | 168.8 | 167.1 | **162.4** |
+| Scattered rocks | 139.1 | 116.6 | 102.5 | 99.7 | 101.4 | 99.0 | 99.5 | **98.9** |
+| Cobblestones | 122.8 | 105.4 | 110.1 | 91.6 | 78.4 | 75.1 | 75.2 | **74.4** |
+| Rubble | 174.7 | 155.1 | 138.3 | 119.1 | 119.9 | 117.1 | 117.2 | **116.3** |
+| Narrow slit | 187.2 | 185.0 | 144.9 | 125.8 | 116.3 | 99.6 | 99.0 | **97.6** |
+| Spiral | 466.1 | 338.1 | 331.5 | 268.5 | 210.3 | 210.6 | **205.2** | 241.8 |
+| Rooms | 213.1 | 189.7 | 168.7 | 155.8 | 93.3 | 90.5 | 90.5 | **89.6** |
+| Round columns | 130.3 | 116.4 | 107.2 | 101.7 | 97.0 | 95.3 | 95.4 | **94.5** |
+
+Every planner solved all its runs. On the flat maps Contact Rewiring ends at the length of the visibility graph with
+every seed, which is the shortest there is. In 3D its median is the shortest on nine maps, and on seven of them at least
+three quarters of the seeds end at the same path.
+
+**On the spiral in 3D it loses.** Two corridors lead out from under the bars. The shorter way takes the narrow one, which
+its short restarts seldom find; they find the wide one and pull that path tight, to 241.8 m. BIT\* and RRT\* sample on
+until they have the narrow one too. Pulled tight afterwards, their paths are the best of all:
+
+```bash
+rrtisan bench spiral-3d -p bit-star -r 50 -j 8 --time-ms 200 --all-samples --samples 20000000 --post contact
+```
+
+This gives 196.2 m on the spiral, and 172.1 m on the winding pass, where Contact Rewiring alone has 173.8 m.
+
 ## The search radius
 
 RRT\* and its relatives rewire within a radius whose published bound was proven for lengths. Where obstacles move, the
@@ -129,7 +183,8 @@ rrtisan bench lanes -p rrt-star -r 50 --time-ms 200 --all-samples --samples 2000
 
 - They describe the implementations in rrtisan, with settings that suit many maps. Tuned for one map, each planner can do
   better, and other implementations have other times.
-- Seven maps are few, and they were made for this program. `rrtisan map random` makes as many as you like.
+- Twenty-seven maps are few, and all but the ten flat ones of the papers were made for this program. `rrtisan map random`
+  makes as many as you like.
 - ST-RRT\* and SIPP look for the earliest arrival. The action is not what they lower.
 - After 200 ms the planners that improve with time are still improving. With more time the differences shrink on flat
   maps.

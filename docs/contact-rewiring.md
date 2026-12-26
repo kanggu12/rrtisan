@@ -53,10 +53,10 @@ finding it is the task of the planner.
 1. A round makes several restarts of RRT-Connect. Each path is contracted once, which costs little.
 2. The one with the lowest cost is pulled tight.
 3. Later rounds sample only where a better path can pass. Half of the restarts sample beside the edges at which such a
-   path can bend.
+   path can bend. A restart now gives up after 1000 samples, since the next one may be luckier.
 
-It goes on until the samples or the time are used up. The first round already gives an answer: within two milliseconds on
-the examples, where RRT-Connect alone has a path about ten times sooner.
+It goes on until the samples or the time are used up. The first round already gives an answer: within three milliseconds
+on 20 of the 27 examples and within 14 on all of them. RRT-Connect alone has a path eight to seventy times sooner.
 
 The choice in step 2 can also be made by a small network (`--set ranking=network`). It sees each corner of the
 contracted paths as eight numbers that do not depend on the place, the direction or the size of the map, and guesses how
@@ -110,4 +110,6 @@ explains how this is compared.
 - Where several edges meet almost in one point, a path can end within 0.1 % of taut and not at it. On random city maps
   with a quarter of the obstacles moving that is one to three paths in a hundred, with half of them moving eleven, and
   with all of them nineteen. Such a path is valid and checked, and the run does not call it taut.
-- Where the best order is hard to find, more samples help, and only the proof tells whether there is a better one.
+- Where the best order is hard to find, more samples help, and only the proof tells whether there is a better one. On the
+  spiral in 3D its paths stay 23 % longer than those of BIT\* that were [pulled tight
+  afterwards](measuring.md#maps-of-two-papers).
