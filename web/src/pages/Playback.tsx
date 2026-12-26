@@ -200,13 +200,28 @@ function Search({ d, tight }: { d: Done; tight: boolean }) {
     stride.set(Math.max(1, by));
     moment.set(v >= end ? Infinity : Math.max(0, Math.round(v)));
   };
-  // Small runs in steps that can be followed, large ones within a few seconds.
+  // Small runs in steps that can be followed, large ones within a few seconds. The steps in which a path is pulled tight are
+  // few, and each is worth a look: they get up to half of the time.
+  const pulls = useMemo(() => new Set((d.trace?.paths ?? []).filter((p) => p[4] === 2).map((p) => p[2])), [d.trace]);
+  const whole = Math.min(seconds, (end * seconds) / 8);
+  const slow = pulls.size ? Math.min(0.045, whole / 2 / pulls.size) : 0;
+  const fast = (whole - slow * pulls.size) / Math.max(1, end - pulls.size);
   const exact = useRef(0);
   useTicks(on, (dt) => {
-    const by = Math.max(end / seconds, 8 / seconds) * dt;
-    exact.current = Math.max(exact.current, now) + by;
-    if (Math.floor(exact.current) > now) go(exact.current, by * 4);
-    if (exact.current >= end) setOn(false);
+    let [x, left] = [Math.max(exact.current, now), dt];
+    while (left > 0 && x < end) {
+      const k = Math.floor(x) + 1;
+      const each = Math.max(pulls.has(k) ? slow : fast, 1e-9);
+      if ((k - x) * each > left) {
+        x += left / each;
+        break;
+      }
+      left -= (k - x) * each;
+      x = k;
+    }
+    exact.current = x;
+    if (Math.floor(x) > now) go(x, pulls.has(Math.floor(x)) ? 1 : (x - now) * 4);
+    if (x >= end) setOn(false);
   });
   useEffect(() => setOn(false), [d.id]);
   // A path that needed no search, such as the straight way, has no steps to go through.
@@ -324,6 +339,7 @@ function Happened({ s, at, attempts }: { s: Step; at: number; attempts: [number,
   const m = use(map);
   const p = s.sample;
   const place = p ? [...p.subarray(0, m.dim), ...(changing(m) ? [p[3]!] : [])].map((x) => fixed(x, 1)).join(" ") : "";
+  const wide = 6 * (m.dim + +changing(m)) - 1;
   const path: [string, string] =
     s.tight !== null
       ? [t("Pulled tight"), num(s.tight, 6)]
@@ -343,14 +359,14 @@ function Happened({ s, at, attempts }: { s: Step; at: number; attempts: [number,
     [...path, "text-gold-ink"],
   ];
   return (
-    <dl
-      className="order-first grid w-full grid-cols-[repeat(auto-fit,minmax(82px,auto))] gap-x-4 gap-y-1 border-b border-line pb-2"
-      aria-label={t("Step {0}", int(at))}
-    >
+    <dl className="order-first flex w-full flex-wrap gap-x-5 gap-y-1 border-b border-line pb-2" aria-label={t("Step {0}", int(at))}>
       {cells.map(([k, v, tone], i) => (
-        <div key={i} className="min-w-0">
-          <dt className="truncate text-xs text-ink-3">{k}</dt>
-          <dd className={`mono whitespace-nowrap ${v ? (tone ?? "") : "text-ink-3"}`}>{v || "–"}</dd>
+        <div key={i}>
+          <dt className="text-xs whitespace-nowrap text-ink-3">{k}</dt>
+          {/* A place has always the same room, so that the others stay where they are. */}
+          <dd style={{ minWidth: i === +!!attempts ? `${wide}ch` : undefined }} className={`mono whitespace-nowrap ${v ? (tone ?? "") : "text-ink-3"}`}>
+            {v || "–"}
+          </dd>
         </div>
       ))}
     </dl>

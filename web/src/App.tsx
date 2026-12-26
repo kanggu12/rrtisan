@@ -199,9 +199,9 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
       <div className="flex items-center gap-2">
         <Mark className="size-[26px] max-[719px]:size-6" />
         <Name className="h-[17px] max-[719px]:h-[15px]" />
-        <span className="mono mt-0.5 text-ink-3 max-[719px]:hidden">{version}</span>
+        <span className="mono mt-0.5 text-ink-3 max-[959px]:hidden">{version}</span>
       </div>
-      <div className="w-96 flex-none max-[719px]:order-last max-[719px]:w-full">
+      <div className="w-96 flex-none max-[959px]:w-[345px] max-[719px]:order-last max-[719px]:w-full">
         <Segments<Mode>
           label={t("Page")}
           value={page}

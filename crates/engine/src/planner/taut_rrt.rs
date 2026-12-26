@@ -20,6 +20,8 @@ pub const ID: &str = "taut-rrt-star";
 
 /// A path on the way from a restart to a tight one.
 struct Candidate {
+    /// As the restart found it, for the record of the search.
+    raw: Vec<Event>,
     x: Chain,
     cost: f64,
 }
@@ -215,12 +217,12 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             }
             // The first path of a run is an answer already, however long it is.
             if c.best.is_empty() {
-                c.offer(p, raw);
+                c.offer(p.clone(), raw);
             }
             let cost = length(c, &x);
             // Paths that became the same one count once.
             if !set.iter().any(|s| (s.cost - cost).abs() <= 1e-9 * cost) {
-                set.push(Candidate { x, cost });
+                set.push(Candidate { raw: p, x, cost });
             }
         }
         rounds += 1;
@@ -228,8 +230,9 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             let mut x = timed(c, &p);
             // It counts as it is, whatever comes of pulling it tight: with ever more samples it goes to the best path there is.
             let raw = w.path_cost(&p);
-            c.offer(p, raw);
+            c.offer(p.clone(), raw);
             Rewirer::new(&c.probe).contract(&mut x, 1, 0.0, true);
+            show(c, &p);
             tight += tighten(c, x, pool) as usize;
         }
         if set.is_empty() {
@@ -247,7 +250,8 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             }
             _ => least,
         };
-        let x = set.swap_remove(pick).x;
+        let Candidate { raw, x, .. } = set.swap_remove(pick);
+        show(c, &raw);
         tight += tighten(c, x, pool) as usize;
         if c.set.stop_at_goal {
             break;
@@ -276,6 +280,28 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
         }
         c.note = format!("{note}; {}", c.note);
     }
+}
+
+/// So many states of a path are kept while its corners go.
+const FRAMES: usize = 24;
+
+/// Puts into the record how the corners of a path went one after the other when it was contracted. That was done long before, so
+/// it is done once more, with tests and a time that do not count.
+fn show(c: &mut Ctx, raw: &[Event]) {
+    if c.trace.is_none() {
+        return;
+    }
+    let began = c.clock_ms();
+    let probe = Probe::new(c.w);
+    let mut r = Rewirer::new(&probe);
+    r.watch = true;
+    let mut x = timed(c, raw);
+    r.seen.push(events(&x));
+    r.contract(&mut x, 1, 0.0, true);
+    let (n, last) = (r.seen.len().min(FRAMES), r.seen.len() - 1);
+    let some = (0..n).map(|k| std::mem::take(&mut r.seen[k * last / (n - 1).max(1)])).collect();
+    post::steps(c, some);
+    c.born += c.clock_ms() - began;
 }
 
 /// Pulls a candidate tight, offers it, and keeps it if it is a new one. Tells whether it became taut.
