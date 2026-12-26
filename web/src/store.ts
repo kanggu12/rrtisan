@@ -567,7 +567,7 @@ export async function race() {
   try {
     // One after the other: a planner that shares the machine is not timed fairly.
     for (const planner of list) {
-      const set = { ...shared, planner, seed: c.first, samples: c.samples, stop_at_goal: !c.all, prove: false, threads: 1 };
+      const set = { ...shared, planner, seed: c.first, prove: false, threads: 1 };
       const took = (r: Run) => r.counts.plan_ms + r.counts.post_ms;
       // Short runs are timed many times: the first ones pay for memory and caches, and the clock of a browser moves
       // in steps of a tenth of a millisecond, which only a mean can see between.
@@ -612,11 +612,9 @@ export async function race() {
 // ---- many runs of each planner
 
 export type Table = { planner: string; runs: Run[]; of: number };
-export const chosen = kept<{ list: string[]; seeds: number; samples: number; all: boolean; first: number }>("compare", {
+export const chosen = kept<{ list: string[]; seeds: number; first: number }>("compare", {
   list: ["rrt-connect", "tri-rrt-connect", "quick-rrt-star-connect", "informed-rrt-star", "taut-rrt-star"],
   seeds: 30,
-  samples: 2000,
-  all: true,
   first: 1,
 });
 export const tables = cell<Table[]>([]);
@@ -684,7 +682,7 @@ export async function compare() {
         {
           op: "run",
           map: of,
-          settings: { ...shared, planner: j.r.planner, seed: j.seed, samples: c.samples, stop_at_goal: !c.all, prove: false, threads: 1 },
+          settings: { ...shared, planner: j.r.planner, seed: j.seed, prove: false, threads: 1 },
         },
         { signal: mine.signal },
       );

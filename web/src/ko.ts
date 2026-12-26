@@ -408,8 +408,7 @@ export const ko: Record<string, string> = {
   "Whole race in": "전체 재생 시간",
   "{0}, first path {1}": "{0}, 첫 경로 {1}",
   Seeds: "시드 수",
-  "Use all samples": "샘플 모두 사용",
-  "Otherwise every planner stops at its first path.": "끄면 모든 알고리즘이 첫 경로에서 멈춥니다.",
+
   "Result for an earlier state of the map": "지도를 바꾸기 전의 결과",
   "Remove the result": "결과 지우기",
   Measure: "비교할 값",

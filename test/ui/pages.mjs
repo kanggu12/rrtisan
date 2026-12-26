@@ -273,6 +273,12 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await go("Compare");
   await p.getByLabel("Seeds", { exact: true }).fill("6");
   is("what is set on the Plan page is named", await p.getByText("Set on the Plan page").isVisible());
+  const stops = p.getByRole("switch", { name: "Stop at the first path" });
+  is(
+    "the number of samples and when to stop come along from the Plan page",
+    (await p.getByLabel("Samples", { exact: true }).inputValue()) === "2000" && (await stops.getAttribute("aria-checked")) === "true",
+  );
+  await stops.click();
   await p.getByRole("button", { name: "Compare", exact: true }).click();
   await p.locator('[role="option"]').first().waitFor({ timeout: 60000 });
   await p.waitForFunction(() => document.querySelector(".pane .btn-main"), null, { timeout: 60000 });

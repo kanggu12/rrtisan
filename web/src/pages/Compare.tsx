@@ -29,6 +29,7 @@ import {
   planners,
   race,
   say,
+  settings,
   slots,
   state,
   type Table,
@@ -94,6 +95,9 @@ function Setup() {
   use(slots);
   const refused = st?.ok ? st.is.refused : {};
   const set = (x: Partial<typeof c>) => chosen.set({ ...chosen.get(), ...x });
+  // The same two as on the Plan page: what is set there counts here, and the other way round.
+  const s = use(settings);
+  const both = (x: Partial<typeof s>) => settings.set({ ...settings.get(), ...x });
   const some = list.some((p) => c.list.includes(p.id) && !refused[p.id]);
   const all = order.flatMap((id) => list.filter((p) => p.id === id));
   return (
@@ -137,10 +141,10 @@ function Setup() {
           ) : (
             <NumberField label={t("Seeds")} value={c.seeds} onChange={(x) => set({ seeds: x! })} min={1} max={1000} whole step={10} />
           )}
-          <NumberField label={t("Samples")} value={c.samples} onChange={(x) => set({ samples: x! })} min={1} max={5_000_000} whole step={500} />
+          <NumberField label={t("Samples")} value={s.samples} onChange={(x) => both({ samples: x! })} min={1} max={5_000_000} whole step={500} />
         </div>
         <div className="mt-2">
-          <Switch label={t("Use all samples")} on={c.all} onChange={(all) => set({ all })} tip={t("Otherwise every planner stops at its first path.")} />
+          <Switch label={t("Stop at the first path")} on={s.stop_at_goal} onChange={(x) => both({ stop_at_goal: x })} />
         </div>
         <Shared ids={all.filter((p) => c.list.includes(p.id) && !refused[p.id]).map((p) => p.id)} />
       </div>
