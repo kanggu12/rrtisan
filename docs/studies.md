@@ -126,7 +126,7 @@ tower, hall, hill, ship, uav2                           68       13     16191   
 - `longest` is the longest order that was still open.
 - `without_rule` is the count without the rule about neighbors: a contact has to be a corner of the obstacle as seen
   from the one before it and from the one after it. For few edges the rule costs more than it saves. From three
-  obstacles on it decides whether the proof ends.
+  obstacles on it saves work, and from four on it decides whether the proof ends.
 - A `>` says that the search was given up there. `--most` sets how far it may go.
 - `--only tower,hall` asks for one set of your own, and can be given several times.
 
@@ -153,24 +153,26 @@ turns most.
 
 ## Change of course
 
-One obstacle changes its velocity by `--by` at the time `--from`. The contacts on it move with it, and the neighbors
-follow, less with every contact in between.
+One obstacle changes its velocity by `--by` at the time `--from`. The contacts on it move with it, and so do their
+neighbors. Farther away the contacts move less and less.
 
 ```console
 $ rrtisan study change low-altitude-traffic --margin 0 --samples 60000
-uav2 at contact 4 changes by (0.013, -0.358, -0.501) from 0.569 on: the best path costs 1.3737 less than the old contacts, at 459.825400
+uav3 at contact 7 changes by (0.053, 0.369, -0.491) from 2.390 on: the best path costs 2.2934 less than the old contacts, at 458.191680
 
 obstacle  contact   moved    bound
-hill            1  0.4735  13.2999
-hill            2  0.5305  16.0769
-uav7            3  0.9950  19.4337
-uav2            4  0.8691  20.3821
+[…]
+tower           6  1.0796  33.5783
+uav3            7  0.6459  31.6860
+uav8            8  1.0182  30.5540
+ship            9  0.5426  25.0000
+uav9           10  0.4990  20.4555
 […]
 contacts_rewired  % recovered
-               1          1.5
-               3         76.1
-               5         83.5
-               7         96.7
+               1          0.1
+               3         84.4
+               5         92.3
+               7         95.0
 […]
 ```
 
@@ -178,7 +180,7 @@ contacts_rewired  % recovered
 
 - `moved` is how far each contact moves, and `bound` what the theory allows at most. Both fall off to the two sides.
 - `% recovered` is what rewiring only the contacts around the changed one brings, compared with rewiring all of them.
-  Seven of the thirteen bring 96.7 % here.
+  Seven of the thirteen bring 95.0 % here.
 
 That is why [replanning](apex-rrt-star.md#replanning) rewires a part of the path and leaves the rest. If the change is
 so large that the path has to take another order, the command says so.
@@ -253,8 +255,8 @@ The first try is less than a percent over the best path after seven drafts, and 
 the rest away. `cheapest` and `network` count how often the way that costs least so far, or the one that the network
 finds most likely, was the right one. A choice with one way only does not count.
 
-Neither rule is the better one everywhere. Here the cheapest way is. On the eight lanes the network is right in nine of
-ten choices, and the cheapest way in six. That is why the planner asks the network in half of its tries.
+Neither rule is the better one everywhere. Here the cheapest way is. On the eight lanes, also with a margin of 0, the
+network is right in nine of ten choices, and the cheapest way in six. That is why the planner asks the network in half of its tries.
 
 On the page, a press on a path of the table opens its choices, and a press on a choice shows the draft and all its ways
 on the map.

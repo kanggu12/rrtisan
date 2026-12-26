@@ -97,28 +97,31 @@ Every planner solved all its runs.
 
 ApexRRT\* ends at the same cost with every one of the 50 seeds, on all eight maps. On the two flat maps without motion
 that is the cost of the visibility graph, which is the best there is. In the forest, in the city and on the eight lanes
-[the proof](apex-rrt-star.md#the-proof) says the same, and it takes a second or less:
+[the proof](apex-rrt-star.md#the-proof) says the same, and it takes about a second with 32 logical processors:
 
 ```bash
 rrtisan run city -p apex-rrt-star --all-samples --samples 100000 --set prove=true
 ```
 
-Its first path comes as soon as that of RRT-Connect where the way is open, and a few tenths of a millisecond later in a
-maze.
+Its first path comes as soon as that of RRT-Connect where the way is open. Where it is hard to find it comes up to half a
+millisecond later on the flat maps, and one or two milliseconds later in 3D.
 
 ### Time to the best path
 
-200 ms are more than it needs. This is the time until a run has the best path that anyone has found on the map, within a
+200 ms is more than it needs. This is the time until a run has the best path that anyone has found on the map, within a
 millionth of its cost, for 50 seeds on each of the 28 example maps. Every one of the 1400 runs gets there.
 
 | | Median | Nine in ten | All |
 | :--- | ---: | ---: | ---: |
-| All 28 maps | 0.94 ms | 7.6 ms | 61 ms |
-| The five with moving obstacles | 1.5 ms | 5.9 ms | 20 ms |
-| City crossing | 0.25 ms | 1.1 ms | 2.7 ms |
-| Low-altitude traffic | 2.8 ms | 6.4 ms | 11 ms |
-| Air corridor | 1.4 ms | 4.0 ms | 11 ms |
-| Spiral in 3D, the slowest | 19 ms | 36 ms | 60 ms |
+| All 28 maps | 1.0 ms | 8.1 ms | 74 ms |
+| The five with moving obstacles | 1.4 ms | 5.5 ms | 14 ms |
+| City crossing | 0.28 ms | 1.3 ms | 1.9 ms |
+| Low-altitude traffic | 2.7 ms | 6.2 ms | 8.9 ms |
+| Air corridor | 1.2 ms | 5.2 ms | 14 ms |
+| Spiral in 3D, the slowest by its median | 23 ms | 43 ms | 74 ms |
+
+That is one thread for each run, as in every comparison here. With eight threads for one run, `--set threads=8`, the
+slowest one on any map takes 14 ms, and [one run in ten more than 3.2 ms](apex-rrt-star.md#the-planner-around-it).
 
 `rrtisan bench` with `--json` writes when each run found a better path, and what it cost.
 
@@ -165,8 +168,8 @@ Every planner solved all its runs. On the flat maps ApexRRT\* ends at the length
 seed, which is the shortest there is. In 3D it ends at the same length with every seed as well, and on seven of the
 ten maps that length is proven to be the shortest: all but the winding pass, the cobblestones and the spiral.
 
-**The spiral in 3D is the hardest for it.** The shortest way takes a narrow corridor under the bars. It finds that way
-after 19 ms, as the median, and with every seed after 60 ms.
+**The spiral in 3D is the hardest for it.** The shortest way takes a narrow corridor under the bars. The median run finds
+it after 23 ms, and the slowest after 74 ms.
 
 ## Against other programs
 
@@ -229,7 +232,8 @@ tests points along a line instead of the line.
 ## The search radius
 
 RRT\* and its relatives rewire within a radius whose published bound was proven for lengths. Where obstacles move, the
-cost is the action, and nobody has proven a bound for it. Each cell says how many percent the median of 50 seeds after
+cost is the action, and nobody has proven a bound for it. (The graph of ApexRRT\* [does without
+one](apex-rrt-star.md#why-it-reaches-the-best-path).) Each cell says how many percent the median of 50 seeds after
 200 ms lies above the cost of ApexRRT\*, with 1.1 times the published bound, and with 1.5, 2 and 3 times as much.
 The upper limit `reach` grows with it.
 

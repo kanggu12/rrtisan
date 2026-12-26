@@ -69,13 +69,14 @@ finding it is the task of the planner.
 
 ## The planner around it
 
-Four parts work side by side and put what they find into one pool of paths. Three of them have a fixed share of the
-work, which the settings change.
+Four parts work side by side and put what they find into one pool of paths. The settings say how the first three share
+the work, and corridors take a twentieth at most.
 
 **Weaving** has half of it. A try begins with the straight way and looks at the first obstacle in it. There are only a
 few ways around that obstacle: over one of its edges or another. The path takes one of them, comes to rest there as a
-taut path, and the next obstacle in its way is the next question. When nothing is in the way any more, the path is free
-and bends only where it touches. No sample is drawn for that.
+taut path, and the next obstacle in its way is the next question. Each path on the way, with one more obstacle passed,
+is a draft. When nothing is in the way any more, the path is free and bends only where it touches. No sample is drawn
+for that.
 
 - Most tries weave only a stretch of a path that is there already, some obstacles long, and leave the rest as it is.
   Most mistakes of a path are of that kind: one obstacle passed on the wrong side. Two of them that are far from each
@@ -84,20 +85,25 @@ and bends only where it touches. No sample is drawn for that.
   seldom get through six such groups in two seconds.
 - One try in ten weaves a whole path from nothing, so that no way stays out of reach.
 - A try ends after some steps, and how many follows the sequence of Luby, Sinclair and Zuckerman (1993). Whatever the
-  map is like, this is close to the best plan for it.
+  map is like, this is within a logarithmic factor of the best plan for it.
 
 **Restarts.** RRT-Connect finds a path from nothing, and the path is mended by the same steps. Restarts are quick, and
 different: each may find another way. There is one in the first round, and up to eight in the later ones. The very first
 one is short and its path is told at once, so on an open map there is an answer as soon as RRT-Connect alone would have
-one. In a maze it takes a few tenths of a millisecond longer.
+one. Where the way is hard to find it takes longer: up to half a millisecond on the flat maps, and one or two
+milliseconds in 3D.
 
 - They sample only [where a better path can pass](#where-a-better-path-can-be), and half of them beside the edges at
   which such a path can bend.
 - Once there is a path, a restart gives up after 1000 samples, since the next one may be luckier.
+- One in eight is made [for the proof](#why-it-reaches-the-best-path) and not for speed: it grows a single tree over the
+  whole map, and its path becomes the best one of its corridor.
+- As long as there is no path, restarts have half of the samples of a run, and the graph has the other half.
 
 **A graph.** From the second round on, a third of the work of a round goes into one graph that stays, built like that of
 BIT\*. It connects samples to ever better paths and forgets none, so it also finds a way that is short but hard to hit.
-It follows no way that is longer than the best path by more than a tenth. That much may still become the best one.
+It follows no way that is longer than the best path by more than a tenth. One that is longer by less may still become the
+best one when it is pulled tight.
 
 **Corridors.** The last path of the graph, and now and then that of a restart, is made the best one of its corridor: the
 planner notes on which side the path passes each obstacle, and finds the best path that keeps to these sides. That is a
@@ -106,6 +112,19 @@ convex problem, which is solved to ten digits in about a tenth of a millisecond.
 Besides that, the best path of the pool is [pulled tight](#pulling-a-path-tight) with every kind of corner, whenever a
 tenth of the work allows it. It goes on until the samples or the time are used up. `--set weave=0` leaves weaving out,
 `--set graph=0` the graph, and `--set batch=16` makes up to sixteen restarts in each round.
+
+**Several cores.** With a limit of time, `--time-ms`, every core searches on its own with other random numbers, and the
+best path of all counts. How long a search takes to the best path is a matter of luck, and some take ten times as long
+as others. With several at once it is rare that all of them are slow:
+
+| Time to the best path, on the 28 example maps | One core | Eight |
+| :--- | ---: | ---: |
+| Median | 1.0 ms | 0.7 ms |
+| Nine runs in ten | 8.1 ms | 3.2 ms |
+| The slowest run | 74 ms | 14 ms |
+| Median on the spiral in 3D, the hardest map | 23 ms | 8.0 ms |
+
+A run that ends with its samples or with its first path is one search, and gives the same path on any number of cores.
 
 ## Which way first
 
@@ -127,7 +146,7 @@ was used to train it.
 - It has 2,481 weights, which are part of the program, and one answer takes about a microsecond. No graphics card
   and no other library is needed.
 - It has its say in half of the tries (`guess`). In the others the cheapest way comes first, because on some maps that
-  is the better rule: the network alone makes the narrow slit and the eight lanes two to three times as fast, and the
+  is the better rule: the network alone makes the narrow slit in 3D and the eight lanes about twice as fast, and the
   round columns slower.
 - It only decides what comes first. What it says cannot make a path wrong, and does not keep the best one out of reach.
 
@@ -136,21 +155,26 @@ it.
 
 ## Why it reaches the best path
 
-**Near enough is enough.** Every free place is beyond at least one face of each obstacle. Choose one face for each, and
-the places beyond all of them form a convex cell of free space and time. There are finitely many such cells, and every
-path passes through some of them, each once. That is its corridor, and the best path of a corridor is the solution of
-one convex problem. So there are finitely many corridors, and finitely many costs that their best paths can have. The
-lowest of them is that of the best path of the map, and there is a gap to the next one. A path whose cost lies in that
-gap is in the right corridor, and one calculation makes it exact.
+**Near enough is enough.** The engine cuts every obstacle into convex parts, with outlines that the radius and the margin
+have grown. A free place is beyond at least one face of each part. Choose one face for each, and the places beyond all of
+them form a convex cell of free space and time. There are finitely many such cells. A best path need not enter one twice,
+because the straight way between two places of a convex cell stays in it and costs no more. The cells that a path passes
+are its corridor, and the best path of a corridor is the solution of one convex problem. So there are finitely many
+corridors, and finitely many costs that their best paths can have. The lowest of them is that of the best path of the
+map, and there is a gap to the next one. A path whose cost lies in that gap is in the right corridor, and one calculation
+makes it exact.
 
-**The graph gets near.** Its radius shrinks slowly enough that the cost goes to that of the best path with probability
-one, for the length and for the action among moving obstacles. That needs one thing of the map: that the best path does
-not lead through a gap of no width at all, or at the top speed throughout.
+**The graph gets near.** Its cost goes to that of the best path with probability one, for the length and for the action
+among moving obstacles. For the action no radius has been published, so this one shrinks a little more slowly than that
+of BIT\*, by a further power of the logarithm: with enough samples it is larger than any constant times the published
+one, and no constant has to be known. That needs one thing of the map: that the best path does not lead through a gap of
+no width at all, or at the top speed throughout.
 
-**Together** they reach the best path after a finite number of samples. A planner whose corners are samples never does.
-None of this depends on what the network says, on weaving, or on the shares of the work, as long as the graph and the
-corridors have one. It does not say how soon, though: on most maps weaving is there long before. And it does not tell
-when it has happened. That takes [a proof](#the-proof) for the map at hand.
+**Together** they reach, with probability one, the best path around the grown outlines after a finite number of samples.
+A planner whose corners are samples never does. None of this depends on what the network says, on weaving, or on the
+shares of the work, as long as the graph and the corridors have one. It does not say how soon, though: on most maps
+weaving is there long before. And it does not tell when it has happened. That takes [a proof](#the-proof) for the map at
+hand.
 
 ## The proof
 
@@ -204,16 +228,17 @@ other ways of choosing the corners lose. They work on any map.
 
 On the 28 [example maps](measuring.md#results), on one thread:
 
-- **It has the lowest cost on all of them**, of all planners in the program, and ends there with every one of 50 seeds.
+- **No planner in the program finds a lower cost on any of them**, and it ends there with every one of 50 seeds.
 - **It is there in a millisecond.** The median of [the time to the best path](measuring.md#time-to-the-best-path) is
-  0.94 ms, nine runs in ten need less than 8 ms, and the slowest of 1400 runs took 61 ms.
+  1.0 ms, nine runs in ten need no more than 8.1 ms, and the slowest of 1400 runs took 74 ms. With eight cores the
+  slowest took 14 ms.
 - **On 22 of them that cost is [proven](#the-proof) to be the lowest there is.** No planner can do better there. On the
   others the proof was not finished in two minutes or gave up.
 - **Its first path is as quick** as that of RRT-Connect where the way is open.
 
 Against [the planners of OMPL](measuring.md#against-other-programs) it is the only one whose runs end at the best path
-at all. Where nothing moves, the next best one after a second is Informed RRT\*, 0.66 % over it. Where obstacles move,
-the other planners of rrtisan come closest, 1.2 % over it.
+at all. Where nothing moves, the next best ones after a second are BIT\* of rrtisan, 0.50 % over it, and Informed RRT\*
+of OMPL, 0.66 %. Where obstacles move, the other planners of rrtisan come closest, 1.2 % over it.
 
 ## What it does not do
 
@@ -226,5 +251,7 @@ the other planners of rrtisan come closest, 1.2 % over it.
   moving one in eight.
 - It does not know when it is done. That the best path comes after a finite number of samples says nothing about how
   many they are, and only the proof tells whether there is a better one.
+- In a flat maze of two thousand boxes the best path is out of reach within a second. There ApexRRT\* and BIT\* are about
+  as good as each other, and the visibility graph has the best path after a tenth of a second.
 - No planner is the best at everything. Finding the shortest path among obstacles in space is a hard problem (NP-hard),
   so there are maps on which this one takes long as well. Arms with many joints are not its field.

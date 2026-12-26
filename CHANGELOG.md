@@ -6,8 +6,11 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
-ApexRRT\* is at the best path of an example map after a millisecond, as the median, and after 61 ms with every one of 50
-seeds. It reaches the best one after a finite number of samples, also where obstacles move.
+## [0.6.0] - 2026-12-27
+
+A new ApexRRT\*, which puts a path together from the places where it touches. It is at the best path of an example map after
+a millisecond, as the median, and after 74 ms with every one of 50 seeds. It reaches the best one after a finite number of
+samples, also where obstacles move.
 
 ### Added
 
@@ -18,6 +21,9 @@ seeds. It reaches the best one after a finite number of samples, also where obst
 - **Corridors.** Paths of the graph and of some restarts are made the best ones of their corridors by one convex
   problem. [Why it reaches the best path](docs/apex-rrt-star.md#why-it-reaches-the-best-path) tells what follows from
   that.
+- **Every core searches.** With a limit of time, ApexRRT\* makes up to sixteen searches side by side and gives the best
+  path of all. With eight cores the slowest run on the example maps is at the best path after 14 ms. Runs that end with
+  their samples or their first path stay the same on any number of cores.
 - The experiment [How a path is woven](docs/studies.md#how-a-path-is-woven) on **Study**, in `rrtisan study ways` and in
   the API. It takes the place of **Candidates of a round**.
 - [The comparison with OMPL](docs/measuring.md#against-other-programs) on 29 maps with moving obstacles, with ST-RRT\*
@@ -26,14 +32,33 @@ seeds. It reaches the best one after a finite number of samples, also where obst
 ### Changed
 
 - The graph of ApexRRT\* always finds the best path that it contains, and its radius no longer depends on a constant
-  that has to be large enough.
+  that has to be large enough. It begins sooner where restarts find no path, such as in a maze.
 - The first restart of ApexRRT\* is a short one, and its path is told before it is mended.
-- When it plans again, ApexRRT\* begins the search with the paths of the last cycle. A cycle takes a third less time.
-- ApexRRT\* gives different paths for the same seed than 0.5.0 does.
+- When it plans again, ApexRRT\* begins the search with the paths of the last cycle. A cycle takes less than half
+  the time that it took in 0.5.1.
+- ApexRRT\* gives different paths for the same seed than 0.5.1 does.
+- On **Study** the chosen experiment says what it shows, in the history two runs of one planner say what was set in another
+  way, and in a narrow window a comparison and a flight can be stopped where their result comes in.
+- A picture of the map keeps its form in a figure, and a figure of one picture fills the width.
 
 ### Removed
 
 - The settings `ranking` and `mix`, and the experiment `candidates`, with the network that ranked paths.
+
+### Fixed
+
+- **Study**: opening another map and running an experiment again could take the page away, and the map of the experiment
+  before stayed in the picture.
+- **Study**: *Cost of a contact* had an empty chart where the best time lies outside of the first guess, *Change of course*
+  could take a wrong contact or say that nothing is touched, and *Random samples* drew missing values as zero.
+- A comparison, a flight or a race without a single run, such as after the program has ended, no longer leaves an empty
+  result.
+- The numbers of a scale in powers no longer overlap in a narrow chart.
+- `rrtisan study` and the API say what is wrong with a map whose start is its goal, with a path file without points, with a
+  picture that has too many outlines, and with a value of the wrong kind. The first of them ended the program before.
+- `rrtisan map free` and `free` in the API agree with the check: what only touches is free.
+- BIT\* keeps to a limit of time with a large `per_batch` as well.
+- A path file that begins with a byte order mark is read with its first point.
 
 ## [0.5.1] - 2026-12-27
 
@@ -315,7 +340,8 @@ move.
   OMPL logs.
 - The pages in English and Korean, dark and light.
 
-[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/kanggu12/rrtisan/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/kanggu12/rrtisan/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/kanggu12/rrtisan/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/kanggu12/rrtisan/compare/v0.3.0...v0.4.0

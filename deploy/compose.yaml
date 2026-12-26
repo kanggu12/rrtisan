@@ -4,7 +4,7 @@
 #
 # The variables come from the shell or from a file named .env beside this one:
 #
-#   RRTISAN_VERSION=0.5.1            the release, without a v; the newest by default
+#   RRTISAN_VERSION=0.6.0            the release, without a v; the newest by default
 #   RRTISAN_LISTEN=0.0.0.0:8797      address and port here; without it only this computer reaches the pages
 #   RRTISAN_NAME=lab.example.org     the name under which other computers open them
 #   RRTISAN_CPUS=8                   the processors that a comparison may use; all by default

@@ -103,7 +103,7 @@ planner uses which.
 | `graph` | Share of the work of a round that goes into [a graph beside the restarts](apex-rrt-star.md#the-planner-around-it). | 0.33 |
 | `edges` | Share of the restarts that sample beside the edges at which a better path can bend. | 0.5 |
 | `prove` | Then searches for a proof that no better path exists. | no |
-| `threads` | Threads for one run; 0 takes all. The path does not depend on it. | 0; 1 in comparisons |
+| `threads` | Threads for one run; 0 takes all. With a limit of time ApexRRT\* makes [one search on each](apex-rrt-star.md#the-planner-around-it), up to 16. Otherwise the path does not depend on it. | 0; 1 in comparisons |
 | `epsilon` | `midpoint` and `bisect` below stop when the triangle at a corner is lower than this. | a third of `step` |
 | `post`, `post_mode` | [The improvement of a finished path](#improving-a-finished-path). | `none`, `repeat` |
 
@@ -114,7 +114,7 @@ the map in which a better path can pass.
 - Solovey et al. (2020) found a gap in the proof of 2011 and show that the exponent should be 1/(d + 1); rrtisan keeps
   the published 1/d.
 - Both bounds were proven for the length of a path in a space without time. For the action among moving obstacles
-  nothing is proven, and there RRT\*, RRT\*-Connect, Informed RRT\* and BIT\* find much better paths with twice the
+  nothing is proven of them, and there RRT\*, RRT\*-Connect, Informed RRT\* and BIT\* find much better paths with twice the
   radius, so that is what they have. Quick-RRT\* looks at ancestors as well and gains nothing from it.
   [Measuring](measuring.md#the-search-radius) has the numbers.
 
@@ -183,6 +183,8 @@ file](commands.md#path).
 - LaValle 1998. Rapidly-exploring random trees: a new tool for path planning. TR 98-11, Iowa State University.
 - Lozano-Pérez and Wesley 1979. An algorithm for planning collision-free paths among polyhedral obstacles.
   Communications of the ACM 22(10). [doi:10.1145/359156.359164](https://doi.org/10.1145/359156.359164)
+- Luby, Sinclair and Zuckerman 1993. Optimal speedup of Las Vegas algorithms. Information Processing Letters 47(4).
+  [doi:10.1016/0020-0190(93)90029-9](https://doi.org/10.1016/0020-0190%2893%2990029-9)
 - Nash, Daniel, Koenig and Felner 2007. Theta\*: any-angle path planning on grids. AAAI.
 - Phillips and Likhachev 2011. SIPP: safe interval path planning for dynamic environments. ICRA.
   [doi:10.1109/ICRA.2011.5980306](https://doi.org/10.1109/ICRA.2011.5980306)

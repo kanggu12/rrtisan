@@ -69,7 +69,7 @@ height is left out of account.
 | `inspect` | `map`, `settings` | Which end lies in an obstacle, the settings that suit the map, which planners cannot take it and why, and how open it is. |
 | `run` | `map`, `settings`, `trace` | `run`: the path, its cost, the bound, the cost over time, the counts, the verdict of the check, and a hash that is equal for equal runs. |
 | `judge` | `map`, `path` | `verdict` on a path from anywhere. |
-| `free` | `map`, `lines` | `free`: for each of the `lines` whether the vehicle can take it, by the exact test of the planners. A line is a list of points: one for a place, two for a line, more for a whole path. |
+| `free` | `map`, `lines` | `free`: for each of the `lines` whether the vehicle can take it. What only touches is free, as for the check of a path. A line is a list of points: one for a place, two for a line, more for a whole path. |
 | `adopt` | `map`, `path`, `name` (empty), `ms` (0), `samples`, `nodes`, `checks` (0, which stands for not told), `gains` (none), `settings` | `run` made of a path from anywhere. Of the settings `post`, `post_mode` and `epsilon` count: the path is improved if it passes the check. |
 | `tighten` | `map`, `path` | `path` pulled tight until nothing gets shorter, its `cost` and `verdict`, whether it is `taut`, and the `gradient` that is left. |
 | `fly` | `map`, `path`, `wind` (`speed` (0), `to` (0), `gusts` (1), `seed` (1)), `brief` (no) | `flight`; with `brief` without its course. |
@@ -182,7 +182,7 @@ curl -s -X POST 'http://localhost:8797/api/stop?long'
 - `/api/progress?NAME` says how many samples the run has and what its best path costs, or `null` while there is none.
   Without a run of that name the answer is empty, with the status 204.
 - `/api/stop?NAME` ends it. The answer of a `run` then has the best path so far, and that of a `drill` is
-  `{"error": "stopped"}`.
+  `{"error": "stopped"}`, and so is that of a `study`.
 - A name should be used once at a time: of two runs with the same one, only the later can be stopped.
 
 ## A planner of your own
@@ -224,7 +224,7 @@ Without a limit it may take as long as it likes.
 
 The path is checked and measured like those of the planners inside, and `--post` improves it. One that cuts an obstacle
 does not count as solved. For the collisions of a search the operation `free` and [`rrtisan map free`](commands.md#map)
-have the exact test of the planners inside.
+have a test with the shapes of the planners inside.
 
 [examples/plugs/ompl_planner.py](../examples/plugs/ompl_planner.py) runs the planners of OMPL this way on flat maps. Its
 collision checks are written in Python, so its times say nothing about OMPL.

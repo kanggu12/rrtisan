@@ -94,7 +94,7 @@ path, direction and gusts, and count those that arrive:
 $ rrtisan wind city -r 20
 flights that arrive, of 20
 wind                        margin   paths      0      2      4      6      8     10     12
-ApexRRT*                       0.8       3     20     16     15     15     12      8      6
+ApexRRT*                       0.8       3     20     20     20     20     19     13      9
 Quick-RRT*-Connect             0.8      20      3      4      4      4      3      2      2
 RRT-Connect                    0.8      20      0      0      0      0      0      0      0
 ```
@@ -108,16 +108,16 @@ The corners decide this. In this city a path that turns sharply at speed between
 than the vehicle has, in still air already. A taut path has few corners and gentle ones. On open flat maps it can be the
 other way round: a taut path runs along the obstacles, and one with detours has more room for the wind.
 
-`--margins` compares distances that planners keep from the obstacles beyond the radius. More room helps against a
-moderate wind, until the longer way and its sharper turns cost as much:
+`--margins` compares distances that planners keep from the obstacles beyond the radius. More room helps a little
+in strong wind:
 
 ```console
 $ rrtisan wind city -r 20 -p apex-rrt-star --margins 0.8,1.2,1.6
 flights that arrive, of 20
 wind                        margin   paths      0      2      4      6      8     10     12
-ApexRRT*                       0.8       3     20     16     15     15     12      8      6
-ApexRRT*                       1.2       3     20     20     19     17     17     12      9
-ApexRRT*                       1.6       3     20     20     17     16     16     11      7
+ApexRRT*                       0.8       3     20     20     20     20     19     13      9
+ApexRRT*                       1.2       1     20     20     20     20     20     15      9
+ApexRRT*                       1.6       2     20     20     20     20     20     16     10
 ```
 
 ## Replanning
@@ -143,8 +143,8 @@ Sixty flights on each of three maps, with the medians of the cost over that in h
 
 | | City crossing | Low-altitude traffic | Eight lanes |
 | :--- | ---: | ---: | ---: |
-| Interval Rewiring (`apex-rrt-star`) | 0.00 %, 60 of 60 | 0.80 %, 60 of 60 | 0.15 %, 60 of 60 |
-| ApexRRT\* (`apex-rrt-star:again`) | 0.00 %, 60 of 60 | 2.20 %, 60 of 60 | 0.84 %, 60 of 60 |
+| Interval Rewiring (`apex-rrt-star`) | 0.00 %, 60 of 60 | 0.84 %, 60 of 60 | 0.15 %, 60 of 60 |
+| ApexRRT\* (`apex-rrt-star:again`) | 0.00 %, 60 of 60 | 2.41 %, 60 of 60 | 0.91 %, 60 of 60 |
 | Without replanning (`apex-rrt-star:once`) | 0.00 %, 60 of 60 | 2.06 %, 42 of 60 | 4.18 %, 5 of 60 |
 | RRT-Connect | 53.79 %, 60 of 60 | 140.44 %, 60 of 60 | 87.08 %, 60 of 60 |
 

@@ -22,8 +22,8 @@ right. The vehicle has 12 seconds to cross it.
 
    | It says | That means |
    | :--- | :--- |
-   | **2,673.94** action | The cost, which is the price of the path. Where something moves it is the action, which grows with the speed and so punishes haste and detours. Less is better. |
-   | **Above the bound** 7.7 % | No path at all can cost less than the bound, which is the straight way without obstacles. The path is at most this far from the best one. |
+   | **2,669.96** action | The cost, which is the price of the path. Where something moves it is the action, which grows with the speed and so punishes haste and detours. Less is better. |
+   | **Above the bound** 7.6 % | No path at all can cost less than the bound, which is the straight way without obstacles. The path is at most this far from the best one. |
    | **Clearance** 0.8 m | The margin of the map: the path touches the grown bodies where it bends, and keeps exactly the distance that was asked for. |
    | **Checked against the drawn shapes** | A second measurement by other code finds the path free as well. |
 

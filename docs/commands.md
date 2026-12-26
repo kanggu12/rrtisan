@@ -45,18 +45,18 @@ Plans one path and prints the result.
 ```console
 $ rrtisan run city -p apex-rrt-star --all-samples --fly --wind 6
 planner     ApexRRT*
-length      253.3268
-action      2673.9369
+length      253.1384
+action      2669.9603
 bound       2482.3333
 clearance   0.8000
 check       passed
-time        3.286 ms, first path after 0.114 ms
-effort      5000 samples, 822 nodes, 6811 collision checks
-note        2 rounds, 2 paths pulled tight
-flight      12.00 s, up to 5.5471 off the path, clearance 0.5080 at 11.07 s
-            tilted by up to 80.4 degrees, 15.9 kJ
+time        10.702 ms, first path after 0.565 ms
+effort      5000 samples, 284 nodes, 5710 collision checks
+note        5 rounds, 3 paths pulled tight
+flight      12.00 s, up to 1.8640 off the path, clearance 0.5455 at 11.06 s
+            tilted by up to 79.1 degrees, 17.0 kJ
             arrived, 0 contacts
-run         e16f47c02d33271c
+run         f41a304a33ce2ec1
 ```
 
 | Line | What it says |
@@ -73,7 +73,7 @@ run         e16f47c02d33271c
 | `run` | A hash of the path and the counts. It is the same on every machine for the same map and settings, as long as no time limit ends the search. |
 
 The wind comes from behind here, since `--wind-to` is 0, the direction of the x axis. In still air the same flight takes
-40.3 kJ. `--json` prints everything, with the path.
+37.9 kJ. `--json` prints everything, with the path.
 
 `--steps` prints the search instead, as CSV with one line for each step, the same steps that the pages [go
 through](guide.md#step-by-step):
@@ -83,9 +83,9 @@ $ rrtisan run rocks -p apex-rrt-star --steps > steps.csv
 $ head -5 steps.csv
 step,x,y,samples,tested,blocked,grown,rewired,gone,again,candidate,tight,best
 0,,,0,0,0,0,0,0,0,,,
-1,89.01626,53.54634,1,3,1,2,0,0,0,,,
-2,525.3184,549.3177,1,1,1,0,0,0,0,,,
-3,206.88905,311.80658,1,2,1,1,0,0,0,,,
+1,318.51013,76.092545,1,3,1,2,0,0,0,,,
+2,137.12216,263.17166,1,1,1,0,0,0,0,,,
+3,392.41806,291.428,1,1,1,0,0,0,0,,,
 ```
 
 | Column | What it is |
@@ -120,8 +120,8 @@ Runs every planner with many seeds and prints medians and quarters.
 $ rrtisan bench clutter -p rrt-star,apex-rrt-star -r 10 --time-ms 100 --all-samples --samples 1000000
 clutter, 10 seeds, 16 at a time
                             solved        cost     quarter    three q.   first ms    time ms    checks
-RRT*                         10/10     897.437     897.211     897.553      0.963    100.092    108517
-ApexRRT*                     10/10     894.921     894.921     894.921      0.049    100.221    226412
+RRT*                         10/10     897.685     897.445     897.880      0.800    100.271     78772
+ApexRRT*                     10/10     894.921     894.921     894.921      0.079    100.649     55921
 ```
 
 Half of the runs cost less than `cost`, a quarter of them less than `quarter` and three quarters less than `three q.`
@@ -250,9 +250,9 @@ Flies a map whose obstacles change their course, and plans again at every cycle.
 ```console
 $ rrtisan fly lanes -r 10 --samples 3000
 planner                        cost % over best   ms/cycle   longest ms    rewired   arrived
-ApexRRT*                    2316.61        0.29       1.86         3.32       74 %     10/10
-ApexRRT*:again              2338.45        0.87       0.56         2.48          -     10/10
-RRT-Connect                 4217.96       84.16       0.02         0.19          -     10/10
+ApexRRT*                    2314.83        0.07       0.38         1.61       75 %     10/10
+ApexRRT*:again              2342.56        0.45       0.45         4.36          -     10/10
+RRT-Connect                 4217.96       84.16       0.02         0.24          -     10/10
 ```
 
 `% over best` compares with [the best path in hindsight](flight.md#replanning). `ms/cycle` is the median time to plan in
@@ -321,7 +321,7 @@ rrtisan map free clutter < lines.json                      # which lines are fre
 `map check` also names what has no effect, such as a duration where nothing moves, and an end that is blocked or too far
 away for the top speed.
 
-`map free` is the exact collision test of the planners, for a program of your own. Each line of its input is a JSON
+`map free` is a collision test for a program of your own. What only touches is free, as for the check of a path. Each line of its input is a JSON
 list, and the answer to it comes at once, so one process can be asked again and again. An entry is a point at which the
 vehicle would be, or a line or a whole path that it would take:
 

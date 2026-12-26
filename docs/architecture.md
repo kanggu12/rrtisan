@@ -182,11 +182,11 @@ A planner whose path fails here is wrong, and `rrtisan bench` says so and ends w
 | Where | How many |
 | :--- | :--- |
 | The server | One for each connection, 256 at most. |
-| One run | One. ApexRRT\* takes all cores for a round of restarts if its first round took longer than 2 ms, and for the proof. A large map is prepared on up to 16. |
+| One run | One. ApexRRT\* takes all cores for a round of restarts if its first round took longer than 2 ms, and for the proof. With a limit of time it makes one search on each of up to 16. A large map is prepared on up to 16. |
 | Many runs | One for each run, on half of the logical processors: two runs on one core would slow each other down. |
 
-None of this changes a result. Restarts have seeds of their own, and what they find is taken in the order of the seeds,
-whichever thread is done first.
+None of this changes a result that does not depend on a limit of time. Restarts have seeds of their own, and what they
+find is taken in the order of the seeds, whichever thread is done first.
 
 ## Why runs repeat
 
@@ -195,13 +195,14 @@ Equal maps and settings give the same path to the last bit, on every machine:
 - Only operations whose result IEEE 754 fixes are used. Sine, logarithm and the like come from the library `libm`, which
   is compiled in, and not from the system.
 - The random numbers are the program's own.
-- Threads never decide anything.
+- Threads never decide anything, unless a run has a limit of time.
 - Rapier runs in double precision with its feature for determinism.
 
 Every run has a hash of its path and counts, FNV-1a over their bits. The tests compare those of every planner on ten of
 the examples with fixed ones, on Linux, macOS and Windows.
 
-A time limit ends a search after another number of samples on every machine, and the results then differ.
+A time limit ends a search after another number of samples on every machine, and with it the number of cores says how many
+searches there are, so the results then differ.
 
 ## The record of a search
 
@@ -263,7 +264,7 @@ the model and its numbers.
 
 ## Speed
 
-- The first path in the city takes about a tenth of a millisecond, with RRT-Connect as with ApexRRT\*.
+- The first path in the city takes between one and two tenths of a millisecond, with RRT-Connect as with ApexRRT\*.
 - 20,000 samples of RRT\* in the city take 0.13 s, those of BIT\* 0.2 s. A node looks only at parents that are cheaper
   than its nearest one, and only at neighbors that have something to gain from it.
 - A comparison of 1000 seeds and five planners takes 12 s in the browser with 32 threads. The page shows new results for

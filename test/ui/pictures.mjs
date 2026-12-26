@@ -330,17 +330,20 @@ if (!only.length || only.includes("studies")) {
   };
   // Puts charts of the result side by side, each with the columns that it takes and its height in millimeters, and saves them.
   const keep = async (file, charts, columns = charts.length) => {
-    for (const [k, [chart, span, tall]] of charts.entries()) {
+    for (const [k, [chart]] of charts.entries()) {
       await press(p, p.getByRole("region", { name: "Result" }).getByRole("button", { name: "Save this chart" }).nth(chart));
       await press(p, button(p, "Put into a figure"));
-      // They stand in a document beside pictures of the dark pages.
-      await press(p, sheet.getByRole("radio", { name: "Dark", exact: true }));
-      if (!k) await press(p, sheet.getByRole("radio", { name: String(columns), exact: true }));
-      await press(p, panels.last());
-      await field(sheet, "Columns", span);
-      if (tall) await field(sheet, "Height", tall);
       if (k + 1 < charts.length) await press(p, sheet.getByRole("button", { name: "Close" }));
     }
+    // They stand in a document beside pictures of the dark pages.
+    await press(p, sheet.getByRole("radio", { name: "Dark", exact: true }));
+    for (const [k, [, span, tall]] of charts.entries()) {
+      await press(p, panels.nth(k));
+      // One alone has the whole width, and there is nothing to choose.
+      if (span > 1) await field(sheet, "Columns", span);
+      if (tall) await field(sheet, "Height", tall);
+    }
+    if (charts.length > 1) await press(p, sheet.getByRole("radio", { name: String(columns), exact: true }));
     await save(file);
   };
   const save = async (file) => {

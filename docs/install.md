@@ -28,7 +28,7 @@ in your `PATH` yet, the script adds it, on Linux and macOS with one line in the 
 | `RRTISAN_NO_START` | Anything here: it is installed and not started, as also in a script, where no terminal is. |
 
 ```bash
-curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.5.1/rrtisan-0.5.1-installer.sh | RRTISAN_BIN_DIR="$HOME/bin" sh
+curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.6.0/rrtisan-0.6.0-installer.sh | RRTISAN_BIN_DIR="$HOME/bin" sh
 ```
 
 A folder that you name yourself is not added to the `PATH`.
