@@ -407,6 +407,7 @@ export const ko: Record<string, string> = {
   "All after the same number of samples, whatever each one costs.": "샘플 수가 같은 때끼리 견줍니다. 샘플 하나에 드는 시간은 따지지 않습니다.",
   "Whole race in": "전체 재생 시간",
   "{0}, first path {1}": "{0}, 첫 경로 {1}",
+  Settings: "설정",
   Seeds: "시드 수",
 
   "Result for an earlier state of the map": "지도를 바꾸기 전의 결과",

@@ -41,7 +41,7 @@ import { singled } from "../view/Canvas";
 import { fixed, full, int, meters, ms, num, t } from "../words";
 import { Race } from "./Race";
 import { no } from "./Settings";
-import { Held, Hurdle, Shared, csv, headOf, openRun, useHurdle } from "./shared";
+import { Held, Hurdle, Row, Shared, csv, headOf, madeAll, openRun, useHurdle } from "./shared";
 import { View } from "./View";
 
 const n5 = (x: number) => full(x, 5);
@@ -224,13 +224,21 @@ function Report({ rows }: { rows: Table[] }) {
   const share = useMemo(() => some.map((r) => solved(r, name(r.planner), x)), [rows, list, x]);
   const axis: Axis = x === "ms" ? { label: t("planning time"), unit: "ms", log: true } : { label: t("samples"), log: true };
   const keys = some.map((r) => ({ key: r.planner, name: name(r.planner), ...face(r.planner) }));
+  const seeds = some.flatMap((r) => (usesSeed(r.planner) ? r.runs.map((q) => q.settings.seed) : []));
+  const made: [string, string][] = [
+    ...(seeds.length ? [[t("Seed"), least(seeds) < most(seeds) ? `${least(seeds)}–${most(seeds)}` : String(seeds[0])] as [string, string]] : []),
+    ...madeAll(
+      some.map((r) => ({ name: name(r.planner), run: r.runs[0]!, uses: list.find((p) => p.id === r.planner)?.uses ?? [] })),
+      m,
+    ),
+  ];
   const table: Line<Run>[] = rows.map((r) => ({ key: r.planner, name: name(r.planner), ...face(r.planner), runs: r.runs, of: r.of }));
   return (
     <About value={m.name || ""}>
       <section className="pane" aria-label={t("Result")}>
         <div className="pane-head">
           <h2 className="flex-1 truncate">{headOf(was, now)}</h2>
-          <Exports rows={some} name={name} file={m.name || "comparison"} />
+          <Exports rows={some} name={name} file={m.name || "comparison"} made={made.map(([k, v]) => `${k}: ${v}`).join("; ")} />
           <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Remove the result")} data-tip={t("Remove the result")} onClick={dropCompare}>
             <X />
           </button>
@@ -335,6 +343,14 @@ function Report({ rows }: { rows: Table[] }) {
               </div>
             )}
           </div>
+          <div className="part">
+            <h3 className="mb-1.5">{t("Settings")}</h3>
+            <dl className="grid gap-x-7 gap-y-1 @[640px]:grid-cols-2">
+              {made.map(([k, v]) => (
+                <Row key={k} k={k} v={v} />
+              ))}
+            </dl>
+          </div>
         </div>
       </section>
     </About>
@@ -408,7 +424,7 @@ async function omplLog(rows: Table[], name: (id: string) => string, file: string
   save(`${file}.log`, text, "text/plain");
 }
 
-function Exports({ rows, name, file }: { rows: Table[]; name: (id: string) => string; file: string }) {
+function Exports({ rows, name, file, made }: { rows: Table[]; name: (id: string) => string; file: string; made: string }) {
   const measures = measuresOf(use(map));
   const line = (r: Table) => {
     const q = (m: Measure<Run>, p: number) => quantile(spread(r.runs, m), p);
@@ -439,6 +455,7 @@ function Exports({ rows, name, file }: { rows: Table[]; name: (id: string) => st
       ...all.map((r) => `${r.name.replace(/\*/g, "$^*$")} & ${r.solved} & ${cell(r)} & ${fixed(r.time, 2)} & ${int(r.checks)} \\\\`),
       "\\bottomrule",
       "\\end{tabular}",
+      `% ${made}`,
       "",
     ].join("\n");
   };
@@ -452,6 +469,8 @@ function Exports({ rows, name, file }: { rows: Table[]; name: (id: string) => st
           (r) =>
             `| ${r.name.replace(/\*/g, "\\*")} | ${r.solved} | ${Number.isFinite(r.cost[0]) ? `${fixed(r.cost[0]!, 2)} (${fixed(r.cost[1]!, 2)}–${fixed(r.cost[2]!, 2)})` : "–"} | ${fixed(r.time, 2)} | ${int(r.checks)} |`,
         ),
+      "",
+      made.replace(/\*/g, "\\*"),
       "",
     ].join("\n");
   return (

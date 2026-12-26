@@ -270,15 +270,17 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
 {
   const { p, go, file, end } = await visit();
   await p.getByLabel("Step length", { exact: true }).fill("9");
+  await p.getByLabel("Samples", { exact: true }).fill("2000");
+  await p.getByRole("switch", { name: "Stop at the first path" }).click();
   await go("Compare");
-  await p.getByLabel("Seeds", { exact: true }).fill("6");
-  is("what is set on the Plan page is named", await p.getByText("Set on the Plan page").isVisible());
   const stops = p.getByRole("switch", { name: "Stop at the first path" });
   is(
     "the number of samples and when to stop come along from the Plan page",
     (await p.getByLabel("Samples", { exact: true }).inputValue()) === "2000" && (await stops.getAttribute("aria-checked")) === "true",
   );
   await stops.click();
+  await p.getByLabel("Seeds", { exact: true }).fill("6");
+  is("what is set on the Plan page is named", await p.getByText("Set on the Plan page").isVisible());
   await p.getByRole("button", { name: "Compare", exact: true }).click();
   await p.locator('[role="option"]').first().waitFor({ timeout: 60000 });
   await p.waitForFunction(() => document.querySelector(".pane .btn-main"), null, { timeout: 60000 });
@@ -302,6 +304,14 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await p.getByRole("button", { name: "Save", exact: true }).click();
   const [, table] = await file(() => p.getByRole("button", { name: "All runs as CSV" }).click());
   is("a table says which settings were not the proposed ones", table.split("\n")[1].includes("step=9"), table.split("\n").slice(0, 2));
+  const made = await p.getByRole("heading", { name: "Settings", exact: true }).locator("..").innerText();
+  is("the result says what it was made with", /Seed\n+1–6\n+Samples\n+2,000\n+Step length\n+9 m/.test(made), made);
+  await p.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (s) => void (window.copied = s) } }));
+  await p.getByRole("button", { name: "Save", exact: true }).click();
+  await p.getByRole("button", { name: "Copy the table for Markdown" }).click();
+  await p.waitForFunction(() => window.copied);
+  const copied = await p.evaluate(() => window.copied);
+  is("and so does a copied table", /\| 6\/6 \|[^]*Seed: 1–6; Samples: 2,000; Step length: 9 m/.test(copied), copied);
   await go("Plan");
   await p.getByLabel("Step length", { exact: true }).fill("30");
   await go("Compare");

@@ -252,6 +252,19 @@ export function madeWith(r: Run, uses: string[], m: Map): [string, string][] {
   return all;
 }
 
+// What the rows of a comparison were made with. A setting that they have in common stands there once; where they differ
+// the names say whose it is.
+export function madeAll(rows: { name: string; run: Run; uses: string[] }[], m: Map): [string, string][] {
+  const by: Record<string, Record<string, string[]>> = {};
+  for (const { name, run, uses } of rows)
+    // Each row has many seeds.
+    for (const [k, v] of madeWith(run, uses, m)) if (k !== t("Seed")) ((by[k] ??= {})[v] ??= []).push(name);
+  return Object.entries(by).flatMap(([k, vs]) => {
+    const all = Object.entries(vs);
+    return all.map(([v, names]) => [all.length > 1 ? `${k}, ${names.join(", ")}` : k, v] as [string, string]);
+  });
+}
+
 // What became of a proof that was asked for and has no result; empty if it has one, or if none was asked for.
 export function unproven(r: Run): string {
   const [, how, n] = /the proof (gave up|was not finished)(?: after (\d+) problems)?/.exec(r.note) ?? [];
