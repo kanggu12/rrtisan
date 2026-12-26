@@ -141,6 +141,8 @@ fn many_maps_have_a_sum_and_a_table() {
     assert!(t.starts_with("| Map | Visibility Graph | RRT |\n") && t.contains("| trap | **435.54** |") && t.contains("| Over the best | 0.0 % |"), "{t}");
     let t = out(&["bench", "trap", "-p", "visibility-graph,rrt-star", "-r", "2", "--table", "latex"]);
     assert!(t.contains("\\textbf{435.54 (435.54--435.54)}") && t.contains("RRT$^*$"), "{t}");
+    let t = out(&["bench", "trap", "-p", "visibility-graph", "-r", "2", "--table", "markdown", "--spread"]);
+    assert!(t.starts_with("| Planner | Solved | Cost, average (range) |"), "{t}");
 }
 
 #[test]
