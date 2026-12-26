@@ -524,7 +524,9 @@ export function Curves({
   }, [curves, ax, ay, lines]);
   const up = upright(ys[0], ys[1], ay, height - b);
   const l = up.l;
-  const x = scale(xs[0], xs[1], l, Math.max(l + 1, w - 1), ax.log);
+  // A dot at either end of the scale is seen whole.
+  const rim = curves.some((c) => c.dots || c.form === "dots") ? 5 : 0;
+  const x = scale(xs[0], xs[1], l, Math.max(l + 1, w - 1 - rim), ax.log);
   const y = scale(ys[0], ys[1], height - b, top, ay.log);
   // Where marks begin: at zero, or at the lower end of a scale that has none.
   const ground = y(Math.max(ys[0], ay.log ? 0 : Math.min(0, ys[1])));
@@ -640,7 +642,7 @@ export function Curves({
           onPointerLeave={() => setOver(null)}
         >
           <clipPath id={clip}>
-            <rect x={l} y={top - 4} width={Math.max(0, w - l)} height={height - b - top + 8} />
+            <rect x={l - rim} y={top - 4} width={Math.max(0, w - l + rim)} height={height - b - top + 8} />
           </clipPath>
           {/* A mark that is looked at has light behind it, and is not crossed out by a line. */}
           <g data-live>

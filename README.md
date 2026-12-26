@@ -116,7 +116,7 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
 - **Runs that repeat.** The same seed gives the same path on every system, to the last bit, unless a time limit ends
   the search.
 - **Results for a paper.** Every chart is saved as a picture, and [a figure](docs/guide.md#figures-for-a-paper) sets
-  several of them beside pictures of the map, dark or on white. Tables go to LaTeX, CSV and JSON.
+  several of them beside pictures of the map, on white or dark. Tables go to LaTeX, CSV and JSON.
 - **From the shell as well.** `rrtisan run city` plans once, `rrtisan bench city` compares all planners over 50 seeds:
   [every command](docs/commands.md), and an [HTTP API](docs/api.md) on your own machine.
 

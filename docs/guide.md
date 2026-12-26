@@ -48,8 +48,8 @@ The map fills the window, and the panes lie over it. At its upper right are the 
 above or in perspective, the whole map, closer and farther, and a picture of what is seen. The arrow beside **3D** has
 the straight views of a map with height, from the front and from the side, in which heights are read off the scale.
 
-**Colors.** Gold is the path. Blue is what moves. Ice blue is what you have chosen, and the search radius. The white
-ring is where the vehicle is.
+**Colors.** Gold is the path. Blue is what moves. Ice blue is what you have chosen, the search radius, and in
+the charts what was measured. The white ring is where the vehicle is.
 
 **Units.** Lengths are in meters on maps in space. A flat map may stand for anything, so its lengths have no unit.
 
