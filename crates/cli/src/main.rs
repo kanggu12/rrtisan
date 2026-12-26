@@ -13,6 +13,7 @@ use clap::{Args, Parser, Subcommand};
 use rrtisan_engine::math::v3;
 use rrtisan_engine::physics::Wind;
 use rrtisan_engine::planner::{PLANNERS, Run, Settings, info, run};
+use rrtisan_engine::random::{MOVES, random};
 use rrtisan_engine::scene::{Pt, Scene};
 use rrtisan_engine::world::{MARGIN, World};
 use rrtisan_engine::{api, examples, image, polygon};
@@ -489,7 +490,10 @@ pub fn report(s: &Scene, w: &World, r: &Run, wind: Option<Wind>, json: bool) -> 
                 line("action", format!("{x:.4}"));
             }
             line("bound", format!("{:.4}", r.bound));
-            line("clearance", r.verdict.clearance.map_or("no obstacles".into(), |c| format!("{c:.4}")));
+            // A path that fails before anything is measured, such as one that ends elsewhere, has none.
+            if r.verdict.clearance.is_some() || r.verdict.ok {
+                line("clearance", r.verdict.clearance.map_or("no obstacles".into(), |c| format!("{c:.4}")));
+            }
         }
         None => line("length", "no path".into()),
     }
@@ -592,10 +596,10 @@ fn map(w: &MapWhat) -> Result<bool, String> {
             Ok(true)
         }
         MapWhat::Random { kind, out, seed, count: n, moving } => {
-            if *moving != 0.0 && !["clutter", "city"].contains(&kind.as_str()) {
-                return Err(format!("--moving is for clutter and city, and changes nothing in a map of the kind {kind}"));
+            if *moving != 0.0 && !MOVES.contains(&kind.as_str()) {
+                return Err(format!("--moving is for {}, and changes nothing in a map of the kind {kind}", MOVES.join(" and ")));
             }
-            let s = rrtisan_engine::random::random(kind, *seed, *n, *moving)?;
+            let s = random(kind, *seed, *n, *moving)?;
             write(out, &s.write())?;
             if out != Path::new("-") {
                 say(&format!("{}\n", count(s.obstacles.len(), "obstacle")));

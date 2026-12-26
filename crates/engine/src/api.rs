@@ -438,6 +438,8 @@ mod tests {
         assert!(all.iter().any(|e| e["id"] == "city" && e["name"] == "City crossing" && e["moving"] == true && e["dim"] == 3), "{all:?}");
         assert_eq!(ask(json!({ "op": "examples", "id": "city" })).unwrap().json["map"]["name"], "City crossing");
         assert!(ask(json!({ "op": "examples", "id": "nowhere" })).err().unwrap().contains("city"));
+        // The pages take the usual settings from here, to name the others.
+        assert_eq!(ask(json!({ "op": "planners" })).unwrap().json["settings"]["post_mode"], "repeat");
     }
 
     /// A square in the middle that is 2 wide, with a robot of radius 0.5 around it.

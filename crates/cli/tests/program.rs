@@ -90,6 +90,15 @@ fn a_table_has_a_row_for_every_planner() {
     assert!(c.lines().count() == 3 && c.lines().all(|l| l.split(',').count() == 15), "{c}");
     let s = out(&["bench", "clutter", "-r", "3", "-p", "rrt-star", "--set", "unlimited=true", "--set", "mutual=true", "--spread"]);
     assert!(s.contains("least") && s.contains("average") && s.contains("greatest"), "{s}");
+    assert!(out(&["bench", "clutter", "-r", "1", "-p", "rrt"]).contains(", 1 seed, "));
+}
+
+#[test]
+fn planners_have_one_name_in_every_table() {
+    let t = out(&["wind", "city", "-p", "rrt-star", "--speeds", "0", "-r", "1"]);
+    assert!(t.contains("\nRRT* "), "{t}");
+    let t = out(&["fly", "city", "-p", "taut-rrt-star:again", "-r", "1"]);
+    assert!(t.contains("\nTaut-RRT*:again "), "{t}");
 }
 
 /// The columns of a row of `bench --csv`.
@@ -178,6 +187,9 @@ fn a_path_from_a_file_is_checked_improved_and_flown() {
     assert!(v["run"]["cost"].as_f64().unwrap() < 9.0 && v["flight"]["seconds"].is_f64(), "{v}");
     let o = with_file("through", "1 5\n9 5\n", |f| told(&["path", "-", f], SQUARE));
     assert!(o.status.code() == Some(1) && text(&o).contains("failed"), "{}", text(&o));
+    // Nothing was measured of one that ends elsewhere.
+    let o = with_file("short", "1 5\n1 1\n", |f| told(&["path", "-", f], SQUARE));
+    assert!(o.status.code() == Some(1) && !text(&o).contains("clearance"), "{}", text(&o));
 }
 
 #[test]
