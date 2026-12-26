@@ -93,6 +93,8 @@ export type Found = { [W in What]?: { of: Map; got: Answers[W]; ms: number } };
 export const lab = kept<{ what: What }>("study", { what: "contacts" });
 // The settings of all experiments. Where a contact, a course or a time is missing, the engine takes one that shows something.
 export const labs = kept<{
+  /** The path that is open on the Plan page in place of the best one of a search. */
+  mine: boolean;
   samples: number;
   margin?: number;
   seed: number;
@@ -103,6 +105,7 @@ export const labs = kept<{
   contact?: number;
   speed?: number;
   turn?: number;
+  up?: number;
   from?: number;
   points: number;
   repeats: number;
@@ -110,12 +113,20 @@ export const labs = kept<{
   count: number;
 }>(
   "studies",
-  { samples: 60000, seed: 1, runs: 200, tries: 4000, bare: false, most: 200_000, points: 100_000, repeats: 100, finest: 1000, count: 12 },
-  { numbers: ["margin", "contact", "speed", "turn", "from"] },
+  { mine: false, samples: 60000, seed: 1, runs: 200, tries: 4000, bare: false, most: 200_000, points: 100_000, repeats: 100, finest: 1000, count: 12 },
+  { numbers: ["margin", "contact", "speed", "turn", "up", "from"] },
 );
 // These are about the times of the contacts, so something has to move.
 export const timed: ReadonlySet<What> = new Set(["action", "change", "samples", "steps"]);
+// These take a path that is given, so one from a file too.
+export const taking: ReadonlySet<What> = new Set(["contacts", "action", "change", "samples", "steps"]);
 export const labOf = (m: Map): What => (timed.has(lab.get().what) && !changing(m) ? "contacts" : lab.get().what);
+
+// The path that is open on the Plan page, if it is one of this map.
+export const mine = (m: Map): P4[] | null => {
+  const d = shown.get();
+  return d && d.run.path.length > 1 && alike(d.of, m) ? d.run.path : null;
+};
 
 export const found = cell<Found>({});
 export const asking = cell<{ since: number } | null>(null);
@@ -139,31 +150,33 @@ const own = () => {
 
 // The change of a velocity from its strength and direction on the map. Without either the engine chooses one.
 function course(m: Map): number[] | undefined {
-  const { speed, turn } = labs.get();
-  if (speed === undefined && turn === undefined) return undefined;
-  const v = speed ?? 0.06 * m.vehicle.speed;
+  const { speed, turn, up } = labs.get();
+  if (speed === undefined && turn === undefined && up === undefined) return undefined;
+  // Who only says how much it climbs means no change to the side.
+  const v = speed ?? (turn === undefined ? 0 : 0.06 * m.vehicle.speed);
   const a = ((turn ?? 0) * Math.PI) / 180;
-  return [v * Math.cos(a), v * Math.sin(a), ...(m.dim === 3 ? [0] : [])];
+  return [v * Math.cos(a), v * Math.sin(a), ...(m.dim === 3 ? [up ?? 0] : [])];
 }
 
 function request(what: What, m: Map) {
   const l = labs.get();
   const contact = l.contact;
+  const path = (l.mine && mine(m)) || undefined;
   switch (what) {
     case "contacts":
-      return { what };
+      return { what, path };
     case "rules":
       return { what, runs: l.runs, tries: l.tries };
     case "search":
       return { what, bare: l.bare, most: l.most };
     case "action":
-      return { what, contact };
+      return { what, path, contact };
     case "change":
-      return { what, contact, by: course(m), from: l.from };
+      return { what, path, contact, by: course(m), from: l.from };
     case "samples":
-      return { what, contact, most: l.points, repeats: l.repeats };
+      return { what, path, contact, most: l.points, repeats: l.repeats };
     case "steps":
-      return { what, most: l.finest };
+      return { what, path, most: l.finest };
     case "candidates":
       return { what, count: l.count };
   }
@@ -189,7 +202,7 @@ export async function study(what: What) {
     // The first paths of the comparison of rules come from RRT-Connect, as those of the planner itself do.
     const own_ = own();
     const set = what === "rules" ? { ...own_, planner: "rrt-connect", samples: Math.max(own_.samples, 5000), stop_at_goal: true } : own_;
-    const r = await ask<{ study: Answers[typeof what] }>({ op: "study", map: g, settings: set, study: request(what, g) }, { signal: halt.signal });
+    const r = await ask<{ study: Answers[typeof what] }>({ op: "study", map: g, settings: set, study: request(what, m) }, { signal: halt.signal });
     found.set({ ...found.get(), [what]: { of: m, got: r.study, ms: performance.now() - began } });
     await stage_(what);
   } catch (e) {

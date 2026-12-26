@@ -520,6 +520,11 @@ export const ko: Record<string, string> = {
   "Obstacles that turn": "방향을 바꾸는 비율",
   "Share of the moving obstacles that change their velocity at a cycle.": "움직이는 장애물 가운데 한 주기에 속도를 바꾸는 비율입니다.",
   "Change of velocity": "속도 변화",
+  Upward: "위로",
+  "Part of the change that points up, or down below zero.": "변화 가운데 위를 향하는 크기입니다. 0보다 작으면 아래입니다.",
+  "Use the path of the Plan page": "경로 계획 화면의 경로 쓰기",
+  "In place of the best one of a search. It is pulled tight first, and can come from a file.":
+    "탐색으로 찾은 가장 좋은 경로를 대신합니다. 먼저 팽팽하게 당기며, 파일에서 연 경로도 됩니다.",
   "The greatest one at a cycle.": "한 주기에 바뀌는 속도의 최댓값입니다.",
   "Samples per cycle": "주기당 샘플 수",
   Flights: "비행 횟수",

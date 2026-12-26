@@ -39,7 +39,7 @@ What a comparison in rrtisan says, how it is made, and results on the example ma
 | Time and cost | What does a better path cost? |
 | Cost over time or samples | How does a path get better? The median, with the middle half as a band. The curve begins where half of the runs have a path. |
 | Share of runs with a path | How likely is a planner to have a path after a given time? |
-| Who beats whom | On how many of the same seeds does one planner find the better path? A draw counts half. |
+| Who beats whom | On how many of the same seeds does one planner find the better path? A draw counts half, and a seed on which neither has a path does not count. |
 
 Each chart can be saved as SVG, the table goes to the clipboard for LaTeX or Markdown, and all runs are saved as CSV,
 JSON or a log for OMPL's statistics.
@@ -183,7 +183,7 @@ rrtisan bench lanes -p rrt-star -r 50 --time-ms 200 --all-samples --samples 2000
 
 - They describe the implementations in rrtisan, with settings that suit many maps. Tuned for one map, each planner can do
   better, and other implementations have other times.
-- Twenty-seven maps are few, and all but the ten flat ones of the papers were made for this program. `rrtisan map random`
+- Twenty-eight maps are few, and all but the ten flat ones of the papers were made for this program. `rrtisan map random`
   makes as many as you like.
 - ST-RRT\* and SIPP look for the earliest arrival. The action is not what they lower.
 - After 200 ms the planners that improve with time are still improving. With more time the differences shrink on flat

@@ -135,9 +135,10 @@ Start and goal are always free. Whether a way leads from one to the other is for
 | :--- | :-- | ---: | ---: | ---: | ---: |
 | Clutter | 2D | 46 | 0 | 20.3 % | 27.4 % |
 | Maze | 2D | 7 | 0 | 15.3 % | 27.0 % |
-| Forest | 3D | 130 | 0 | 10.2 % | 62.3 % |
-| City crossing | 3D | 48 | 14 | 19.3 % | 66.8 % |
-| Low-altitude traffic | 3D | 15 | 12 | 0.5 % | 97.6 % |
+| Forest | 3D | 130 | 0 | 10.6 % | 63.3 % |
+| City crossing | 3D | 48 | 14 | 18.5 % | 67.6 % |
+| Low-altitude traffic | 3D | 15 | 12 | 0.4 % | 97.8 % |
+| Air corridor | 3D | 28 | 13 | 3.7 % | 91.4 % |
 | Eight lanes | 2D | 44 | 44 | 14.1 % | 43.2 % |
 | Drifting clutter | 2D | 46 | 10 | 18.6 % | 31.6 % |
 
@@ -156,16 +157,16 @@ take the names in the second column, with `-3d` for the one with height, such as
 
 | Map | Name | From | Obstacles | Blocked, % | Mean free way, % | What the height adds |
 | :--- | :--- | :-- | ---: | ---: | ---: | :--- |
-| Winding pass | `pass` | A 1 | 2 / 13 | 73.1 / 64.8 | 29.0 / 49.9 | Cliffs in steps that open upward, a saddle to cross, rock and arches in the way. |
-| Box trap | `trap` | A 2 | 1 / 41 | 8.6 / 6.9 | 54.9 / 78.9 | A hall with a low door and a barred roof, which has one opening. |
-| Hooked walls | `hooks` | A 3 | 4 / 16 | 9.0 / 11.7 | 41.1 / 62.0 | Walls up to the ceiling with windows, each at another height. |
-| Scattered rocks | `rocks` | A 4 | 25 / 33 | 15.2 / 9.9 | 38.2 / 66.4 | Rocks that taper, some low enough to fly over. The goal is 14 m up. |
-| Cobblestones | `cobbles` | A 5 | 60 / 180 | 35.6 / 36.0 | 20.3 / 37.7 | Stones in three layers, from the ground to a goal at the top. |
-| Rubble | `rubble` | A 6 | 47 / 54 | 21.5 / 12.9 | 29.6 / 70.6 | A heap that is highest along its ridge, with plates leaning over the gaps. |
-| Narrow slit | `slit` | A 7 | 2 / 15 | 16.5 / 15.2 | 50.8 / 71.6 | A dam: over the top, or past the sills and beams in the slit. |
-| Spiral | `spiral` | A 8 | 3 / 34 | 25.1 / 18.2 | 28.9 / 62.0 | The inner turns lie under bars, and the outer wall is low. |
-| Rooms | `rooms` | B 3 | 6 / 17 | 17.7 / 22.4 | 33.0 / 57.4 | A low ceiling, a high window in the slanting wall, ducts and cupboards. |
-| Round columns | `columns` | B 4 | 27 / 43 | 56.7 / 44.7 | 15.8 / 42.9 | Tanks of different heights with walkways between them. |
+| Winding pass | `pass` | A 1 | 2 / 13 | 73.1 / 64.5 | 29.0 / 50.2 | Cliffs in steps that open upward, a saddle to cross, rock and arches in the way. |
+| Box trap | `trap` | A 2 | 1 / 41 | 8.6 / 6.9 | 54.9 / 79.1 | A hall with a low door and a barred roof, which has one opening. |
+| Hooked walls | `hooks` | A 3 | 4 / 16 | 9.0 / 11.7 | 41.1 / 62.2 | Walls up to the ceiling with windows, each at another height. |
+| Scattered rocks | `rocks` | A 4 | 25 / 33 | 15.2 / 9.7 | 38.2 / 67.2 | Rocks that taper, some low enough to fly over. The goal is 14 m up. |
+| Cobblestones | `cobbles` | A 5 | 60 / 180 | 35.6 / 36.5 | 20.3 / 37.8 | Stones in three layers, from the ground to a goal at the top. |
+| Rubble | `rubble` | A 6 | 47 / 54 | 21.5 / 12.5 | 29.6 / 71.7 | A heap that is highest along its ridge, with plates leaning over the gaps. |
+| Narrow slit | `slit` | A 7 | 2 / 15 | 16.5 / 15.1 | 50.8 / 72.0 | A dam: over the top, or past the sills and beams in the slit. |
+| Spiral | `spiral` | A 8 | 3 / 34 | 25.1 / 17.7 | 28.9 / 62.8 | The inner turns lie under bars, and the outer wall is low. |
+| Rooms | `rooms` | B 3 | 6 / 17 | 17.7 / 22.4 | 33.0 / 58.2 | A low ceiling, a high window in the slanting wall, ducts and cupboards. |
+| Round columns | `columns` | B 4 | 27 / 43 | 56.7 / 44.1 | 15.8 / 43.6 | Tanks of different heights with walkways between them. |
 
 Where a cell has two numbers, the first is of the flat map and the second of the one in 3D. **From** is the paper and
 the number of the map in it:

@@ -26,7 +26,7 @@ import { NumberField, Switch } from "../parts/controls";
 import { Cells, Land } from "../parts/Heat";
 import { About } from "../parts/paper";
 import { quantile } from "../stats";
-import { alike, changing, clock, map, mode, moment, state, use } from "../store";
+import { alike, changing, clock, map, mode, moment, shown, state, use } from "../store";
 import {
   asking,
   dropStudy,
@@ -37,12 +37,14 @@ import {
   lab,
   labOf,
   labs,
+  mine,
   near,
   put,
   scene,
   stage_,
   stopStudy,
   study,
+  taking,
   timed,
   visit,
   type Answers,
@@ -144,6 +146,10 @@ function Setup({ what }: { what: What }) {
   const now = use(asking);
   const hurdle = useHurdle();
   const moving = changing(m);
+  use(shown);
+  // With a path that is there already nothing is searched for.
+  const own_ = taking.has(what) && !!mine(m);
+  const given = own_ && c.mine;
   const set = (x: Partial<typeof c>) => labs.set({ ...labs.get(), ...x });
   const contact = (
     <NumberField
@@ -219,6 +225,16 @@ function Setup({ what }: { what: What }) {
           step={15}
           tip={t("Counterclockwise from the right side of the map.")}
         />
+        {m.dim === 3 && (
+          <NumberField
+            label={t("Upward")}
+            value={c.up}
+            onChange={(x) => set({ up: x })}
+            unit={per(m)}
+            step={0.1}
+            tip={t("Part of the change that points up, or down below zero.")}
+          />
+        )}
       </>
     ),
     samples: (
@@ -258,16 +274,28 @@ function Setup({ what }: { what: What }) {
         </div>
         {own[what] && <div className="part grid grid-cols-2 gap-3">{own[what]}</div>}
         <div className="part grid grid-cols-2 gap-3">
-          <NumberField
-            label={t("Samples")}
-            value={c.samples}
-            onChange={(x) => set({ samples: x! })}
-            min={1}
-            max={5_000_000}
-            whole
-            step={10_000}
-            tip={t("For the best path, which the study is about.")}
-          />
+          {own_ && (
+            <div className="col-span-2">
+              <Switch
+                label={t("Use the path of the Plan page")}
+                on={c.mine}
+                onChange={(on) => set({ mine: on })}
+                tip={t("In place of the best one of a search. It is pulled tight first, and can come from a file.")}
+              />
+            </div>
+          )}
+          {!given && (
+            <NumberField
+              label={t("Samples")}
+              value={c.samples}
+              onChange={(x) => set({ samples: x! })}
+              min={1}
+              max={5_000_000}
+              whole
+              step={10_000}
+              tip={t("For the best path, which the study is about.")}
+            />
+          )}
           <NumberField
             label={t("Margin")}
             value={c.margin}
@@ -278,7 +306,7 @@ function Setup({ what }: { what: What }) {
             unit={meters(m)}
             tip={t("Distance to keep beyond the radius of the vehicle.")}
           />
-          <NumberField label={t("First seed")} value={c.seed} onChange={(x) => set({ seed: x! })} min={0} whole />
+          {!given && <NumberField label={t("First seed")} value={c.seed} onChange={(x) => set({ seed: x! })} min={0} whole />}
         </div>
         <Shared ids={["taut-rrt-star"]} improve={false} />
       </div>
