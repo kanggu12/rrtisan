@@ -15,7 +15,7 @@ import { Drop, Questions, Segments, Tips } from "./parts/controls";
 import { free } from "./parts/keys";
 import { Mark, Name } from "./parts/Logo";
 import { Safe } from "./parts/Safe";
-import { back, charts, dirty, empty, forget, map, mode, notes, open, picked, plan, shown, theme, use, type Mode } from "./store";
+import { back, charts, dirty, empty, forget, map, mode, notes, open, opened, picked, plan, shown, theme, use, type Mode } from "./store";
 import { Canvas, stage } from "./view/Canvas";
 import type { Stage } from "./view/stage";
 import { lang, t } from "./words";
@@ -116,11 +116,13 @@ export function App() {
 function Desk({ page }: { page: "plan" | "map" }) {
   const d = use(shown);
   const wide = use(charts);
+  const at = use(opened);
   const draw = page === "map";
   return (
     <Columns
       names={draw ? [t("Map"), t("Obstacles")] : [t("Planner"), t("Result")]}
-      left={draw ? <MapPane /> : <Settings />}
+      // What the pane remembers, such as the time of a map whose obstacles were made to stand still, is of one map.
+      left={draw ? <MapPane key={at} /> : <Settings />}
       right={
         draw ? (
           <ObstaclePane />

@@ -142,9 +142,10 @@ export function MapPane() {
   const three = m.dim === 3;
   const size = (i: number, x: number) => edit((n) => ({ ...n, area: [n.area[0], n.area[1].map((v, k) => (k === i ? n.area[0][k]! + x : v))] }), `size${i}`);
   const put = (e: "start" | "goal", i: number, x: number) => edit((n) => ({ ...n, [e]: n[e].map((v, k) => (k === i ? x : v)) }), `${e}${i}`);
-  // Enough for a detour at an easy speed.
+  // Enough for a detour at an easy speed: for the one that the path takes, if there is a path.
   const enough = () => {
-    const x = (1.6 * Math.hypot(...m.start.map((v, i) => v - m.goal[i]!))) / m.vehicle.speed;
+    const way = d?.run.verdict.ok ? d.run.verdict.length : 0;
+    const x = Math.max(1.6 * Math.hypot(...m.start.map((v, i) => v - m.goal[i]!)), 1.3 * way) / m.vehicle.speed;
     return x > 10 && x < 1e5 ? Math.ceil(+x.toPrecision(3)) : 10;
   };
   const car = (k: "radius" | "margin" | "speed" | "accel", x: number) => edit((n) => ({ ...n, vehicle: { ...n.vehicle, [k]: x } }), k);
