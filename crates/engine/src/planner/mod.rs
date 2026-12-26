@@ -104,7 +104,7 @@ impl Default for Settings {
             mutual: false,
             informed: false,
             post: "none".into(),
-            post_mode: "once".into(),
+            post_mode: "repeat".into(),
             epsilon: None,
             cell: None,
             speed: None,
@@ -122,6 +122,40 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// What is missing for a setting to change anything in this run: another setting, or nothing that has a name if the
+    /// planner does not look at it at all. `moving` tells whether obstacles move.
+    pub fn idle(&self, name: &str, moving: bool) -> Option<&'static str> {
+        match name {
+            // They are about every run, whoever plans.
+            "planner" | "time_ms" | "threads" | "post" => None,
+            "post_mode" => (self.post == "none").then_some("post"),
+            "epsilon" => (!["midpoint", "bisect"].contains(&self.post.as_str())).then_some("post=midpoint or post=bisect"),
+            _ if !uses(&self.planner).contains(&name) => Some(""),
+            "mix" => (self.ranking != "network").then_some("ranking=network"),
+            "pace" => (!moving).then_some("moving obstacles"),
+            _ => None,
+        }
+    }
+
+    /// What differs from the usual settings and counts in this run, as `--set` takes it: `post=contact step=9`.
+    pub fn told(&self, moving: bool) -> String {
+        let all = |s: &Settings| serde_json::to_value(s).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        let usual = all(&Settings::default());
+        let mut list: Vec<String> = all(self)
+            .iter()
+            // The first two have columns of their own, and the threads change no path.
+            .filter(|(k, v)| !["planner", "seed", "threads"].contains(&k.as_str()) && !v.is_null() && usual.get(*k) != Some(v))
+            .filter(|(k, _)| self.idle(k, moving).is_none())
+            .map(|(k, v)| match (v.as_str(), v.as_f64()) {
+                (Some(w), _) => format!("{k}={w}"),
+                (_, Some(x)) => format!("{k}={x}"),
+                _ => format!("{k}={v}"),
+            })
+            .collect();
+        list.sort();
+        list.join(" ")
+    }
+
     /// The first setting that no planner could work with, and whether start and goal are free.
     pub fn check(&self, w: &World) -> Result<(), String> {
         let whole = |name: &str, x: usize, most: usize| if (1..=most).contains(&x) { Ok(()) } else { Err(format!("{name} must lie between 1 and {most}")) };
@@ -276,6 +310,11 @@ pub const PLANNERS: &[Info] = &[
 pub fn info(id: &str) -> Option<&'static Info> {
     let id = if id == "contact" { "taut-rrt-star" } else { id };
     PLANNERS.iter().find(|p| p.id == id)
+}
+
+/// The settings that a planner looks at. One from outside is told these.
+pub fn uses(id: &str) -> &'static [&'static str] {
+    info(id).map_or(&["seed", "samples", "stop_at_goal"], |p| p.uses)
 }
 
 /// Why a planner cannot take a map, or `None`.
@@ -784,36 +823,107 @@ pub(crate) fn start(c: &mut Ctx, id: &str) {
     }
 }
 
-/// A path that another program has found, as a run: measured and checked like every other.
-pub fn adopt(s: &Scene, w: &World, mut path: Vec<Event>, name: &str, seed: u64, ms: f64) -> Result<Run, String> {
+/// What a planner from outside says of its search. A count that it leaves out is 0, as none is.
+#[derive(Clone, Debug, Default)]
+pub struct Effort {
+    pub ms: f64,
+    pub samples: usize,
+    pub nodes: usize,
+    pub checks: u64,
+    /// The better paths that it had on its way.
+    pub gains: Vec<Gain>,
+}
+
+/// A path that another program has found, as a run: measured and checked like every other, and improved if `set` asks for
+/// it. The planner in `set` is the name of the program.
+pub fn adopt(s: &Scene, w: &World, mut path: Vec<Event>, set: Settings, by: Effort, clock: &Clock, go: &Go) -> Result<Run, String> {
     if path.iter().any(|e| !(e.q.finite() && e.t.is_finite())) {
         return Err("a point of the path is not a number".into());
     }
     if path.len() == 1 {
         return Err("a path has two points at least".into());
     }
-    if ms.is_nan() || ms < 0.0 {
+    if by.ms.is_nan() || by.ms < 0.0 {
         return Err("the time that its planner took must be a number from 0 on".into());
+    }
+    if !by.gains.iter().all(|g| g.cost.is_finite() && g.ms >= 0.0) || !by.gains.is_sorted_by(|a, b| a.ms <= b.ms && a.samples <= b.samples) {
+        return Err("the better paths must have a cost, and come in the order of their time and samples".into());
+    }
+    if set.post != "none" {
+        set.check(w)?;
     }
     if !w.moving {
         path.iter_mut().for_each(|e| e.t = 0.0);
     }
-    let set = Settings { planner: name.into(), seed, ..Settings::default() };
     let cost = (!path.is_empty()).then(|| w.path_cost(&path)).filter(|c| c.is_finite());
+    let mut c = Ctx::new(w, set.clone(), Values::of(w, &set)?, 0, false, clock, go);
+    (c.samples, c.nodes, c.note) = (by.samples, by.nodes, "from another program".into());
+    // The clock goes on from where the planner left it.
+    c.born -= by.ms;
+    if let Some(cost) = cost {
+        c.gains = by.gains;
+        // The path itself is the last one, with the cost that was measured here.
+        match c.gains.last_mut() {
+            Some(g) if (g.cost - cost).abs() <= 1e-6 * cost => g.cost = cost,
+            _ => c.gains.push(Gain { samples: by.samples, ms: by.ms, cost }),
+        }
+        (c.best, c.best_cost) = (path.clone(), cost);
+    }
+    let first = c.gains.first().copied();
+    let mut verdict = judge(s, &path);
+    let (mut raw, mut post_ms) = (Vec::new(), 0.0);
+    // One that fails the check is left as it is: whoever wrote the planner has to see it.
+    if verdict.ok && set.post != "none" {
+        raw = improve(&mut c, s);
+        post_ms = c.clock_ms() - by.ms;
+        path = c.best.clone();
+        if !w.moving {
+            path.iter_mut().for_each(|e| e.t = 0.0);
+        }
+        verdict = judge(s, &path);
+    }
     Ok(Run {
-        values: Values::of(w, &set)?,
+        values: c.val,
         settings: set,
         map: map_hash(s),
         hash: hash(path.iter().flat_map(|e| [e.q.x, e.q.y, e.q.z, e.t].map(f64::to_bits))),
-        cost,
-        verdict: judge(s, &path),
+        cost: cost.map(|_| c.best_cost),
+        verdict,
         path,
-        raw: Vec::new(),
+        raw,
         bound: w.floor(),
-        gains: cost.map(|cost| Gain { samples: 0, ms, cost }).into_iter().collect(),
-        counts: Counts { plan_ms: ms, first_ms: cost.map(|_| ms), ..Counts::default() },
-        note: "from another program".into(),
+        counts: Counts {
+            samples: by.samples,
+            nodes: by.nodes,
+            // Those of the improvement alone would pass for all.
+            checks: if by.checks > 0 { by.checks + c.probe.checks.get() } else { 0 },
+            first_samples: first.map(|g| g.samples).filter(|_| by.samples > 0),
+            first_ms: first.map(|g| g.ms),
+            plan_ms: by.ms,
+            post_ms,
+        },
+        gains: c.gains,
+        note: c.note,
     })
+}
+
+/// Shortens the best path of a search as its settings ask, and gives the one from before; nothing if that is not asked.
+fn improve(c: &mut Ctx, s: &Scene) -> Vec<Event> {
+    if c.set.post == "none" || c.best.len() < 2 {
+        return Vec::new();
+    }
+    let raw = c.best.clone();
+    let q = post::improve(c, &raw);
+    let cost = c.w.path_cost(&q);
+    // Pulling tight knows no limit of the speed, and can lead through a gap that closes. A path that counts is not given
+    // away for one that does not.
+    let sound = |p: &[Event]| judge(s, p).ok;
+    if cost < c.best_cost && (c.set.post != "contact" || sound(&q) || !sound(&raw)) {
+        c.offer(q, cost);
+    } else if cost < c.best_cost {
+        c.note = "the path was not pulled tight: that way needs more speed or room than there is".into();
+    }
+    raw
 }
 
 /// Plans on a map. `clock` gives milliseconds; `go` is asked now and then and can end the run.
@@ -835,20 +945,7 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &Clock, go:
     }
     c.mark();
     let plan_ms = c.clock_ms();
-    let mut raw = Vec::new();
-    if set.post != "none" && c.best.len() > 1 {
-        raw = c.best.clone();
-        let q = post::improve(&mut c, &raw);
-        let cost = w.path_cost(&q);
-        // Pulling tight knows no limit of the speed, and can lead through a gap that closes. A path that counts is not given
-        // away for one that does not.
-        let sound = |p: &[Event]| judge(s, p).ok;
-        if cost < c.best_cost && (set.post != "contact" || sound(&q) || !sound(&raw)) {
-            c.offer(q, cost);
-        } else if cost < c.best_cost {
-            c.note = "the path was not pulled tight: that way needs more speed or room than there is".into();
-        }
-    }
+    let mut raw = improve(&mut c, s);
     c.mark();
     let post_ms = c.clock_ms() - plan_ms;
     let first = c.gains.first().copied();

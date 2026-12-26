@@ -5,7 +5,7 @@ use crate::{Tune, alone, cell, changed, gone, planner, read_map, say, seeds, tol
 use clap::Args;
 use rrtisan_engine::exact::each;
 use rrtisan_engine::log::{Line, Log, log};
-use rrtisan_engine::planner::{PLANNERS, Run, Values, adopt, info, refuses, run};
+use rrtisan_engine::planner::{PLANNERS, Run, Values, info, refuses, run};
 use rrtisan_engine::scene::Scene;
 use rrtisan_engine::world::World;
 use std::path::{Path, PathBuf};
@@ -169,10 +169,7 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
                         Some(f) => f.2 += 1,
                         None => faults.push((e.clone(), seed, 0)),
                     }
-                    let mut none = adopt(s, w, Vec::new(), &p.name, seed, 0.0)?;
-                    // It took no time that would say anything about the planner.
-                    none.counts.plan_ms = f64::NAN;
-                    Ok::<Run, String>(Run { note: e, ..none })
+                    p.failed(s, w, &rrtisan_engine::planner::Settings { seed, ..set.clone() }, e)
                 })
             });
             let runs = runs.collect::<Result<Vec<_>, _>>()?;
