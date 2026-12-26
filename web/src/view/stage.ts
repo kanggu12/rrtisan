@@ -27,6 +27,7 @@ const themes = {
     glow: 0.42,
     case: "#0c0c0d",
     many: "#9a9ca2",
+    first: "#c9ccd3",
     bad: "#ff7468",
     good: "#79c9a0",
     ice: "#a6dcff",
@@ -60,6 +61,7 @@ const themes = {
     glow: 0.26,
     case: "#ffffff",
     many: "#85888f",
+    first: "#3f434b",
     bad: "#d33b30",
     good: "#1d8a57",
     ice: "#1773ad",
@@ -234,7 +236,9 @@ export class Stage {
   private tracks = new Lines({ color: "#888", width: 1.1, alpha: 0.5, boxed: true });
   private many = new Lines({ color: "#888", width: 1.4, alpha: 0.3 });
   private tries = new Lines({ color: "#888", width: 1.4, alpha: 0.35 });
-  private raw = new Lines({ color: "#888", width: 1.6, alpha: 0.75, dash: 8, lift: 2e-5 });
+  // The path before it was pulled tight, and fainter where a body hides it.
+  private raw = new Lines({ color: "#888", width: 1.9, alpha: 0.9, dash: 8, lift: 2e-5, least: 1 });
+  private shade = new Lines({ color: "#888", width: 1.6, alpha: 0.42, dash: 8, behind: true, least: 1 });
   // The path behind a body, faint, so that it is never lost.
   private ghost = new Beam({ width: 1.5, alpha: 0.6, behind: true });
   private path = new Beam({ width: 3, halo: 11, glow: 0.4, spark: 0.9, edge: 0.55, lift: 4e-5, least: 0.82 });
@@ -337,6 +341,7 @@ export class Stage {
       this.tracks,
       this.many,
       this.tries,
+      this.shade,
       this.raw,
       this.region,
       this.rings,
@@ -405,7 +410,8 @@ export class Stage {
       [this.tracks, c.moved, c.moved],
       [this.many, c.many, c.many],
       [this.tries, c.gold, c.gold],
-      [this.raw, c.many, c.many],
+      [this.raw, c.first, c.first],
+      [this.shade, c.first, c.first],
       [this.rings, c.tree, c.ice],
       [this.region, c.fresh, c.fresh],
       [this.air, c.moved, c.moved],
@@ -710,7 +716,7 @@ export class Stage {
   setPath(p: Way, raw: Way = [], tries: Way[] = []) {
     this.way = p;
     for (const l of [this.ghost, this.path]) l.chain(p);
-    this.raw.chain(raw);
+    for (const l of [this.raw, this.shade]) l.chain(raw);
     this.tries.chains(tries);
     // Inner corners only, and none where there are so many that they would hide the line.
     const n = p.length > 80 ? 0 : Math.max(0, p.length - 2);

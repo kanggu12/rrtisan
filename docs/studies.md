@@ -56,6 +56,9 @@ uav2            4     4  2.2836     10.579155    10.579155      3.742648     3.7
 much the velocity turns there. As seen from the ground the speed is not constant: a drone that passes behind the path
 pulls it along, and the chart **Speed along the path** shows these steps.
 
+On the map the dashed line is the first path that RRT-Connect finds with the same seed, or your own path before it was
+pulled tight. With `--json` it is `first`.
+
 **Bends, seen along the edge** draws the law. Every contact has a circle, with the obstacle below and at rest. The path
 comes from the left and leaves to the right, and both ends lie on the circle, which is the first condition. The dashed
 line is the way straight on, and the arrow from there to the path is the change of velocity. It points into the

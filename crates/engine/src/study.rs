@@ -281,7 +281,12 @@ impl Lab<'_> {
             })
             .collect();
         let p = events(&x);
-        Ok(json!({ "what": "contacts", "cost": self.w.path_cost(&p), "path": self.flat(&p), "contacts": list }))
+        // What it was before: the given path, or the first one of a planner that knows nothing of contacts.
+        let first = match path {
+            Some(q) => crate::api::points(self.s, q)?,
+            None => run(self.s, &self.w, &self.plain(), false, self.clock, self.go)?.0.path,
+        };
+        Ok(json!({ "what": "contacts", "cost": self.w.path_cost(&p), "path": self.flat(&p), "first": self.flat(&first), "contacts": list }))
     }
 
     /// A path as others expect it: without times where nothing moves.
@@ -290,12 +295,16 @@ impl Lab<'_> {
         line(&p.iter().map(t).collect::<Vec<_>>())
     }
 
+    /// The settings that give the first path of a planner that knows nothing of contacts.
+    fn plain(&self) -> Settings {
+        let id = if self.set.planner == apex_rrt::ID { "rrt-connect" } else { &self.set.planner };
+        Settings { planner: id.into(), stop_at_goal: true, post: "none".into(), threads: 1, ..self.set.clone() }
+    }
+
     fn rules(&self, runs: usize, tries: usize) -> Result<Value, String> {
         between("runs", runs, 1, 100_000)?;
         between("tries", tries, 0, 1_000_000)?;
-        // The first path of a planner that knows nothing of contacts.
-        let id = if self.set.planner == apex_rrt::ID { "rrt-connect" } else { &self.set.planner };
-        let set = Settings { planner: id.into(), stop_at_goal: true, post: "none".into(), threads: 1, ..self.set.clone() };
+        let set = self.plain();
         let seeds: Vec<u64> = (0..runs as u64).map(|k| self.set.seed.wrapping_add(k)).collect();
         struct Row {
             seed: u64,
@@ -357,7 +366,7 @@ impl Lab<'_> {
                 json!({ "contacts": o, "runs": k.len(), "before": mean, "cost": rows[k[0]].cost[3], "path": self.flat(&events(&rows[k[0]].x)) })
             })
             .collect();
-        Ok(json!({ "what": "rules", "planner": id, "floor": self.w.floor(), "best": best, "lost": runs - rows.len(), "runs": list, "orders": told }))
+        Ok(json!({ "what": "rules", "planner": set.planner, "floor": self.w.floor(), "best": best, "lost": runs - rows.len(), "runs": list, "orders": told }))
     }
 
     /// Two random points of the path at a time are joined by a straight line where it is free.

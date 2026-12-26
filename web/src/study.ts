@@ -33,7 +33,7 @@ export type Candidate = {
 
 // The answers, as crates/engine/src/study.rs gives them. Contacts count from 1 along the path.
 export type Answers = {
-  contacts: { cost: number; path: P4[]; contacts: Touch[] };
+  contacts: { cost: number; path: P4[]; first: P4[]; contacts: Touch[] };
   rules: {
     planner: string;
     best: number;
@@ -247,7 +247,7 @@ export async function stage_(what: What) {
   const f = found.get();
   const m = f[what] && ground(f[what].of);
   if (!m || !alike(f[what]!.of, map.get())) return void (scene.set(null), near.set(null));
-  if (what === "contacts") return put(m, f.contacts!.got.path, { touches: f.contacts!.got.contacts });
+  if (what === "contacts") return put(m, f.contacts!.got.path, { before: f.contacts!.got.first, touches: f.contacts!.got.contacts });
   if (what === "rules") return put(m, f.rules!.got.orders[0]?.path ?? [], { many: f.rules!.got.orders.slice(0, 60).map((o) => o.path) });
   if (what === "search") return put(m, f.search!.got.sets[provenOf(f.search!.got)]?.path ?? []);
   if (what === "change") {

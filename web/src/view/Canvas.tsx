@@ -166,7 +166,7 @@ export function Canvas() {
           ?.uses.includes("step")
       ) {
         rings.push({ at: m.start, r: step });
-        if (/connect|taut|st-rrt/.test(id)) rings.push({ at: m.goal, r: step });
+        if (/connect|apex|st-rrt/.test(id)) rings.push({ at: m.goal, r: step });
       }
       if (r.search && d?.trace && !free && !playing && !r.all) {
         const t = d.trace;

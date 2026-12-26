@@ -29,6 +29,9 @@ fn near(v: &Value, x: f64, by: f64) {
 fn the_law_holds_at_every_contact_of_the_optimum() {
     let r = ask(&town(), 60_000, json!({ "what": "contacts" }));
     near(&r["cost"], 456.430510, 1e-6);
+    // The path that a planner without contacts finds first is told as well. It has the same ends and costs more.
+    let (first, path) = (r["first"].as_array().unwrap(), r["path"].as_array().unwrap());
+    assert!(first.len() > 2 && first.first() == path.first() && first.last() == path.last() && first != path);
     let all = r["contacts"].as_array().unwrap();
     assert_eq!(all.len(), 13);
     for c in all {
