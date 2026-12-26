@@ -1,12 +1,15 @@
 // What is drawn, and from where it is seen.
-import { Camera, Layers as Sheets, Maximize, Minus, Plus, Radius } from "lucide-react";
+import { Camera, ChevronDown, Layers as Sheets, Maximize, Minus, Plus, Radius } from "lucide-react";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { CheckRow, Drop, Segments } from "../parts/controls";
 import { layers, map, mode, planners, radii, say, settings, shown, state, theme, use } from "../store";
 import { save } from "../files";
 import { stage } from "../view/Canvas";
-import type { Layers, Radii as Kinds } from "../view/stage";
+import type { Layers, Radii as Kinds, Stage } from "../view/stage";
 import { far, num, t } from "../words";
+
+// The whole map again, also for a camera that goes with the vehicle.
+export const whole = (s: Stage) => (s.chasing ? s.setChase(false) : s.fit());
 
 export function View({ trace, race = false }: { trace: boolean; race?: boolean }) {
   const l = use(layers);
@@ -67,13 +70,33 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
       >
         3D
       </button>
-      <button type="button" className={key} aria-label={t("Whole map")} data-tip={t("Whole map")} onClick={() => (s?.chasing ? s.setChase(false) : s?.fit())}>
+      {m.dim === 3 && (
+        <Drop end label={t("Seen from")} className="btn btn-quiet btn-icon !w-6" tip={t("Seen from")} button={<ChevronDown />}>
+          {(close) => (
+            <div className="w-40 py-1">
+              {(
+                [
+                  [t("From above"), () => s?.setFree(false)],
+                  [t("From a corner"), () => s?.face()],
+                  [t("From the front"), () => s?.face(0)],
+                  [t("From the side"), () => s?.face(Math.PI / 2)],
+                ] as const
+              ).map(([label, f]) => (
+                <button key={label} type="button" className="row" onClick={() => (close(), f())}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </Drop>
+      )}
+      <button type="button" className={key} aria-label={t("Whole map")} data-tip={`${t("Whole map")} (0)`} onClick={() => s && whole(s)}>
         <Maximize />
       </button>
-      <button type="button" className={key} aria-label={t("Closer")} data-tip={t("Closer")} onClick={() => s?.zoom(0.7)}>
+      <button type="button" className={key} aria-label={t("Closer")} data-tip={`${t("Closer")} (+)`} onClick={() => s?.zoom(0.7)}>
         <Plus />
       </button>
-      <button type="button" className={key} aria-label={t("Farther")} data-tip={t("Farther")} onClick={() => s?.zoom(1 / 0.7)}>
+      <button type="button" className={key} aria-label={t("Farther")} data-tip={`${t("Farther")} (-)`} onClick={() => s?.zoom(1 / 0.7)}>
         <Minus />
       </button>
       <button type="button" className={key} aria-label={t("Save the picture")} data-tip={t("Save the picture")} onClick={() => void picture()}>

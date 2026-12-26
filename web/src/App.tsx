@@ -9,16 +9,32 @@ import { Playback } from "./pages/Playback";
 import { Random } from "./pages/Random";
 import { Result } from "./pages/Result";
 import { Settings } from "./pages/Settings";
-import { View } from "./pages/View";
+import { View, whole } from "./pages/View";
 import { Columns } from "./parts/Columns";
 import { Drop, Questions, Segments, Tips } from "./parts/controls";
 import { free } from "./parts/keys";
 import { Mark, Name } from "./parts/Logo";
 import { Safe } from "./parts/Safe";
-import { back, charts, dirty, empty, forget, map, mode, notes, open, plan, shown, theme, use, type Mode } from "./store";
-import { Canvas } from "./view/Canvas";
+import { back, charts, dirty, empty, forget, map, mode, notes, open, picked, plan, shown, theme, use, type Mode } from "./store";
+import { Canvas, stage } from "./view/Canvas";
+import type { Stage } from "./view/stage";
 import { lang, t } from "./words";
 import { version } from "./version";
+
+// The keys that change from where the map is seen. On the Map page the arrows move what is chosen, and over a pane they
+// scroll it.
+const look: Record<string, (s: Stage) => void> = {
+  "+": (s) => s.zoom(0.8),
+  "=": (s) => s.zoom(0.8),
+  "-": (s) => s.zoom(1.25),
+  "0": whole,
+  ...Object.fromEntries(
+    Object.entries({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as const).map(([k, [x, y]]) => [
+      k,
+      (s: Stage) => (mode.get() === "map" && picked.get().length) || document.querySelector(".pane:hover") || s.step(x, y),
+    ]),
+  ),
+};
 
 // The button that starts what the page is for.
 const main = () => document.querySelector<HTMLButtonElement>(".pane .btn-main:not(:disabled)");
@@ -47,6 +63,8 @@ export function App() {
       else if (e.key === "Enter" && mode.get() !== "map" && !cmd && (typing ? typing.closest(".pane")?.contains(main()) : free(e))) main()?.click();
       // While a plan goes on its button only stops it. One that began with the numbers from before gives way to the new ones.
       else if (e.key === "Enter" && !cmd && typing?.closest(".pane")?.querySelector(".btn-stop")) void plan();
+      // A slider that has the keyboard has taken its arrows already.
+      else if (!cmd && !e.altKey && !e.defaultPrevented && look[e.key] && free(e)) return void (stage.get() && look[e.key]!(stage.get()!));
       else return;
       e.preventDefault();
     };

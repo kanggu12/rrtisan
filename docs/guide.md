@@ -42,7 +42,8 @@ Which planner is better after one run is chance. **Compare** plans with thirty s
 | **Flight** | What is left of the path when obstacles change their course, or in wind? |
 
 The map fills the window, and the panes lie over it. At its upper right are the tools for the view: layers, radii, from
-above or in perspective, the whole map, closer and farther, and a picture of what is seen.
+above or in perspective, the whole map, closer and farther, and a picture of what is seen. The arrow beside **3D** has the
+straight views of a map with height, from the front and from the side, in which heights are read off the scale.
 
 **Colors.** Gold is the path. Blue is what moves. Ice blue is what you have chosen, and the search radius. The white ring
 is where the vehicle is.
@@ -179,14 +180,18 @@ The question mark at the top right shows them on the page. On macOS, Cmd works l
 | Ctrl S | Save the map |
 | Space | Play or pause |
 | Enter | Plan, on the page **Plan** |
-| Wheel | Closer or farther |
-| Right button | Move the view, or turn it |
+| Left button | Turn a view in perspective |
+| Right button | Move the view |
+| ↑ ↓ ← → | Turn the view, or move it if it is seen from above |
+| Wheel, + and - | Closer or farther, toward what is under the pointer |
+| 0 | The whole map |
 
 | Map: tools | |
 | :--- | :--- |
 | 1 | Select and move |
 | 2, 3, 4 | Polygon, rectangle, regular polygon or ellipse |
 | 5, 6 | Place the start, the goal |
+| Right button | Turn a view in perspective; with Shift, move it |
 | Alt | Do not snap |
 | Shift | Right angles and equal sides |
 | Enter | Finish a polygon |

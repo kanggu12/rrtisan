@@ -173,6 +173,9 @@ function coat(kind: "ground" | "body" | "storeys") {
 
 // How much the camera sees from top to bottom, in degrees.
 const LENS = 32;
+// From where a map with height is seen at first, as turn and tilt, and the tilt of an eye that is nearly on the ground.
+const CORNER = [-0.62, 0.72] as const;
+const LEVEL = 1.5;
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
@@ -779,7 +782,8 @@ export class Stage {
     this.draw();
   }
 
-  fit(smooth = true) {
+  // The whole map: in space from the usual corner, or from where `from` says, as turn and tilt.
+  fit(smooth = true, from: readonly [number, number] = CORNER) {
     const m = this.map;
     if (!m) return;
     this.all = true;
@@ -790,7 +794,7 @@ export class Stage {
     // What stays free around the map, on both sides together: room for the scales.
     const edge = this.into ? 20 : 80;
     if (v.free) {
-      if (m.dim === 3) ((v.turn = -0.62), (v.tilt = 0.72));
+      if (m.dim === 3) [v.turn, v.tilt] = from;
       // The camera as near as all corners of the map allow: each of them, seen from the middle in the directions of the
       // camera, says how far to the side and how far back it has to be.
       const [ct, st, cs, ss] = [Math.cos(v.turn), Math.sin(v.turn), Math.cos(v.tilt), Math.sin(v.tilt)];
@@ -826,6 +830,16 @@ export class Stage {
     this.view.free = free;
     this.view.tilt = 0.8;
     this.fit(false);
+  }
+
+  // The whole map in perspective, from the ground at one of its sides or from the usual corner.
+  face(turn?: number) {
+    // Going with the vehicle ends, and with it the lens and the place of its camera.
+    this.setChase(false);
+    // Between a plan and a view in perspective there is no way that the camera could go.
+    const smooth = this.view.free;
+    this.view.free = true;
+    this.fit(smooth, turn === undefined ? CORNER : [turn, LEVEL]);
   }
 
   get free() {
@@ -889,13 +903,53 @@ export class Stage {
 
   zoom(by: number, x = this.room.x + this.room.w / 2, y = this.room.y + this.room.h / 2) {
     const v = this.goal ?? this.view;
-    if (this.chase) return this.go({ ...v, far: Math.max(this.map!.vehicle.radius * 6, side(this.map!) * 0.01, v.far * by) }, false);
+    const m = this.map!;
+    if (this.chase) return this.go({ ...v, far: Math.max(m.vehicle.radius * 6, side(m) * 0.01, v.far * by) }, false);
     this.all = false;
-    const a = this.onGround(x, y);
-    const far = Math.min(1e7, Math.max(side(this.map!) * 1e-3, v.far * by));
+    // What is under the pointer stays there: a place on a roof, or one on the ground.
+    const a = this.struck(x, y)?.point ?? new THREE.Vector3(...this.onGround(x, y, floor(m)), floor(m));
+    let far = Math.min(1e7, Math.max(side(m) * 1e-3, v.far * by));
     const k = 1 - far / v.far;
-    // What is under the pointer stays there.
-    this.go({ ...v, far, x: v.x + (a[0] - v.x) * k, y: v.y + (a[1] - v.y) * k }, false);
+    const at = new THREE.Vector3(v.x, v.y, v.z).lerp(a, k);
+    // The view turns about this point. Where it would lie over or under the map it moves along the line of the view.
+    const back = this.back(v);
+    const off = at.z - Math.min(m.dim === 3 ? m.area[1][2]! : 0, Math.max(floor(m), at.z));
+    if (v.free && back.z > 0.1) {
+      at.addScaledVector(back, -off / back.z);
+      far += off / back.z;
+    }
+    this.go({ ...v, far, x: at.x, y: at.y, z: at.z }, false);
+  }
+
+  // From what is looked at toward the eye.
+  private back({ turn, tilt }: View) {
+    const s = Math.sin(tilt);
+    return new THREE.Vector3(s * Math.sin(turn), -s * Math.cos(turn), Math.cos(tilt));
+  }
+
+  // Moves what is seen by so many pixels.
+  private pan(dx: number, dy: number) {
+    // What is followed stays in the middle.
+    if (this.chase) return this.turn(dx, dy);
+    this.all = false;
+    const v = this.goal ?? this.view;
+    const [x, y] = [this.room.x + this.room.w / 2, this.room.y + this.room.h / 2];
+    // At the height of what is looked at. In a flat map that is the ground.
+    const [a, b] = [this.onGround(x, y, v.z), this.onGround(x + dx, y + dy, v.z)];
+    this.go({ ...v, x: v.x + a[0] - b[0], y: v.y + a[1] - b[1] }, false);
+  }
+
+  private turn(dx: number, dy: number) {
+    const v = this.goal ?? this.view;
+    this.all = false;
+    if (this.chase) this.chase.turn -= dx * 0.006;
+    this.go({ ...v, turn: v.turn - dx * 0.006, tilt: Math.min(LEVEL, Math.max(0.02, v.tilt - dy * 0.006)) }, false);
+  }
+
+  // One step of the arrow keys: the eye goes to that side, around the map or, seen from above, over it.
+  step(x: number, y: number) {
+    if (this.view.free) this.turn(x * -24, y * 24);
+    else this.pan(x * -60, y * 60);
   }
 
   // Whether the view is the one that `fit` has made, and no hand has changed it since.
@@ -946,6 +1000,11 @@ export class Stage {
   }
 
   bodyAt(x: number, y: number): number | null {
+    return (this.struck(x, y)?.object.userData.at as number | undefined) ?? null;
+  }
+
+  // The place on a body that is seen at a point of the window.
+  private struck(x: number, y: number): THREE.Intersection | null {
     const all = this.ray(x, y).intersectObjects(this.bodies.children, false);
     // Where one lies within another at the same height, the smaller one is meant: the larger can be taken beside it.
     const size = (o: THREE.Object3D) => {
@@ -955,8 +1014,7 @@ export class Stage {
       return (max.x - min.x) * (max.y - min.y);
     };
     const level = all.filter((h) => h.distance - all[0]!.distance < 1e-5 * all[0]!.distance);
-    const h = level.reduce<THREE.Intersection | null>((a, b) => (a && size(a.object) <= size(b.object) ? a : b), null);
-    return h ? (h.object.userData.at as number) : null;
+    return level.reduce<THREE.Intersection | null>((a, b) => (a && size(a.object) <= size(b.object) ? a : b), null);
   }
 
   // For every moment of a flight (t, x, y, z): the top of what stands under the vehicle, and the underside of what
@@ -1017,7 +1075,7 @@ export class Stage {
   }
 
   private aim() {
-    const { x, y, z, far, turn, tilt, free } = this.view;
+    const { x, y, z, far, turn, free } = this.view;
     const b = this.room;
     const [dx, dy] = [this.w / 2 - b.x - b.w / 2, this.h / 2 - b.y - b.h / 2];
     if (free) {
@@ -1027,8 +1085,7 @@ export class Stage {
       c.aspect = this.w / this.h;
       c.near = far * 0.02;
       c.far = Math.max(far * 6, this.map ? side(this.map) * 2 : 0) + 1;
-      const s = Math.sin(tilt);
-      const back = new THREE.Vector3(s * Math.sin(turn), -s * Math.cos(turn), Math.cos(tilt));
+      const back = this.back(this.view);
       let d = far;
       if (this.chase) {
         // A wall between the camera and the vehicle: the camera comes closer at once, and goes back slowly.
@@ -1289,21 +1346,6 @@ export class Stage {
   private listen(c: HTMLCanvasElement) {
     let [px, py] = [0, 0];
     let spread = 0;
-    const pan = (dx: number, dy: number) => {
-      // What is followed stays in the middle.
-      if (this.chase) return turn(dx, dy);
-      this.all = false;
-      const v = this.goal ?? this.view;
-      const [x, y] = [this.room.x + this.room.w / 2, this.room.y + this.room.h / 2];
-      const [a, b] = [this.onGround(x, y), this.onGround(x + dx, y + dy)];
-      this.go({ ...v, x: v.x + a[0] - b[0], y: v.y + a[1] - b[1] }, false);
-    };
-    const turn = (dx: number, dy: number) => {
-      const v = this.goal ?? this.view;
-      this.all = false;
-      if (this.chase) this.chase.turn -= dx * 0.006;
-      this.go({ ...v, turn: v.turn - dx * 0.006, tilt: Math.min(1.5, Math.max(0.02, v.tilt - dy * 0.006)) }, false);
-    };
     c.addEventListener("pointerdown", (e) => {
       (document.activeElement as HTMLElement | null)?.blur?.();
       c.setPointerCapture(e.pointerId);
@@ -1316,8 +1358,9 @@ export class Stage {
       }
       const h = this.hit(e);
       if (e.button === 0 && this.hands.down?.(h)) this.busy = "tool";
-      // With the main button the free view turns and the plan moves; the other buttons do the other.
-      else this.busy = this.view.free && (e.button === 0 ? !e.shiftKey : e.button === 2) ? "turn" : "pan";
+      // One button turns a view in perspective, and with Shift moves it; for the other one of the two it is the other way
+      // round. The main button turns, unless it is a tool here: then the right one does. The middle one always moves.
+      else this.busy = this.view.free && e.button !== 1 && (e.button === (this.hands.down ? 2 : 0)) !== e.shiftKey ? "turn" : "pan";
       c.style.cursor = this.busy === "tool" ? (this.hands.cursor ?? "") : "grabbing";
     });
     c.addEventListener("pointermove", (e) => {
@@ -1338,14 +1381,14 @@ export class Stage {
         const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
         const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
         if (spread) {
-          pan(mx - px, my - py);
+          this.pan(mx - px, my - py);
           this.zoom(spread / d, mx, my);
         }
         [spread, px, py] = [d, mx, my];
         return;
       }
       if (this.busy === "tool") this.hands.move?.(this.hit(e));
-      else (this.busy === "pan" ? pan : turn)(e.clientX - px, e.clientY - py);
+      else this[this.busy](e.clientX - px, e.clientY - py);
       [px, py] = [e.clientX, e.clientY];
     });
     // What happens over a handle and is meant for the map.
