@@ -1,6 +1,6 @@
 //! The experiments behind ApexRRT*, printed as tables, CSV or JSON.
 
-use crate::{Tune, bytes, planner, read_map, say, told, with_margin};
+use crate::{Tune, bytes, planner, read_map, say, seeds, told, with_margin};
 use clap::{Args, Subcommand};
 use rrtisan_engine::map::scene::{Pt, Scene};
 use rrtisan_engine::record::table::{quantile, sorted};
@@ -189,6 +189,14 @@ fn fine(v: &Value) -> String {
     v.as_f64().map_or("-".into(), |x| if x != 0.0 && x.abs() < 1e-3 { format!("{x:.2e}") } else { format!("{x:.4}") })
 }
 
+fn many(n: u64, one: &str, more: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { more })
+}
+
+fn times(n: usize) -> String {
+    if n == 1 { "once".into() } else { format!("{n} times") }
+}
+
 /// The points of the path file, in any of the forms that `rrtisan path` reads.
 fn points(a: &Common) -> Result<Option<Vec<Vec<f64>>>, String> {
     let Some(p) = &a.path else { return Ok(None) };
@@ -197,6 +205,11 @@ fn points(a: &Common) -> Result<Option<Vec<Vec<f64>>>, String> {
 }
 
 pub fn lab(l: &Lab) -> Result<bool, String> {
+    if let What::Rules { all, .. } | What::Search { all, .. } = &l.what
+        && all.path.is_some()
+    {
+        return Err("this study makes its own paths, so --path means nothing to it".into());
+    }
     let (a, ask) = match &l.what {
         What::Contacts { all } => (all, Study::Contacts { path: points(all)? }),
         What::Rules { all, runs, tries } => (all, Study::Rules { runs: *runs, tries: *tries }),
@@ -219,7 +232,8 @@ pub fn lab(l: &Lab) -> Result<bool, String> {
         What::Ways { all } => (all, Study::Ways { path: points(all)? }),
     };
     let s = with_margin(read_map(&a.map)?, a.tune.margin);
-    let mut set = a.tune.settings(&planner(&a.planner)?, a.seed)?;
+    let mut set = a.tune.settings(&planner(&a.planner)?, seeds(a.seed, 1)?.start)?;
+    a.tune.used(&[(set.clone(), s.moving())])?;
     // The best path is what most of them are about, not the first one.
     set.stop_at_goal = false;
     let t = Instant::now();
@@ -428,13 +442,13 @@ fn show(s: &Scene, ask: &Study, r: &Value, csv: bool) {
             };
             let all: Vec<Value> = turns.iter().flat_map(open).collect();
             above(format!(
-                "cost {} after {} tries and {} drafts; of {} choices the cheapest way was the right one {} times, and that of the network {} times",
+                "cost {} after {} and {}; of {} the cheapest way was the right one {}, and that of the network {}",
                 num(&r["cost"], 6),
-                r["tries"],
-                r["drafts"],
-                all.len(),
-                right(&all, "cost", 1.0),
-                right(&all, "share", -1.0)
+                many(r["tries"].as_u64().unwrap_or(0), "try", "tries"),
+                many(r["drafts"].as_u64().unwrap_or(0), "draft", "drafts"),
+                many(all.len() as u64, "choice", "choices"),
+                times(right(&all, "cost", 1.0)),
+                times(right(&all, "share", -1.0))
             ));
             let rows = turns
                 .iter()

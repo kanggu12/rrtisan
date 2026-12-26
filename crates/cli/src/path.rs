@@ -2,7 +2,7 @@
 
 use crate::{Air, bytes, counts, names, put, read_map, report, with_margin};
 use clap::Args;
-use rrtisan_engine::api::points;
+use rrtisan_engine::api::{points, whole};
 use rrtisan_engine::map::world::World;
 use rrtisan_engine::planner::{Effort, Settings, adopt};
 use serde_json::Value;
@@ -37,6 +37,8 @@ pub struct PathArgs {
 
 /// The points in a file, with the name and the time of the planner if it tells them, as the pages read it.
 pub fn read(text: &str) -> Option<(Vec<Vec<f64>>, Option<String>, f64)> {
+    // Some editors begin a file with a mark that nobody sees.
+    let text = text.trim_start_matches('\u{feff}');
     let list = |v: &Value| serde_json::from_value::<Vec<Vec<f64>>>(v.clone()).ok();
     if let Ok(v) = serde_json::from_str::<Value>(text) {
         if v.is_array() {
@@ -72,6 +74,9 @@ pub fn path(a: &PathArgs) -> Result<bool, String> {
     a.air.wind().check()?;
     let w = World::new(&s)?;
     let t = Instant::now();
-    let r = adopt(&s, &w, points(&s, &way)?, set, Effort { ms, ..Default::default() }, &|| t.elapsed().as_secs_f64() * 1e3, &|_, _| true)?;
+    let way = points(&s, &way)?;
+    // A path without times on a map that moves is no path that a check could say something about.
+    whole(&s, &way)?;
+    let r = adopt(&s, &w, way, set, Effort { ms, ..Default::default() }, &|| t.elapsed().as_secs_f64() * 1e3, &|_, _| true)?;
     report(&s, &w, &r, a.air.asked(a.fly), a.json)
 }

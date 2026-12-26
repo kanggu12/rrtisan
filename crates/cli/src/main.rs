@@ -646,7 +646,7 @@ fn map(w: &MapWhat) -> Result<bool, String> {
             }
             let (w, h, gray) = pgm(&bytes(picture)?)?;
             let mut s = Scene::empty(2, v3(w as f64, h as f64, 0.0));
-            s.obstacles = image::trace(w, h, &gray, *level, *tolerance)
+            s.obstacles = image::trace(w, h, &gray, *level, *tolerance)?
                 .into_iter()
                 .map(|polygon::Region { outer, holes }| rrtisan_engine::map::scene::Obstacle { outline: outer, holes, ..Default::default() })
                 .collect();

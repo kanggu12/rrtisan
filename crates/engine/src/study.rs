@@ -5,7 +5,7 @@
 //! and requests give equal answers, on any number of threads.
 
 use crate::map::scene::{Motion, Obstacle, Pt, Scene};
-use crate::map::world::{Probe, TOUCH, World};
+use crate::map::world::{Edge, Probe, TOUCH, World};
 use crate::math::{Event, Rng, V3, action, ev, v3};
 use crate::planner::apex_rrt;
 use crate::planner::{Clock, Go, Settings, round, run, threads};
@@ -134,7 +134,7 @@ pub fn study(s: &Scene, set: &Settings, what: &Study, clock: &Clock, go: &Go) ->
     let w = World::new(s)?;
     set.check(&w)?;
     let lab = Lab { s, w, set, clock, go };
-    match what {
+    let answer = match what {
         Study::Contacts { path } => lab.contacts(path),
         Study::Rules { runs, tries } => lab.rules(*runs, *tries),
         Study::Search { sets, bare, most } => lab.search(sets, *bare, *most),
@@ -143,7 +143,9 @@ pub fn study(s: &Scene, set: &Settings, what: &Study, clock: &Clock, go: &Go) ->
         Study::Samples { path, contact, most, repeats } => lab.samples(path, *contact, *most, *repeats),
         Study::Steps { path, most } => lab.steps(path, *most),
         Study::Ways { path } => lab.ways(path),
-    }
+    };
+    // What was cut short says nothing about the map, whatever it has come to.
+    if go(0, f64::INFINITY) { answer } else { Err("stopped".into()) }
 }
 
 /// An event as the pages and the files have it.
@@ -189,8 +191,15 @@ impl Lab<'_> {
         Ok(x)
     }
 
+    /// Refuses a map on which the vehicle is where it wants to be: there is no path to look at.
+    fn somewhere(&self) -> Result<(), String> {
+        let there = !self.w.moving && self.w.start.q == self.w.goal.q;
+        if there { Err("the straight way is free, so the path touches nothing".into()) } else { Ok(()) }
+    }
+
     /// The given path or the best one that the planner finds, pulled tight.
     fn tight(&self, path: &Option<Points>) -> Result<Chain, String> {
+        self.somewhere()?;
         let p = match path {
             Some(p) => {
                 let p = crate::api::points(self.s, p)?;
@@ -314,6 +323,7 @@ impl Lab<'_> {
     }
 
     fn rules(&self, runs: usize, tries: usize) -> Result<Value, String> {
+        self.somewhere()?;
         between("runs", runs, 1, 100_000)?;
         between("tries", tries, 0, 1_000_000)?;
         let set = self.plain();
@@ -482,8 +492,10 @@ impl Lab<'_> {
         let flat = self.w.dim == 2;
         let (hs, ht) = if flat { (f64::INFINITY, h[0][0]) } else { (h[0][0], h[1][1]) };
         let (s0, s1) = if flat { (s, s) } else { ((s - reach(hs)).max(0.0), (s + reach(hs)).min(len)) };
-        let gap = 0.02 * (c.t - a.t);
-        let (t0, t1) = ((t - reach(ht)).max(a.t + gap), (t + reach(ht)).min(c.t - gap));
+        // It stays off the times of the neighbors, where the speed would have no end, but always has the best time in it: one of the two
+        // lines can be a small part of the whole.
+        let gap = |line: f64| (0.02 * (c.t - a.t)).min(0.25 * line);
+        let (t0, t1) = ((t - reach(ht)).max(a.t + gap(t - a.t)), (t + reach(ht)).min(c.t - gap(c.t - t)));
         let grid = |a: f64, b: f64, n: usize| -> Vec<f64> { (0..n).map(|k| a + (b - a) * k as f64 / (n.max(2) - 1) as f64).collect() };
         let (ss, ts) = (grid(s0, s1, if flat { 1 } else { 73 }), grid(t0, t1, 73));
         let rows: Vec<Vec<f64>> = ts.iter().map(|&t| ss.iter().map(|&s| cost(s, t) - least).collect()).collect();
@@ -526,13 +538,15 @@ impl Lab<'_> {
             Some(_) => vec![self.chosen(&x, contact)?],
             // From the middle on, so that there is something to see on both sides.
             None => {
-                let mut l: Vec<usize> = (1..=k).filter(|&n| moves(n)).collect();
+                // Where the path touches only what stands still, one of those begins to move.
+                let any = (1..=k).any(moves);
+                let mut l: Vec<usize> = (1..=k).filter(|&n| moves(n) || !any).collect();
                 l.sort_by_key(|n| (2 * n).abs_diff(k + 1));
                 l
             }
         };
         if list.is_empty() {
-            return Err("the path touches nothing that moves".into());
+            return Err("the straight way is free, so the path touches nothing".into());
         }
         let whole = self.w.goal.t;
         if from.is_some_and(|f| !(0.0..=whole).contains(&f)) {
@@ -574,7 +588,18 @@ impl Lab<'_> {
         let was = Rewirer::new(&own);
         let mut z0 = x.clone();
         for (c, b) in z0.iter_mut().zip(x).filter(|c| c.0.touches()) {
-            *c = old.at(b.body, b.edge, was.along(b), b.y.t);
+            // What stands still has no edges outside of the map, and what moves has: the same edge can have another number then.
+            let line = self.w.bodies[b.body].edges[b.edge].e;
+            let shift = if self.obstacle(b) == o { by * (b.y.t - from) } else { V3::ZERO };
+            let (at, body) = (b.y.q + shift, &w.bodies[b.body]);
+            let near = |e: &Edge| {
+                let d = at - (e.w + body.u * b.y.t);
+                (d - e.e * d.dot(e.e).clamp(0.0, e.len)).len2()
+            };
+            let same = body.edges.iter().enumerate().filter(|(_, e)| e.e.dot(line) > 1.0 - 1e-9);
+            let Some((edge, e)) = same.min_by(|p, q| near(p.1).total_cmp(&near(q.1))) else { return Ok(None) };
+            let along = if w.dim == 2 { was.along(b) } else { (at - (e.w + body.u * b.y.t)).dot(e.e) };
+            *c = old.at(b.body, edge, along, b.y.t);
         }
         let k = x.len() - 2;
         let all: Vec<usize> = (1..=k).collect();

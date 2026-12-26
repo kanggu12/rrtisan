@@ -9,7 +9,7 @@ use crate::flight::fly::{Flight, fly};
 use crate::flight::physics::Wind;
 use crate::geometry::polygon::{Region, split, union, untangle};
 use crate::map::scene::{Obstacle, Scene};
-use crate::map::world::{Probe, World};
+use crate::map::world::{Probe, TOUCH, World};
 use crate::math::{Event, ev, v3};
 use crate::planner::cycle::{Drill, drill};
 use crate::planner::{Clock, Effort, Gain, Go, PLANNERS, Settings, Values, adopt, graph, refuses, run};
@@ -215,17 +215,19 @@ pub fn flight(map: &Scene, p: &[Event], wind: Wind) -> Result<Option<Flight>, St
     fly(map, p, wind)
 }
 
-/// Whether each of these is free, by the test that the planners have: a point where the vehicle can be, or a line or a
-/// whole path that it can take in the time that it has.
+/// Whether each of these is free: a point where the vehicle can be, or a line or a whole path that it can take in the time that it has.
+/// What only touches is free, as it is for the check of a path: the best paths do.
 pub fn free(map: &Scene, w: &World, lines: &[Vec<Vec<f64>>]) -> Result<Vec<bool>, String> {
-    let probe = Probe::new(w);
     let one = |l: &Vec<Vec<f64>>| {
         let p = points(map, l)?;
         if let [e] = p[..] {
-            return Ok(probe.free_at(e));
+            if map.moving() && l[0].len() < 4 {
+                return Err("on a map with moving obstacles a point needs its time, as the last of four numbers".into());
+            }
+            return Ok(w.free_at(e, -TOUCH));
         }
         whole(map, &p)?;
-        Ok(p.windows(2).all(|e| probe.free(e[0], e[1])))
+        Ok(p.windows(2).all(|e| w.reachable(e[0], e[1])) && w.path_free(&p, -TOUCH))
     };
     lines.iter().map(one).collect()
 }
@@ -258,7 +260,27 @@ fn shapes(r: Vec<Region>) -> Value {
 pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, String> {
     // Names of types of this program mean nothing to the one who asks.
     let plainly = |e: serde_json::Error| {
-        e.to_string().replace("internally tagged enum Ask", "an object with the name of an operation in \"op\"").replace("struct ", "an object with ")
+        let mut s = e.to_string().replace("internally tagged enum Ask", "an object with the name of an operation in \"op\"");
+        for (from, to) in [
+            ("unknown variant", "unknown name"),
+            ("variant identifier", "a name"),
+            ("struct Scene with 11 elements", "a map"),
+            ("struct Scene", "a map"),
+            ("struct Settings", "an object with settings"),
+            ("struct ", "an object with "),
+        ] {
+            s = s.replace(from, to);
+        }
+        // The kinds of numbers have names of their own there.
+        let word = |w: &str| match w.trim_end_matches([',', ';', ')']) {
+            "u8" | "u32" | "u64" | "usize" => Some("a whole number"),
+            "f32" | "f64" => Some("a number"),
+            _ => None,
+        };
+        s.split(' ')
+            .map(|w| word(w).map_or(w.to_string(), |to| to.to_string() + w.trim_start_matches(|c: char| c.is_ascii_alphanumeric())))
+            .collect::<Vec<_>>()
+            .join(" ")
     };
     let ask: Ask = serde_json::from_str(text).map_err(|e| format!("not a request: {}", plainly(e)))?;
     let plain = |json: Value| Ok(Reply { json, arrays: Vec::new() });
@@ -381,7 +403,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
             if width.checked_mul(height).is_none_or(|n| n != bytes.len() || n > 1 << 26) {
                 return Err("the picture does not have the size that was given".into());
             }
-            plain(json!({ "obstacles": shapes(image::trace(width, height, bytes, level, tolerance.max(0.1))) }))
+            plain(json!({ "obstacles": shapes(image::trace(width, height, bytes, level, tolerance.max(0.1))?) }))
         }
     }
 }

@@ -1,12 +1,13 @@
 //! Obstacles from a picture: dark areas become polygons.
 
 use crate::geometry::polygon::{P2, Region, enclosed};
+use crate::map::scene::MAX_OBSTACLES;
 
 /// Outlines of the pixels darker than `level`, simplified until no corner is off by more than `tol` pixels. The
 /// picture has its first row at the top; the result has the height running upwards.
-pub fn trace(w: usize, h: usize, gray: &[u8], level: u8, tol: f64) -> Vec<Region> {
+pub fn trace(w: usize, h: usize, gray: &[u8], level: u8, tol: f64) -> Result<Vec<Region>, String> {
     if w == 0 || h == 0 || gray.len() < w * h {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let dark = |x: i64, y: i64| x >= 0 && y >= 0 && x < w as i64 && y < h as i64 && gray[y as usize * w + x as usize] < level;
     // Every side between a dark and a light pixel is walked once, with the dark one to the left.
@@ -59,9 +60,13 @@ pub fn trace(w: usize, h: usize, gray: &[u8], level: u8, tol: f64) -> Vec<Region
     // The rings run around the dark areas counterclockwise and around the light ones within them clockwise, so a block that
     // stands free in a yard counts again. This also sorts out what simplification has made overlap.
     let all: Vec<Vec<P2>> = rings.iter().map(|r| simplify(&r.iter().map(up).collect::<Vec<_>>(), tol)).filter(|p| p.len() > 2).collect();
+    // Noise has a ring around every speck, and to sort them out would take long. No map could hold them.
+    if all.len() > 2 * MAX_OBSTACLES {
+        return Err(format!("the picture has {} outlines, more than a map can hold; a larger tolerance or a smoother picture has fewer", all.len()));
+    }
     let mut out = enclosed(&all);
     out.retain(|r| crate::geometry::polygon::area(&r.outer) > tol * tol);
-    out
+    Ok(out)
 }
 
 /// Douglas and Peucker on a closed ring, cut at its two corners that are farthest apart.
@@ -108,7 +113,7 @@ mod tests {
         let within = |x: usize, y: usize, d: usize| (d..w - d).contains(&x) && (d..h - d).contains(&y);
         let dark = |x: usize, y: usize| !within(x, y, 2) || (within(x, y, 6) && !within(x, y, 9)) || within(x, y, 13);
         let g: Vec<u8> = (0..w * h).map(|i| if dark(i % w, i / w) { 0 } else { 255 }).collect();
-        let r = trace(w, h, &g, 128, 1.0);
+        let r = trace(w, h, &g, 128, 1.0).unwrap();
         assert_eq!((r.len(), r.iter().filter(|r| r.holes.len() == 1).count()), (3, 2));
         for (x, y) in (0..w * h).map(|i| (i % w, i / w)) {
             let p = [x as f64 + 0.5, (h - y) as f64 - 0.5];
@@ -129,7 +134,7 @@ mod tests {
                 }
             }
         }
-        let mut r = trace(w, h, &g, 128, 0.8);
+        let mut r = trace(w, h, &g, 128, 0.8).unwrap();
         r.sort_by(|a, b| a.outer[0][0].total_cmp(&b.outer[0][0]));
         assert_eq!((r.len(), r[0].holes.len(), r[0].outer.len(), r[0].holes[0].len()), (2, 1, 4, 4));
         // The first row is at the top.

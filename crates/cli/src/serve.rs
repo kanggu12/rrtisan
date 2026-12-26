@@ -45,7 +45,15 @@ struct Live {
 static RUNS: Mutex<Option<HashMap<String, Arc<Live>>>> = Mutex::new(None);
 
 fn live(name: &str) -> Option<Arc<Live>> {
-    RUNS.lock().ok()?.as_ref()?.get(name).cloned()
+    // An address holds blanks and other letters as a percent sign and two digits.
+    let (raw, mut name) = (name.as_bytes(), Vec::new());
+    let mut k = 0;
+    while k < raw.len() {
+        let code = (raw[k] == b'%').then(|| raw.get(k + 1..k + 3)).flatten().and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
+        name.push(code.unwrap_or(raw[k]));
+        k += if code.is_some() { 3 } else { 1 };
+    }
+    RUNS.lock().ok()?.as_ref()?.get(std::str::from_utf8(&name).ok()?).cloned()
 }
 
 const PORT: u16 = 8797;
@@ -155,7 +163,7 @@ impl Drop for Named {
 
 fn api(r: &mut Request) -> Reply {
     let name = r.header("X-Run").map(str::to_string);
-    if name.as_ref().is_some_and(|n| n.len() > 64) {
+    if name.as_ref().is_some_and(|n| n.chars().count() > 64) {
         return Reply::text(400, "the name of a run in X-Run has at most 64 characters");
     }
     // Plain JSON for people and scripts, the packed form for the app.

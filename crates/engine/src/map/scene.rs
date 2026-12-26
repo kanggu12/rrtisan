@@ -199,7 +199,7 @@ impl Serialize for Scene {
 }
 
 /// Limits against files that would only exhaust the memory.
-const MAX_OBSTACLES: usize = 20_000;
+pub const MAX_OBSTACLES: usize = 20_000;
 const MAX_CORNERS: usize = 400_000;
 /// Limit for a single outline: the time to take it apart grows with the square of its corners.
 const MAX_OUTLINE: usize = 5_000;
