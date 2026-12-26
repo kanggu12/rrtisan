@@ -244,6 +244,11 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   // The flights come one after the other, and the curves lie over each other when all are there.
   await p.getByRole("button", { name: "Fly", exact: true }).waitFor();
   const wide = await chart.evaluate((c) => [...c.querySelectorAll('path[stroke^="var(--p"]')].map((x) => +x.getAttribute("stroke-width")));
+  is(
+    "the first flight is the one that is shown",
+    (await chart.getAttribute("aria-label")) === "Cost of the whole way, flight 1",
+    await chart.getAttribute("aria-label"),
+  );
   is("a curve under another one is seen at both sides of it", wide[0] > wide[1], wide);
   const low = (await chart.boundingBox()).height;
   await p.setViewportSize({ width: 3840, height: 2160 });

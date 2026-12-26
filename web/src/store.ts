@@ -835,8 +835,9 @@ export async function flyAll() {
       const one = { way: j.r.way, seed: j.seed, flown };
       j.r.runs.push(one);
       done++;
-      // The first flight of the first way is the one to look at, whichever of them is done first.
-      if (land === mine && !seen.get() && j.r === rows[0]) void showFlight(one);
+      // The first flight of the first way is the one to look at. Another one may be done before it: it waits, so that the same
+      // press shows the same flight each time.
+      if (land === mine && !seen.get() && j.r === rows[0] && j.seed === c.first) void showFlight(one);
       soon();
     }
   };
@@ -850,13 +851,17 @@ export async function flyAll() {
   } finally {
     draw();
     if (land === mine) {
-      const any = rows.find((r) => r.runs.length)?.runs[0];
+      // One that was stopped before that shows the first of those that took place.
+      const any = lowest(rows.find((r) => r.runs.length)?.runs);
       if (!seen.get() && any) void showFlight(any);
       land = null;
       flying.set(null);
     }
   }
 }
+
+// Of runs that came in any order the one with the first seed.
+const lowest = <T extends { seed: number }>(runs: T[] = []): T | undefined => runs.reduce<T | undefined>((a, b) => (a && a.seed <= b.seed ? a : b), undefined);
 
 // Shows a flight, and how the vehicle rounds its corners.
 export async function showFlight(s: Sortie) {
@@ -956,8 +961,8 @@ export async function blow() {
       r.runs.push(...got);
       if (run.path.length > 1) r.paths++;
       r.tried++;
-      // Of the first planner in the list, whichever of them is done first.
-      if (calm === mine && !held.get() && r === rows[0] && r.runs.length) void hold(r.runs.find((b) => b.wind.speed === gust.get()) ?? r.runs[0]!);
+      // The first path of the first planner, whichever is done first, in the wind that is looked at.
+      if (calm === mine && !held.get() && r === rows[0] && seed === 1 && got.length) void hold(got.find((b) => b.wind.speed === gust.get()) ?? got[0]!);
       soon();
     }
   };
@@ -969,8 +974,9 @@ export async function blow() {
   } finally {
     draw();
     if (calm === mine) {
-      // The first planner may have no path at all.
-      const any = rows.find((r) => r.runs.length)?.runs[0];
+      // That one may have no path, and the first planner none at all.
+      const runs = rows.find((r) => r.runs.length)?.runs;
+      const any = lowest(runs?.filter((b) => b.wind.speed === gust.get())) ?? lowest(runs);
       if (!held.get() && any) void hold(any);
       calm = null;
       blowing.set(null);

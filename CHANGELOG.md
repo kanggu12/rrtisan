@@ -117,6 +117,7 @@ and maps become figures for a paper, and a review of the whole program has broug
   others.
 - With nine and more planners the numbers of "Who beats whom" ran into each other on a phone.
 - Cost over time is not drawn where every run stops at its first path: the median fell only as more runs had one.
+- **Fly** opened whichever flight was done first, another one at each press. It is the first one now.
 - The wheel comes closer to the wall or the roof under the pointer. It went for the ground behind it, and through the
   building.
 - A proof that gives up or is stopped says so in the result, and while it runs the button says that it is proving.
