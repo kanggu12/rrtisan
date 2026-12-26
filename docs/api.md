@@ -76,13 +76,13 @@ height is left out of account.
 | `drill` | `map`, `settings`, `drill` (`how`, `every` (1), `change`, `share` (0.3), `seed` (1)) | `flown`: a flight with replanning. |
 | `union` | `obstacles` | `obstacles` joined into one where they overlap. |
 | `untangle` | `obstacles` | `obstacles` whose outlines do not cross themselves. What is enclosed an even number of times is a hole. |
-| `subtract` | `from`, `cut` | `obstacles`: the first ones without the area of the others. |
+| `subtract` | `from`, `cut` | `obstacles`: the first ones without the area of the others. `common`: the area that both have, which is what stays over and under a window. |
 | `hull` | `points` | `corners` and `faces` of their convex hull. |
 | `table` | `maps`, `form` (`markdown`, or `latex`), `mean` (averages in place of medians) | `text`: the table that `rrtisan bench --table` prints. `maps`: for each one the `rows` and `duels` of [`bench --json`](commands.md#json). `over`: the same as there. |
 | `ompl_log` | `name`, `date`, `seed`, `samples`, `setup`, `planners` | `text` of a benchmark log of OMPL. |
 
 What stands in brackets is taken if it is left out. `union`, `untangle` and `subtract` look at the outlines alone: their
-answer has `outline` and `holes`, without name, height or motion.
+answers have `outline` and `holes`, without name, height or motion.
 
 `moving` of `random` is a share, and counts for `clutter` and `city` only.
 

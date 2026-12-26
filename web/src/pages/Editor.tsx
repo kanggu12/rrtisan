@@ -2,7 +2,7 @@
 import { Circle, Combine, Copy, Flag, Magnet, MapPin, MousePointer2, Pentagon, Plus, Redo2, Scissors, Square, Trash2, Undo2, X } from "lucide-react";
 import { useMemo, useRef, type ReactNode } from "react";
 import { ask } from "../engine/client";
-import type { Key, Map, Obstacle } from "../engine/types";
+import type { Key, Map, Obstacle, P2 } from "../engine/types";
 import { Drop, NumberField, Segments, Switch, TextField } from "../parts/controls";
 import { back, clock, edit, follow, live, map, picked, planners, running, say, seal, settings, shown, state, undo, use } from "../store";
 import { change, copy, corners, Handles, inside, magnet, raise, remove, shift, tall, tool, useHands, type Tool } from "../view/Hands";
@@ -273,17 +273,27 @@ export function ObstaclePane() {
   const one = on.length === 1 ? m.obstacles[on[0]!] : undefined;
   const all = on.map((i) => m.obstacles[i]!).filter(Boolean);
   const flat = all.length > 0 && all.every((o) => o.outline);
-  // The last one is cut out of each of the others, through its whole height. What it does not meet stays as it is.
+  const three = m.dim === 3;
+  // The last one is cut out of each of the others. On a map with height what is under it and over it stays, as bodies of
+  // their own: that is how a wall gets a window. What it does not meet stays as it is.
   const cut = async () => {
     const last = on[on.length - 1]!;
-    const size = (x: Obstacle) => Math.abs(area(x.outline!)) - (x.holes ?? []).reduce((s, h) => s + Math.abs(area(h)), 0);
+    const [c, d] = span(m, m.obstacles[last]!);
     const [gone, fresh]: [number[], Obstacle[]] = [[last], []];
     for (const i of on.slice(0, -1)) {
       const o = m.obstacles[i]!;
-      const { obstacles } = await ask<{ obstacles: Obstacle[] }>({ op: "subtract", from: [o], cut: [m.obstacles[last]!] });
-      if (obstacles.length === 1 && Math.abs(size(obstacles[0]!) - size(o)) <= 1e-9 * size(o)) continue;
+      const [a, b] = span(m, o);
+      const { obstacles, common } = await ask<{ obstacles: Obstacle[]; common: Obstacle[] }>({ op: "subtract", from: [o], cut: [m.obstacles[last]!] });
+      if (!common.length || (three && (c >= b || d <= a))) continue;
       gone.push(i);
-      fresh.push(...obstacles.map((x) => dressed(m, x, o, span(m, o))));
+      const ends: P2[] = [
+        [a, c],
+        [d, b],
+      ];
+      fresh.push(
+        ...obstacles.map((x) => dressed(m, x, o, [a, b])),
+        ...(three ? ends.filter(([lo, hi]) => lo < hi).flatMap((z) => common.map((x) => dressed(m, x, o, z))) : []),
+      );
     }
     // Two presses in a row ask twice, and the second answer is about a map that is no more.
     if (map.get() === m) swap(gone, fresh);
@@ -320,7 +330,14 @@ export function ObstaclePane() {
             {one?.outline && act(<Pentagon />, t("Edit corners"), t("Double click"), () => inside.set(deep === null ? on[0]! : null), false, deep !== null)}
             {flat &&
               act(<Combine />, t("Join"), on.length > 1 ? t("Join into one (Ctrl J)") : t("Join with everything that it touches (Ctrl J)"), () => merge(join))}
-            {flat && on.length > 1 && act(<Scissors />, t("Cut out"), t("Cut the last one out of the others, through their whole height"), () => merge(cut))}
+            {flat &&
+              on.length > 1 &&
+              act(
+                <Scissors />,
+                t("Cut out"),
+                three ? t("Cut the last one out of the others, between its lower and its upper end") : t("Cut the last one out of the others"),
+                () => merge(cut),
+              )}
             {act(<Trash2 />, t("Remove"), "Delete", remove, true)}
           </div>
         )}

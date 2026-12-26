@@ -346,6 +346,16 @@ await p.keyboard.press("Control+v");
 m = await saved();
 is("on a flat map it goes neither up nor down", m.obstacles[0]?.motion?.velocity?.length === 2 && !(await sound(m)), m.obstacles[0]);
 
+// With height a window: what is beside it stays whole, there is something under and over it, and a beam high above is left alone.
+const gap = { outline: [[16, 30], [24, 30], [24, 70], [16, 70]], z: [8, 16] }; // prettier-ignore
+await load(lofty("window", [block(10, 40, 20, { z: [0, 30], name: "Wall" }), block(10, 40, 20, { z: [40, 50] }), gap]));
+await p.keyboard.press("Control+a");
+await p.getByRole("button", { name: "Cut out", exact: true }).click();
+await p.waitForTimeout(500);
+m = await saved();
+const ends = m.obstacles.map((o) => `${o.name ?? ""} ${o.z}`).sort();
+is("a cut with height makes a window", String(ends) === String([" 40,50", "Wall 0,30", "Wall 0,30", "Wall 0,8", "Wall 16,30"]), ends);
+
 // One that is in the way of the box of another, over what is joined, and touches neither.
 const bay = { outline: [[20, 20], [60, 20], [60, 30], [30, 30], [30, 60], [20, 60]], z: [0, 50] }; // prettier-ignore
 await load(lofty("heights", [block(10, 40, 12, { z: [0, 10] }), bay, block(40, 40, 10, { z: [20, 30] })]));

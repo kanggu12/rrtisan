@@ -117,7 +117,7 @@ page offers to save it.
 | draw freely | A polygon may cross itself: it is put in as the plain shapes that it encloses, with their holes. |
 | put one flush against the edge | Hold Alt and press W, A, S or D for the upper, left, lower or right edge of the map. |
 | take obstacles to another map | Ctrl C or Ctrl X, open the other map, Ctrl V. |
-| cut one out of others | Choose it last, then cut. The cut goes through their whole height. |
+| cut one out of others | Choose it last, then cut. On a map with height what lies under and over it stays: a wall gets a window. |
 | see what the map asks for | **Blocked** and **Free line of sight** at the left, as in [the table of the examples](maps.md#the-examples). |
 
 Lines snap to the raster on the ground and to other obstacles; Alt switches that off for a moment, and the magnet for
