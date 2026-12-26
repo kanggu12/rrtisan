@@ -76,6 +76,15 @@ for (const [side, turn] of [
   const v = await view();
   is(`${side}, from the height of the ground`, near(v.turn, turn, 1e-3) && v.tilt > 1.4, v);
 }
+await p.mouse.move(700, 480);
+await p.mouse.down();
+await p.mouse.move(500, 380, { steps: 4 });
+await p.mouse.up();
+const mid = await p.evaluate(() => {
+  const [lo, hi] = window.stage.map.area;
+  return window.stage.project(lo.map((v, i) => (v + hi[i]) / 2));
+});
+is("turned from there, the map stays in the window", Math.hypot(mid[0] - 700, mid[1] - 480) < 150, mid);
 await button("Seen from").click();
 await button("From above").click();
 is("from above", !(await view()).free);

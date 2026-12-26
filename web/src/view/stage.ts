@@ -848,10 +848,12 @@ export class Stage {
         return { far: (a - b) / (2 * wide), at: (a + b) / 2 };
       }) as [{ far: number; at: number }, { far: number; at: number }];
       const off = right.map((r, k) => r * i.at + up[k]! * j.at);
-      // The camera turns about a point on the floor: the one it looks at, along its own line.
-      const s = -off[2]! / back[2]!;
+      // The camera turns about a point on the floor: the one it looks at, along its own line. From the side that would be
+      // far behind the map, and it turns about the middle of what it sees.
+      const s = back[2]! > 0.1 ? -off[2]! / back[2]! : 0;
       v.x += off[0]! + back[0]! * s;
       v.y += off[1]! + back[1]! * s;
+      v.z += off[2]! + back[2]! * s;
       v.far = Math.max(i.far, j.far) - s;
     } else {
       // far is the number of units over the height of the window.
