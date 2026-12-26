@@ -28,7 +28,7 @@ in your `PATH` yet, the script adds it, on Linux and macOS with one line in the 
 | `RRTISAN_NO_START` | Anything here: it is installed and not started, as also in a script, where no terminal is. |
 
 ```bash
-curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.6.0/rrtisan-0.6.0-installer.sh | RRTISAN_BIN_DIR="$HOME/bin" sh
+curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.6.1/rrtisan-0.6.1-installer.sh | RRTISAN_BIN_DIR="$HOME/bin" sh
 ```
 
 A folder that you name yourself is not added to the `PATH`.
@@ -135,6 +135,38 @@ rrtisan serve --no-open --listen 0.0.0.0 --name lab.example.org  # and at http:/
 ```
 
 The server refuses names that it was not told, so that no page from elsewhere can use it through your browser.
+
+## Browsers
+
+| Browser | From version |
+| :--- | :--- |
+| Chrome, Edge and others built on Chromium | 111 |
+| Firefox | 115 |
+| Safari | 16.4 |
+
+An older one says so instead of showing an empty page. The commands and the API need no browser.
+
+**Without a graphics card** the pages work as well. Virtual machines, remote desktops and browsers whose hardware
+acceleration is switched off often give a page no WebGL, or have a program on the processor that takes the place of the
+card. The pages then draw the map themselves: the same map with its light, shadows, path and flight, only slower where
+there are hundreds of obstacles. A chip at the top right says so and shows the way to the switch.
+
+<img alt="The page Plan in a browser without WebGL: the city with its bodies, shadows and the golden path, and under the chip at the top right a panel that names the switch of the browser." src="assets/screen-plain-dark.webp" width="100%">
+
+| Browser | The switch |
+| :--- | :--- |
+| Chrome | `chrome://settings/system`, **Use graphics acceleration when available** |
+| Edge | `edge://settings/system`, the switch for graphics acceleration |
+| Firefox | `about:preferences#general`, **Performance**, **Use hardware acceleration when available**. `webgl.disabled` in `about:config` is to be `false`. |
+
+Where a program takes the place of the card, **WebGL** in the same panel draws with that program instead.
+
+**When the graphics end** while a page is open, as after an update of the driver or when a laptop wakes up, the map stays
+and is drawn in the simple way until they are back. The view, the map and the runs are kept.
+
+**Saving a picture** needs a browser that lets pages read what they have painted. Firefox with
+`privacy.resistFingerprinting` asks first, and the page says so when it is refused. SVG files do not need it, as long as
+no picture of the map is in them.
 
 ## Checking a download
 

@@ -132,7 +132,7 @@ In `web/src`:
 | `pages` | The panes, one file for each, and `Sheet.tsx` for the window **Figure** |
 | `parts` | Their controls and charts: `Chart.tsx` the curves, columns and clouds, `Rows.tsx` a mark for each run, `Heat.tsx` fields and cells, `Bends.tsx` the law at a contact |
 | `parts/paper.ts`, `parts/press.ts` | A chart as a drawing; a drawing as PNG, PDF or on the clipboard |
-| `view` | The map: `stage.ts` the scene, `marks.ts` lines and dots, `mass.ts` the bodies of large maps, `scales.ts` the rulers, `shots.ts` pictures of it, `Hands.tsx` the handles of the editor |
+| `view` | The map: `stage.ts` the scene, `sketch.ts` the same scene without WebGL, `means.ts` which of the two draws, `marks.ts` lines and dots, `mass.ts` the bodies of large maps, `scales.ts` the rulers, `shots.ts` pictures of it, `Hands.tsx` the handles of the editor |
 
 ## The world
 
@@ -235,6 +235,16 @@ map that stand still are one object, and only what is chosen or moves is drawn o
 
 A comparison has several runs going at once, each on one thread and without a record.
 
+**Without WebGL** `view/sketch.ts` takes the place of the renderer of three.js. It has the few functions of it that the
+scene calls, reads the same objects, camera and lights, and paints them on a flat canvas: the ground with its shadows, then
+the bodies from the farthest to the nearest, then lines and marks. Two bodies are put in order by a plane between them. A
+coarse grid of distances hides what lies behind a body. So `stage.ts`, the editor and the figures do not know which of the
+two draws. `means.ts` looks once at what the browser gives. A graphics card gets WebGL. A program that takes the place of a
+card does not, since the canvas is two to four times as fast as WebGL on the processor.
+
+**Before the page** two small scripts in the oldest JavaScript run on their own. `public/theme.js` sets the theme and the
+language, and `public/able.js` says what is missing where the browser is too old or a part of the page did not come.
+
 **The charts** are drawings in SVG, written here and not taken from a library. All of them have one look: what is measured
 is ice blue, what the chart is about is gold, a dotted line stands at each number and a solid one only on the ground.
 Planners that are compared have six colors that also differ for those who see red and green alike, and from the seventh on
@@ -272,6 +282,8 @@ the model and its numbers.
 - A picture with the tree of 100,000 samples takes 3.6 ms at 3840 × 2160 on an RTX 4090.
 - A picture of a city with 1000 obstacles takes 218 calls to the graphics card. One object for each body and one for its
   edges would take 2000.
+- Without a graphics card the city turns with 60 pictures a second at 1440 × 900, a map of 300 obstacles with 40, and one
+  of 1000 with 12. WebGL on the processor gives 24, 9 and 3.
 
 ## Where new things go
 
@@ -321,7 +333,7 @@ and its answer. [studies.md](studies.md) explains it, with a figure.
 | `crates/engine/tests` | Whole runs: every planner on every kind of map, corners and seams, the physics, the fixed hashes |
 | `crates/cli/tests` | The finished program: its commands, what it refuses, planners from outside |
 | `test/server` | The server, asked in ways in which a browser never would |
-| `test/ui` | The pages in Chromium, Firefox and WebKit: what a person does on them, and nothing cut off in any size |
+| `test/ui` | The pages in Chromium, Firefox and WebKit: what a person does on them, nothing cut off in any size, and what comes without WebGL, in an old browser and when the graphics end |
 
 Vite builds the pages into `web/dist`, and the program takes them in when it is compiled, together with the examples.
 One file is therefore all there is to install. A tag starts the workflow that builds it for five systems and as a

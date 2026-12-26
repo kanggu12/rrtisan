@@ -19,7 +19,7 @@ desk = Image.open(root / "web/src/assets/desk-dark.webp").convert("RGB")
 k = max(WIDTH / desk.width, HEIGHT / desk.height)
 desk = desk.resize((round(desk.width * k), round(desk.height * k)), Image.LANCZOS).crop((0, 0, WIDTH, HEIGHT))
 
-for name in ["search", "steps", "map", "compare", "race", "study", "flight", "wind", "figure"]:
+for name in ["search", "steps", "map", "compare", "race", "study", "flight", "wind", "figure", "plain"]:
     shot = Image.open(shots / f"{name}.png").convert("RGB")
     x, y = (WIDTH - shot.width) // 2, (HEIGHT - shot.height) // 2
     box = (x - 2, y - 2, x + shot.width + 1, y + shot.height + 1)

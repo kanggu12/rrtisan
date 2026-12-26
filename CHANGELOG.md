@@ -6,6 +6,28 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-27
+
+The pages work in browsers without a graphics card, and say what is missing where one cannot show them.
+
+### Added
+
+- **Maps without WebGL.** Virtual machines, remote desktops and browsers without hardware acceleration often have no WebGL,
+  and the page had no map there. It now draws the same map itself, with its light, shadows, path and flight, the editor and the
+  figures. On a processor this is two to four times as fast as WebGL.
+- A chip at the top right says when no graphics card draws, and shows the way to the switch in Chrome, Edge and Firefox.
+- When the graphics end while a page is open, the map stays, and WebGL draws again once it is back.
+- A browser that is too old says so and names the [versions that open the pages](docs/install.md#browsers), and so does
+  one that did not get all of the page or has JavaScript switched off. Before, the page stayed empty.
+
+### Fixed
+
+- Numbers stopped the page in Firefox before version 116. It opens from 115 on.
+- A line that began behind the eye had its times and its fading in the wrong places, as in the view that follows the
+  vehicle.
+- Figures got wrong colors in a browser that changes what pages read from a canvas, and a saved picture was noise. The
+  colors are right now, and the page says when the browser does not let it save a picture.
+
 ## [0.6.0] - 2026-12-27
 
 A new ApexRRT\*, which puts a path together from the places where it touches. It is at the best path of an example map after
@@ -340,7 +362,8 @@ move.
   OMPL logs.
 - The pages in English and Korean, dark and light.
 
-[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/kanggu12/rrtisan/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/kanggu12/rrtisan/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/kanggu12/rrtisan/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/kanggu12/rrtisan/compare/v0.4.0...v0.5.0

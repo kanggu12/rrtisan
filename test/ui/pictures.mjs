@@ -25,8 +25,8 @@ const browser = await chromium.launch({
   env,
 });
 
-const open = async (width, height, deviceScaleFactor = 1) => {
-  const c = await browser.newContext({ viewport: { width, height }, deviceScaleFactor, colorScheme: "dark", locale: "en-US" });
+const open = async (width, height, deviceScaleFactor = 1, from = browser) => {
+  const c = await from.newContext({ viewport: { width, height }, deviceScaleFactor, colorScheme: "dark", locale: "en-US" });
   const p = await c.newPage();
   p.setDefaultTimeout(60000);
   p.on("pageerror", (e) => console.log("page error:", e.message));
@@ -222,6 +222,15 @@ const film = async () => {
   console.log("hero", n, "frames");
 };
 if (!only.length || only.includes("hero")) await film();
+
+// The pages in a browser without WebGL, for docs/install.md: what they say about it is open by itself.
+if (!only.length || only.includes("plain")) {
+  const without = await chromium.launch({ channel: "chromium", args: ["--disable-gpu", "--disable-3d-apis"] });
+  const p = await open(1280, 800, 1, without);
+  await p.screenshot({ path: `${out}/plain.png` });
+  await without.close();
+  console.log("plain ok");
+}
 
 // The maps of the papers for docs/maps.md, flat and with height, each with its best path and nothing else.
 if (!only.length || only.includes("papers")) {

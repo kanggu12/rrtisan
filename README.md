@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/kanggu12/rrtisan/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/kanggu12/rrtisan/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/kanggu12/rrtisan/releases"><img alt="Release v0.6.0" src="docs/assets/badges/release.svg"></a>
+  <a href="https://github.com/kanggu12/rrtisan/releases"><img alt="Release v0.6.1" src="docs/assets/badges/release.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="docs/assets/badges/license.svg"></a>
   <img alt="Runs on Linux, macOS and Windows" src="docs/assets/badges/runs-on.svg">
 </p>
@@ -47,12 +47,12 @@ Paste the line for your system. It installs rrtisan and opens it in your browser
 
 ```bash
 # Linux and macOS
-curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.6.0/rrtisan-0.6.0-installer.sh | sh
+curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.6.1/rrtisan-0.6.1-installer.sh | sh
 ```
 
 ```powershell
 # Windows (PowerShell)
-irm https://github.com/kanggu12/rrtisan/releases/download/v0.6.0/rrtisan-0.6.0-installer.ps1 | iex
+irm https://github.com/kanggu12/rrtisan/releases/download/v0.6.1/rrtisan-0.6.1-installer.ps1 | iex
 ```
 
 ```bash
@@ -195,7 +195,9 @@ otherwise](docs/install.md#on-another-machine), and the program makes no connect
 ## What it runs on
 
 Linux and macOS on x64 or arm64, Windows on x64, or a container. It is one file that needs nothing else but a browser
-with WebGL for the pages. A graphics card draws large maps faster, and no planner needs one.
+for the pages: Chrome or Edge from version 111 on, Firefox from 115, Safari from 16.4. A graphics card draws large maps
+faster, and nothing needs one. In a virtual machine or on a remote desktop, where browsers often have no WebGL, the pages
+[draw the map without it](docs/install.md#browsers).
 
 ## Documentation
 
