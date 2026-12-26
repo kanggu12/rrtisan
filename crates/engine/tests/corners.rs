@@ -445,3 +445,44 @@ fn stop_ends_the_pulling_of_a_long_path_as_well() {
     // The same search, and hardly any work after it.
     assert!(r.raw == whole.raw && r.cost > whole.cost && r.counts.checks + 1000 < whole.counts.checks, "{:?} {:?}", r.counts, whole.counts);
 }
+
+#[test]
+fn no_path_leads_into_the_ground() {
+    let mut s = Scene::empty(3, v3(100.0, 40.0, 30.0));
+    (s.vehicle.radius, s.vehicle.margin) = (1.0, 0.5);
+    (s.start, s.goal) = (Pt(v3(10., 20., 3.)), Pt(v3(90., 20., 3.)));
+    let beam = |low: f64| Obstacle { outline: vec![[45., 0.], [55., 0.], [55., 40.], [45., 40.]], z: Some([low, 30.]), ..Default::default() };
+    // The middle of the ball would fit below this one, and half of the ball would be in the ground.
+    s.obstacles = vec![beam(1.6)];
+    assert!(try_it(&s, &contact(false)).unwrap().path.is_empty());
+    let low = [ev(s.start.0, 0.0), ev(v3(45., 20., 0.05), 0.0), ev(v3(55., 20., 0.05), 0.0), ev(s.goal.0, 0.0)];
+    assert!(judge(&s, &low).fault.contains("ground"));
+    // Here there is room for all of it.
+    s.obstacles = vec![beam(4.0)];
+    let r = try_it(&s, &contact(false)).unwrap();
+    assert!(r.verdict.ok && r.path.iter().all(|e| e.q.z > 1.5 - 1e-6), "{:?}", r.path);
+    // Who starts on the ground may.
+    s.start = Pt(v3(10., 20., 0.));
+    assert!(try_it(&s, &contact(false)).unwrap().verdict.ok);
+}
+
+#[test]
+fn a_point_finds_no_way_through_a_point() {
+    // The gaps between these four end in one common corner.
+    let s = Scene::read(
+        r#"{"format":"rrtmap","version":1,"dim":3,"area":[[0,0,0],[8,8,5]],"vehicle":{"radius":0,"margin":0,"speed":5,"accel":5},
+        "start":[0.37,0.37,0.37],"goal":[7.63,7.63,4.63],"obstacles":[{"outline":[[3,2],[5,2],[5,3],[3,3]],"z":[3,5]},
+        {"outline":[[2,3],[4,3],[4,4],[2,4]],"z":[2,3]},{"outline":[[4,4],[5,4],[5,6],[4,6]],"z":[1,4]},{"outline":[[4,2],[7,2],[7,4],[4,4]],"z":[1,3]}]}"#,
+    )
+    .unwrap();
+    let r = try_it(&s, &contact(true)).unwrap();
+    // It was 11.3151 through that corner.
+    assert!(r.note.contains("exact") && (r.cost.unwrap() - 11.4390).abs() < 1e-3, "{:?} {}", r.cost, r.note);
+}
+
+#[test]
+fn a_proof_gets_its_part_of_the_time() {
+    let s = Scene::read(include_str!("../../../examples/rocks-3d.rrtmap")).unwrap();
+    let r = try_it(&s, &Settings { time_ms: Some(2000.0), samples: 20_000_000, ..contact(true) }).unwrap();
+    assert!(r.note.contains("exact"), "{}", r.note);
+}

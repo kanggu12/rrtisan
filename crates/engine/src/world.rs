@@ -154,7 +154,16 @@ impl World {
         // First, because the shapes of a map with mistakes may have no end.
         s.check()?;
         let r = s.vehicle.radius + s.vehicle.margin;
-        World::from(s, &Shapes::new(s, &vec![r; s.obstacles.len()])?, ev(s.start.0, 0.0))
+        let of = |r: f64| World::from(s, &Shapes::new(s, &vec![r; s.obstacles.len()])?, ev(s.start.0, 0.0));
+        let w = of(r)?;
+        // Where the gaps of several bodies in space end in one point, a vehicle without a size would find a way through that
+        // point. A millionth of the map around each body closes it.
+        if s.dim == 3 && r == 0.0 && w.bodies.iter().any(|b| b.seam.is_some_and(|[a, b]| a != b)) {
+            let mut w = of(1e-6 * (s.area[1].0 - s.area[0].0).len())?;
+            w.grown = true;
+            return Ok(w);
+        }
+        Ok(w)
     }
 
     /// The map as it is from a moment on for a vehicle that is somewhere else by then. That moment is time zero.

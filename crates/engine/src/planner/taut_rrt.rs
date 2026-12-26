@@ -253,7 +253,8 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             break;
         }
     }
-    c.note = format!("{rounds} rounds, {tight} paths pulled tight");
+    let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
+    c.note = format!("{}, {} pulled tight", count(rounds, "round"), count(tight, "path"));
     if c.set.prove && !c.best.is_empty() {
         let note = std::mem::take(&mut c.note);
         if w.dim == 2 && !w.moving {

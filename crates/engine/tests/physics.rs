@@ -3,7 +3,9 @@
 use rrtisan_engine::fly::fly;
 use rrtisan_engine::math::{V3, ev, v3};
 use rrtisan_engine::physics::{Aim, DT, G, Sim, Wind};
+use rrtisan_engine::planner::{Settings, run};
 use rrtisan_engine::scene::{Motion, Obstacle, Pt, Scene};
+use rrtisan_engine::world::World;
 
 fn space(radius: f64) -> Scene {
     let mut s = Scene::empty(3, v3(100.0, 60.0, 40.0));
@@ -157,4 +159,48 @@ fn the_air_never_makes_a_vehicle_faster() {
     s.obstacles.push(wall(50.0));
     let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)], Wind { speed: 20.0, to: 30.0, gusts: 3.0, seed: 1 }).unwrap().unwrap();
     assert!(f.top_speed < 200.0 && f.contacts.iter().all(|c| c.speed < 200.0), "{} m/s, {:?}", f.top_speed, f.contacts.first());
+}
+
+#[test]
+fn a_plan_asks_for_no_more_than_the_rotors_have() {
+    // At this speed most of the thrust goes into the drag. A plan that forgets it leaves the vehicle a meter behind and below.
+    let mut s = space(0.4);
+    (s.vehicle.speed, s.vehicle.accel) = (15.0, 15.0);
+    for to in [v3(90., 30., 20.), v3(60., 30., 38.), v3(50., 30., 2.), v3(90., 55., 35.)] {
+        s.goal = Pt(to);
+        let f = fly(&s, &[ev(s.start.0, 0.0), ev(to, 0.0)], Wind::default()).unwrap().unwrap();
+        assert!(f.arrived && f.off < 0.25 && f.top_speed < 15.8, "{to:?}: {} {} {}", f.arrived, f.off, f.top_speed);
+    }
+}
+
+#[test]
+fn short_paths_around_many_corners_are_flown_without_a_touch() {
+    for text in [
+        include_str!("../../../examples/hooks-3d.rrtmap"),
+        include_str!("../../../examples/pass-3d.rrtmap"),
+        include_str!("../../../examples/rooms-3d.rrtmap"),
+        include_str!("../../../examples/trap-3d.rrtmap"),
+    ] {
+        let s = Scene::read(text).unwrap();
+        let w = World::new(&s).unwrap();
+        for seed in 1..=3 {
+            let set = Settings { planner: "taut-rrt-star".into(), stop_at_goal: false, seed, ..Default::default() };
+            let r = run(&s, &w, &set, false, &|| 0.0, &|_, _| true).unwrap().0;
+            if r.path.is_empty() {
+                continue;
+            }
+            let f = fly(&s, &r.path, Wind::default()).unwrap().unwrap();
+            assert!(f.arrived && f.off < 0.5 && !f.hit, "{} with seed {seed}: {} {} {:?}", s.name, f.arrived, f.off, f.clearance);
+        }
+    }
+}
+
+#[test]
+fn an_acceleration_without_limit_does_no_harm() {
+    let mut s = Scene::empty(2, v3(100.0, 100.0, 0.0));
+    (s.vehicle.radius, s.vehicle.speed, s.vehicle.accel) = (1.0, 10.0, 1e9);
+    (s.start, s.goal) = (Pt(v3(10., 30., 0.)), Pt(v3(90., 30., 0.)));
+    let p = [ev(s.start.0, 0.0), ev(v3(50., 72., 0.), 0.0), ev(s.goal.0, 0.0)];
+    let f = fly(&s, &p, Wind::default()).unwrap().unwrap();
+    assert!(f.arrived && f.off < 1.5, "{} {}", f.arrived, f.off);
 }
