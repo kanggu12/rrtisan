@@ -86,7 +86,7 @@ const [pngName, png] = await file(() => menu(0, "Save as PNG"));
 const one = head(png);
 is("a chart is saved as PNG, sharp and with its true size", pngName.endsWith(".png") && one.png && one.dpi === 300 && one.wide > 1900, [pngName, one]);
 const seen = await colors(png);
-is("the picture is drawn, on white", seen.many > 40 && seen.corner.every((c) => c === 255), seen);
+is("the picture is drawn, in the colors of the page", seen.many > 40 && seen.corner.every((c) => c > 18 && c < 25), seen);
 if (name === "chromium") {
   await menu(0, "Copy as a picture");
   await p.getByText("Copied").waitFor();
@@ -127,6 +127,18 @@ is("a panel gets another height", Math.abs((await high()) / before - 80 / 52) < 
 await sheet.getByRole("radio", { name: "One column" }).click();
 await sheet.getByRole("radio", { name: "1", exact: true }).click();
 await sheet.getByRole("textbox", { name: "Dots per inch of a picture", exact: true }).fill("400");
+const [, plain] = await file(() => sheet.getByRole("button", { name: "PNG", exact: true }).click());
+is("a figure is on white at first, over dark pages too", String((await colors(plain)).corner) === "255,255,255", (await colors(plain)).corner);
+await sheet.getByRole("radio", { name: "Dark", exact: true }).click();
+await p.waitForTimeout(300);
+const [, night] = await file(() => sheet.getByRole("button", { name: "PNG", exact: true }).click());
+is(
+  "it is dark like the pages when that is chosen",
+  (await colors(night)).corner.every((c) => c > 18 && c < 25),
+  (await colors(night)).corner,
+);
+await sheet.getByRole("radio", { name: "On white" }).click();
+await sheet.getByRole("radio", { name: "Serif", exact: true }).click();
 await p.waitForTimeout(300);
 const [, page] = await file(() => sheet.getByRole("button", { name: "SVG", exact: true }).click());
 const text = String(page);
@@ -137,6 +149,7 @@ is("its letters have the size that was asked for", Math.abs((11 / units) * (85 /
 is("its letters are those of a journal", text.includes('font-family="STIX Two Text') && !text.includes('font-family="Pretendard,'), "");
 const [, dots] = await file(() => sheet.getByRole("button", { name: "PNG", exact: true }).click());
 const two = head(dots);
+is("it is on white again when that is chosen", String((await colors(dots)).corner) === "255,255,255", (await colors(dots)).corner);
 is("the picture has the dots that were asked for", two.dpi === 400 && Math.abs(two.wide - (85 / 25.4) * 400) < 2, two);
 
 // ---- as a page
@@ -195,6 +208,10 @@ is(
   words,
 );
 const [, with_] = await file(() => sheet.getByRole("button", { name: "SVG", exact: true }).click());
+const own = () => panels.first().locator("image").getAttribute("href");
+const day = await own();
+await sheet.getByRole("radio", { name: "Dark", exact: true }).click();
+is("the map changes its colors with the charts", (await own()) !== day);
 is("the drawing carries its pictures", (String(with_).match(/href="data:image\/jpeg/g) ?? []).length === 5 && !String(with_).includes("blob:"), with_.length);
 await p.keyboard.press("Escape");
 is(

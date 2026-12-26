@@ -21,7 +21,7 @@
     --top: 102px;
   }
 }
-/* On an element of its own the light colors serve for figures that are written into a file. */
+/* On an element of its own either set of colors serves for figures that are written into a file. */
 :root,
 [data-theme="light"] {
   color-scheme: light;
@@ -68,18 +68,22 @@
   --bad-dot: oklch(0.6 0.21 25);
   --warn: oklch(0.47 0.098 80);
   /* Planners in charts. In this order neighbors stay apart also for color-blind eyes; gold is the path's. */
-  --p1: #257de0;
-  --p2: #f47230;
-  --p3: #00b894;
-  --p4: #6a4ce2;
-  --p5: #ee7fac;
-  --p6: #008a17;
+  --p1: #1f84b5;
+  --p2: #d9651f;
+  --p3: #0ba58c;
+  --p4: #7550cf;
+  --p5: #c23f84;
+  --p6: #3a9015;
+  /* A chart about one thing has the color of the program, and a field of numbers goes from the faint one to the full one. */
+  --data: #1f84b5;
+  --data-lo: oklch(0.92 0.03 232);
+  --data-hi: oklch(0.47 0.105 238);
   --shadow: 0 0 0 1px rgb(0 0 0 / 0.05), 0 2px 6px -2px rgb(0 0 0 / 0.08), 0 20px 44px -18px rgb(0 0 0 / 0.3);
   --scrim: rgb(226 227 229 / 0.36);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --glide: cubic-bezier(0.22, 1, 0.36, 1);
 }
-:root[data-theme="dark"] {
+[data-theme="dark"] {
   color-scheme: dark;
   --desk: #0d0d0e;
   --desk-picture: url("../assets/desk-dark.webp");
@@ -120,12 +124,15 @@
   --bad: oklch(0.77 0.14 27);
   --bad-dot: oklch(0.67 0.2 25);
   --warn: oklch(0.87 0.13 92);
-  --p1: #338ced;
-  --p2: #e76624;
-  --p3: #00a888;
-  --p4: #9887ef;
-  --p5: #e24d8b;
-  --p6: #0aac23;
+  --p1: #62c8f6;
+  --p2: #e07a3c;
+  --p3: #12b29a;
+  --p4: #9585f2;
+  --p5: #d4608f;
+  --p6: #8bcd63;
+  --data: #62c8f6;
+  --data-lo: oklch(0.31 0.035 236);
+  --data-hi: oklch(0.83 0.11 228);
   --shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 2px 6px -2px rgb(0 0 0 / 0.4), 0 24px 48px -20px rgb(0 0 0 / 0.85);
   --scrim: rgb(6 6 7 / 0.36);
 }

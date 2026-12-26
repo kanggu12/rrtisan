@@ -11,7 +11,7 @@ import type { Frame } from "./stage";
 async function take(f: Frame, mark: (i: number) => boolean, ringed = false): Promise<Shot> {
   const s = stage.get()!;
   const m = map.get();
-  const { picture, way, at } = await s.shot(f);
+  const { pictures, way, at } = await s.shot(f);
   const notes: Note[] = [];
   const put = (p: ArrayLike<number>, text: string, off?: number) => {
     const q = at(p);
@@ -21,7 +21,8 @@ async function take(f: Frame, mark: (i: number) => boolean, ringed = false): Pro
   put(m.goal, t("Goal"));
   const of = layers.get().touches ? gripped() : null;
   of?.touches.forEach((c, i) => mark(i) && put(c.at, String(i + 1), ringed ? 13 : undefined));
-  return { url: URL.createObjectURL(picture), wide: f.wide, high: f.high, notes, way };
+  const url = { dark: URL.createObjectURL(pictures.dark), light: URL.createObjectURL(pictures.light) };
+  return { url, wide: f.wide, high: f.high, notes, way };
 }
 
 // How large a picture is laid out: a panel over all columns is as wide as two of the usual ones.

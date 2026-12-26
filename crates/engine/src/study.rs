@@ -480,11 +480,12 @@ impl Lab<'_> {
         // Where a corner outside of the obstacle ends up if it is only contracted: beside the best place, on the same edge.
         let out = (velocity(k.y, c) - velocity(a, k.y)).unit() * -1.0;
         let (near, soon) = ((k.y.q - a.q).len().min((c.q - k.y.q).len()), (t - a.t).min(c.t - t));
+        // Not at the very edge of the window, where its mark would be cut off.
+        let inside = |v: f64, a: f64, b: f64| flat && a == b || (a + 0.08 * (b - a)..=b - 0.08 * (b - a)).contains(&v);
         let start = [0.5, 0.25, 0.1].iter().flat_map(|d| [0.4, -0.4, 0.2, -0.2, 0.1, -0.1].map(|l| (d * near, l * soon))).find_map(|(d, l)| {
             let chain = r.tight(a, ev(k.y.q + out * d, t + l), c, 0.0);
             let on = chain.len() == 1 && (chain[0].body, chain[0].edge) == (k.body, k.edge);
-            on.then(|| (r.along(&chain[0]), chain[0].y.t))
-                .filter(|z| (s0..=s1).contains(&z.0) && (t0..=t1).contains(&z.1) && cost(z.0, z.1) - least > 1e-3 * extra)
+            on.then(|| (r.along(&chain[0]), chain[0].y.t)).filter(|z| inside(z.0, s0, s1) && inside(z.1, t0, t1) && cost(z.0, z.1) - least > 1e-3 * extra)
         });
         Ok(json!({
             "what": "action",

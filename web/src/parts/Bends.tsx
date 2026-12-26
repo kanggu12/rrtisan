@@ -76,7 +76,7 @@ export function Unfolded({ of, on, pick, name }: { of: Bend[]; on: number | null
             <circle r={r} />
           </clipPath>
           {of.map((b, i) => {
-            const body = b.blue ? "var(--p1)" : "var(--ink-3)";
+            const body = b.blue ? "var(--data)" : "var(--ink-3)";
             // How far it goes from the edge and along it, at the speed that is the radius of the circle.
             const k = r / (Math.hypot(...b.before) || 1);
             const end = (v: P3, side: number) => `${(side * Math.hypot(v[0], v[1]) * k).toFixed(2)} ${(-side * v[2] * k).toFixed(2)}`;
@@ -115,7 +115,7 @@ export function Bends({ of, on, pick, name }: { of: Bend[]; on: number | null; p
             const at = ([u, v]: P2 | P3, by = k) => `${(u * by).toFixed(2)} ${(-v * by).toFixed(2)}`;
             const [from, on_, to] = [at(b.before, -k), at(b.before), at(b.after)];
             const chosen = on === i && !paper;
-            const body = b.blue ? "var(--p1)" : "var(--ink-3)";
+            const body = b.blue ? "var(--data)" : "var(--ink-3)";
             // The head of the arrow, in the direction of the change and never longer than it.
             const [dx, dy] = [(b.after[0] - b.before[0]) * k, -(b.after[1] - b.before[1]) * k];
             const long = Math.hypot(dx, dy);

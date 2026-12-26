@@ -125,7 +125,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
             <Curves
               name={t("Distance to the nearest obstacle")}
               height={130}
-              curves={[{ key: "near", name: t("distance"), color: "var(--ink-2)", p: fly.near, fill: true }]}
+              curves={[{ key: "near", name: t("distance"), color: "var(--data)", p: fly.near, fill: true }]}
               ax={time}
               ay={{ label: t("distance"), unit: metre, from: Math.min(0, least(fly.near.map((p) => p[1]))) }}
               lines={flight!.hit ? [{ y: 0, label: t("contact") }] : []}
@@ -146,7 +146,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
             <Curves
               name={t("Distance from the path")}
               height={120}
-              curves={[{ key: "off", name: t("distance"), color: "var(--ink-2)", p: fly.apart, fill: true }]}
+              curves={[{ key: "off", name: t("distance"), color: "var(--data)", p: fly.apart, fill: true }]}
               ax={time}
               ay={{ label: t("distance"), unit: metre, from: 0 }}
               lines={m.vehicle.margin > 0 ? [{ y: m.vehicle.margin, label: t("margin {0}", num(m.vehicle.margin, 3)) }] : []}
@@ -184,7 +184,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
             <Curves
               name={t("Speed")}
               height={120}
-              curves={[{ key: "v", name: t("speed"), color: "var(--ink-2)", p: fly.speed }]}
+              curves={[{ key: "v", name: t("speed"), color: "var(--data)", p: fly.speed }]}
               ax={time}
               ay={{ label: "", unit: pace, from: 0 }}
               lines={[{ y: m.vehicle.speed, label: t("top speed {0}", num(m.vehicle.speed, 3)) }]}
@@ -198,7 +198,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
             <Curves
               name={t("Acceleration")}
               height={120}
-              curves={[{ key: "a", name: t("acceleration"), color: "var(--ink-2)", p: fly.accel }]}
+              curves={[{ key: "a", name: t("acceleration"), color: "var(--data)", p: fly.accel }]}
               ax={time}
               ay={{ label: "", unit: `${pace}²`, from: 0 }}
               lines={[{ y: m.vehicle.accel, label: t("in the plan, at most {0}", num(m.vehicle.accel, 3)) }]}
@@ -212,7 +212,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
             <Curves
               name={t("Tilt")}
               height={120}
-              curves={[{ key: "tilt", name: t("tilt"), color: "var(--ink-2)", p: fly.tilt }]}
+              curves={[{ key: "tilt", name: t("tilt"), color: "var(--data)", p: fly.tilt }]}
               ax={time}
               ay={{ label: "", unit: "°", from: 0 }}
               at={live}
@@ -228,7 +228,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
             <Curves
               name={t("Thrust of the rotors")}
               height={120}
-              curves={[{ key: "thrust", name: t("mean"), color: "var(--ink-2)", p: fly.thrust, band: fly.spread }]}
+              curves={[{ key: "thrust", name: t("mean"), color: "var(--data)", p: fly.thrust, band: fly.spread }]}
               ax={time}
               ay={{ label: "", unit: "%", from: 0, to: 104 }}
               at={live}
@@ -259,8 +259,8 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
                 say={ms}
                 parts={[
                   { name: t("until the first path"), value: until, color: "var(--ink-3)" },
-                  { name: t("improving it"), value: Math.max(0, c.plan_ms - until), color: "var(--p1)" },
-                  { name: t("after the search"), value: c.post_ms, color: "var(--p4)" },
+                  { name: t("improving it"), value: Math.max(0, c.plan_ms - until), color: "var(--data)" },
+                  { name: t("after the search"), value: c.post_ms, color: "color-mix(in oklab, var(--data) 48%, var(--panel))" },
                 ].filter((p) => p.value >= 0.0005)}
               />
               {checks && (
@@ -390,7 +390,7 @@ function Stands({ d }: { d: Done }) {
           <Curves
             name={t("Closest to an obstacle")}
             height={130}
-            curves={[{ key: "near", name: t("closest"), color: "var(--ink-2)", p: curves.near, band: curves.band, dots: true }]}
+            curves={[{ key: "near", name: t("closest"), color: "var(--data)", p: curves.near, band: curves.band, dots: true }]}
             ax={axis}
             ay={{ label: t("closest"), unit: meters(m) }}
             lines={[{ y: 0, label: t("contact") }]}

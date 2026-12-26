@@ -26,6 +26,7 @@ export function NumberField({
   tip,
   wide,
   tight,
+  free,
 }: {
   label?: string;
   // Where no label stands beside the field, what it is called for those who do not see it.
@@ -41,11 +42,13 @@ export function NumberField({
   tip?: string;
   wide?: boolean;
   tight?: boolean;
+  // It may be left empty, and what it stands for is then chosen by the engine.
+  free?: boolean;
 }) {
   const id = useId();
   const [text, setText] = useState<string | null>(null);
   const read = (s: string) => {
-    if (s.trim() === "") return auto === undefined ? NaN : undefined;
+    if (s.trim() === "") return auto === undefined && !free ? NaN : undefined;
     // Commas stand between thousands. "0,5" is not five.
     const x = /^\s*-?\d{1,3}(,\d{3})+(\.|\s*$)/.test(s) ? Number(s.replace(/,/g, "")) : Number(s);
     return Number.isFinite(x) && x >= min && x <= max && (!whole || Number.isInteger(x)) ? x : NaN;

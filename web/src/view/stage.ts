@@ -1337,7 +1337,7 @@ export class Stage {
     path,
     near,
     tile,
-  }: Frame): Promise<{ picture: Blob; way: [number, number][]; at: (p: ArrayLike<number>) => [number, number] | null }> {
+  }: Frame): Promise<{ pictures: Record<"dark" | "light", Blob>; way: [number, number][]; at: (p: ArrayLike<number>) => [number, number] | null }> {
     const { w, h, inset, view, goal, all, framed, over, into, boxes, tiles } = this;
     const dark = this.look === themes.dark;
     // What the window shows of the map has some height of its own; the frame shows the same part.
@@ -1349,9 +1349,7 @@ export class Stage {
     this.view = { ...view, far: view.far * part };
     const others = tile === undefined ? [] : tiles.filter((_, i) => i !== tile).flatMap((t) => t.own.filter((l) => l.visible));
     if (tile !== undefined) [this.tiles, this.boxes] = [[tiles[tile]!], [box]];
-    this.theme("light");
     others.forEach((l) => (l.visible = false));
-    this.scene.background = new THREE.Color("#ffffff");
     r.setPixelRatio(k);
     r.setSize(wide, high, false);
     shared.dpr.value = k;
@@ -1359,11 +1357,16 @@ export class Stage {
     if (whole) this.fit(false, view.free ? [view.turn, view.tilt] : CORNER);
     if (path) this.around(this.way, false, true);
     if (near) this.visit(near.at, near.wide, false);
-    this.move();
-    this.shoot();
     // The picture is taken from the canvas at once, and written while the window is drawn again as it was.
     // Soft light and shadows take a tenth of the room in this form, and what is sharp in the figure are its letters.
-    const taken = new Promise<Blob | null>((f) => r.domElement.toBlob(f, "image/jpeg", 0.94));
+    const taken = (["dark", "light"] as const).map((name) => {
+      this.theme(name);
+      others.forEach((l) => (l.visible = false));
+      this.scene.background = new THREE.Color(name === "dark" ? "#161617" : "#ffffff");
+      this.move();
+      this.shoot();
+      return new Promise<Blob | null>((f) => r.domElement.toBlob(f, "image/jpeg", 0.94));
+    });
     const eye = this.camera.clone();
     const deck = this.map?.dim === 2 ? this.marks.position.z : 0;
     this.scene.background = null;
@@ -1374,8 +1377,8 @@ export class Stage {
     [this.w, this.h, this.all] = [w, h, false];
     this.resize();
     this.all = all;
-    const picture = await taken;
-    if (!picture) throw new Error("the picture is too large for this browser");
+    const [night, day] = await Promise.all(taken);
+    if (!night || !day) throw new Error("the picture is too large for this browser");
     const at = (p: ArrayLike<number>): [number, number] | null => {
       const q = new THREE.Vector3(p[0], p[1], (p[2] ?? 0) + deck).project(eye);
       return Math.abs(q.z) > 1 || Math.abs(q.x) > 1 || Math.abs(q.y) > 1 ? null : [(q.x + 1) / 2, (1 - q.y) / 2];
@@ -1386,7 +1389,7 @@ export class Stage {
       const n = Math.min(200, Math.max(4, Math.ceil(2000 / this.way.length)));
       return Array.from({ length: n }, (_, k) => at([0, 1, 2].map((d) => (a[d] ?? 0) + ((b[d] ?? 0) - (a[d] ?? 0)) * (k / n)))).filter((q) => q !== null);
     });
-    return { picture, way, at };
+    return { pictures: { dark: night, light: day }, way, at };
   }
 
   private paint() {

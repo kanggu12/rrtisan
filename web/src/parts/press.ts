@@ -74,6 +74,9 @@ async function whole(svg: string): Promise<string> {
   return css ? svg.replace(/(<svg[^>]*>)/, (m) => `${m}<style>${css}</style>`) : svg;
 }
 
+// What lies behind a drawing.
+const groundOf = (svg: string) => /data-ground="(#[0-9a-f]{6})"/.exec(svg)?.[1] ?? "#ffffff";
+
 // ---- dots
 
 // The width and the height that the first line of a drawing says.
@@ -130,7 +133,7 @@ export async function dots(svg: string, dpi: number): Promise<Blob> {
     // Safari reads the fonts of a drawing only while it draws it for the first time.
     for (let k = 0; k < (/^((?!chrome|android).)*safari/i.test(navigator.userAgent) ? 3 : 1); k++) {
       if (k) await new Promise((f) => setTimeout(f, 60));
-      g.fillStyle = "#ffffff";
+      g.fillStyle = groundOf(svg);
       g.fillRect(0, 0, wide, high);
       g.drawImage(img, 0, 0, wide, high);
     }
@@ -149,7 +152,7 @@ export async function page(svg: string, name: string): Promise<string> {
   const [w, h] = sizeOf(svg);
   const body = (await whole(svg)).replace(/^<\?xml[^>]*>\s*/, "");
   // A hair more than the drawing: what is rounded up must not begin a second page.
-  const css = `@page{size:${w}mm ${h + 0.1}mm;margin:0}html,body{margin:0;padding:0}svg{display:block}`;
+  const css = `@page{size:${w}mm ${h + 0.1}mm;margin:0}html,body{margin:0;padding:0;background:${groundOf(svg)};print-color-adjust:exact;-webkit-print-color-adjust:exact}svg{display:block}`;
   const title = name.replace(/[&<>]/g, "");
   return `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><style>${css}</style></head><body>${body}</body></html>`;
 }

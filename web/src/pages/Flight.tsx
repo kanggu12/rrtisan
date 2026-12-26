@@ -354,7 +354,7 @@ function Report() {
                 title={t("Corners that were rewired, flight {0}", one!.seed)}
                 note={t("By {0}, of all corners that the rest of the path had at a cycle.", name("apex-rrt-star"))}
                 keys={[
-                  { key: "r", name: t("rewired"), color: "var(--p1)", box: true },
+                  { key: "r", name: t("rewired"), color: "var(--data)", box: true },
                   { key: "k", name: t("kept"), color: "var(--track)", box: true },
                 ]}
               >
@@ -454,7 +454,7 @@ function Bars({ of, end, at }: { of: Sortie; end: number; at: number }) {
         <svg data-chart width={w} height={h} role="img" aria-label={t("Corners that were rewired")} className="block">
           {marks.map((v) => (
             <g key={v}>
-              <path d={`M${l} ${Math.round(y(v)) + 0.5}H${w - 1}`} className="stroke-[var(--line)]" />
+              <path d={`M${l} ${Math.round(y(v)) + 0.5}H${w - 1}`} className="stroke-[var(--line-2)]" strokeDasharray={v ? "1 5" : undefined} />
               <text x={l - 6} y={y(v) + 4} textAnchor="end" className={text}>
                 {v}
               </text>
@@ -469,7 +469,7 @@ function Bars({ of, end, at }: { of: Sortie; end: number; at: number }) {
             >
               <rect x={x(s.t) - each / 2 - 1} y={top} width={each + 2} height={h - b - top} fill="transparent" />
               <rect x={x(s.t) - each / 2} y={y(s.corners)} width={each} height={y(0) - y(s.corners)} fill="var(--track)" />
-              <rect x={x(s.t) - each / 2} y={y(s.rewired)} width={each} height={y(0) - y(s.rewired)} fill="var(--p1)" />
+              <rect x={x(s.t) - each / 2} y={y(s.rewired)} width={each} height={y(0) - y(s.rewired)} fill="var(--data)" />
             </g>
           ))}
           <text x={0} y={9} className={text}>

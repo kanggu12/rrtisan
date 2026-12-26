@@ -3,7 +3,7 @@
 import { ArrowLeft, ArrowRight, Copy, FileImage, FilePenLine, FileText, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { copyPicture, save } from "../files";
-import { alter, chosenPanel, composing, panels, paperOf, shift, take, type Panel, type Shot } from "../figures";
+import { alter, chosenPanel, composing, panels, paperOf, shift, take, type Panel, type Shot, type Tone } from "../figures";
 import { longOf, useWidth } from "../parts/Chart";
 import { Dialog, NumberField, Segments, Switch, TextField } from "../parts/controls";
 import { FONTS, Paper, figure } from "../parts/paper";
@@ -13,15 +13,16 @@ import { t } from "../words";
 
 // The letters of charts are 11 pixels high. A sheet is laid out so wide that they come to the size that was asked for.
 const LETTER = 11;
-const PAD = 2;
+// What stays free around the panels. White goes over into the paper, and a dark ground has an edge that is seen.
+const PAD: Record<Tone, number> = { dark: 14, light: 2 };
 export const across = (mm: number, pt: number) => (mm / 25.4) * 72 * (LETTER / pt);
 const letterOf = (i: number) => `(${String.fromCharCode(97 + (i % 26))})`;
 
 // The height that a picture has by its form, in whole millimeters.
-function heightOf(q: Panel, p: { mm: number; columns: number; pt: number }) {
+function heightOf(q: Panel, p: { mm: number; columns: number; pt: number }, pad: number) {
   const gap = 20 / across(1, p.pt);
   const span = Math.min(q.span, p.columns);
-  const one = (p.mm - gap * (p.columns - 1)) / p.columns;
+  const one = (p.mm - (2 * pad) / across(1, p.pt) - gap * (p.columns - 1)) / p.columns;
   return Math.round(((one * span + gap * (span - 1)) * q.shot!.high) / q.shot!.wide);
 }
 
@@ -29,6 +30,7 @@ export function Sheet() {
   const all = use(panels);
   const p = use(paperOf);
   const on = use(chosenPanel);
+  const tone = p.tone;
   const root = useRef<HTMLDivElement>(null);
   const [desk, room] = useWidth();
   const [high, setHigh] = useState(0);
@@ -43,7 +45,7 @@ export function Sheet() {
     return () => o.disconnect();
   }, []);
   const set = (x: Partial<typeof p>) => paperOf.set({ ...paperOf.get(), ...x });
-  const wide = across(p.mm, p.pt) - 2 * PAD;
+  const wide = across(p.mm, p.pt) - 2 * PAD[tone];
   // As large as there is room for, and never more than twice as large as on paper.
   const zoom = room > 0 ? Math.min((room - 72) / wide, (2 * p.pt * 96) / 72 / LETTER) : 1;
   const names = [...new Set(all.map((q) => q.about).filter(Boolean))];
@@ -53,9 +55,9 @@ export function Sheet() {
     const e = root.current!;
     const was = e.style.transform;
     e.style.transform = "none";
-    let svg = figure(e, { mm: p.mm, pad: PAD, letters: p.letters });
+    let svg = figure(e, { mm: p.mm, pad: PAD[tone], letters: p.letters });
     e.style.transform = was;
-    for (const { shot } of panels.get()) if (shot) svg = svg.replaceAll(shot.url, await carried(shot.url));
+    for (const { shot } of panels.get()) if (shot) svg = svg.replaceAll(shot.url[tone], await carried(shot.url[tone]));
     return svg;
   };
   const run = (f: () => Promise<unknown>) => async () => {
@@ -105,12 +107,13 @@ export function Sheet() {
         <div ref={desk} className="min-w-0 self-start bg-[var(--panel-2)] p-6" onClick={() => chosenPanel.set(null)}>
           {/* The room that the sheet takes on the screen. */}
           <div
-            className="mx-auto box-content bg-white p-3 shadow-[0_0_0_1px_var(--line),0_10px_28px_-14px_rgb(0_0_0/0.5)]"
+            data-theme={tone}
+            className="mx-auto box-content bg-[var(--panel)] p-3 shadow-[0_0_0_1px_var(--line),0_10px_28px_-14px_rgb(0_0_0/0.5)]"
             style={{ width: wide * zoom, height: high * zoom }}
           >
             <div
               ref={root}
-              data-theme="light"
+              data-theme={tone}
               data-sheet
               className="grid items-end text-[11px] leading-[15px] text-ink [&_.text-xs]:text-[11px]"
               style={{
@@ -130,6 +133,7 @@ export function Sheet() {
                   titles={p.titles}
                   columns={p.columns}
                   named={p.named}
+                  tone={tone}
                   pt={p.pt}
                   on={q.id === on}
                 />
@@ -142,7 +146,7 @@ export function Sheet() {
           ref={side}
           className="grid content-start gap-3 self-start min-[860px]:sticky min-[860px]:top-0 min-[860px]:max-h-[calc(100dvh-9.5rem)] min-[860px]:overflow-y-auto min-[860px]:pr-1"
         >
-          {one && <Chosen of={one} natural={one.shot && heightOf(one, p)} columns={p.columns} first={all[0] === one} last={all.at(-1) === one} />}
+          {one && <Chosen of={one} natural={one.shot && heightOf(one, p, PAD[tone])} columns={p.columns} first={all[0] === one} last={all.at(-1) === one} />}
           <div className={`grid grid-cols-2 gap-3 ${one ? "border-t border-line pt-3" : ""}`}>
             <NumberField label={t("Width on paper")} value={p.mm} onChange={(mm) => set({ mm: mm! })} min={30} max={420} step={5} unit="mm" />
             <NumberField label={t("Letters")} value={p.pt} onChange={(pt) => set({ pt: pt! })} min={4} max={24} step={0.5} unit="pt" />
@@ -156,13 +160,22 @@ export function Sheet() {
               { value: "two", label: t("Full width") },
             ]}
           />
+          <Segments<Tone>
+            label={t("Colors")}
+            value={tone}
+            onChange={(tone) => set({ tone })}
+            options={[
+              { value: "light", label: t("On white") },
+              { value: "dark", label: t("Dark") },
+            ]}
+          />
           <Segments
             label={t("Font")}
             value={p.letters}
             onChange={(letters) => set({ letters })}
             options={[
-              { value: "serif", label: <span style={{ fontFamily: '"STIX Two Text", serif' }}>{t("Serif")}</span> },
               { value: "sans", label: t("Sans serif") },
+              { value: "serif", label: <span style={{ fontFamily: '"STIX Two Text", serif' }}>{t("Serif")}</span> },
             ]}
           />
           <div>
@@ -263,6 +276,7 @@ function Piece({
   titles,
   columns,
   named,
+  tone,
   pt,
   on,
 }: {
@@ -271,13 +285,17 @@ function Piece({
   titles: "below" | "above" | "none";
   columns: number;
   named: boolean;
+  tone: Tone;
   // The size of the letters, which says how many pixels a millimeter has.
   pt: number;
   on: boolean;
 }) {
   const { id, grows, tall } = of;
   const asks = useCallback(() => void (grows || alter(id, { grows: true })), [id, grows]);
-  const look = useMemo(() => ({ bare: true, tall: tall === undefined ? undefined : Math.round(across(tall, pt)), named, asks }), [tall, pt, named, asks]);
+  const look = useMemo(
+    () => ({ tone, bare: true, tall: tall === undefined ? undefined : Math.round(across(tall, pt)), named, asks }),
+    [tone, tall, pt, named, asks],
+  );
   const said = [mark, titles === "none" ? "" : of.title].filter(Boolean).join(" ");
   const line = said && <p className={`text-center ${titles === "above" ? "mb-1.5" : "mt-1.5"}`}>{said}</p>;
   return (
@@ -293,7 +311,7 @@ function Piece({
     >
       {titles === "above" && line}
       <div inert className="pointer-events-none">
-        <Paper value={look}>{of.shot ? <Photo of={of.shot} tall={look.tall} asks={asks} /> : of.body}</Paper>
+        <Paper value={look}>{of.shot ? <Photo of={of.shot} tone={tone} tall={look.tall} asks={asks} /> : of.body}</Paper>
       </div>
       {titles !== "above" && line}
     </div>
@@ -302,7 +320,7 @@ function Piece({
 
 // A picture of the map. Its words stand where they hide neither a place that is named nor each other.
 // With a height of its own it is cut at two sides.
-function Photo({ of, tall, asks }: { of: Shot; tall?: number; asks: () => void }) {
+function Photo({ of, tone, tall, asks }: { of: Shot; tone: Tone; tall?: number; asks: () => void }) {
   const [box, w] = useWidth();
   useEffect(asks, [asks]);
   const h = tall ?? (w * of.high) / of.wide;
@@ -337,7 +355,7 @@ function Photo({ of, tall, asks }: { of: Shot; tall?: number; asks: () => void }
     <div ref={box}>
       {w > 0 && (
         <svg width={w} height={h} className="block" role="img" aria-label={t("Map")}>
-          <image href={of.url} width={w} height={h} preserveAspectRatio="xMidYMid slice" />
+          <image href={of.url[tone]} width={w} height={h} preserveAspectRatio="xMidYMid slice" />
           {words.map((q) => (
             <text
               key={q.text}
@@ -345,7 +363,7 @@ function Photo({ of, tall, asks }: { of: Shot; tall?: number; asks: () => void }
               y={q.y}
               className="fill-[var(--ink)] text-[11px] font-semibold"
               paintOrder="stroke"
-              stroke="#ffffff"
+              stroke="var(--panel)"
               strokeWidth="3"
               strokeLinejoin="round"
             >

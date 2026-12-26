@@ -6,7 +6,7 @@ import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useStat
 import { createPortal } from "react-dom";
 import { copyPicture, save } from "../files";
 import { add, composing, panels } from "../figures";
-import { say, use } from "../store";
+import { say, theme, use } from "../store";
 import { fixed, t } from "../words";
 import { Drop } from "./controls";
 import { About, Named, Paper, figure, useInk } from "./paper";
@@ -16,8 +16,8 @@ import { Swatch, dashes } from "./Swatch";
 // ---- scales
 
 // What an axis measures and in which unit. `say` writes the values in words of their own.
-// A count has whole numbers only.
-export type Axis = { label: string; unit?: string; log?: boolean; whole?: boolean; from?: number; to?: number; say?: (x: number) => string };
+// A count has whole numbers only. `on` has the places that were measured, where not every whole number was.
+export type Axis = { label: string; unit?: string; log?: boolean; whole?: boolean; on?: number[]; from?: number; to?: number; say?: (x: number) => string };
 
 // Every whole number, or every second, fifth, tenth one where there is no room for all.
 function wholes(lo: number, hi: number, most: number): number[] {
@@ -25,6 +25,9 @@ function wholes(lo: number, hi: number, most: number): number[] {
   const from = Math.max(s, Math.ceil(lo / s) * s);
   return Array.from({ length: Math.max(0, Math.floor((hi - from) / s) + 1) }, (_, i) => from + i * s);
 }
+
+// Of the places that were measured, those that have room for their numbers.
+const roomy = (on: number[], x: Scale) => on.reduce<number[]>((all, v) => (all.length && x(v) - x(all.at(-1)!) < 20 ? all : [...all, v]), []);
 
 const titled = (a: Axis) => (a.label && a.unit ? `${a.label} (${a.unit})` : a.label || a.unit || "");
 const united = (s: string, unit?: string) => (!unit ? s : unit === "°" ? `${s}°` : `${s} ${unit}`);
@@ -109,10 +112,11 @@ export type Out = "svg" | "png" | "copy";
 // Dots to the inch of a figure that is saved on its own: three times as sharp as a screen.
 const SHARP = 300;
 
-// The copy of a figure that becomes a file. The widths in it are measured after it has been laid out for the first
+// The copy of a figure that becomes a file, in the colors that the page has. The widths in it are measured after it has been laid out for the first
 // time, so it is read two pictures later.
 export function Print({ name, as = "svg", done, children }: { name: string; as?: Out; done: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
+  const tone = use(theme);
   useEffect(() => {
     // A browser lets a page write to the clipboard only right after the press: the picture is promised to it, and comes.
     let drawn: (svg: string) => void = () => {};
@@ -137,7 +141,7 @@ export function Print({ name, as = "svg", done, children }: { name: string; as?:
     return () => cancelAnimationFrame(id);
   }, []);
   return createPortal(
-    <div ref={box} data-theme="light" className="paper @container" aria-hidden="true">
+    <div ref={box} data-theme={tone} className="paper @container" aria-hidden="true">
       <Paper value={{}}>{children}</Paper>
     </div>,
     document.body,
@@ -264,6 +268,24 @@ export function Figure(p: Framed) {
 
 export const text = "fill-[var(--ink-3)] text-[11px] tabular-nums";
 
+// What lies under a curve is ruled and not painted over, so that the numbers behind it are seen through it.
+export function Ruled({ id, color }: { id: string; color: string }) {
+  return (
+    <pattern id={id} width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="1.5" height="4" fill={color} opacity="0.42" />
+    </pattern>
+  );
+}
+// A column: its body steps back a little behind its upper edge, which says the number.
+export function Column({ x, y, w, h, color, full }: { x: number; y: number; w: number; h: number; color: string; full?: boolean }) {
+  return (
+    <>
+      <rect x={x} y={y} width={w} height={h} fill={color} opacity={full ? 1 : 0.62} />
+      {!full && h > 3 && <rect x={x} y={y} width={w} height="1.5" fill={color} />}
+    </>
+  );
+}
+
 // The ticks of the axis at the left, and the room that their numbers take.
 export function upright(lo: number, hi: number, a: Axis, height: number, room = 46): { v: number[]; said: string[]; l: number } {
   const v = ticks(lo, hi, Math.max(2, Math.floor(height / 34)), a.log);
@@ -292,13 +314,20 @@ export function Axes({
   b: number;
   up: { v: number[]; said: string[] };
 }) {
-  const xs = ax.whole ? wholes(x.lo, x.hi, (w - l) / 24) : ticks(x.lo, x.hi, Math.max(2, ax.log ? (w - l) / 34 : Math.floor((w - l) / 64)), ax.log);
+  const xs = ax.on
+    ? roomy(ax.on, x)
+    : ax.whole
+      ? wholes(x.lo, x.hi, (w - l) / 24)
+      : ticks(x.lo, x.hi, Math.max(2, ax.log ? (w - l) / 44 : Math.floor((w - l) / 64)), ax.log);
   const said = said_(ax, xs);
   return (
     <>
+      {/* A row of points at each number, and one line: the ground, with a short rule over each number below it. */}
+      <path d={`M${l} ${h - b + 0.5}H${w - 1}`} className="stroke-[var(--line-2)]" />
+      <path d={xs.map((v) => `M${Math.round(x(v)) + 0.5} ${h - b + 1}v3`).join("")} className="stroke-[var(--line-2)]" />
       {up.v.map((v, i) => (
         <g key={v}>
-          <path d={`M${l} ${Math.round(y(v)) + 0.5}H${w - 1}`} className="stroke-[var(--line)]" />
+          {Math.abs(y(v) - h + b) > 1 && <path d={`M${l} ${Math.round(y(v)) + 0.5}H${w - 1}`} className="stroke-[var(--line-2)]" strokeDasharray="1 5" />}
           <text x={l - 6} y={y(v) + 4} textAnchor="end" className={text}>
             {powers(up.said[i]!)}
           </text>
@@ -390,6 +419,8 @@ function names(curves: Curve[], x: Scale, y: Scale, [l, top, right, low]: number
       ? c.p.map(([a, v], k) => [x(a) - 5, (c.band?.[k] ? y(c.band[k]![2]) : y(v)) - 5, x(a) + 5, (c.band?.[k] ? y(c.band[k]![1]) : y(v)) + 5])
       : [],
   );
+  // A stem has nothing written over it from its head to the ground.
+  for (const c of curves) if (c.form === "stems") taken.push(...c.p.map(([a, v]) => [x(a), y(v), x(a), low!]));
   const out: Name[] = [];
   for (const [k, c] of curves.entries()) {
     const wide = long(c.name);
@@ -528,6 +559,10 @@ export function Curves({
       )
       .join("");
   };
+  // How far steps go on after the last of them.
+  const end = (c: Curve) => x(Math.min(xs[1], Math.max(c.p[c.p.length - 1]![0], ax.to ?? xs[1])));
+  // A curve that is alone in its chart has what lies under it ruled.
+  const ruled = (c: Curve) => c.p.length > 1 && !c.form && !c.dash && (c.fill || (curves.length === 1 && !c.band && c.p.every((q) => Number.isFinite(q[1]))));
   const move = (e: PointerEvent<SVGSVGElement>) => {
     const v = snap(Math.min(xs[1], Math.max(xs[0], x.back(e.clientX - e.currentTarget.getBoundingClientRect().left))));
     setOver(v);
@@ -643,10 +678,15 @@ export function Curves({
                     opacity="0.12"
                   />
                 )}
-                {c.fill && c.p.length > 1 && <path d={`${path(c)}V${y(Math.max(ys[0], 0))}H${x(c.p[0]![0])}Z`} fill={c.color} opacity="0.12" />}
+                {ruled(c) && (
+                  <>
+                    <Ruled id={`${clip}-${i}`} color={c.color} />
+                    <path d={`${path(c)}${c.step ? `H${end(c)}` : ""}V${ground}H${x(c.p[0]![0])}Z`} fill={`url(#${clip}-${i})`} />
+                  </>
+                )}
                 {!c.form && (
                   <path
-                    d={`${path(c)}${c.step && c.p.length ? `H${x(Math.min(xs[1], Math.max(c.p[c.p.length - 1]![0], ax.to ?? xs[1])))}` : ""}`}
+                    d={`${path(c)}${c.step && c.p.length ? `H${end(c)}` : ""}`}
                     fill="none"
                     stroke={c.color}
                     strokeWidth={c.width ?? wide(c, i)}
@@ -667,9 +707,9 @@ export function Curves({
                           <path d={`M${px} ${y(q[1])}V${y(q[2])}M${px - 3} ${y(q[1])}h6M${px - 3} ${y(q[2])}h6`} fill="none" stroke={color} strokeWidth="1.5" />
                         )}
                         {c.form === "columns" && (
-                          <rect x={px - wide / 2} y={Math.min(py, ground - 1.5)} width={wide} height={Math.max(1.5, ground - py)} fill={color} />
+                          <Column x={px - wide / 2} y={Math.min(py, ground - 1.5)} w={wide} h={Math.max(1.5, ground - py)} color={color} full={c.hot === a} />
                         )}
-                        {c.form === "stems" && <path d={`M${px} ${ground}V${py}`} stroke={color} strokeWidth="1.5" />}
+                        {c.form === "stems" && <path d={`M${px} ${ground}V${py}`} stroke={color} strokeWidth="1.5" opacity={c.hot === a ? 1 : 0.55} />}
                         {c.form !== "columns" && (
                           <circle
                             cx={px}
@@ -871,7 +911,8 @@ export function Scatter({
           {clouds.map((c) => (
             <g key={c.key} fill={c.color} style={{ opacity: on && on !== c.key ? 0.15 : 1 }} className="transition-opacity">
               {c.p.map((q, i) => (
-                <circle key={i} cx={x(q.x)} cy={y(q.y)} r="2.6" opacity={c.mid ? 0.42 : 0.7} />
+                // A point that is alone in its color is the one that the chart is about.
+                <circle key={i} cx={x(q.x)} cy={y(q.y)} r={c.p.length > 1 ? 2.8 : 4.5} opacity={c.p.length === 1 ? 1 : c.mid ? 0.42 : 0.8} />
               ))}
             </g>
           ))}
@@ -974,9 +1015,7 @@ export function Histogram({
             return (
               <g key={i} onPointerEnter={() => setOver(i)}>
                 <rect x={p - 1} y={top} width={Math.max(1, q - p + 2)} height={height - b - top} fill="transparent" />
-                {n > 0 && (
-                  <rect x={(p + q - wide) / 2} y={y(n)} width={wide} height={y(0) - y(n)} fill={color} opacity={over === null || over === i ? 1 : 0.55} />
-                )}
+                {n > 0 && <Column x={(p + q - wide) / 2} y={y(n)} w={wide} h={y(0) - y(n)} color={color} full={over === i} />}
               </g>
             );
           })}

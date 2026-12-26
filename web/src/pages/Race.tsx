@@ -213,7 +213,7 @@ function Costs({ of, x, span, height }: { of: Racer[]; x: number; span: [number,
       {none ? (
         <p className="grid flex-1 place-items-center text-ink-3">{t("No path")}</p>
       ) : (
-        <div className="pointer-events-auto px-2 pt-1">{height > 80 && chart(height - 4)}</div>
+        <div className="pointer-events-auto px-2 pt-1">{height > 80 && chart(height - 10)}</div>
       )}
       {/* On the page the boxes tell the planners apart; the file has a key. */}
       {out && (

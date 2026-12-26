@@ -160,6 +160,7 @@ function Setup({ what }: { what: What }) {
     <NumberField
       label={t("Contact")}
       value={c.contact}
+      free
       onChange={(x) => set({ contact: x })}
       min={1}
       max={200}
@@ -213,16 +214,18 @@ function Setup({ what }: { what: What }) {
         <NumberField
           label={t("Known from")}
           value={c.from}
+          free
           onChange={(x) => set({ from: x })}
           min={0}
           unit={moving ? "s" : undefined}
           step={0.5}
           tip={t("The moment at which the change begins and the vehicle learns of it.")}
         />
-        <NumberField label={t("Change of velocity")} value={c.speed} onChange={(x) => set({ speed: x })} min={0} unit={per(m)} step={0.1} />
+        <NumberField label={t("Change of velocity")} value={c.speed} free onChange={(x) => set({ speed: x })} min={0} unit={per(m)} step={0.1} />
         <NumberField
           label={t("Direction")}
           value={c.turn}
+          free
           onChange={(x) => set({ turn: x })}
           min={-360}
           max={360}
@@ -234,6 +237,7 @@ function Setup({ what }: { what: What }) {
           <NumberField
             label={t("Upward")}
             value={c.up}
+            free
             onChange={(x) => set({ up: x })}
             unit={per(m)}
             step={0.1}
@@ -469,7 +473,7 @@ function Contacts({ r, m }: { r: Answers["contacts"]; m: Map }) {
       {
         key: "v",
         name: t("speed"),
-        color: "var(--p1)",
+        color: "var(--data)",
         step: true,
         p: p.slice(1).map((e, i): [number, number] => [p[i]![3], Math.hypot(...[0, 1, 2].map((k) => e[k]! - p[i]![k]!)) / (e[3] - p[i]![3])]),
       },
@@ -573,7 +577,7 @@ const rules = [
   { key: "first", name: "First path", color: "var(--ink-3)" },
   { key: "shortcut", name: "Random shortcuts", color: "var(--p2)" },
   { key: "contracted", name: "Contraction", color: "var(--p3)" },
-  { key: "tight", name: "Contact rewiring", color: "var(--p1)" },
+  { key: "tight", name: "Contact rewiring", color: "var(--data)" },
 ] as const;
 // Below this a loss is none: the chart has no place for zero.
 const NONE = 0.01;
@@ -643,7 +647,7 @@ function Proof({ r, m }: { r: Answers["search"]; m: Map }) {
   const s = r.sets[on]!;
   const over = (v: number[]) => v.map((n, i): [number, number] => [i + 1, n]).filter((p) => p[1] > 0);
   const curves: Curve[] = [
-    { key: "ruled", name: t("open"), color: "var(--p1)", p: over(s.ruled.open), form: "columns", hot: s.contacts },
+    { key: "ruled", name: t("open"), color: "var(--data)", p: over(s.ruled.open), form: "columns", hot: s.contacts },
     ...(s.bare ? [{ key: "bare", name: t("open without the rule"), color: "var(--p2)", p: over(s.bare.open), dots: true }] : []),
     { key: "all", name: t("that fit into the time"), color: "var(--ink-3)", p: over(s.fitting), dash: true },
   ];
@@ -700,7 +704,7 @@ function Action({ r, m }: { r: Answers["action"]; m: Map }) {
           <Curves
             name={title_}
             height={240}
-            curves={[{ key: "c", name: t("more cost"), color: "var(--p1)", p: r.t.map((x, i): [number, number] => [x, r.more[i]![0]!]) }]}
+            curves={[{ key: "c", name: t("more cost"), color: "var(--data)", p: r.t.map((x, i): [number, number] => [x, r.more[i]![0]!]) }]}
             ax={time}
             ay={{ label: t("more cost") }}
           />
@@ -739,7 +743,7 @@ function Change({ r }: { r: Answers["change"] }) {
   const spots = (k: "moved" | "bound") => r.contacts.map((c, i): [number, number] => [i + 1, Math.max(c[k], 1e-6)]);
   const curves: Curve[] = [
     { key: "bound", name: t("at most"), color: "var(--ink-3)", p: spots("bound"), dash: true },
-    { key: "moved", name: t("moved"), color: "var(--p1)", p: spots("moved"), form: "stems", hot: r.contact },
+    { key: "moved", name: t("moved"), color: "var(--data)", p: spots("moved"), form: "stems", hot: r.contact },
   ];
   const n = r.contacts.length;
   const whole = { label: t("number of the contact"), from: 0.4, to: n + 0.6, whole: true };
@@ -761,7 +765,7 @@ function Change({ r }: { r: Answers["change"] }) {
           title={t("How far each contact moves")}
           note={t("It falls off to both sides of the contact whose obstacle has changed.")}
           keys={[
-            { key: "moved", name: t("moved"), color: "var(--p1)", box: true },
+            { key: "moved", name: t("moved"), color: "var(--data)", box: true },
             { key: "hot", name: t("the changed obstacle"), color: "var(--gold)", box: true },
             { key: "bound", name: t("at most"), color: "var(--ink-3)", dash: true },
           ]}
@@ -794,13 +798,13 @@ function Change({ r }: { r: Answers["change"] }) {
               {
                 key: "s",
                 name: t("share of the gain"),
-                color: "var(--p1)",
+                color: "var(--data)",
                 form: "columns",
                 hot: part,
                 p: r.intervals.map((q): [number, number] => [q.contacts, q.share]),
               },
             ]}
-            ax={{ ...whole, label: t("contacts rewired") }}
+            ax={{ ...whole, label: t("contacts rewired"), on: r.intervals.map((q) => q.contacts) }}
             ay={{ label: t("share of the gain"), unit: "%", from: 0, to: 105 }}
             lines={[{ y: 100, label: "" }]}
           />
@@ -831,7 +835,7 @@ function Samples({ r, m }: { r: Answers["samples"]; m: Map }) {
     {
       key: "mid",
       name: t("median"),
-      color: "var(--p1)",
+      color: "var(--data)",
       form: "dots",
       p: rows.map((q): [number, number] => [q.samples, q.middle]),
       band: rows.map((q): [number, number, number] => [q.samples, q.low, q.high]),
@@ -872,7 +876,7 @@ function Steps({ r }: { r: Answers["steps"] }) {
   const free = rows.filter((q) => q.free).length;
   const curves: Curve[] = [
     { key: "bound", name: t("at most"), color: "var(--ink-3)", p: r.rows.map((q): [number, number] => [q.steps, q.bound]), dash: true },
-    { key: "loss", name: t("loss"), color: "var(--p1)", form: "dots", p: rows.map((q): [number, number] => [q.steps, q.loss]) },
+    { key: "loss", name: t("loss"), color: "var(--data)", form: "dots", p: rows.map((q): [number, number] => [q.steps, q.loss]) },
   ];
   return (
     <>
@@ -934,7 +938,7 @@ function Candidates({ r, m }: { r: Answers["candidates"]; m: Map }) {
               {
                 key: "all",
                 name: t("candidates"),
-                color: "var(--p1)",
+                color: "var(--data)",
                 p: r.rows.flatMap((q, i) => (i === r.network ? [] : [{ x: q.expected, y: q.came ?? NaN, say: say(i), pick: () => show(i) }])),
               },
               {

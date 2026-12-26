@@ -506,13 +506,23 @@ fn nobody_plans_for_a_client_that_has_gone() {
     let b = long_run().to_string();
     let mut c = s.open();
     c.write_all((s.head("POST /api", &format!("Content-Length: {}\r\n", b.len())) + &b).as_bytes()).unwrap();
-    std::thread::sleep(Duration::from_millis(700));
-    assert!(worked(s.0.id()) > 0.3, "the run did not begin");
+    // The other tests share the processors, so how long it takes is no matter, only that it comes.
+    let t = Instant::now();
+    while worked(s.0.id()) < 0.3 {
+        assert!(t.elapsed().as_secs() < 30, "the run did not begin");
+        std::thread::sleep(Duration::from_millis(50));
+    }
     drop(c);
-    std::thread::sleep(Duration::from_millis(1000));
-    let then = worked(s.0.id());
-    std::thread::sleep(Duration::from_millis(1000));
-    assert!(worked(s.0.id()) - then < 0.1, "it goes on for nobody");
+    // It has stopped when a whole second passes with next to no work.
+    let t = Instant::now();
+    loop {
+        let then = worked(s.0.id());
+        std::thread::sleep(Duration::from_millis(1000));
+        if worked(s.0.id()) - then < 0.1 {
+            break;
+        }
+        assert!(t.elapsed().as_secs() < 20, "it goes on for nobody");
+    }
 }
 
 #[test]

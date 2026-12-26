@@ -3,10 +3,11 @@
 import { createContext, useContext } from "react";
 import { theme, use } from "../store";
 
-// There for the copy of a figure that is written into a file: always light, and without what answers the pointer. On a
-// sheet with several figures the title stands outside of the chart, its height is chosen, and the names may stand at the
-// curves in place of a key.
+// There for the copy of a figure that is written into a file: without what answers the pointer, and on a sheet perhaps in
+// other colors than the page. On a sheet with several figures the title stands outside of the chart, its height is chosen,
+// and the names may stand at the curves in place of a key.
 export type Print = {
+  tone?: "dark" | "light";
   bare?: boolean;
   tall?: number;
   // A chart whose height can be chosen says so.
@@ -46,7 +47,8 @@ const bright = (c: number[]) =>
 const inks = new Map<string, string>();
 // Black or white, whichever is read more easily on a color. The color may be a variable of the page or a mix of two.
 export function useInk(): (css: string) => string {
-  const look = useContext(Paper) ? "light" : use(theme);
+  const [own, seen] = [useContext(Paper)?.tone, use(theme)];
+  const look = own ?? seen;
   return (css) => {
     const name = `${look} ${css}`;
     const had = inks.get(name);
@@ -199,7 +201,13 @@ export function figure(root: HTMLElement, { mm, pad = 12, letters = "sans" }: Si
       if (c instanceof Text) words(c, g, left, top, font);
       else if (c instanceof Element) walk(c, g);
   };
-  // The ground of the figure itself stays open: paper is white already.
+  // The ground of the figure stays open where it is white, as paper is. A dark one is painted, and its color is written at
+  // the head as well, for the rounded edge of a picture and of a page.
+  const ground = rgba(getComputedStyle(root).getPropertyValue("--panel"));
+  if (ground[0] < 250) {
+    out.setAttribute("data-ground", hex(ground));
+    out.append(node("rect", { x: String(-pad), y: String(-pad), width: String(w), height: String(h), fill: hex(ground) }));
+  }
   for (const c of root.children) walk(c, out);
   return `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(out)}\n`;
 }

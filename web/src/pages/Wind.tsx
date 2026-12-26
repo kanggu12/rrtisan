@@ -244,7 +244,7 @@ export function WindReport() {
   const near = useMemo(() => middle(measures[0]!), [g, list]);
   const off = useMemo(() => middle(measures[1]!), [g, list]);
   const energy = useMemo(() => (flat ? [] : middle(measures[3]!)), [g, list]);
-  const axis = { label: t("wind"), unit: flat ? "/s" : "m/s", from: 0, to: g.speeds.at(-1)! };
+  const axis = { label: t("wind"), unit: flat ? "/s" : "m/s", from: 0, to: g.speeds.at(-1)!, on: g.speeds };
   const file = `${g.of.name || "flights"}, ${t("Wind").toLowerCase()}`;
   const shut = () => (dropGale(), clock.set(0));
   return (

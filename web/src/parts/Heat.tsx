@@ -1,7 +1,7 @@
 // Two charts of whole fields of numbers: a landscape over two axes with its level lines, and a table of small cells.
 import { useContext, useId, useMemo, useState, type PointerEvent } from "react";
 import { most, reading, rings } from "../stats";
-import { Axes, Said, scale, upright, useTall, useWidth, type Axis } from "./Chart";
+import { Axes, longOf, Said, scale, upright, useTall, useWidth, type Axis } from "./Chart";
 import { Paper } from "./paper";
 
 export type Spot = { x: number; y: number; name: string; goal?: boolean };
@@ -18,7 +18,7 @@ export function Land({
   spots = [],
   height: low = 260,
   name,
-  color = "var(--p1)",
+  color = "var(--data)",
 }: {
   x: number[];
   y: number[];
@@ -82,7 +82,7 @@ export function Land({
           <Axes x={x} y={y} ax={ax} ay={ay} w={w} h={height} l={l} b={b} up={up} />
           <g clipPath={`url(#${clip})`}>
             {lands.map((r, k) => (
-              <path key={k} d={d(r)} fill={color} fillOpacity={paper ? 0.1 : 0.115} fillRule="evenodd" stroke={color} strokeOpacity="0.75" strokeWidth="1" />
+              <path key={k} d={d(r)} fill={color} fillOpacity={paper ? 0.1 : 0.115} fillRule="evenodd" stroke={color} strokeOpacity="0.55" strokeWidth="1" />
             ))}
           </g>
           {spots.length > 1 && (
@@ -95,20 +95,17 @@ export function Land({
             />
           )}
           {spots.map((p) => {
-            const right = x(p.x) > w - 9 - p.name.length * 6.4;
+            // Its name stands at its right, or at its left, or on the side that is away from the other one where neither has room.
+            const [px, py, long] = [x(p.x), y(p.y), longOf(p.name)];
+            const side = px + 9 + long < w - 3 ? 1 : px - 9 - long > l + 3 ? -1 : 0;
+            const up = spots.every((q) => q === p || p.y >= q.y) && py - 24 > top;
+            const at = side
+              ? { x: px + 9 * side, y: py + 4, textAnchor: side > 0 ? ("start" as const) : ("end" as const) }
+              : { x: Math.max(l + 4 + long / 2, Math.min(w - 5 - long / 2, px)), y: up ? py - 10 : py + 19, textAnchor: "middle" as const };
             return (
               <g key={p.name}>
-                <circle cx={x(p.x)} cy={y(p.y)} r="4.5" fill={p.goal ? "var(--gold)" : "var(--panel)"} stroke="var(--gold)" strokeWidth="2" />
-                <text
-                  x={x(p.x) + (right ? -9 : 9)}
-                  y={y(p.y) + 4}
-                  textAnchor={right ? "end" : "start"}
-                  className="fill-[var(--ink)] text-[11px]"
-                  paintOrder="stroke"
-                  stroke="var(--panel)"
-                  strokeWidth="3"
-                  strokeLinejoin="round"
-                >
+                <circle cx={px} cy={py} r="4.5" fill={p.goal ? "var(--gold)" : "var(--panel)"} stroke="var(--gold)" strokeWidth="2" />
+                <text {...at} className="fill-[var(--ink)] text-[11px]" paintOrder="stroke" stroke="var(--panel)" strokeWidth="3" strokeLinejoin="round">
                   {p.name}
                 </text>
               </g>
@@ -133,12 +130,12 @@ export function Land({
   );
 }
 
-// Small cells in rows and columns, each filled from below as far as its share says. Signs have two colors.
+// Small cells in rows and columns, the fuller in color the larger the share. Signs have two colors.
 export function Cells({ rows, columns, z, name }: { rows: string[]; columns: string[]; z: number[][]; name: string }) {
   const [box, w] = useWidth();
   const [over, setOver] = useState<[number, number] | null>(null);
   // As wide as the longest name is drawn: a letter of Korean takes twice the room of others.
-  const l = Math.ceil(most(rows.map((r) => [...r].reduce((n, c) => n + (c > "\u1100" ? 10.6 : c === " " ? 3.4 : 6), 0)))) + 10;
+  const l = Math.ceil(most(rows.map(longOf))) + 10;
   const [high, wide] = [22, Math.max(4, (w - l) / Math.max(1, columns.length))];
   const all = z.flat().map(Math.abs);
   const top = Math.max(1, most(all.length ? all : [1]));
@@ -153,17 +150,16 @@ export function Cells({ rows, columns, z, name }: { rows: string[]; columns: str
               </text>
               {columns.map((_, j) => {
                 const v = z[j]![i]!;
-                const h = Math.min(1, Math.abs(v) / top) * (high - 4);
+                const share = Math.min(1, Math.abs(v) / top) * 100;
                 return (
                   <g key={j} onPointerEnter={() => setOver([j, i])}>
                     <rect x={l + j * wide} y={i * high} width={wide} height={high} fill="transparent" />
-                    <rect x={l + j * wide + 1} y={i * high + 2} width={Math.max(1, wide - 2)} height={high - 4} fill="var(--track)" fillOpacity="0.4" />
                     <rect
                       x={l + j * wide + 1}
-                      y={i * high + high - 2 - h}
+                      y={i * high + 1}
                       width={Math.max(1, wide - 2)}
-                      height={h}
-                      fill={v < 0 ? "var(--p2)" : "var(--p1)"}
+                      height={high - 2}
+                      fill={`color-mix(in oklab, ${v < 0 ? "var(--p2)" : "var(--data-hi)"} ${share.toFixed(1)}%, var(--data-lo))`}
                       opacity={!over || (over[0] === j && over[1] === i) ? 1 : 0.6}
                     />
                   </g>

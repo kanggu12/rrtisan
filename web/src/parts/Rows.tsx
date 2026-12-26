@@ -330,9 +330,8 @@ function Field({ rows, on: lit }: { rows: Side[]; on: string | null }) {
             </span>
             {rows.map((b) => {
               const v = a === b ? null : duel(a.seen, b.seen, { a: a.once, b: b.once });
-              // From gray in the middle to full at the ends.
-              const k = v === null ? 0 : Math.abs(v - 0.5) * 2;
-              const ground = `color-mix(in oklab, ${v !== null && v > 0.5 ? "var(--p1)" : "var(--bad-dot)"} ${(k * 78).toFixed(0)}%, var(--track))`;
+              // The more seeds, the fuller.
+              const ground = `color-mix(in oklab, var(--data-hi) ${((v ?? 0) * 100).toFixed(0)}%, var(--data-lo))`;
               return (
                 <span
                   key={b.key}

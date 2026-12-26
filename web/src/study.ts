@@ -113,7 +113,7 @@ export const labs = kept<{
   count: number;
 }>(
   "studies",
-  { mine: false, samples: 60000, seed: 1, runs: 200, tries: 4000, bare: false, most: 200_000, points: 100_000, repeats: 100, finest: 1000, count: 12 },
+  { mine: false, samples: 60000, seed: 1, runs: 200, tries: 4000, bare: false, most: 200_000, points: 100_000, repeats: 100, finest: 1000, count: 8 },
   { numbers: ["margin", "contact", "speed", "turn", "up", "from"] },
 );
 // These are about the times of the contacts, so something has to move.
