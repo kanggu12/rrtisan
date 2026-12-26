@@ -49,6 +49,10 @@ is(
 );
 await bar.press("End");
 await p.waitForTimeout(300);
+const [clock, edge] = await p
+  .locator("[data-chart]")
+  .evaluate((c) => [c.querySelector("[data-live] path").getBoundingClientRect().x, c.getBoundingClientRect().right]);
+is("what falls at the very end is not at the edge of the chart", edge - clock > 6, edge - clock);
 l = await lanes();
 is("everybody is done at the end", (await p.locator("section.lane[data-over=true]").count()) === n, l);
 is("the exact planner is the best at the end", l.find((x) => x.startsWith("Visibility Graph"))?.includes("best"), l);
@@ -86,6 +90,12 @@ is(
 await p.getByRole("radio", { name: "Compare" }).click();
 await p.waitForTimeout(400);
 is("the race is still there", (await lanes()).length === n);
+// With two samples nobody arrives, and there is nothing to draw.
+await p.getByLabel("Samples", { exact: true }).fill("2");
+for (const one of ["Visibility Graph", "A*", "Theta*", "Taut-RRT*"]) await p.getByRole("checkbox", { name: one, exact: true }).click();
+await p.getByRole("button", { name: "Race", exact: true }).click();
+await p.getByRole("region", { name: "Cost over the race" }).getByText("No path", { exact: true }).waitFor();
+is("a race without a path has no chart", (await p.locator("[data-chart]").count()) === 0);
 await p.getByRole("radio", { name: "Statistics" }).click();
 await p.waitForTimeout(400);
 is(

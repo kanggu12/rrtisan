@@ -184,24 +184,31 @@ function Costs({ of, x, span, height }: { of: Racer[]; x: number; span: [number,
   );
   const title = t("Cost over the race");
   const [out, setOut] = useState(false);
+  const none = curves.every((c) => !c.p.length);
+  // What falls at the very end lies beside the line of the clock and not under it.
+  const past = span[1] * (span[1] / span[0]) ** 0.04;
   const chart = (h: number) => (
     <Curves
       name={title}
       height={h}
       curves={curves}
-      ax={{ ...(by === "ms" ? { label: t("planning time"), unit: "ms" } : { label: t("samples") }), log: true, from: span[0], to: span[1] }}
+      ax={{ ...(by === "ms" ? { label: t("planning time"), unit: "ms" } : { label: t("samples") }), log: true, from: span[0], to: past }}
       ay={changing(m) ? { label: t("action") } : { label: t("length"), unit: meters(m) }}
       at={Math.max(span[0], x)}
-      onPick={(v) => lap.set(placed(span, v))}
+      onPick={(v) => lap.set(Math.min(1, placed(span, v)))}
     />
   );
   return (
     <section className="lane !overflow-visible" aria-label={title}>
       <div className="bar pointer-events-auto flex flex-none items-center border-b border-line pr-1 pl-3" style={{ height: HEAD }}>
         <h3 className="min-w-0 flex-1 truncate font-semibold">{title}</h3>
-        <SaveFigure onClick={() => setOut(true)} />
+        {!none && <SaveFigure onClick={() => setOut(true)} />}
       </div>
-      <div className="pointer-events-auto px-2 pt-1">{height > 80 && chart(height - 4)}</div>
+      {none ? (
+        <p className="grid flex-1 place-items-center text-ink-3">{t("No path")}</p>
+      ) : (
+        <div className="pointer-events-auto px-2 pt-1">{height > 80 && chart(height - 4)}</div>
+      )}
       {/* On the page the boxes tell the planners apart; the file has a key. */}
       {out && (
         <Print name={m.name ? `${m.name}, ${title}` : title} done={() => setOut(false)}>

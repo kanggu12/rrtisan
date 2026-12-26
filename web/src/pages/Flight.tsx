@@ -3,7 +3,7 @@ import { Play, Square, X } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Map } from "../engine/types";
 import { save } from "../files";
-import { Curves, Figure, type Curve } from "../parts/Chart";
+import { Curves, Figure, useTall, type Curve } from "../parts/Chart";
 import { Columns, reveal } from "../parts/Columns";
 import { NumberField, Select, Tick } from "../parts/controls";
 import { About } from "../parts/paper";
@@ -318,6 +318,7 @@ function Report() {
               >
                 <Curves
                   name={t("Cost of the whole way, flight {0}", one!.seed)}
+                  grow
                   height={190}
                   curves={plans}
                   ax={axis}
@@ -338,6 +339,7 @@ function Report() {
             >
               <Curves
                 name={t("Planning time")}
+                grow
                 height={190}
                 curves={times}
                 ax={axis}
@@ -439,7 +441,8 @@ function Bars({ of, end, at }: { of: Sortie; end: number; at: number }) {
   }, []);
   const steps = of.flown.steps.slice(1);
   const most = Math.max(1, ...steps.map((s) => s.corners));
-  const [l, h, b, top] = [46, 190, 32, 16];
+  const h = useTall(190);
+  const [l, b, top] = [46, 32, 16];
   const x = (v: number) => l + (v / end) * (w - l - 1);
   const y = (v: number) => h - b - (v / most) * (h - b - top);
   const each = Math.max(2, Math.min(26, ((w - l) / Math.max(1, of.flown.steps.length)) * 0.7));

@@ -234,6 +234,22 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await end();
 }
 
+// ---- replanning, where two ways of it cost the same
+{
+  const { p, go, end } = await visit({ drills: JSON.stringify({ list: ["taut-rrt-star", "taut-rrt-star:again"], seeds: 2 }) });
+  await go("Flight");
+  await p.getByRole("button", { name: "Fly", exact: true }).click();
+  const chart = p.getByRole("img", { name: /^Cost of the whole way/ });
+  await p.waitForFunction(() => document.querySelectorAll('[aria-label^="Cost of the whole way"] path[stroke^="var(--p"]').length === 2);
+  const wide = await chart.evaluate((c) => [...c.querySelectorAll('path[stroke^="var(--p"]')].map((x) => +x.getAttribute("stroke-width")));
+  is("a curve under another one is seen at both sides of it", wide[0] > wide[1], wide);
+  const low = (await chart.boundingBox()).height;
+  await p.setViewportSize({ width: 3840, height: 2160 });
+  await p.waitForTimeout(300);
+  is("a tall window has taller charts", (await chart.boundingBox()).height > 1.7 * low, (await chart.boundingBox()).height);
+  await end();
+}
+
 // ---- keys, and messages
 {
   const { p, go, end } = await visit();

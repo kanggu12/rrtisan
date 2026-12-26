@@ -364,6 +364,7 @@ function Report({ rows }: { rows: Table[] }) {
               >
                 <Curves
                   name={t("Cost over the search")}
+                  grow
                   height={Math.max(190, 230 - 20 * Math.ceil((keys.length + 1) / 3))}
                   curves={curves}
                   ax={axis}
@@ -381,7 +382,15 @@ function Report({ rows }: { rows: Table[] }) {
               onKey={setOn}
               tools={better ? undefined : over}
             >
-              <Curves name={t("Share of runs with a path")} height={190} curves={share} ax={axis} ay={{ label: "", unit: "%", from: 0, to: 104 }} on={on} />
+              <Curves
+                name={t("Share of runs with a path")}
+                grow
+                height={190}
+                curves={share}
+                ax={axis}
+                ay={{ label: "", unit: "%", from: 0, to: 104 }}
+                on={on}
+              />
             </Figure>
             {some.length > 1 && (
               // Many columns need the whole width.
