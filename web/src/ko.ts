@@ -138,6 +138,12 @@ export const ko: Record<string, string> = {
   Stop: "중지",
   "Stop ({0} %)": "중지 ({0} %)",
   "Stop ({0} %, best {1})": "중지 ({0} %, 최선 {1})",
+  "Stop (proving, best {0})": "중지 (증명 중, 최선 {0})",
+  Proof: "증명",
+  "The proof gave up after {0} cases: one was too close to call, or too many were open.":
+    "경우 {0}개를 확인한 뒤 증명을 포기했습니다. 차이가 너무 작아 가릴 수 없는 경우가 있거나, 남은 경우가 너무 많았습니다.",
+  "The proof was not finished after {0} cases.": "경우 {0}개를 확인했고, 증명은 끝나지 않았습니다.",
+  "The proof was not finished.": "증명이 끝나지 않았습니다.",
   "Stop ({0} of {1})": "중지 ({0}/{1})",
   "This part of the page could not be drawn.": "화면의 이 부분을 그리지 못했습니다.",
   "Try again": "다시 그리기",

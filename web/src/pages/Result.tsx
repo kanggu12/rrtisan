@@ -10,7 +10,7 @@ import { Strip } from "../parts/Strip";
 import { far, fixed, int, meters, ms, num, per, t, told } from "../words";
 import { copyText, save } from "../files";
 import { side } from "../view/shape";
-import { Row, allOf, csv, extremes, madeWith, report } from "./shared";
+import { Row, allOf, csv, extremes, madeWith, report, unproven } from "./shared";
 
 // A large number as an instrument shows it: what comes after the point is smaller.
 function Figure({ x }: { x: string }) {
@@ -195,6 +195,8 @@ function RunHead({ d }: { d: Done }) {
             : told(r.note.startsWith("the grid would") ? r.note : r.verdict.fault)}
         </p>
       )}
+      {/* Under the words of the check, which are the same as without a proof. */}
+      {unproven(r) && <p className="mt-0.5 pl-5 text-xs text-ink-3">{unproven(r)}</p>}
     </>
   );
 }

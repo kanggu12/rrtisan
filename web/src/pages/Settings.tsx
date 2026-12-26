@@ -330,9 +330,12 @@ export function Settings() {
                   ? t("Stop ({0} of {1})", w.done, w.of)
                   : !long
                     ? t("Stop")
-                    : Number.isFinite(w.best)
-                      ? t("Stop ({0} %, best {1})", percent, num(w.best, 5))
-                      : t("Stop ({0} %)", percent)}
+                    : !Number.isFinite(w.best)
+                      ? t("Stop ({0} %)", percent)
+                      : // All samples are used up, and what takes so long now is the proof.
+                        percent >= 100 && has("prove") && s.prove
+                        ? t("Stop (proving, best {0})", num(w.best, 5))
+                        : t("Stop ({0} %, best {1})", percent, num(w.best, 5))}
               </span>
             </button>
           ) : (

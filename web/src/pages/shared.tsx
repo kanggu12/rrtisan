@@ -165,6 +165,14 @@ export function madeWith(r: Run, uses: string[], m: Map): [string, string][] {
   return all;
 }
 
+// What became of a proof that was asked for and has no result; empty if it has one, or if none was asked for.
+export function unproven(r: Run): string {
+  const [, how, n] = /the proof (gave up|was not finished)(?: after (\d+) problems)?/.exec(r.note) ?? [];
+  if (!how) return "";
+  if (how === "gave up") return t("The proof gave up after {0} cases: one was too close to call, or too many were open.", int(+n!));
+  return n ? t("The proof was not finished after {0} cases.", int(+n)) : t("The proof was not finished.");
+}
+
 // Several runs, and how many of them have found a path if not all did: the costs are those of these alone.
 export function allOf(runs: Run[]): string {
   const n = runs.filter((r) => r.cost !== null).length;
@@ -208,6 +216,7 @@ export function report(r: Run, name: string, m: Map, uses: string[], group: Run[
     ...(r.verdict.action !== null ? [[t("Length"), num(r.verdict.length, 9)] as [string, string]] : []),
     ...(r.verdict.clearance !== null ? [[t("Clearance"), num(Math.max(0, r.verdict.clearance), 5)] as [string, string]] : []),
     ...(r.verdict.fault || r.cost !== null ? [[t("Collision check"), r.verdict.ok ? t("passed") : fault(r.verdict.fault)] as [string, string]] : []),
+    ...(unproven(r) ? [[t("Proof"), unproven(r)] as [string, string]] : []),
     ...(found || c.plan_ms > 0 ? [[t("Planning time"), ms(c.plan_ms + c.post_ms)] as [string, string]] : []),
     ...(c.first_ms !== null ? [[t("First path after"), ms(c.first_ms)] as [string, string]] : []),
     ...(found

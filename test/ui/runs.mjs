@@ -118,6 +118,18 @@ await p.getByRole("button", { name: "Remove the result" }).click();
 await p.waitForTimeout(700);
 is("a result that is removed stays away", (await p.getByRole("button", { name: "Remove the result" }).count()) === 0);
 
+// All samples are used up long before the proof has looked at every way through the rooms.
+await page("Plan");
+await field("Samples").fill("2000");
+await p.getByRole("button", { name: "Maps" }).click();
+await p.getByRole("button", { name: "Rooms 3D", exact: true }).click();
+await p.waitForFunction(() => window.stage.map.name === "Rooms 3D" && window.stage.path.visible);
+await p.getByRole("switch", { name: "Prove that no path is better" }).click();
+await p.getByRole("button", { name: "Plan", exact: true }).click();
+await p.getByRole("button", { name: /^Stop \(proving, best \d/ }).click();
+await result.getByText(/^The proof was not finished/).waitFor();
+is("a proof that takes long is called one, and the result says that it has not come to its end", true);
+
 await browser.close();
 console.log(bad ? `${bad} failed` : "all good");
 process.exit(bad ? 1 : 0);
