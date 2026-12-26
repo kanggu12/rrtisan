@@ -7,17 +7,17 @@ heading gets the date when the release is tagged.
 ## [Unreleased]
 
 The planner that is new here has a name with RRT in it, Taut-RRT\*, and a graph beside its restarts, so that it wins on
-every example. A new page takes it apart in eight experiments, every search can be gone through one step at a time, and a
-review of the whole program has brought many repairs.
+every example. A new page takes it apart in eight experiments, every search can be gone through one step at a time, and
+a review of the whole program has brought many repairs.
 
 ### Added
 
 **Studies and steps**
 
-- The page **Study**, `rrtisan study` and the operation `study`: [eight experiments](docs/studies.md) for any map. They show
-  the law at every contact of a tight path, what shortcuts, contraction and contact rewiring leave of the length, how large
-  the proof is, what one contact costs at another place or time, how far a change of course reaches, and what samples, a
-  grid of times and a small network lose.
+- The page **Study**, `rrtisan study` and the operation `study`: [eight experiments](docs/studies.md) for any map. They
+  show the law at every contact of a tight path, what shortcuts, contraction and contact rewiring leave of the length,
+  how large the proof is, what one contact costs at another place or time, how far a change of course reaches, and what
+  samples, a grid of times and a small network lose. The experiments take the best path of a search, or one from a file.
 - [Step by step](docs/guide.md#step-by-step): one step back as well as on, by the keys `,` and `.` too, with a line that
   says what the step did, and jumps to the next path, rewiring or new beginning. `rrtisan run --steps` prints the steps.
 - While a path is pulled tight, the playback shows how its corners go one after the other.
@@ -28,13 +28,13 @@ review of the whole program has brought many repairs.
 
 **Pages**
 
-- A map with height can be seen from the front and from the side, in which heights are read off the scale. The arrow keys
-  turn the view, + and - come closer and go farther, and 0 shows the whole map.
-- **Cut at** under **Layers** takes off what is above a height, so that the path, the tree and the bodies under a roof are
-  seen, can be pressed on the page **Map**, and are in saved pictures.
+- A map with height can be seen from the front and from the side, in which heights are read off the scale. The arrow
+  keys turn the view, + and - come closer and go farther, and 0 shows the whole map.
+- **Cut at** under **Layers** takes off what is above a height, so that the path, the tree and the bodies under a roof
+  are seen, can be pressed on the page **Map**, and are in saved pictures.
 - A body that is chosen is also drawn where others hide it.
-- **Keep** leaves the rows of a comparison beside the next one on the same map. A planner stands there with two settings,
-  each row under what it was set to and in a color of its own.
+- **Keep** leaves the rows of a comparison beside the next one on the same map. A planner stands there with two
+  settings, each row under what it was set to and in a color of its own.
 - **Average** beside **Median** over the rows of a comparison: the page and the copied tables take either, and so does
   `rrtisan bench --table` with `--spread`. The number of samples is among the measures and in the tables.
 - The result of a comparison ends with the settings that it was made with, and a copied table has them in a line below.
@@ -48,37 +48,38 @@ review of the whole program has brought many repairs.
 
 **Commands and API**
 
-- `rrtisan bench` compares [one planner with several settings](docs/commands.md#one-planner-with-several-settings), as in
-  `-p "rrt-star,rrt-star:gamma=390+reach=72"`.
-- After [several maps](docs/commands.md#several-maps) `rrtisan bench` says how many runs each planner solved on all of them
-  and how far it is over the best cost. `papers` and `papers-3d` stand for the ten maps of the papers.
-- `rrtisan bench --table latex` and `--table markdown` print [a table for a paper](docs/commands.md#tables-for-a-paper), and
-  `--duels` who beats whom.
-- [`rrtisan path`](docs/commands.md#path) checks a path from a file, improves it with `--post` and flies it with `--fly`.
-- [`rrtisan map free`](docs/commands.md#map) and the operation `free` tell a program of your own which lines are free, by the
-  exact test of the planners.
-- [A planner of your own](docs/api.md#a-planner-of-your-own) can tell its samples, nodes, collision checks and better paths.
-  `-p` runs it alone, and `--post` improves its path.
+- `rrtisan bench` compares [one planner with several settings](docs/commands.md#one-planner-with-several-settings), as
+  in `-p "rrt-star,rrt-star:gamma=390+reach=72"`.
+- After [several maps](docs/commands.md#several-maps) `rrtisan bench` says how many runs each planner solved on all of
+  them and how far it is over the best cost. `papers` and `papers-3d` stand for the ten maps of the papers.
+- `rrtisan bench --table latex` and `--table markdown` print [a table for a paper](docs/commands.md#tables-for-a-paper),
+  and `--duels` who beats whom.
+- [`rrtisan path`](docs/commands.md#path) checks a path from a file, improves it with `--post` and flies it with
+  `--fly`.
+- [`rrtisan map free`](docs/commands.md#map) and the operation `free` tell a program of your own which lines are free,
+  by the exact test of the planners.
+- [A planner of your own](docs/api.md#a-planner-of-your-own) can tell its samples, nodes, collision checks and better
+  paths. `-p` runs it alone, and `--post` improves its path.
 - The API lists the examples and gives them (`examples`), makes tables (`table`), and sends the usual settings with
   `planners`.
 - In a terminal a long comparison says which map and planner is done.
 
 ### Changed
 
-- **Contact Rewiring is now [Taut-RRT\*](docs/taut-rrt-star.md)**, `taut-rrt-star`. The old name `contact` still works in
-  commands and requests.
-- Beside its restarts grows a graph that forgets nothing, which takes a third of the work (`--set graph=0` leaves it out).
-  After 100 ms its paths on 16 maps lie 0.1 % over the best one on average, where they were 1.6 % over it, and on the
-  spiral in 3D it no longer loses to BIT\*.
+- **Contact Rewiring is now [Taut-RRT\*](docs/taut-rrt-star.md)**, `taut-rrt-star`. The old name `contact` still works
+  in commands and requests.
+- Beside its restarts grows a graph that forgets nothing, which takes a third of the work (`--set graph=0` leaves it
+  out). After 100 ms its paths on 16 maps lie 0.1 % over the best one on average, where they were 1.6 % over it, and on
+  the spiral in 3D it no longer loses to BIT\*.
 - Pulling a path tight takes half the time, and a quarter of it on the spiral in 3D. No path is given up on the way any
   more.
-- On still maps in 3D a flight takes what the rotors can give into account: 87 of 87 flights arrive where 80 did, and the
-  vehicle stays within 0.15 m of the path on average in place of 0.74 m.
+- On still maps in 3D a flight takes what the rotors can give into account: 87 of 87 flights arrive where 80 did, and
+  the vehicle stays within 0.15 m of the path on average in place of 0.74 m.
 - `--post` repeats until nothing gets shorter, as on the pages. `--set post_mode=once` does it once, as before.
-- Compare takes the number of samples and **Stop at the first path** from the page **Plan**, as it does all other settings;
-  it had 2000 samples of its own and the switch the other way round, "Use all samples".
-- In the list of maps a press on the name of a paper's map opens it, letters go to a name and the arrows to its map in 3D.
-  The open map is marked, the examples tell whether they are flat, and that the list goes on below is seen.
+- Compare takes the number of samples and **Stop at the first path** from the page **Plan**, as it does all other
+  settings; it had 2000 samples of its own and the switch the other way round, "Use all samples".
+- In the list of maps a press on the name of a paper's map opens it, letters go to a name and the arrows to its map in
+  3D. The open map is marked, the examples tell whether they are flat, and that the list goes on below is seen.
 - The right button moves a view in perspective, as it does one from above; it turned it before, as the left one does. On
   **Map**, where the left button is a tool, the right one turns, and moves with Shift.
 - The heights of the next obstacle are in meters, as in the pane of a body. They were percent of the height of the map.
@@ -89,15 +90,16 @@ review of the whole program has brought many repairs.
 
 ### Fixed
 
-- A path in 3D could lead so low that half of the vehicle was under the ground, and it broke there in calm air. The middle
-  stays above the ground by the radius and the margin now, unless the start or the goal is lower.
+- A path in 3D could lead so low that half of the vehicle was under the ground, and it broke there in calm air. The
+  middle stays above the ground by the radius and the margin now, unless the start or the goal is lower.
 - With a limit of time the search used all of it, and the proof after it had none. It gets half now.
 - A vehicle without a size could pass through a point in which several bodies meet.
 - An obstacle that is put in on another map lies in the same place there; it moved 2 % to the right and down. If the map
   has no time, or no height for a body made of points, a message says what was left out.
-- Compare showed two medians of the same runs side by side, one of the solved runs and one of all. Where not every run has
-  a path, each says which it is.
-- "Who beats whom" gave points for seeds on which neither planner has a path. A planner that never found one beat others.
+- Compare showed two medians of the same runs side by side, one of the solved runs and one of all. Where not every run
+  has a path, each says which it is.
+- "Who beats whom" gave points for seeds on which neither planner has a path. A planner that never found one beat
+  others.
 - With nine and more planners the numbers of "Who beats whom" ran into each other on a phone.
 - Cost over time is not drawn where every run stops at its first path: the median fell only as more runs had one.
 - The wheel comes closer to the wall or the roof under the pointer. It went for the ground behind it, and through the
@@ -106,8 +108,8 @@ review of the whole program has brought many repairs.
 - A map whose obstacles are let move begins with enough time for the path that it has.
 - A message about a fault stood half under the head of the page.
 - On a phone the cost of a run that is held in a comparison was cut off.
-- The settings in a CSV are those that the planner of the row looks at, so `--set` takes them again. For a planner of your
-  own they are the limits that it was given; they were missing.
+- The settings in a CSV are those that the planner of the row looks at, so `--set` takes them again. For a planner of
+  your own they are the limits that it was given; they were missing.
 - A run without a path has no length in the CSV; it had a length of 0. What a planner of your own does not tell of its
   search is empty and no longer 0.
 - A wrong path of a planner of your own is counted as wrong and ends the command with 1, also if it has no times where
@@ -126,8 +128,8 @@ same ground plan.
 ### Added
 
 - Ten maps from the papers on the triangular RRT-Connect and on bidirectional interpolation, and ten in 3D on the same
-  ground plans: cliffs with a saddle, a hall with a barred roof, walls with windows, a dam, tanks with walkways and more.
-  The list of maps has a button for either, and the commands know them by names such as `spiral` and `spiral-3d`.
+  ground plans: cliffs with a saddle, a hall with a barred roof, walls with windows, a dam, tanks with walkways and
+  more. The list of maps has a button for either, and the commands know them by names such as `spiral` and `spiral-3d`.
   [Maps](docs/maps.md#maps-of-two-papers) shows all of them, with the settings of the papers.
 - [Results](docs/measuring.md#maps-of-two-papers) of the planners on these twenty maps.
 - The sources of the two kinds of midpoint interpolation in [the planners](docs/planners.md#improving-a-finished-path).
@@ -139,18 +141,18 @@ times faster, and mistakes in the engine, the commands and the pages are correct
 
 ### Added
 
-- An image for containers, `ghcr.io/kanggu12/rrtisan`, for x64 and arm64: the program of the release in 11 MB. It opens the
-  pages, and takes every other command as well.
+- An image for containers, `ghcr.io/kanggu12/rrtisan`, for x64 and arm64: the program of the release in 11 MB. It opens
+  the pages, and takes every other command as well.
 - The install scripts add the program to your `PATH` and start it, so that [one line](README.md#quick-start) is enough.
 - `rrtisan serve --listen` and `--name` open the pages to other machines.
-- A long plan says how far it is and what its best path costs so far. **Stop** keeps that path, and in a comparison the runs
-  that are done.
+- A long plan says how far it is and what its best path costs so far. **Stop** keeps that path, and in a comparison the
+  runs that are done.
 - The map and the page are there again after a reload.
-- `rrtisan map check` names what has no effect in a map and an end that is out of reach, `-` reads a map or a picture from
-  the standard input, and names of planners may be written as they are shown.
-- The pages on [the architecture](docs/architecture.md), [the first hour](docs/guide.md), [the commands](docs/commands.md)
-  and [the API](docs/api.md) are written anew or have grown: pictures of the parts and of the way of a request, a first path
-  step by step, the exit codes, and every field of an answer.
+- `rrtisan map check` names what has no effect in a map and an end that is out of reach, `-` reads a map or a picture
+  from the standard input, and names of planners may be written as they are shown.
+- The pages on [the architecture](docs/architecture.md), [the first hour](docs/guide.md), [the
+  commands](docs/commands.md) and [the API](docs/api.md) are written anew or have grown: pictures of the parts and of
+  the way of a request, a first path step by step, the exit codes, and every field of an answer.
 
 ### Changed
 
@@ -167,17 +169,18 @@ times faster, and mistakes in the engine, the commands and the pages are correct
 
 ### Fixed
 
-- Obstacles of a few centimeters in the coordinates of a web map had no area after rounding, and paths went through them.
+- Obstacles of a few centimeters in the coordinates of a web map had no area after rounding, and paths went through
+  them.
 - A picture with a wall around it, such as a floor plan, lost everything that stands free inside. Pictures of 500 × 500
   pixels with much detail are also traced in a quarter of a second and not in four.
 - An obstacle with several holes could lose a piece or fill a hole, for about one in two hundred of such shapes.
 - With a top speed far above what the way needs, most searches among moving obstacles found nothing.
 - Pulling a path tight could ask for more speed than the vehicle has, and a sound path was given away for it.
 - Contact Rewiring could exceed its time limit many times over, and **Stop** did not reach the improvement of a path.
-- A planner from outside that was ended at its time limit left its child processes running, and one that hung was waited for
-  without a word.
-- `fly --post` had no effect, `bench --ompl-log` wrote over its own files, and `map random` changed a number that was too
-  large without saying so.
+- A planner from outside that was ended at its time limit left its child processes running, and one that hung was waited
+  for without a word.
+- `fly --post` had no effect, `bench --ompl-log` wrote over its own files, and `map random` changed a number that was
+  too large without saying so.
 - In a flight the air threw a vehicle of a tenth of a millimeter back and forth ever faster, which took many seconds to
   compute. The depth in obstacles that overlap is that of the one that reaches deepest.
 - The pages went white when the charts of a very long flight were opened.
@@ -189,26 +192,26 @@ times faster, and mistakes in the engine, the commands and the pages are correct
 
 ## [0.2.0] - 2026-12-25
 
-Maps are lit now, flat ones have some depth, scales and readings stand beside the picture, and the editor and the results
-do all that the JGK RRT Simulator did.
+Maps are lit now, flat ones have some depth, scales and readings stand beside the picture, and the editor and the
+results do all that the JGK RRT Simulator did.
 
 ### Added
 
-- Light on every map: a lamp over one corner, shadows, darker feet of the walls, and a glow around the start and the goal.
-  On a flat map the obstacles stand a little above the ground, seen from above as well.
+- Light on every map: a lamp over one corner, shadows, darker feet of the walls, and a glow around the start and the
+  goal. On a flat map the obstacles stand a little above the ground, seen from above as well.
 - Scales beside the picture: rulers along the map that mark the place of the pointer, the names and places of the start
   and the goal, the directions of the axes, the size of the map, and the speed and the height at the vehicle. **Layers**
   switches them off.
 - In the editor: a raster on the ground that corners snap to, the place of the pointer, Ctrl J to join an obstacle with
-  everything that it touches, Ctrl C, X and V to take obstacles to another map, and Alt with W, A, S or D to lay them flush
-  against an edge of the map.
+  everything that it touches, Ctrl C, X and V to take obstacles to another map, and Alt with W, A, S or D to lay them
+  flush against an edge of the map.
 - Polygons may cross themselves when they are drawn, and maps of the JGK RRT Simulator that have such outlines can be
   opened. They become plain shapes with their holes. `untangle` does it over the API.
 - `unlimited`: branches without a greatest length, and every node as a neighbor.
 - `mutual`: neighbors that rewire each other after every new node, for RRT\* and its relatives.
 - All lines of sight of the planner Visibility Graph, as a layer of the map and as an array of the API.
-- The settings of the shown run beside its result, a button that copies both as text, and for several runs the least, the
-  average and the greatest cost, number of samples and time. `rrtisan bench --spread` prints the same.
+- The settings of the shown run beside its result, a button that copies both as text, and for several runs the least,
+  the average and the greatest cost, number of samples and time. `rrtisan bench --spread` prints the same.
 
 ### Changed
 
@@ -224,7 +227,8 @@ do all that the JGK RRT Simulator did.
 - **Whole map** also ends going with the vehicle.
 - A press on an obstacle that lies within another one chooses the smaller of the two.
 - A double click on the button that cuts one obstacle out of others took another obstacle away as well.
-- A client that is held up while it sends a request that is refused gets to know the reason, and not a broken connection.
+- A client that is held up while it sends a request that is refused gets to know the reason, and not a broken
+  connection.
 - What `union` and `subtract` give never touches itself in a point any more, which the check refuses.
 
 ## [0.1.0] - 2026-12-25
@@ -234,8 +238,8 @@ move.
 
 ### Added
 
-- Sixteen planners on one engine with exact collision checks, among them Contact Rewiring, which pulls a path tight until
-  it bends only where it touches an obstacle. [Planners](docs/planners.md) has all of them.
+- Sixteen planners on one engine with exact collision checks, among them Contact Rewiring, which pulls a path tight
+  until it bends only where it touches an obstacle. [Planners](docs/planners.md) has all of them.
 - A second check of every path, by separate code that measures its distance to the shapes as they were drawn.
 - A map editor for flat maps and for space, with obstacles that move; seven example maps, random maps, and imports of
   pictures and of maps of the JGK RRT Simulator.

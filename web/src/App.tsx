@@ -11,7 +11,9 @@ import { Random } from "./pages/Random";
 import { Result } from "./pages/Result";
 import { Settings } from "./pages/Settings";
 import { costOf } from "./pages/shared";
+import { Sheet } from "./pages/Sheet";
 import { View, whole } from "./pages/View";
+import { composing } from "./figures";
 import { Columns } from "./parts/Columns";
 import { Drop, Questions, Segments, Tips } from "./parts/controls";
 import { free } from "./parts/keys";
@@ -126,6 +128,7 @@ export function App() {
         {page === "compare" ? <Compare /> : page === "flight" ? <FlightPage /> : page === "study" ? <StudyPage /> : <Desk page={page} />}
       </Safe>
       {dice && <Random onClose={closeDice} />}
+      {use(composing) && <Sheet />}
       {help && <Help onClose={closeHelp} />}
       {over && (
         <div className="veil pointer-events-none fixed inset-0 z-50 grid place-items-center">

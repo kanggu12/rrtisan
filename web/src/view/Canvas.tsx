@@ -40,6 +40,7 @@ import { lapOf, latest, reached, timed } from "../race";
 import { grips, gripped, near, scene } from "../study";
 import { balls, ellipse } from "./region";
 import { Scales } from "./scales";
+import { room } from "./shots";
 import { Stage, type Ring, type Way } from "./stage";
 import { t } from "../words";
 
@@ -189,9 +190,7 @@ export function Canvas() {
       const k = near.get();
       const c = k === null ? undefined : of.touches[k];
       if (!c) return mode.get() === "study" ? s.around(scene.get()!.path) : s.fit();
-      const all = Math.hypot(...[0, 1, 2].map((i) => (of.map.area[1][i] ?? 0) - (of.map.area[0][i] ?? 0)));
-      const edge = Math.hypot(...[0, 1, 2].map((i) => c.line[1][i]! - c.line[0][i]!));
-      s.visit(c.at, Math.min(all / 3, Math.max(all / 14, edge * 3)));
+      s.visit(c.at, room(of.map, c));
     };
     // The race: one box for each planner, all at the same place on the bar.
     let tiled: unknown = null;

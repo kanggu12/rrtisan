@@ -4,6 +4,10 @@
    Corners are 2px and square; only what is round by nature is round. Motion answers a change. */
 @import "tailwindcss";
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+/* The letters of journals, for figures on paper. */
+@import "@fontsource/stix-two-text/latin-400.css";
+@import "@fontsource/stix-two-text/latin-600.css";
+@import "@fontsource/stix-two-text/greek-400.css";
 @import "@fontsource/jetbrains-mono/400.css";
 @import "@fontsource/jetbrains-mono/500.css";
 

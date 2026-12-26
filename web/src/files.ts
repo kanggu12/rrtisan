@@ -29,6 +29,19 @@ export async function copyText(s: string | Promise<string>, name: string) {
   }
 }
 
+// The same for a picture that is still being drawn.
+export async function copyPicture(b: Promise<Blob>, name: string) {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]);
+    say("Copied");
+  } catch {
+    await b.then(
+      (x) => save(`${name}.png`, x),
+      (e: Error) => say(e.message, true),
+    );
+  }
+}
+
 export async function saveMap(): Promise<boolean> {
   try {
     const m = map.get();

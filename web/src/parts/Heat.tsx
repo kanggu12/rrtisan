@@ -1,7 +1,7 @@
 // Two charts of whole fields of numbers: a landscape over two axes with its level lines, and a table of small cells.
 import { useContext, useId, useMemo, useState, type PointerEvent } from "react";
 import { most, reading, rings } from "../stats";
-import { Axes, Said, scale, upright, useWidth, type Axis } from "./Chart";
+import { Axes, Said, scale, upright, useTall, useWidth, type Axis } from "./Chart";
 import { Paper } from "./paper";
 
 export type Spot = { x: number; y: number; name: string; goal?: boolean };
@@ -16,7 +16,7 @@ export function Land({
   ay,
   az,
   spots = [],
-  height = 260,
+  height: low = 260,
   name,
   color = "var(--p1)",
 }: {
@@ -37,6 +37,7 @@ export function Land({
   const [over, setOver] = useState<[number, number] | null>(null);
   const clip = useId();
   const paper = useContext(Paper);
+  const height = useTall(low, false);
   const [b, top] = [32, 16];
   const [x0, x1, y0, y1] = [xs[0]!, xs[xs.length - 1]!, ys[0]!, ys[ys.length - 1]!];
   const up = upright(y0, y1, ay, height - b);

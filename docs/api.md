@@ -147,7 +147,7 @@ print(rules["best"], sorted(r["tight"] for r in rules["runs"])[250])
 
 | `what` | Takes | Gives |
 | :--- | :--- | :--- |
-| `contacts` | `path` | `cost`, `path`, and `contacts`: for each one the `obstacle`, the `edge`, the event `at`, the `line` of the edge, the speeds `before` and `after` as the obstacle sees them, the velocities `along` the edge, the `jump`, and the `section` across the edge: the relative velocities `before` and `after` and the directions of the two `faces`, with the obstacle below. |
+| `contacts` | `path` | `cost`, `path`, and `contacts`: for each one the `obstacle`, the `edge`, the event `at`, the `line` of the edge, the speeds `before` and `after` as the obstacle sees them, the velocities `along` the edge, the `jump`, and the `section` across the edge: the relative velocities `before` and `after` and the directions of the two `faces`, each as a part to the right, one upward and one along the edge, with the obstacle below. |
 | `rules` | `runs`, `tries` | `best`, `floor`, and `runs` with the costs `first`, `shortcut`, `contracted` and `tight`. `orders`: how many `runs` end in each order of `contacts`, at what `cost`, and a `path`. |
 | `search` | `sets` of names, `bare`, `most` | `sets`: for each one the `edges`, `contacts`, `cost` and `path`, and as `ruled` and `bare` the `problems` with the rule about neighbors and without it, how many were `open` at each length, and whether the search is `done`. |
 | `action` | `path`, `contact` | `least` and `more`, the cost over that for every time in `t` and every place in `s`; `start` and `best`, the place and time after contraction and in the end. |

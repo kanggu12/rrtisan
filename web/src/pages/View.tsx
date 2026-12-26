@@ -1,10 +1,12 @@
 // What is drawn, and from where it is seen.
-import { Camera, ChevronDown, Layers as Sheets, Maximize, Minus, Plus, Radius } from "lucide-react";
+import { ChevronDown, Layers as Sheets, Maximize, Minus, Plus, Radius } from "lucide-react";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { CheckRow, Drop, NumberField, Segments, Slider } from "../parts/controls";
 import { cut, layers, map, mode, planners, radii, say, settings, shown, state, theme, use } from "../store";
-import { save } from "../files";
+import { copyPicture, save } from "../files";
+import { Take, type Out } from "../parts/Chart";
 import { stage } from "../view/Canvas";
+import { addMap } from "../view/shots";
 import type { Layers, Radii as Kinds, Stage } from "../view/stage";
 import { far, meters, num, t } from "../words";
 
@@ -22,11 +24,13 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
     () => s?.free ?? m.dim === 3,
   );
   const row = (k: keyof Layers, label: string) => <CheckRow key={k} label={label} on={l[k]} onChange={(v) => layers.set({ ...l, [k]: v })} />;
-  const picture = async () => {
+  const picture = async (as: Out) => {
+    const name = m.name || "map";
+    // Twice a full screen: enough for a page of a journal.
+    const b = s!.picture(3840, theme.get() === "dark" ? "#0d0d0e" : "#ffffff");
+    if (as === "copy") return copyPicture(b, name);
     try {
-      // Twice a full screen: enough for a page of a journal.
-      const b = await s!.picture(3840, theme.get() === "dark" ? "#0d0d0e" : "#ffffff");
-      save(`${m.name || "map"}.png`, b);
+      save(`${name}.png`, await b);
     } catch (e) {
       say((e as Error).message, true);
     }
@@ -102,9 +106,7 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
       <button type="button" className={key} aria-label={t("Farther")} data-tip={`${t("Farther")} (-)`} onClick={() => s?.zoom(1 / 0.7)}>
         <Minus />
       </button>
-      <button type="button" className={key} aria-label={t("Save the picture")} data-tip={t("Save the picture")} onClick={() => void picture()}>
-        <Camera />
-      </button>
+      <Take what={t("Save the picture")} svg={false} onTake={(as) => void picture(as)} onAdd={() => void addMap().catch((e: Error) => say(e.message, true))} />
     </div>
   );
 }

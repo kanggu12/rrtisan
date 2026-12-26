@@ -312,7 +312,7 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await p.keyboard.press("Home");
   const least = await p.locator('[role="option"][aria-selected="true"]').getAttribute("aria-label");
   is("the keys go through the runs by their value", (await p.locator('[role="option"][aria-selected="true"]').count()) === 1 && /^#\d+: /.test(least), least);
-  const [name, svg] = await file(() => p.getByRole("button", { name: "Save this chart as SVG" }).first().click());
+  const [name, svg] = await file(() => p.getByRole("button", { name: "Save this chart" }).first().click().then(() => p.getByRole("button", { name: "Save as SVG" }).click()));
   is(
     "a chart becomes a file with words in it",
     name === "City crossing, Cost.svg" && svg.includes(">Taut-RRT*</text>") && !svg.includes("var(") && !svg.includes("oklab"),

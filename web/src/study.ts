@@ -235,6 +235,13 @@ export async function put(m: Map, path: P4[], more: { before?: P4[]; many?: P4[]
   if (more.chosen !== undefined && touches[more.chosen]) visit(more.chosen);
 }
 
+// The largest set of obstacles whose proof came to its end.
+export const provenOf = (r: Answers["search"]) =>
+  Math.max(
+    0,
+    r.sets.findLastIndex((q) => q.ruled.done),
+  );
+
 // What the map shows first of an answer.
 export async function stage_(what: What) {
   const f = found.get();
@@ -242,7 +249,7 @@ export async function stage_(what: What) {
   if (!m || !alike(f[what]!.of, map.get())) return void (scene.set(null), near.set(null));
   if (what === "contacts") return put(m, f.contacts!.got.path, { touches: f.contacts!.got.contacts });
   if (what === "rules") return put(m, f.rules!.got.orders[0]?.path ?? [], { many: f.rules!.got.orders.slice(0, 60).map((o) => o.path) });
-  if (what === "search") return put(m, f.search!.got.sets.at(-1)?.path ?? []);
+  if (what === "search") return put(m, f.search!.got.sets[provenOf(f.search!.got)]?.path ?? []);
   if (what === "change") {
     const g = f.change!.got;
     return put(g.map, g.after, { before: g.before, chosen: g.contact - 1 });

@@ -1,18 +1,30 @@
 // Charts: one frame with axes, a line under the pointer and a box that says every value there. What is drawn in it
 // is chosen by the question: curves for what develops, dots for two measures of the same runs, steps for shares.
 import { apart, labels, least, most, reading, thin, ticks } from "../stats";
-import { Download } from "lucide-react";
+import { Copy, FileImage, FilePenLine, Images, ImageDown, PanelsTopLeft } from "lucide-react";
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { save } from "../files";
+import { copyPicture, save } from "../files";
+import { add, composing, panels } from "../figures";
+import { say, use } from "../store";
 import { fixed, t } from "../words";
-import { About, Paper, figure, useInk } from "./paper";
+import { Drop } from "./controls";
+import { About, Named, Paper, figure, useInk } from "./paper";
+import { dots } from "./press";
 import { Swatch, dashes } from "./Swatch";
 
 // ---- scales
 
 // What an axis measures and in which unit. `say` writes the values in words of their own.
-export type Axis = { label: string; unit?: string; log?: boolean; from?: number; to?: number; say?: (x: number) => string };
+// A count has whole numbers only.
+export type Axis = { label: string; unit?: string; log?: boolean; whole?: boolean; from?: number; to?: number; say?: (x: number) => string };
+
+// Every whole number, or every second, fifth, tenth one where there is no room for all.
+function wholes(lo: number, hi: number, most: number): number[] {
+  const s = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((k) => (hi - lo) / k <= most) ?? Math.ceil((hi - lo) / most);
+  const from = Math.max(s, Math.ceil(lo / s) * s);
+  return Array.from({ length: Math.max(0, Math.floor((hi - from) / s) + 1) }, (_, i) => from + i * s);
+}
 
 const titled = (a: Axis) => (a.label && a.unit ? `${a.label} (${a.unit})` : a.label || a.unit || "");
 const united = (s: string, unit?: string) => (!unit ? s : unit === "°" ? `${s}°` : `${s} ${unit}`);
@@ -53,7 +65,8 @@ export function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   return [box, w];
 }
 
-// The height of a chart in a result. In a tall window it takes more of it, up to twice as much; a file has always the same.
+// The height of a chart in a result. In a tall window it takes more of it, up to twice as much. On paper it has the height
+// that was chosen for it, and otherwise always the same.
 export function useTall(height: number, grow = true): number {
   const paper = useContext(Paper);
   const [k, set] = useState(1);
@@ -64,19 +77,60 @@ export function useTall(height: number, grow = true): number {
     addEventListener("resize", f);
     return () => removeEventListener("resize", f);
   }, [grow, paper]);
-  return Math.round(height * k);
+  const { tall, asks } = paper ?? {};
+  useLayoutEffect(() => asks?.(), [asks]);
+  return Math.round(paper ? (tall ?? height) : height * k);
+}
+
+// A text with powers in it: the small raised digits that a font may lack are written as digits that are small and raised.
+const RAISED = "⁰¹²³⁴⁵⁶⁷⁸⁹⁻";
+export function powers(s: string): ReactNode {
+  const parts = s.split(/([⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)/);
+  if (parts.length < 2) return s;
+  return parts.map((p, i) =>
+    i % 2 ? (
+      <tspan key={i} dy="-4" fontSize="8">
+        {[...p].map((c) => "0123456789−"[RAISED.indexOf(c)]).join("")}
+      </tspan>
+    ) : i && p ? (
+      <tspan key={i} dy="4">
+        {p}
+      </tspan>
+    ) : (
+      p
+    ),
+  );
 }
 
 // ---- around a chart
 
+// What becomes of the copy of a figure: a file of lines and letters, one of dots, or a picture on the clipboard.
+export type Out = "svg" | "png" | "copy";
+// Dots to the inch of a figure that is saved on its own: three times as sharp as a screen.
+const SHARP = 300;
+
 // The copy of a figure that becomes a file. The widths in it are measured after it has been laid out for the first
 // time, so it is read two pictures later.
-export function Print({ name, done, children }: { name: string; done: () => void; children: ReactNode }) {
+export function Print({ name, as = "svg", done, children }: { name: string; as?: Out; done: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    // A browser lets a page write to the clipboard only right after the press: the picture is promised to it, and comes.
+    let drawn: (svg: string) => void = () => {};
+    if (as === "copy")
+      void copyPicture(
+        new Promise<string>((f) => (drawn = f)).then((svg) => dots(svg, SHARP)),
+        name,
+      );
     let id = requestAnimationFrame(() => {
       id = requestAnimationFrame(() => {
-        save(`${name}.svg`, figure(box.current!), "image/svg+xml");
+        const svg = figure(box.current!);
+        if (as === "svg") save(`${name}.svg`, svg, "image/svg+xml");
+        else if (as === "copy") drawn(svg);
+        else
+          void dots(svg, SHARP).then(
+            (b) => save(`${name}.png`, b),
+            (e: Error) => say(e.message, true),
+          );
         done();
       });
     });
@@ -84,7 +138,7 @@ export function Print({ name, done, children }: { name: string; done: () => void
   }, []);
   return createPortal(
     <div ref={box} data-theme="light" className="paper @container" aria-hidden="true">
-      <Paper value={true}>{children}</Paper>
+      <Paper value={{}}>{children}</Paper>
     </div>,
     document.body,
   );
@@ -92,18 +146,47 @@ export function Print({ name, done, children }: { name: string; done: () => void
 
 // `style` is the form of a line that shares its color with another one; `dash` marks a level, which is no planner.
 export type Key = { key: string; name: string; color: string; style?: number; dash?: boolean; box?: boolean };
-// The button that writes a figure into a file.
-export const SaveFigure = ({ onClick }: { onClick: () => void }) => (
-  <button
-    type="button"
-    className="btn btn-quiet btn-icon !h-[26px] !w-[26px] opacity-55 hover:opacity-100 focus-visible:opacity-100"
-    aria-label={t("Save this chart as SVG")}
-    data-tip={t("Save this chart as SVG")}
-    onClick={onClick}
-  >
-    <Download className="!size-3.5" />
-  </button>
-);
+// The button for what can be made of a chart or of the map.
+export function Take({
+  what,
+  onTake,
+  onAdd,
+  svg = true,
+  className = "",
+}: {
+  what: string;
+  onTake: (as: Out) => void;
+  onAdd: () => void;
+  svg?: boolean;
+  className?: string;
+}) {
+  const many = use(panels).length;
+  return (
+    <Drop end label={what} tip={what} className={`btn btn-quiet btn-icon ${className}`} button={<ImageDown className={className ? "!size-3.5" : ""} />}>
+      {(close) => {
+        const row = (icon: ReactNode, label: string, f: () => void) => (
+          <button type="button" className="row" onClick={() => (close(), f())}>
+            {icon}
+            <span className="flex-1 whitespace-nowrap">{label}</span>
+          </button>
+        );
+        return (
+          <div className="min-w-52 py-1">
+            {row(<Copy size={15} />, t("Copy as a picture"), () => onTake("copy"))}
+            {row(<FileImage size={15} />, t("Save as PNG"), () => onTake("png"))}
+            {svg && row(<FilePenLine size={15} />, t("Save as SVG"), () => onTake("svg"))}
+            <div className="my-1 border-t border-line" />
+            {row(<Images size={15} />, t("Put into a figure"), onAdd)}
+            {many > 0 && row(<PanelsTopLeft size={15} />, t("Open the figure"), () => composing.set(true))}
+          </div>
+        );
+      }}
+    </Drop>
+  );
+}
+// The same beside the title of a chart, where it steps back until it is needed.
+const SMALL = "!h-[26px] !w-[26px] opacity-55 hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100";
+export const TakeChart = (p: { onTake: (as: Out) => void; onAdd: () => void }) => <Take what={t("Save this chart")} className={SMALL} {...p} />;
 
 type Framed = {
   title: string;
@@ -123,11 +206,13 @@ export function Figure(p: Framed) {
   const paper = useContext(Paper);
   const about = useContext(About);
   const on = paper ? null : p.on;
-  const [out, setOut] = useState(false);
+  const [out, setOut] = useState<Out | null>(null);
+  // On a sheet the names may stand at the curves, and then nothing is left for a key to say.
+  const [named, setNamed] = useState(false);
   return (
     <figure className="min-w-0">
       {paper ? (
-        <figcaption className="mb-1.5 text-[14px] font-semibold">{title}</figcaption>
+        !paper.bare && <figcaption className="mb-1.5 text-[14px] font-semibold">{title}</figcaption>
       ) : (
         <figcaption className={`mb-1 flex min-h-[30px] items-center gap-2 ${head ? "flex-wrap justify-end" : ""}`}>
           {head ? (
@@ -141,10 +226,10 @@ export function Figure(p: Framed) {
             </span>
           )}
           {tools}
-          {!empty && <SaveFigure onClick={() => setOut(true)} />}
+          {!empty && <TakeChart onTake={setOut} onAdd={() => add({ title, about, body: <Figure {...p} /> })} />}
         </figcaption>
       )}
-      {keys.length > 1 && (
+      {keys.length > 1 && !named && (
         <div className="mb-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2">
           {keys.map((k) => (
             <span
@@ -167,9 +252,9 @@ export function Figure(p: Framed) {
           ))}
         </div>
       )}
-      {children}
+      {paper?.named ? <Named value={setNamed}>{children}</Named> : children}
       {out && (
-        <Print name={about ? `${about}, ${title}` : title} done={() => setOut(false)}>
+        <Print as={out} name={about ? `${about}, ${title}` : title} done={() => setOut(null)}>
           <Figure {...p} />
         </Print>
       )}
@@ -207,7 +292,7 @@ export function Axes({
   b: number;
   up: { v: number[]; said: string[] };
 }) {
-  const xs = ticks(x.lo, x.hi, Math.max(2, Math.floor((w - l) / 64)), ax.log);
+  const xs = ax.whole ? wholes(x.lo, x.hi, (w - l) / 24) : ticks(x.lo, x.hi, Math.max(2, Math.floor((w - l) / 64)), ax.log);
   const said = said_(ax, xs);
   return (
     <>
@@ -215,13 +300,13 @@ export function Axes({
         <g key={v}>
           <path d={`M${l} ${Math.round(y(v)) + 0.5}H${w - 1}`} className="stroke-[var(--line)]" />
           <text x={l - 6} y={y(v) + 4} textAnchor="end" className={text}>
-            {up.said[i]}
+            {powers(up.said[i]!)}
           </text>
         </g>
       ))}
       {xs.map((v, i) => (
         <text key={v} x={x(v)} y={h - b + 15} textAnchor={x(v) > w - 16 ? "end" : "middle"} className={text}>
-          {said[i]}
+          {powers(said[i]!)}
         </text>
       ))}
       <text x={w - 1} y={h - 2} textAnchor="end" className={text}>
@@ -255,7 +340,19 @@ export function Said({ x, w, head, rows }: { x: number; w: number; head: string;
 
 // ---- curves
 
-export type Curve = Key & { p: [number, number][]; step?: boolean; band?: [number, number, number][]; fill?: boolean; width?: number; dots?: boolean };
+// What was measured only at some places has marks there in place of a line, which would say something of what lies between:
+// a column from the ground for a count, a stem with a head for a distance, a dot for a result. A band around them is a
+// whisker at each. `hot` is the place that the chart is about, and is gold.
+export type Curve = Key & {
+  p: [number, number][];
+  step?: boolean;
+  band?: [number, number, number][];
+  fill?: boolean;
+  width?: number;
+  dots?: boolean;
+  form?: "columns" | "stems" | "dots";
+  hot?: number;
+};
 
 // The last point at or before x for steps; between two points for a line.
 function value(c: Curve, x: number): number | null {
@@ -274,11 +371,87 @@ function value(c: Curve, x: number): number | null {
   return Number.isFinite(v) ? v : null;
 }
 
+// Where the names of the curves can stand: over, under or beside a part of the curve, on nothing else, and nearer to it than
+// to any other. Nothing if one of them has no such place.
+type Name = { c: Curve; x: number; y: number };
+function names(curves: Curve[], x: Scale, y: Scale, [l, top, right, low]: number[], long: (s: string) => number): Name[] | null {
+  const step = 4;
+  const n = Math.max(1, Math.floor((right! - l!) / step));
+  // Each curve as its height at every few pixels.
+  const lies = curves.map((c) =>
+    Array.from({ length: n + 1 }, (_, i) => {
+      const v = value(c, x.back(l! + i * step));
+      return v === null ? null : y(v);
+    }),
+  );
+  // Marks and their whiskers are wider than a line. Words that were placed are added to them.
+  const taken: number[][] = curves.flatMap((c) =>
+    c.form && c.form !== "columns"
+      ? c.p.map(([a, v], k) => [x(a) - 5, (c.band?.[k] ? y(c.band[k]![2]) : y(v)) - 5, x(a) + 5, (c.band?.[k] ? y(c.band[k]![1]) : y(v)) + 5])
+      : [],
+  );
+  const out: Name[] = [];
+  for (const [k, c] of curves.entries()) {
+    const wide = long(c.name);
+    const cells = Math.ceil(wide / step);
+    let best = { score: Infinity, x: 0, y: 0 };
+    const look = (i: number, base: number) => {
+      const px = l! + i * step;
+      const [from, to] = [base - 11, base + 4];
+      if (i < 1 || i + cells >= n || from < top! - 6 || to > low! - 2) return;
+      if (taken.some((t) => px < t[2]! + 4 && px + wide > t[0]! - 4 && from < t[3]! + 2 && to > t[1]! - 2)) return;
+      // How far each curve is from the word on the whole, and that none of them runs through it.
+      const far = curves.map((other, j) => {
+        const v = lies[j]!.slice(i - 1, i + cells + 2).filter((q) => q !== null);
+        if (!v.length) return Infinity;
+        const [hi, lo] = [least(v), other.form === "columns" ? low! : most(v)];
+        if (hi < to + 1 && lo > from - 1) return -1;
+        // To the side the nearest part of it counts, and over or under it the middle.
+        return Math.min(...v.map((q) => Math.abs(q - base + 4))) / 2 + v.reduce((q, z) => q + Math.abs(z - base + 4), 0) / v.length / 2;
+      });
+      // A steep curve stands beside its word and not over it.
+      const side = lies[k]!.slice(Math.max(0, i - 4), i + cells + 5);
+      const beside = side.some(
+        (v, q) => q && v !== null && side[q - 1] !== null && Math.min(v, side[q - 1]!) < base - 4 && Math.max(v, side[q - 1]!) > base - 4,
+      );
+      if (far.some((d) => d < 0)) return;
+      const own = beside ? 8 : far[k]!;
+      const other = Math.min(...far.filter((_, j) => j !== k), 60);
+      if (own > 40 || (!beside && other < own + 1.5)) return;
+      // Near its own curve, away from the others, and rather toward the right end.
+      const score = own - 0.5 * Math.min(30, other - own) - (6 * i) / n;
+      if (score < best.score) best = { score, x: px, y: base };
+    };
+    for (let i = 1; i + cells < n; i++) {
+      const own = lies[k]!.slice(i - 1, i + cells + 2).filter((v) => v !== null);
+      if (own.length < cells * 0.7) continue;
+      // Marks need more room than a line.
+      const gap = c.form ? 6 : 0;
+      look(i, least(own) - 7 - gap);
+      look(i, most(own) + 15 + gap);
+    }
+    // Beside it, at every height that it runs through.
+    for (let i = 1; i <= n; i++) {
+      const [a, b] = [lies[k]![i - 1], lies[k]![i]];
+      if (a == null || b == null || Math.abs(a - b) < 5) continue;
+      for (let h = Math.min(a, b) + 4; h <= Math.max(a, b); h += 9) (look(i + 2, h), look(i - cells - 3, h));
+    }
+    if (best.score === Infinity) return null;
+    taken.push([best.x, best.y - 11, best.x + wide, best.y + 4]);
+    out.push({ c, x: best.x, y: best.y });
+  }
+  return out;
+}
+
+// How long a word is in the letters of the page: those of Korean take twice the room.
+export const longOf = (s: string) => [...s].reduce((n, c) => n + (c > "\u1100" ? 10.6 : c === " " ? 3.4 : 6), 0);
+
 export function Curves({
   curves,
   ax,
   ay,
   lines = [],
+  span,
   height: low = 150,
   grow,
   at: now,
@@ -290,6 +463,8 @@ export function Curves({
   ax: Axis;
   ay: Axis;
   lines?: { y: number; label: string }[];
+  // A part of the axis below that the chart is about, with its name.
+  span?: { from: number; to: number; label: string };
   height?: number;
   grow?: boolean;
   // The moment that the map shows. A press into the chart asks for another one.
@@ -320,6 +495,25 @@ export function Curves({
   const l = up.l;
   const x = scale(xs[0], xs[1], l, Math.max(l + 1, w - 1), ax.log);
   const y = scale(ys[0], ys[1], height - b, top, ay.log);
+  // Where marks begin: at zero, or at the lower end of a scale that has none.
+  const ground = y(Math.max(ys[0], ay.log ? 0 : Math.min(0, ys[1])));
+  // Columns stand a little apart, and never as wide as a wall.
+  const slim = (c: Curve) => {
+    const at = c.p.map((q) => x(q[0]));
+    const apart_ = least(
+      at
+        .slice(1)
+        .map((v, i) => v - at[i]!)
+        .concat(c.p.length > 1 ? [] : [40]),
+    );
+    return Math.max(2, Math.min(26, apart_ * 0.62));
+  };
+  // Marks have values where they stand and nowhere else: the pointer goes from one to the next.
+  const marks = curves.find((c) => c.form);
+  const snap = (v: number) => {
+    const all = marks?.p ?? [];
+    return all.length ? all.reduce((a, q) => (Math.abs(x(q[0]) - x(v)) < Math.abs(x(a) - x(v)) ? q[0] : a), all[0]![0]) : v;
+  };
   const path = (c: Curve) => {
     // A value that is not there leaves a gap.
     const parts: [number, number][][] = [[]];
@@ -335,7 +529,7 @@ export function Curves({
       .join("");
   };
   const move = (e: PointerEvent<SVGSVGElement>) => {
-    const v = Math.min(xs[1], Math.max(xs[0], x.back(e.clientX - e.currentTarget.getBoundingClientRect().left)));
+    const v = snap(Math.min(xs[1], Math.max(xs[0], x.back(e.clientX - e.currentTarget.getBoundingClientRect().left))));
     setOver(v);
     if (e.buttons) onPick?.(v);
   };
@@ -349,6 +543,29 @@ export function Curves({
     return 2 + 3 * curves.slice(i + 1).filter(lies).length;
   };
   const seen = over ?? null;
+  // The name of the part stands in it at the first height at which no curve runs.
+  const spanned = span?.label
+    ? (() => {
+        const [long, mid] = [longOf(span.label), (x(span.from) + x(span.to)) / 2];
+        const free = (base: number) =>
+          up.v.every((q) => Math.abs(y(q) - base + 4) > 8) &&
+          curves.every((c) => {
+            const v = Array.from({ length: 13 }, (_, i) => value(c, x.back(mid - long / 2 - 6 + ((long + 12) * i) / 12)))
+              .filter((q) => q !== null)
+              .map(y);
+            // Under the head of a column or a stem there is no room.
+            return !v.length || least(v) > base + 9 || (most(v) < base - 14 && (!c.form || c.form === "dots"));
+          });
+        const rows = Array.from({ length: Math.max(1, Math.floor((height - b - top) / 6)) }, (_, i) => top + 8 + i * 6);
+        return { x: mid, y: rows.find(free) ?? top + 8 };
+      })()
+    : null;
+  const tell = useContext(Named);
+  const called = useMemo(
+    () => (tell && w > 60 && curves.length > 1 ? names(curves, x, y, [l, top, w - 2, height - b], (s) => longOf(s) + 16) : null),
+    [tell, curves, w, height, xs, ys],
+  );
+  useLayoutEffect(() => tell?.(!!called), [tell, called]);
   // Where the name of a line across the chart runs into no curve: at its right or left end, over or under it.
   const spot = (q: { y: number; label: string }) => {
     const long = q.label.length * 6.4 + 8;
@@ -390,11 +607,33 @@ export function Curves({
           <clipPath id={clip}>
             <rect x={l} y={top - 4} width={Math.max(0, w - l)} height={height - b - top + 8} />
           </clipPath>
+          {/* A mark that is looked at has light behind it, and is not crossed out by a line. */}
+          <g data-live>
+            {marks &&
+              [at, seen ?? undefined].map(
+                (v, i) =>
+                  v !== undefined &&
+                  v >= xs[0] &&
+                  v <= xs[1] && (
+                    <rect
+                      key={i}
+                      x={x(v) - slim(marks) / 2 - 3}
+                      y={top - 4}
+                      width={slim(marks) + 6}
+                      height={height - b - top + 4}
+                      fill={i ? "var(--hover)" : "var(--accent-soft)"}
+                    />
+                  ),
+              )}
+          </g>
+          {span && (
+            <rect x={x(span.from)} y={top - 4} width={Math.max(0, x(span.to) - x(span.from))} height={height - b - top + 4} fill="var(--gold)" opacity="0.13" />
+          )}
           <Axes x={x} y={y} ax={ax} ay={ay} w={w} h={height} l={l} b={b} up={up} />
           <g clipPath={`url(#${clip})`}>
             {curves.map((c, i) => (
               <g key={c.key} style={{ opacity: on && on !== c.key ? 0.18 : 1 }} className="transition-opacity">
-                {c.band && c.band.length > 1 && (
+                {c.band && c.band.length > 1 && !c.form && (
                   <path
                     d={`M${c.band.map((q) => `${x(q[0]).toFixed(1)} ${y(q[2]).toFixed(1)}`).join("L")}L${[...c.band]
                       .reverse()
@@ -405,14 +644,45 @@ export function Curves({
                   />
                 )}
                 {c.fill && c.p.length > 1 && <path d={`${path(c)}V${y(Math.max(ys[0], 0))}H${x(c.p[0]![0])}Z`} fill={c.color} opacity="0.12" />}
-                <path
-                  d={`${path(c)}${c.step && c.p.length ? `H${x(Math.min(xs[1], Math.max(c.p[c.p.length - 1]![0], ax.to ?? xs[1])))}` : ""}`}
-                  fill="none"
-                  stroke={c.color}
-                  strokeWidth={c.width ?? wide(c, i)}
-                  strokeLinejoin="round"
-                  strokeDasharray={c.dash ? "5 4" : dashes[c.style ?? 0]}
-                />
+                {!c.form && (
+                  <path
+                    d={`${path(c)}${c.step && c.p.length ? `H${x(Math.min(xs[1], Math.max(c.p[c.p.length - 1]![0], ax.to ?? xs[1])))}` : ""}`}
+                    fill="none"
+                    stroke={c.color}
+                    strokeWidth={c.width ?? wide(c, i)}
+                    strokeLinejoin="round"
+                    strokeDasharray={c.dash ? "5 4" : dashes[c.style ?? 0]}
+                  />
+                )}
+                {c.form &&
+                  c.p.map(([a, v], k) => {
+                    if (!Number.isFinite(v)) return null;
+                    const color = c.hot === a ? "var(--gold)" : c.color;
+                    const [px, py] = [x(a), y(v)];
+                    const q = c.band?.[k];
+                    const wide = c.form === "columns" ? slim(c) : 0;
+                    return (
+                      <g key={a}>
+                        {q && (
+                          <path d={`M${px} ${y(q[1])}V${y(q[2])}M${px - 3} ${y(q[1])}h6M${px - 3} ${y(q[2])}h6`} fill="none" stroke={color} strokeWidth="1.5" />
+                        )}
+                        {c.form === "columns" && (
+                          <rect x={px - wide / 2} y={Math.min(py, ground - 1.5)} width={wide} height={Math.max(1.5, ground - py)} fill={color} />
+                        )}
+                        {c.form === "stems" && <path d={`M${px} ${ground}V${py}`} stroke={color} strokeWidth="1.5" />}
+                        {c.form !== "columns" && (
+                          <circle
+                            cx={px}
+                            cy={py}
+                            r={c.form === "stems" || q ? 4 : 2.6}
+                            fill={color}
+                            stroke="var(--panel)"
+                            strokeWidth={c.form === "stems" || q ? 1.5 : 0}
+                          />
+                        )}
+                      </g>
+                    );
+                  })}
                 {c.dots && c.p.map(([a, v]) => Number.isFinite(v) && <circle key={a} cx={x(a)} cy={y(v)} r="3.2" fill={c.color} />)}
               </g>
             ))}
@@ -420,6 +690,27 @@ export function Curves({
               <path key={q.label} d={`M${l} ${y(q.y)}H${w}`} className="stroke-[var(--ink-2)]" strokeWidth="1.5" strokeDasharray="6 4" />
             ))}
           </g>
+          {span && spanned && (
+            <text x={spanned.x} y={spanned.y} textAnchor="middle" className="fill-[var(--ink-2)] text-[11px]">
+              {span.label}
+            </text>
+          )}
+          {called?.map(({ c, x: px, y: py }) => (
+            <g key={c.key}>
+              <path d={`M${px} ${py - 4}h12`} stroke={c.color} strokeWidth="2.5" strokeDasharray={c.dash ? "4 3" : dashes[c.style ?? 0]} />
+              <text
+                x={px + 16}
+                y={py}
+                className="fill-[var(--ink)] text-[11px]"
+                paintOrder="stroke"
+                stroke="var(--panel)"
+                strokeWidth="3"
+                strokeLinejoin="round"
+              >
+                {c.name}
+              </text>
+            </g>
+          ))}
           {lines
             .filter((q) => q.label)
             .map((q) => (
@@ -436,14 +727,14 @@ export function Curves({
               </text>
             ))}
           <g data-live>
-            {at !== undefined && at >= xs[0] && at <= xs[1] && (
+            {at !== undefined && at >= xs[0] && at <= xs[1] && !marks && (
               <path d={`M${x(at)} ${top - 4}V${height - b}`} className="stroke-[var(--ink)]" strokeWidth="1.5" />
             )}
-            {seen !== null && <path d={`M${x(seen)} ${top - 4}V${height - b}`} className="stroke-[var(--ink-3)]" />}
+            {seen !== null && !marks && <path d={`M${x(seen)} ${top - 4}V${height - b}`} className="stroke-[var(--ink-3)]" />}
             {seen !== null &&
               curves.map((c) => {
                 const v = value(c, seen);
-                return v === null || v < ys[0] || v > ys[1] ? null : (
+                return v === null || v < ys[0] || v > ys[1] || c.form === "columns" ? null : (
                   <circle key={c.key} cx={x(seen)} cy={y(v)} r="4" fill={c.color} className="stroke-[var(--panel)] stroke-2" />
                 );
               })}
@@ -638,7 +929,7 @@ export function Scatter({
 export function Histogram({
   values,
   ax,
-  height = 120,
+  height: low = 120,
   name,
   color,
   mark,
@@ -652,6 +943,7 @@ export function Histogram({
 }) {
   const [box, w] = useWidth();
   const [over, setOver] = useState<number | null>(null);
+  const height = useTall(low, false);
   const [b, top] = [32, 16];
   const lo = least(values);
   const hi = apart(lo, most(values)) ? most(values) : lo;

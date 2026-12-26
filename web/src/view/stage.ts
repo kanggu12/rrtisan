@@ -191,6 +191,17 @@ const LENS = 32;
 const CORNER = [-0.62, 0.72] as const;
 const LEVEL = 1.5;
 
+// The frame of a picture for a page: its size in pixels of the page, how many dots it is wide, and what is in it.
+export type Frame = {
+  wide: number;
+  high: number;
+  width: number;
+  whole?: boolean;
+  path?: boolean;
+  near?: { at: ArrayLike<number>; wide: number };
+  tile?: number;
+};
+
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly drawn = new Set<() => void>();
@@ -724,7 +735,7 @@ export class Stage {
   }
 
   // Goes close to a point, so that about `wide` units of the map around it are seen. The direction of the eye stays.
-  visit(p: ArrayLike<number>, wide: number) {
+  visit(p: ArrayLike<number>, wide: number, smooth = true) {
     const m = this.map;
     if (!m) return;
     this.setChase(false);
@@ -734,7 +745,7 @@ export class Stage {
     // Units over the height of the window, or for the eye the distance at which it sees as many.
     const tall = (wide * this.h) / Math.max(1, Math.min(w, h));
     const v = { ...this.view, x: p[0]!, y: p[1]!, z: m.dim === 3 ? p[2]! : floor(m) };
-    this.go({ ...v, far: v.free ? tall / (2 * Math.tan((LENS * Math.PI) / 360)) : tall }, true);
+    this.go({ ...v, far: v.free ? tall / (2 * Math.tan((LENS * Math.PI) / 360)) : tall }, smooth);
   }
 
   // Lets the light run along the path that is shown.
@@ -862,7 +873,8 @@ export class Stage {
   }
 
   // The part of the map that a path goes through, with some room around it, from where the eye is.
-  around(p: Way, smooth = true) {
+  // With `close` the corners of the path itself are what has to be seen, and not the box around it.
+  around(p: Way, smooth = true, close = false) {
     const m = this.map;
     if (!m || p.length < 2) return this.fit(smooth);
     this.setChase(false);
@@ -881,18 +893,20 @@ export class Stage {
       [lo[k], hi[k]] = [Math.max(m.area[0][k]!, lo[k]! - room), Math.min(m.area[1][k]!, hi[k]! + room)];
     }
     if (m.dim === 3) [lo[2], hi[2]] = [m.area[0][2]!, Math.min(m.area[1][2]!, hi[2]! + 0.08 * wide)];
-    this.see([lo, hi], smooth, this.view.free ? [this.view.turn, this.view.tilt] : CORNER);
+    const at = close ? p.map((q) => [q[0]! - (lo[0]! + hi[0]!) / 2, q[1]! - (lo[1]! + hi[1]!) / 2, m.dim === 3 ? q[2]! - m.area[0][2]! : 0]) : undefined;
+    this.see([lo, hi], smooth, this.view.free ? [this.view.turn, this.view.tilt] : CORNER, at);
   }
   // The path that the picture is about, as long as no hand has moved it.
   private framed: Way | null = null;
 
-  private see([lo, hi]: readonly [number[], number[]], smooth: boolean, from: readonly [number, number]) {
+  // `at` are the places that have to be seen, from the middle of the box; without them they are its corners.
+  private see([lo, hi]: readonly [number[], number[]], smooth: boolean, from: readonly [number, number], at?: number[][]) {
     const m = this.map!;
     const { w, h } = this.room;
     const [x, y] = [hi[0]! - lo[0]!, hi[1]! - lo[1]!];
     const v = { ...this.view, x: (lo[0]! + hi[0]!) / 2, y: (lo[1]! + hi[1]!) / 2, z: floor(m) };
     // What stays free around the map, on both sides together: room for the scales.
-    const edge = this.into ? 20 : 80;
+    const edge = at ? 0.22 * w : this.into ? 20 : 80;
     if (v.free) {
       if (m.dim === 3) [v.turn, v.tilt] = from;
       // The camera as near as all corners of the map allow: each of them, seen from the middle in the directions of the
@@ -903,7 +917,7 @@ export class Stage {
       const back = [ss * st, -ss * ct, cs];
       const by = (a: number[], b: number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
       const tall = m.dim === 3 ? hi[2]! - lo[2]! : 0;
-      const all = [-x / 2, x / 2].flatMap((a) => [-y / 2, y / 2].flatMap((b) => [0, tall].map((c) => [a, b, c])));
+      const all = at ?? [-x / 2, x / 2].flatMap((a) => [-y / 2, y / 2].flatMap((b) => [0, tall].map((c) => [a, b, c])));
       const lens = Math.tan((LENS * Math.PI) / 360) / this.h;
       const [i, j] = [right, up].map((d, k) => {
         const wide = lens * Math.max(40, (k ? h : w) - edge);
@@ -1304,6 +1318,69 @@ export class Stage {
     this.resize();
     if (!b) throw new Error("the picture is too large for this browser");
     return b;
+  }
+
+  // A picture for a page of paper: what is seen now, the whole map or path, or the surroundings of a place, in a frame of its own.
+  // It has the light colors on white, and lines as thick as those of a chart beside it. With several pictures side by
+  // side `tile` says which one. `at` tells where a point of the map is in it, as shares of its width and height.
+  async shot({
+    wide,
+    high,
+    width,
+    whole,
+    path,
+    near,
+    tile,
+  }: Frame): Promise<{ picture: Blob; way: [number, number][]; at: (p: ArrayLike<number>) => [number, number] | null }> {
+    const { w, h, inset, view, goal, all, framed, over, into, boxes, tiles } = this;
+    const dark = this.look === themes.dark;
+    // What the window shows of the map has some height of its own; the frame shows the same part.
+    const part = this.room.h / h;
+    const r = this.renderer;
+    const k = width / wide;
+    const box = { x: 0, y: 0, w: wide, h: high };
+    [this.w, this.h, this.into, this.goal, this.over, this.ran] = [wide, high, box, null, null, 0];
+    this.view = { ...view, far: view.far * part };
+    const others = tile === undefined ? [] : tiles.filter((_, i) => i !== tile).flatMap((t) => t.own.filter((l) => l.visible));
+    if (tile !== undefined) [this.tiles, this.boxes] = [[tiles[tile]!], [box]];
+    this.theme("light");
+    others.forEach((l) => (l.visible = false));
+    this.scene.background = new THREE.Color("#ffffff");
+    r.setPixelRatio(k);
+    r.setSize(wide, high, false);
+    shared.dpr.value = k;
+    shared.size.value.set(wide * k, high * k);
+    if (whole) this.fit(false, view.free ? [view.turn, view.tilt] : CORNER);
+    if (path) this.around(this.way, false, true);
+    if (near) this.visit(near.at, near.wide, false);
+    this.move();
+    this.shoot();
+    // The picture is taken from the canvas at once, and written while the window is drawn again as it was.
+    // Soft light and shadows take a tenth of the room in this form, and what is sharp in the figure are its letters.
+    const taken = new Promise<Blob | null>((f) => r.domElement.toBlob(f, "image/jpeg", 0.94));
+    const eye = this.camera.clone();
+    const deck = this.map?.dim === 2 ? this.marks.position.z : 0;
+    this.scene.background = null;
+    others.forEach((l) => (l.visible = true));
+    Object.assign(this, { inset, view, goal, framed, over, into, boxes, tiles });
+    this.theme(dark ? "dark" : "light");
+    // The window finds its size, and nothing else about it changes.
+    [this.w, this.h, this.all] = [w, h, false];
+    this.resize();
+    this.all = all;
+    const picture = await taken;
+    if (!picture) throw new Error("the picture is too large for this browser");
+    const at = (p: ArrayLike<number>): [number, number] | null => {
+      const q = new THREE.Vector3(p[0], p[1], (p[2] ?? 0) + deck).project(eye);
+      return Math.abs(q.z) > 1 || Math.abs(q.x) > 1 || Math.abs(q.y) > 1 ? null : [(q.x + 1) / 2, (1 - q.y) / 2];
+    };
+    // Places along the path that are close enough for a word to keep clear of it.
+    const way = this.way.slice(1).flatMap((b, i) => {
+      const a = this.way[i]!;
+      const n = Math.min(200, Math.max(4, Math.ceil(2000 / this.way.length)));
+      return Array.from({ length: n }, (_, k) => at([0, 1, 2].map((d) => (a[d] ?? 0) + ((b[d] ?? 0) - (a[d] ?? 0)) * (k / n)))).filter((q) => q !== null);
+    });
+    return { picture, way, at };
   }
 
   private paint() {

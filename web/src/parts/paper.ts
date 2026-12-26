@@ -3,8 +3,19 @@
 import { createContext, useContext } from "react";
 import { theme, use } from "../store";
 
-// True for the copy of a figure that is written into a file: always light, and without what answers the pointer.
-export const Paper = createContext(false);
+// There for the copy of a figure that is written into a file: always light, and without what answers the pointer. On a
+// sheet with several figures the title stands outside of the chart, its height is chosen, and the names may stand at the
+// curves in place of a key.
+export type Print = {
+  bare?: boolean;
+  tall?: number;
+  // A chart whose height can be chosen says so.
+  asks?: () => void;
+  named?: boolean;
+};
+export const Paper = createContext<Print | null>(null);
+// A chart that has found room for all names tells it to the figure around it.
+export const Named = createContext<((all: boolean) => void) | null>(null);
 // What the figures of a pane are about, for the names of their files.
 export const About = createContext("");
 
@@ -57,7 +68,12 @@ export function useInk(): (css: string) => string {
 // ---- a figure as a file
 
 const NS = "http://www.w3.org/2000/svg";
-const FONT = "Pretendard, Inter, Helvetica, Arial, sans-serif";
+// The letters of the page, and those of most journals. The first name of each is a font of this program.
+export type Letters = "sans" | "serif";
+export const FONTS: Record<Letters, string> = {
+  sans: "Pretendard, Inter, Helvetica, Arial, sans-serif",
+  serif: "STIX Two Text, Pretendard, Palatino, Times New Roman, serif",
+};
 const round = (x: number) => String(+x.toFixed(2));
 
 function node(name: string, at: Record<string, string>, text = "") {
@@ -76,13 +92,15 @@ function paint(e: Element, name: "fill" | "stroke", css: string) {
 }
 
 // A drawing of the page with all that it takes from its style sheet written into it.
-function drawing(svg: SVGSVGElement): SVGSVGElement {
+function drawing(svg: SVGSVGElement, font: string): SVGSVGElement {
   const c = svg.cloneNode(true) as SVGSVGElement;
   const from = [svg, ...svg.querySelectorAll<SVGElement>("*")];
   const to = [c, ...c.querySelectorAll<SVGElement>("*")];
   from.forEach((e, i) => {
     const [s, o] = [getComputedStyle(e), to[i]!];
     for (const k of ["class", "style", "role", "aria-label", "aria-hidden", "data-tip", "data-chart", "tabindex", "aria-selected"]) o.removeAttribute(k);
+    // A part of a word says itself in what it differs from the rest, and a photograph has no lines.
+    if (e.tagName === "tspan" || e.tagName === "image") return;
     if (e instanceof SVGGraphicsElement && e !== svg) {
       if (+s.opacity < 1) o.setAttribute("opacity", round(+s.opacity));
       // Groups pass nothing on: everything in them says its own.
@@ -97,7 +115,7 @@ function drawing(svg: SVGSVGElement): SVGSVGElement {
         }
       }
       if (e.tagName === "text") {
-        o.setAttribute("font-family", FONT);
+        o.setAttribute("font-family", font);
         o.setAttribute("font-size", String(parseFloat(s.fontSize)));
         if (+s.fontWeight > 450) o.setAttribute("font-weight", s.fontWeight);
         o.setAttribute("text-anchor", s.textAnchor);
@@ -110,7 +128,7 @@ function drawing(svg: SVGSVGElement): SVGSVGElement {
 }
 
 // The words of an element, line by line as the browser has broken them.
-function words(n: Text, out: SVGElement, x0: number, y0: number) {
+function words(n: Text, out: SVGElement, x0: number, y0: number, font: string) {
   const all = n.data;
   if (!all.trim()) return;
   const s = getComputedStyle(n.parentElement!);
@@ -130,7 +148,7 @@ function words(n: Text, out: SVGElement, x0: number, y0: number) {
     const rise = (r.height * m.fontBoundingBoxAscent) / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent);
     // Another program may have another font: numbers in a column then still end below each other.
     const x = { start: r.left, middle: (r.left + r.right) / 2, end: r.right }[side];
-    const e = node("text", { x: round(x - x0), y: round(r.top - y0 + rise), "font-family": FONT, "font-size": String(parseFloat(s.fontSize)) }, text);
+    const e = node("text", { x: round(x - x0), y: round(r.top - y0 + rise), "font-family": font, "font-size": String(parseFloat(s.fontSize)) }, text);
     if (side !== "start") e.setAttribute("text-anchor", side);
     if (+s.fontWeight > 450) e.setAttribute("font-weight", s.fontWeight);
     paint(e, "fill", s.color);
@@ -147,17 +165,21 @@ function words(n: Text, out: SVGElement, x0: number, y0: number) {
   put(all.length);
 }
 
-export function figure(root: HTMLElement): string {
+// How wide a figure is to be on paper, in millimeters, and what stays free around it, in pixels of the page.
+export type Size = { mm?: number; pad?: number; letters?: Letters };
+
+export function figure(root: HTMLElement, { mm, pad = 12, letters = "sans" }: Size = {}): string {
+  const font = FONTS[letters];
   const { left, top, width, height } = root.getBoundingClientRect();
-  const pad = 12;
   const [w, h] = [Math.ceil(width) + 2 * pad, Math.ceil(height) + 2 * pad];
-  const out = node("svg", { xmlns: NS, width: String(w), height: String(h), viewBox: `${-pad} ${-pad} ${w} ${h}` });
+  const [wide, high] = mm ? [`${mm}mm`, `${+((mm * h) / w).toFixed(3)}mm`] : [String(w), String(h)];
+  const out = node("svg", { xmlns: NS, width: wide, height: high, viewBox: `${-pad} ${-pad} ${w} ${h}` });
   const walk = (e: Element, into: SVGElement) => {
     const s = getComputedStyle(e);
     if (s.display === "none" || s.visibility === "hidden") return;
     const r = e.getBoundingClientRect();
     if (e instanceof SVGSVGElement) {
-      const d = drawing(e);
+      const d = drawing(e, font);
       // An inner drawing has a place of its own. Its lines may reach over its edge by their width.
       d.setAttribute("x", round(r.left - left));
       d.setAttribute("y", round(r.top - top));
@@ -174,7 +196,7 @@ export function figure(root: HTMLElement): string {
       g.append(b);
     }
     for (const c of e.childNodes)
-      if (c instanceof Text) words(c, g, left, top);
+      if (c instanceof Text) words(c, g, left, top, font);
       else if (c instanceof Element) walk(c, g);
   };
   // The ground of the figure itself stays open: paper is white already.

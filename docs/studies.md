@@ -20,7 +20,7 @@ They are in three places, with the same numbers:
 | [Steps of time](#steps-of-time) | `steps` | What does a grid of times lose? | moving obstacles |
 | [Candidates of a round](#candidates-of-a-round) | `candidates` | Which path of a round is worth pulling tight? | every map |
 
-All examples below are from the map **Low altitude traffic**, on which a drone flies for eight seconds among a hill, a
+All examples below are from the map **Low-altitude traffic**, on which a drone flies for eight seconds among a hill, a
 tower, a hall, an airship, two cars and nine other drones. The margin is 0 there, so that the numbers are those of the
 bodies as they are drawn. Every number comes out the same on your machine:
 
@@ -31,7 +31,8 @@ rrtisan study contacts low-altitude-traffic --margin 0 --samples 60000
 - `--samples`, `--margin`, `--set` and the other settings are those of [`run`](commands.md#run). They decide which path
   is found, and the experiment looks at the best one.
 - `--path FILE` looks at a path of your own in its place, in any form that [`rrtisan path`](commands.md#path) reads. It
-  is pulled tight first.
+  is pulled tight first. On the page **Use the path of the Plan page** does the same, also for a path that was opened
+  from a file.
 - `--csv` prints the numbers for a table or a chart, and `--json` everything, with the paths.
 
 ## Contacts
@@ -59,6 +60,10 @@ pulls it along, and the chart **Speed along the path** shows these steps.
 comes from the left and leaves to the right, and both ends lie on the circle, which is the first condition. The dashed
 line is the way straight on, and the arrow from there to the path is the change of velocity. It points into the
 obstacle.
+
+On a map with height **Unfolded** shows the same contacts in another way. The half-plane of the way on is turned about
+the edge into that of the way before it. A path that keeps both conditions is one straight line there, and that is why
+the best place of a contact has a closed form.
 
 On the page a press on a row goes to the contact on the map and shows its edge. The arrows over the map go from one
 contact to the next, on the page **Plan** as well.

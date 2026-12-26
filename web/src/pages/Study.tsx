@@ -5,6 +5,7 @@ import {
   ChevronRight,
   CornerUpRight,
   Dices,
+  Images,
   type LucideIcon,
   Mountain,
   Network,
@@ -19,14 +20,14 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Map } from "../engine/types";
 import { save } from "../files";
-import { Bends, type Bend } from "../parts/Bends";
+import { Bends, Unfolded, type Bend } from "../parts/Bends";
 import { Curves, Figure, Scatter, type Curve, type Key } from "../parts/Chart";
 import { Columns, reveal } from "../parts/Columns";
-import { NumberField, Switch } from "../parts/controls";
+import { NumberField, Segments, Switch } from "../parts/controls";
 import { Cells, Land } from "../parts/Heat";
 import { About } from "../parts/paper";
 import { quantile } from "../stats";
-import { alike, changing, clock, map, mode, moment, shown, state, use } from "../store";
+import { alike, changing, clock, map, mode, moment, say, shown, state, use } from "../store";
 import {
   asking,
   dropStudy,
@@ -39,6 +40,7 @@ import {
   labs,
   mine,
   near,
+  provenOf,
   put,
   scene,
   stage_,
@@ -52,6 +54,7 @@ import {
 } from "../study";
 import { fixed, full, int, lang, meters, ms, num, per, t } from "../words";
 import { version } from "../version";
+import { addContacts } from "../view/shots";
 import { Saves } from "./Compare";
 import { Playback } from "./Playback";
 import { Hurdle, Row, Shared, headOf, title, useHurdle } from "./shared";
@@ -455,6 +458,9 @@ function Contacts({ r, m }: { r: Answers["contacts"]; m: Map }) {
   const now = use(clock);
   const moving = changing(m);
   const p = r.path;
+  // On a flat map the edges stand upright, and there is nothing to unfold.
+  const [flat, setFlat] = useState(false);
+  const open = flat && m.dim === 3;
   // The speed on every line of the path.
   const speed: Curve[] = useMemo(
     () => [
@@ -477,6 +483,17 @@ function Contacts({ r, m }: { r: Answers["contacts"]; m: Map }) {
           [t("Contacts"), int(r.contacts.length)],
         ]}
       />
+      {r.contacts.length > 0 && (
+        <button
+          type="button"
+          className="btn justify-self-start"
+          data-tip={t("The whole path and the contacts at which it bends most, each from close by.")}
+          onClick={() => void addContacts().catch((e: Error) => say(e.message, true))}
+        >
+          <Images />
+          {t("Picture with close-ups")}
+        </button>
+      )}
       {moving && (
         <Figure title={t("Speed along the path")} note={t("It changes only at a contact.")}>
           <Curves
@@ -490,15 +507,40 @@ function Contacts({ r, m }: { r: Answers["contacts"]; m: Map }) {
         </Figure>
       )}
       <Figure
-        title={t("Bends, seen along the edge")}
-        note={t("The obstacle lies below and stands still in this view. Both ends lie on one circle: the path is equally fast before and after.")}
-        keys={[
-          { key: "path", name: t("Path"), color: "var(--gold)" },
-          { key: "straight", name: t("Straight on"), color: "var(--ink-3)", dash: true },
-          { key: "change", name: t("Change of velocity"), color: "var(--p2)" },
-        ]}
+        title={open ? t("Bends, unfolded at the edge") : t("Bends, seen along the edge")}
+        note={
+          open
+            ? t("The way after the contact is turned about the edge into the plane of the way before it. A tight path is one straight line there.")
+            : t("The obstacle lies below and stands still in this view. Both ends lie on one circle: the path is equally fast before and after.")
+        }
+        keys={
+          open
+            ? [{ key: "path", name: t("Path"), color: "var(--gold)" }]
+            : [
+                { key: "path", name: t("Path"), color: "var(--gold)" },
+                { key: "straight", name: t("Straight on"), color: "var(--ink-3)", dash: true },
+                { key: "change", name: t("Change of velocity"), color: "var(--p2)" },
+              ]
+        }
+        tools={
+          m.dim === 3 && (
+            <Segments
+              label={t("Bends")}
+              value={open ? "flat" : "along"}
+              onChange={(v) => setFlat(v === "flat")}
+              options={[
+                { value: "along", label: t("Along") },
+                { value: "flat", label: t("Unfolded") },
+              ]}
+            />
+          )
+        }
       >
-        <Bends name={t("Bends, seen along the edge")} of={bends} on={at} pick={(i) => visit(at === i ? null : i)} />
+        {open ? (
+          <Unfolded name={t("Bends, unfolded at the edge")} of={bends} on={at} pick={(i) => visit(at === i ? null : i)} />
+        ) : (
+          <Bends name={t("Bends, seen along the edge")} of={bends} on={at} pick={(i) => visit(at === i ? null : i)} />
+        )}
       </Figure>
       <Grid
         head={[
@@ -593,28 +635,35 @@ function Rules({ r, m }: { r: Answers["rules"]; m: Map }) {
 }
 
 function Proof({ r, m }: { r: Answers["search"]; m: Map }) {
-  const [on, setOn] = useState(r.sets.length - 1);
+  // The largest one whose proof came to its end.
+  const [on, setOn] = useState(() => provenOf(r));
   const s = r.sets[on]!;
   const over = (v: number[]) => v.map((n, i): [number, number] => [i + 1, n]).filter((p) => p[1] > 0);
   const curves: Curve[] = [
-    { key: "all", name: t("that fit into the time"), color: "var(--ink-3)", p: over(s.fitting), dash: true },
+    { key: "ruled", name: t("open"), color: "var(--p1)", p: over(s.ruled.open), form: "columns", hot: s.contacts },
     ...(s.bare ? [{ key: "bare", name: t("open without the rule"), color: "var(--p2)", p: over(s.bare.open), dots: true }] : []),
-    { key: "ruled", name: t("open"), color: "var(--p1)", p: over(s.ruled.open), dots: true },
+    { key: "all", name: t("that fit into the time"), color: "var(--ink-3)", p: over(s.fitting), dash: true },
   ];
+  const keys: Key[] = [
+    { ...curves[0]!, box: true },
+    ...(s.ruled.open[s.contacts - 1] ? [{ key: "best", name: t("as long as the best one"), color: "var(--gold)", box: true }] : []),
+    ...curves.slice(1).map(({ key, name, color, dash }) => ({ key, name, color, dash })),
+  ];
+  const longest = Math.max(...curves.map((c) => c.p.at(-1)?.[0] ?? 1));
   const say = (q: { done: boolean; problems: number }) => `${q.done ? "" : "> "}${int(q.problems)}`;
   return (
     <>
       <Figure
         title={t("Orders of contacts, {0} obstacles", s.obstacles.length)}
         note={t("How many orders of each length the proof has to look into, of all that there are.")}
-        keys={curves}
+        keys={keys}
       >
         <Curves
           name={t("Orders of contacts")}
           height={240}
           curves={curves}
-          ax={{ label: t("contacts in the order"), say: (x) => (Number.isInteger(x) ? String(x) : "") }}
-          ay={{ label: t("orders"), log: true, say: tens }}
+          ax={{ label: t("contacts in the order"), whole: true, from: 0.4, to: longest + 0.6 }}
+          ay={{ label: t("orders"), log: true, from: 0.7, say: tens }}
         />
       </Figure>
       <Grid
@@ -685,9 +734,13 @@ function Change({ r }: { r: Answers["change"] }) {
   const spots = (k: "moved" | "bound") => r.contacts.map((c, i): [number, number] => [i + 1, Math.max(c[k], 1e-6)]);
   const curves: Curve[] = [
     { key: "bound", name: t("at most"), color: "var(--ink-3)", p: spots("bound"), dash: true },
-    { key: "moved", name: t("moved"), color: "var(--p1)", p: spots("moved"), dots: true },
+    { key: "moved", name: t("moved"), color: "var(--p1)", p: spots("moved"), form: "stems", hot: r.contact },
   ];
-  const whole = { label: t("number of the contact"), say: (x: number) => (Number.isInteger(x) ? String(x) : "") };
+  const n = r.contacts.length;
+  const whole = { label: t("number of the contact"), from: 0.4, to: n + 0.6, whole: true };
+  // The fewest contacts whose rewiring brings nearly all of the gain.
+  const wide = r.intervals.findIndex((q) => q.share >= 95);
+  const part = wide < 0 ? undefined : r.intervals[wide]!.contacts;
   return (
     <>
       <Facts
@@ -699,30 +752,48 @@ function Change({ r }: { r: Answers["change"] }) {
         ]}
       />
       <div className="grid gap-x-7 gap-y-5 @[560px]:grid-cols-2">
-        <Figure title={t("How far each contact moves")} note={t("It falls off to both sides of the contact whose obstacle has changed.")} keys={curves}>
+        <Figure
+          title={t("How far each contact moves")}
+          note={t("It falls off to both sides of the contact whose obstacle has changed.")}
+          keys={[
+            { key: "moved", name: t("moved"), color: "var(--p1)", box: true },
+            { key: "hot", name: t("the changed obstacle"), color: "var(--gold)", box: true },
+            { key: "bound", name: t("at most"), color: "var(--ink-3)", dash: true },
+          ]}
+        >
           <Curves
             name={t("How far each contact moves")}
             height={220}
             curves={curves}
             ax={whole}
             ay={{ label: t("moved"), unit: meters(m), log: true }}
+            // The interval goes as far to both sides, and ends with the path.
+            span={
+              part && part < n
+                ? {
+                    from: Math.max(1, r.contact - wide) - 0.5,
+                    to: Math.min(n, r.contact + wide) + 0.5,
+                    label: t("{0} % of the gain", fixed(r.intervals[wide]!.share, 0)),
+                  }
+                : undefined
+            }
             at={at === null ? undefined : at + 1}
             onPick={(x) => visit(Math.round(x) - 1)}
           />
         </Figure>
-        <Figure
-          title={t("Gain that rewiring a part brings")}
-          note={t("Only so many contacts around the changed one are rewired, and all others stay.")}
-          keys={[
-            { key: "s", name: t("share of the gain"), color: "var(--p1)" },
-            { key: "all", name: t("all contacts"), color: "var(--ink-2)", dash: true },
-          ]}
-        >
+        <Figure title={t("Gain that rewiring a part brings")} note={t("Only so many contacts around the changed one are rewired, and all others stay.")}>
           <Curves
             name={t("Gain that rewiring a part brings")}
             height={220}
             curves={[
-              { key: "s", name: t("share of the gain"), color: "var(--p1)", dots: true, p: r.intervals.map((q): [number, number] => [q.contacts, q.share]) },
+              {
+                key: "s",
+                name: t("share of the gain"),
+                color: "var(--p1)",
+                form: "columns",
+                hot: part,
+                p: r.intervals.map((q): [number, number] => [q.contacts, q.share]),
+              },
             ]}
             ax={{ ...whole, label: t("contacts rewired") }}
             ay={{ label: t("share of the gain"), unit: "%", from: 0, to: 105 }}
@@ -756,7 +827,7 @@ function Samples({ r, m }: { r: Answers["samples"]; m: Map }) {
       key: "mid",
       name: t("median"),
       color: "var(--p1)",
-      dots: true,
+      form: "dots",
       p: rows.map((q): [number, number] => [q.samples, q.middle]),
       band: rows.map((q): [number, number, number] => [q.samples, q.low, q.high]),
     },
@@ -765,14 +836,14 @@ function Samples({ r, m }: { r: Answers["samples"]; m: Map }) {
     <>
       <Figure
         title={t("Loss of the best sample, contact {0}", r.contact)}
-        note={t("Over what the best place of the contact costs. The band is the middle half of the repeats.")}
+        note={t("Over what the best place of the contact costs. The whisker is the middle half of the repeats.")}
         keys={curves}
       >
         <Curves
           name={t("Loss of the best sample")}
           height={260}
           curves={curves}
-          ax={{ label: t("random points"), log: true, say: tens }}
+          ax={{ label: t("random points"), log: true, from: rows[0]!.samples / 1.6, to: last.samples * 1.6, say: tens }}
           ay={{ label: t("loss"), log: true }}
         />
       </Figure>
@@ -796,7 +867,7 @@ function Steps({ r }: { r: Answers["steps"] }) {
   const free = rows.filter((q) => q.free).length;
   const curves: Curve[] = [
     { key: "bound", name: t("at most"), color: "var(--ink-3)", p: r.rows.map((q): [number, number] => [q.steps, q.bound]), dash: true },
-    { key: "loss", name: t("loss"), color: "var(--p1)", p: rows.map((q): [number, number] => [q.steps, q.loss]) },
+    { key: "loss", name: t("loss"), color: "var(--p1)", form: "dots", p: rows.map((q): [number, number] => [q.steps, q.loss]) },
   ];
   return (
     <>

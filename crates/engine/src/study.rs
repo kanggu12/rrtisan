@@ -258,7 +258,8 @@ impl Lab<'_> {
                 let up = e.away().unit();
                 let right = up.cross(e.e);
                 let right = if (r0 + r1).dot(right) < 0.0 { -right } else { right };
-                let seen = |v: V3| [v.dot(right), v.dot(up)];
+                // To the right, upward, and along the edge.
+                let seen = |v: V3| [v.dot(right), v.dot(up), v.dot(e.e)];
                 // From the edge along a face: away from where the other one looks.
                 let face = |k: usize| {
                     let d = e.n[k].cross(e.e);

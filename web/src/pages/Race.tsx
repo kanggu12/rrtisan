@@ -3,7 +3,8 @@ import { ArrowUpRight, ChevronDown, Pause, Play, SkipBack, SkipForward } from "l
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Columns } from "../parts/Columns";
 import { Drop, NumberField, Segments } from "../parts/controls";
-import { Curves, Figure, Print, SaveFigure, type Curve } from "../parts/Chart";
+import { Curves, Figure, Print, TakeChart, type Curve, type Out } from "../parts/Chart";
+import { add } from "../figures";
 import { Swatch } from "../parts/Swatch";
 import { columns, lapOf, latest, placed, reached, timed } from "../race";
 import { alike, changing, comparing, contest, face, lap, lineup, map, planners, raced, type Racer, racers, slots, use } from "../store";
@@ -183,7 +184,7 @@ function Costs({ of, x, span, height }: { of: Racer[]; x: number; span: [number,
     [of, by, span, list],
   );
   const title = t("Cost over the race");
-  const [out, setOut] = useState(false);
+  const [out, setOut] = useState<Out | null>(null);
   const none = curves.every((c) => !c.p.length);
   // What falls at the very end lies beside the line of the clock and not under it.
   const past = span[1] * (span[1] / span[0]) ** 0.04;
@@ -198,11 +199,16 @@ function Costs({ of, x, span, height }: { of: Racer[]; x: number; span: [number,
       onPick={(v) => lap.set(Math.min(1, placed(span, v)))}
     />
   );
+  const body = (
+    <Figure title={title} keys={curves}>
+      {chart(260)}
+    </Figure>
+  );
   return (
     <section className="lane !overflow-visible" aria-label={title}>
       <div className="bar pointer-events-auto flex flex-none items-center border-b border-line pr-1 pl-3" style={{ height: HEAD }}>
         <h3 className="min-w-0 flex-1 truncate font-semibold">{title}</h3>
-        {!none && <SaveFigure onClick={() => setOut(true)} />}
+        {!none && <TakeChart onTake={setOut} onAdd={() => add({ title, about: m.name || "", body })} />}
       </div>
       {none ? (
         <p className="grid flex-1 place-items-center text-ink-3">{t("No path")}</p>
@@ -211,10 +217,8 @@ function Costs({ of, x, span, height }: { of: Racer[]; x: number; span: [number,
       )}
       {/* On the page the boxes tell the planners apart; the file has a key. */}
       {out && (
-        <Print name={m.name ? `${m.name}, ${title}` : title} done={() => setOut(false)}>
-          <Figure title={title} keys={curves}>
-            {chart(260)}
-          </Figure>
+        <Print as={out} name={m.name ? `${m.name}, ${title}` : title} done={() => setOut(null)}>
+          {body}
         </Print>
       )}
     </section>
