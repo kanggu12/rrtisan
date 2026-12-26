@@ -671,6 +671,11 @@ export const ko: Record<string, string> = {
   "Numbers as CSV": "수치 CSV",
   "Everything as JSON": "전체 JSON",
   "Speed along the path": "경로의 속도",
+  "Bends, seen along the edge": "모서리를 따라 본 꺾임",
+  "The obstacle lies below and stands still in this view. Both ends lie on one circle: the path is equally fast before and after.":
+    "장애물은 아래에 있고 이 그림에서는 멈춰 있습니다. 양 끝이 한 원 위에 있어, 경로의 속력은 닿기 전과 뒤가 같습니다.",
+  Path: "경로",
+  "Straight on": "곧장 갔다면",
   "It changes only at a contact.": "속도는 접점에서만 바뀝니다.",
   "Length until there": "거기까지 길이",
   "length until there": "거기까지 길이",

@@ -34,6 +34,16 @@ fn the_law_holds_at_every_contact_of_the_optimum() {
     for c in all {
         near(&c["before"], c["after"].as_f64().unwrap(), 1e-6);
         near(&c["along"][0], c["along"][1].as_f64().unwrap(), 1e-6);
+        // Seen along the edge both ends lie on one circle, the path passes over the obstacle, and it bends toward it.
+        let at = |v: &Value| [v[0].as_f64().unwrap(), v[1].as_f64().unwrap()];
+        let (s, len) = (&c["section"], |v: [f64; 2]| v[0].hypot(v[1]));
+        let (a, b) = (at(&s["before"]), at(&s["after"]));
+        near(&json!(len(a)), len(b), 1e-6);
+        assert!(a[1] > b[1] && a[0] + b[0] > 0.0, "{s}");
+        let turn = |p: [f64; 2], q: [f64; 2]| p[0] * q[1] - p[1] * q[0];
+        let mut f = [at(&s["faces"][0]), at(&s["faces"][1])];
+        f.sort_by(|p, q| p[0].total_cmp(&q[0]));
+        assert!(turn([-a[0], -a[1]], f[0]) > -1e-6 && turn(b, f[1]) < 1e-6, "{s}");
     }
 }
 

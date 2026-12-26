@@ -55,6 +55,11 @@ uav2            4     4  2.2836     10.579155    10.579155      3.742648     3.7
 much the velocity turns there. As seen from the ground the speed is not constant: a drone that passes behind the path
 pulls it along, and the chart **Speed along the path** shows these steps.
 
+**Bends, seen along the edge** draws the law. Every contact has a circle, with the obstacle below and at rest. The path
+comes from the left and leaves to the right, and both ends lie on the circle, which is the first condition. The dashed
+line is the way straight on, and the arrow from there to the path is the change of velocity. It points into the
+obstacle.
+
 On the page a press on a row goes to the contact on the map and shows its edge. The arrows over the map go from one
 contact to the next, on the page **Plan** as well.
 

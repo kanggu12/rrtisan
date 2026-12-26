@@ -1,12 +1,23 @@
 // The experiments behind Taut-RRT*: what is asked of the engine, what came out, and what the map shows of it.
 import { ask, Gone } from "./engine/client";
 import type { Map, P3, P4 } from "./engine/types";
+import type { Section } from "./parts/Bends";
 import { alike, cell, changing, clock, type Done, kept, map, mode, moment, say, settings, shown } from "./store";
 
 export type What = "contacts" | "rules" | "search" | "action" | "change" | "samples" | "steps" | "candidates";
 
 // A corner of a tight path and the edge that it touches there. Speeds are those that the obstacle sees.
-export type Touch = { obstacle: number; edge: number; at: P4; line: [P3, P3]; before: number; after: number; along: [number, number]; jump: number };
+export type Touch = {
+  obstacle: number;
+  edge: number;
+  section: Section;
+  at: P4;
+  line: [P3, P3];
+  before: number;
+  after: number;
+  along: [number, number];
+  jump: number;
+};
 export type Order = { runs: number; cost: number; before: number; contacts: [number, number][]; path: P4[] };
 export type Search = { problems: number; done: boolean; open: number[] };
 export type Candidate = {
@@ -102,8 +113,9 @@ export const labs = kept<{
   { samples: 60000, seed: 1, runs: 200, tries: 4000, bare: false, most: 200_000, points: 100_000, repeats: 100, finest: 1000, count: 12 },
   { numbers: ["margin", "contact", "speed", "turn", "from"] },
 );
-// A step of time has to be chosen only where something moves.
-export const labOf = (m: Map): What => (lab.get().what === "steps" && !changing(m) ? "contacts" : lab.get().what);
+// These are about the times of the contacts, so something has to move.
+export const timed: ReadonlySet<What> = new Set(["action", "change", "samples", "steps"]);
+export const labOf = (m: Map): What => (timed.has(lab.get().what) && !changing(m) ? "contacts" : lab.get().what);
 
 export const found = cell<Found>({});
 export const asking = cell<{ since: number } | null>(null);

@@ -253,10 +253,22 @@ impl Lab<'_> {
                     let q = self.w.on(c.body, c.edge, s, c.y.t).q;
                     [q.x, q.y, q.z]
                 };
+                // Seen along the edge, with the obstacle below and at rest, and the path from left to right.
+                let (r0, r1) = (v0 - b.u, v1 - b.u);
+                let up = e.away().unit();
+                let right = up.cross(e.e);
+                let right = if (r0 + r1).dot(right) < 0.0 { -right } else { right };
+                let seen = |v: V3| [v.dot(right), v.dot(up)];
+                // From the edge along a face: away from where the other one looks.
+                let face = |k: usize| {
+                    let d = e.n[k].cross(e.e);
+                    seen(if d.dot(e.n[1 - k]) > 0.0 { -d } else { d })
+                };
                 json!({
                     "obstacle": self.obstacle(c),
                     "edge": c.edge,
                     "at": put(c.y),
+                    "section": { "before": seen(r0), "after": seen(r1), "faces": [face(0), face(1)] },
                     "line": [end(0.0), end(e.len)],
                     // What the law keeps: the speed as seen from the obstacle, and the velocity along the edge.
                     "before": (v0 - b.u).len(),

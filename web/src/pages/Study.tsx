@@ -19,6 +19,7 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Map } from "../engine/types";
 import { save } from "../files";
+import { Bends, type Bend } from "../parts/Bends";
 import { Curves, Figure, Scatter, type Curve, type Key } from "../parts/Chart";
 import { Columns, reveal } from "../parts/Columns";
 import { NumberField, Switch } from "../parts/controls";
@@ -42,6 +43,7 @@ import {
   stage_,
   stopStudy,
   study,
+  timed,
   visit,
   type Answers,
   type What,
@@ -53,7 +55,7 @@ import { Playback } from "./Playback";
 import { Hurdle, Row, Shared, headOf, title, useHurdle } from "./shared";
 import { View } from "./View";
 
-const studies: { id: What; icon: LucideIcon; name: string; tip: string; moves?: boolean }[] = [
+const studies: { id: What; icon: LucideIcon; name: string; tip: string }[] = [
   { id: "contacts", icon: Waypoints, name: "Contacts", tip: "Where the tight path touches, and how fast it goes as the obstacle sees it." },
   {
     id: "rules",
@@ -62,16 +64,15 @@ const studies: { id: What; icon: LucideIcon; name: string; tip: string; moves?: 
     tip: "The first paths of many seeds, improved by four rules, and what each rule leaves to gain.",
   },
   { id: "search", icon: ShieldCheck, name: "Size of the proof", tip: "How many orders of contacts the proof opens as obstacles are added." },
-  { id: "action", icon: Mountain, name: "Cost of a contact", tip: "The cost over the place of one contact on its edge and its time.", moves: true },
+  { id: "action", icon: Mountain, name: "Cost of a contact", tip: "The cost over the place of one contact on its edge and its time." },
   {
     id: "change",
     icon: CornerUpRight,
     name: "Change of course",
     tip: "One obstacle changes its velocity: how far the contacts move, and how many have to be rewired.",
-    moves: true,
   },
-  { id: "samples", icon: Dices, name: "Random samples", tip: "What is lost if a contact is the best of many random points.", moves: true },
-  { id: "steps", icon: Timer, name: "Steps of time", tip: "What is lost if the path can bend only at the times of a grid.", moves: true },
+  { id: "samples", icon: Dices, name: "Random samples", tip: "What is lost if a contact is the best of many random points." },
+  { id: "steps", icon: Timer, name: "Steps of time", tip: "What is lost if the path can bend only at the times of a grid." },
   { id: "candidates", icon: Network, name: "Candidates of a round", tip: "The paths of one round, what the network expects of them, and what became of them." },
 ];
 
@@ -237,7 +238,7 @@ function Setup({ what }: { what: What }) {
       </div>
       <div className="pane-body">
         <div className="-mx-4" role="radiogroup" aria-label={t("Study")}>
-          {studies.map(({ id, icon: Icon, name, tip, moves }) => (
+          {studies.map(({ id, icon: Icon, name, tip }) => (
             <button
               key={id}
               type="button"
@@ -245,8 +246,8 @@ function Setup({ what }: { what: What }) {
               className="row !px-4"
               aria-checked={id === what}
               aria-selected={id === what}
-              disabled={moves && !moving}
-              data-tip={moves && !moving ? t("Only where obstacles move.") : t(tip)}
+              disabled={timed.has(id) && !moving}
+              data-tip={timed.has(id) && !moving ? t("Only where obstacles move.") : t(tip)}
               onClick={() => lab.set({ what: id })}
             >
               <Icon size={15} />
@@ -439,6 +440,7 @@ function Contacts({ r, m }: { r: Answers["contacts"]; m: Map }) {
     ],
     [p],
   );
+  const bends: Bend[] = useMemo(() => r.contacts.map((c) => ({ ...c.section, name: who(m, c.obstacle), blue: !!m.obstacles[c.obstacle]?.motion })), [r, m]);
   return (
     <>
       <Facts
@@ -459,6 +461,17 @@ function Contacts({ r, m }: { r: Answers["contacts"]; m: Map }) {
           />
         </Figure>
       )}
+      <Figure
+        title={t("Bends, seen along the edge")}
+        note={t("The obstacle lies below and stands still in this view. Both ends lie on one circle: the path is equally fast before and after.")}
+        keys={[
+          { key: "path", name: t("Path"), color: "var(--gold)" },
+          { key: "straight", name: t("Straight on"), color: "var(--ink-3)", dash: true },
+          { key: "change", name: t("Change of velocity"), color: "var(--p2)" },
+        ]}
+      >
+        <Bends name={t("Bends, seen along the edge")} of={bends} on={at} pick={(i) => visit(at === i ? null : i)} />
+      </Figure>
       <Grid
         head={[
           t("Contact"),
