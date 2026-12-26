@@ -11,7 +11,7 @@ clutter bit-star 7e6211a775a46c6a 5914a0dbd4a2acdf
 clutter visibility-graph 2f0830e606d35630 48802dfd72d11b9e
 clutter a-star f35ed643e837bbb3 d067d9eeaf012441
 clutter theta-star 4cfa3279fa21da75 93c4ff3aab00c10c
-clutter contact b481b0b0235097cf 48802dfd72d11b9e
+clutter taut-rrt-star fa0b766f93d5aaf9 48802dfd72d11b9e
 forest rrt 71de558a8293b2f8 fdd14f2f9944eb77
 forest rrt-connect e53e5e5d6f527adc 458d5f21ab427d32
 forest tri-rrt 1fc8d964509c675a 6d1336f14e0bb612
@@ -24,7 +24,7 @@ forest informed-rrt-star 344fa679e2264d02 929fe060728ec29c
 forest bit-star e86920b4b356c209 286802aaa4599de8
 forest a-star 98b3392638810d5f 29e62d4800c04105
 forest theta-star 7a6847f999f25dba 1ed5e04c900ef2be
-forest contact 90a6f394fdfb63e0 82e041f9363cf484
+forest taut-rrt-star bf501e0d7aa66913 d51577512d60bc3d
 city rrt 465c8b0674fe5de0 69078971793624cc
 city rrt-connect a91b03c7a0949106 2ad5faa219f852c2
 city tri-rrt 59ed088d71477528 9fb5e70fcbfaae84
@@ -37,7 +37,7 @@ city informed-rrt-star 19280a261d82a4b6 6e78df04ab0bef70
 city bit-star 6ce0dd15cb0004a7 92bf5cf056d9b17c
 city st-rrt-star 8c65378fb3819083 d457d4ec76e608a3
 city sipp c6ab82a779500ebe 8e8e2a3119e53324
-city contact 02db3dc269e3f892 9ef54d83c9a07e0a
+city taut-rrt-star badcb938b8fdeaa1 9ef54d83c9a07e0a
 lanes rrt 2de922dd5b900fce 9cd63d279918ccfa
 lanes rrt-connect e3131ad1ed36ad49 adcd5a6432bd903e
 lanes tri-rrt ccce74624316cd17 541b3c354e4d47bb
@@ -50,7 +50,7 @@ lanes informed-rrt-star b3553b348d6c1219 0c1a47ca283ca4a9
 lanes bit-star 0e82a3c4c35be4bc 6b2d2785383a7f83
 lanes st-rrt-star 0a8ec62a1b2e3ab2 514e4e81e783c037
 lanes sipp bbce9478d60590e8 306b08562148a786
-lanes contact f4c7972f241f9740 89e934817cae35ae
+lanes taut-rrt-star 15228ac8ed7de6f5 89e934817cae35ae
 low-altitude-traffic rrt 847c1a9dd6da8d21 78a431b21f0e5c7f
 low-altitude-traffic rrt-connect c2c38052831268db ccb522ef84f58587
 low-altitude-traffic tri-rrt 489fa6ffacd6f72c c76c78815d73d017
@@ -63,7 +63,7 @@ low-altitude-traffic informed-rrt-star 0d25d39d15005f7b a7f955e2c498ad08
 low-altitude-traffic bit-star b2e5a00b8551cb1a 18afe559c2f39e43
 low-altitude-traffic st-rrt-star d6c0103f8e1c5a2c 7711d02ad6f65401
 low-altitude-traffic sipp f039071a4be8efc3 0bfbc0315b46fc47
-low-altitude-traffic contact e341690a11750430 ca3e4bba8801bfa1
+low-altitude-traffic taut-rrt-star f70af4bff6dd40d9 ca3e4bba8801bfa1
 maze rrt 8b90780c373709f0 a1fc526e007b1b52
 maze rrt-connect b16d1b439874ec64 12454a94f77eb7c7
 maze tri-rrt 1ce94d1f4e538414 c0a2219c32681d05
@@ -77,7 +77,7 @@ maze bit-star 2d4a4eaa32f2135d a8784751669d588e
 maze visibility-graph 8732128a4d8c65c9 2cea81b433eddb2a
 maze a-star baf5e5553ebda39f 10d6c1270a0f647a
 maze theta-star 52b838220bbe5074 f62e37ba8bb9b425
-maze contact 9cedc33090dcd29a 2cea81b433eddb2a
+maze taut-rrt-star c5fbbbca171f3dd5 2cea81b433eddb2a
 drifting-clutter rrt 08145b250e2b27b1 19db9f319b9dcff1
 drifting-clutter rrt-connect e52a9178f00ddde5 5e2fe202d5b87ace
 drifting-clutter tri-rrt c8b4cc8c58965e12 9fe2a0f92a92e3b0
@@ -90,7 +90,7 @@ drifting-clutter informed-rrt-star c32ed627236fd3a7 b14dc4e65fd2067c
 drifting-clutter bit-star 4c6c304111ce2a3d f29175ad1b127de1
 drifting-clutter st-rrt-star b180e18efd6fd621 060cbfd1ccbbf669
 drifting-clutter sipp 2f27ce4d3c1f63a8 e4d8f415c28b7862
-drifting-clutter contact 64886ce5a3bac9f9 04ae68ea26cc5c47
+drifting-clutter taut-rrt-star 294ffe62ce18fdd2 04ae68ea26cc5c47
 slit rrt 328790f870c93240 91fd1f0f68f22b07
 slit rrt-connect a955e4c79533e59d 703c0065ab105939
 slit tri-rrt fe4e3b1c47f2158c f93cae4663b68a07
@@ -104,7 +104,7 @@ slit bit-star aa68e613b35919c8 4586117f1720eb3c
 slit visibility-graph 639a1b168280a302 8129f0d84b535c56
 slit a-star 0b072e25468fd468 6a7f7a8959191842
 slit theta-star 7a2e41c27c5e0fce 1c63744859aabd65
-slit contact a5cae17e420615d9 8129f0d84b535c56
+slit taut-rrt-star 63c4713cf2d55e84 8129f0d84b535c56
 rubble-3d rrt cf7f307a79743e4e 203797926de2122e
 rubble-3d rrt-connect 3ad5ec01aa94eb28 68d29364a64ab16e
 rubble-3d tri-rrt f4770ff6d2f463d4 0144327e9ddfdd54
@@ -117,7 +117,7 @@ rubble-3d informed-rrt-star cd4885f4abbf1f42 e195525bea2a9c80
 rubble-3d bit-star e9108f316450ab60 618f8a8b1fe75be4
 rubble-3d a-star 5a760231b7fca28a c611bad4ee3e30bf
 rubble-3d theta-star 5470f2ff969b0ea9 9ce29f58090eebde
-rubble-3d contact 7892c1a9bae66a4b c2c7fc67e3801e4b
+rubble-3d taut-rrt-star 4dda913fcc7c5148 a152d9586a45a827
 columns-3d rrt 3df1a3076d3dff81 466ba6a008974989
 columns-3d rrt-connect 02d1811764b54c5b 47809258dd03a080
 columns-3d tri-rrt da566be99fd6fb6c 394a60149109d99e
@@ -130,4 +130,4 @@ columns-3d informed-rrt-star 47b1a58730432e39 1ca9f5285aef08f9
 columns-3d bit-star 68cf1d041fdb8aad 92b6396343cdafcb
 columns-3d a-star a0ee0595852e8019 29ae223555653df6
 columns-3d theta-star af63878bcf570363 05ee602f5974e344
-columns-3d contact b71c1e9ac40ee958 a0c04a02871a552a
+columns-3d taut-rrt-star 8506760e1fa1ff27 a0c04a02871a552a

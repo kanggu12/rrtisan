@@ -165,3 +165,30 @@ fn neighbors_that_rewire_each_other_shorten_the_tree() {
         assert!(with < without, "{id}: {with} against {without}");
     }
 }
+
+/// Pulling tight took away what it had won when the last step left the path a little too deep in an obstacle.
+#[test]
+fn a_path_that_is_pulled_tight_gets_shorter() {
+    let rocks = Scene::read(include_str!("../../../examples/cobbles-3d.rrtmap")).unwrap();
+    let drift = Scene::read(include_str!("../../../examples/drifting-clutter.rrtmap")).unwrap();
+    for (s, seeds) in [(&rocks, [2, 5, 7]), (&drift, [26, 40, 41])] {
+        for seed in seeds {
+            let set = |post: &str| Settings { planner: "rrt-connect".into(), seed, post: post.into(), ..Default::default() };
+            let (raw, tight) = (go(s, &set("none")), go(s, &set("contact")));
+            assert!(tight.verdict.ok, "seed {seed}: {:?}", tight.verdict);
+            assert!(tight.cost.unwrap() < raw.cost.unwrap() * 0.99, "seed {seed}: {:?} of {:?}", tight.cost, raw.cost);
+        }
+    }
+}
+
+/// The way through the core of the spiral is narrow. Restarts miss it, the graph beside them does not.
+#[test]
+fn the_graph_finds_the_way_that_restarts_miss() {
+    let s = Scene::read(include_str!("../../../examples/spiral-3d.rrtmap")).unwrap();
+    let cost = |graph: f64| {
+        let set = Settings { planner: "taut-rrt-star".into(), seed: 3, samples: 20_000, stop_at_goal: false, graph, ..Default::default() };
+        go(&s, &set).cost.unwrap()
+    };
+    let (with, without) = (cost(0.33), cost(0.0));
+    assert!(with < 200.0 && without > 230.0, "{with} {without}");
+}

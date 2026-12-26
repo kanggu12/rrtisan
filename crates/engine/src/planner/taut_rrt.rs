@@ -221,6 +221,9 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
         rounds += 1;
         if let Some(p) = found {
             let mut x = timed(c, &p);
+            // It counts as it is, whatever comes of pulling it tight: with ever more samples it goes to the best path there is.
+            let raw = w.path_cost(&p);
+            c.offer(p, raw);
             Rewirer::new(&c.probe).contract(&mut x, 1, 0.0, true);
             tight += tighten(c, x, pool) as usize;
         }
