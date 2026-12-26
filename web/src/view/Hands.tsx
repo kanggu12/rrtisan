@@ -5,6 +5,7 @@ import { cell, clock, drop, edit, kept, map, opened, picked, say, seal, use } fr
 import { num } from "../words";
 import { stage } from "./Canvas";
 import { join, plainly, swap, tangled } from "./join";
+import { clear } from "./scales";
 import { box, clean, moving, offset, plan, side, span, tidy, warp } from "./shape";
 
 export type Tool = "select" | "polygon" | "box" | "round" | "start" | "goal";
@@ -716,19 +717,30 @@ export function Handles() {
                     <rect className="fill-transparent" x="-11" y="-34" width="22" height="20" />
                   </g>
                 )}
-                {size && (
-                  <text
-                    className="fill-[var(--ink)] font-mono text-[11px]"
-                    x={lows!.reduce((sum, p) => sum + p[0], 0) / lows!.length}
-                    y={low! + 20}
-                    textAnchor="middle"
-                    paintOrder="stroke"
-                    stroke="var(--desk)"
-                    strokeWidth="3"
-                  >
-                    {`${num(size[0], 4)} × ${num(size[1], 4)}`}
-                  </text>
-                )}
+                {size &&
+                  (() => {
+                    const words = `${num(size[0], 4)} × ${num(size[1], 4)}`;
+                    // Below the body, or over its round handle where the name of an end or a number of the scale stands there.
+                    const half = words.length * 3.4 + 2;
+                    const spots: P2[] = [
+                      [lows!.reduce((sum, p) => sum + p[0], 0) / lows!.length, low! + 20],
+                      [q[0], q[1] - 40],
+                    ];
+                    const [x, y] = spots.find(([x, y]) => clear([x - half, y - 11, x + half, y + 3])) ?? spots[0]!;
+                    return (
+                      <text
+                        className="fill-[var(--ink)] font-mono text-[11px]"
+                        x={x}
+                        y={y}
+                        textAnchor="middle"
+                        paintOrder="stroke"
+                        stroke="var(--desk)"
+                        strokeWidth="3"
+                      >
+                        {words}
+                      </text>
+                    );
+                  })()}
               </>
             );
           })()}

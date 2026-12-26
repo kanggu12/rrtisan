@@ -59,6 +59,10 @@ export function hovers(f: (at: At | null) => void): () => void {
   };
 }
 
+// Where words stand at the moment, for what else is written over the map.
+let written: Room[] = [];
+export const clear = (r: Room) => !written.some((w) => meet(w, r));
+
 export class Scales {
   // All that is written at the moment, for the tests.
   words: string[] = [];
@@ -129,6 +133,9 @@ export class Scales {
     g.fillStyle = color;
     g.fillText(s, x, y);
     this.words.push(s);
+    const wide = g.measureText(s).width;
+    const from = x - (side === "right" ? wide : side === "center" ? wide / 2 : 0);
+    written.push([from, y - 7, from + wide, y + 7]);
   }
 
   // A plate under words that lie on the picture itself.
@@ -162,6 +169,7 @@ export class Scales {
     g.clearRect(0, 0, w, h);
     this.words = [];
     this.taken = [];
+    written = [];
     // The pictures of a race are too small for it, and a hidden map has no scale.
     if (!this.on || !s.whole || !s.visible) return;
     if (!s.chasing) {

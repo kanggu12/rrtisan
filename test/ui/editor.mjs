@@ -354,6 +354,16 @@ await p.keyboard.press("Control+v");
 m = await saved();
 is("a copy lies in its old place on another map", String(m.obstacles.map((o) => o.outline[0])) === String([[20, 20], [22, 18]]), m.obstacles); // prettier-ignore
 
+// The size of a chosen body stands where nothing else is written: here the start and its name are right under it.
+await load({ ...lofty("words", [block(40, 40, 20)]), dim: 2, area: [[0, 0], [100, 100]], start: [56, 36], goal: [98, 98] }); // prettier-ignore
+const bar = await p.getByRole("toolbar", { name: "Tools" }).boundingBox();
+is("the last number of the scale is not under the tools", (await at(0, 100))[1] - 7 >= bar.y + bar.height, [await at(0, 100), bar]);
+await press(50, 50);
+const words = await p.getByText("20 × 20", { exact: true }).boundingBox();
+is("the size of a body lies on no other words", words.y + words.height < (await at(50, 60))[1], words);
+await p.keyboard.press("Escape");
+await load(lofty("still", []));
+
 // The next body gets its heights in the unit of the map, as the pane of a body has them.
 await tool("Rectangle");
 await p.getByRole("button", { name: "Next obstacle", exact: true }).click();

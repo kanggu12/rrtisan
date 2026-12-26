@@ -15,6 +15,8 @@ import { View } from "./View";
 
 const HEAD = 34;
 const FOOT = 26;
+// The words under a picture stand low in their row, so the picture has a little room over it as well.
+const OVER = 9;
 const GAP = 12;
 
 // What the bar covers, and where on it each planner had its first path and its end.
@@ -51,7 +53,7 @@ export function Race({ setup }: { setup: ReactNode }) {
   const all = n + wait.length;
   const shape = (m.area[1][0]! - m.area[0][0]!) / (m.area[1][1]! - m.area[0][1]!);
   // The last cell holds the costs of all.
-  const c = all ? columns(all + 1, size.w, size.h, m.dim === 3 ? Math.max(1.3, shape) : shape, GAP, HEAD + FOOT) : 1;
+  const c = all ? columns(all + 1, size.w, size.h, m.dim === 3 ? Math.max(1.3, shape) : shape, GAP, HEAD + OVER + FOOT) : 1;
   useLayoutEffect(() => {
     const o = new ResizeObserver(([e]) => setSize({ w: e!.contentRect.width, h: e!.contentRect.height }));
     o.observe(field.current!);
@@ -150,7 +152,7 @@ function Lane({ of, cost, over, least }: { of: Racer; cost: number | null; over:
           <ArrowUpRight />
         </button>
       </div>
-      <div data-box className="min-h-0 flex-1" />
+      <div data-box className="min-h-0 flex-1" style={{ marginTop: OVER }} />
       {/* A narrow box has its name above and what it has below; when it got there stands on the bar. */}
       <div className="flex flex-none items-center justify-between px-3 @min-[320px]:hidden" style={{ height: FOOT }}>
         {has}
