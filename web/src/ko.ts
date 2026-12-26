@@ -431,9 +431,9 @@ export const ko: Record<string, string> = {
   "Share of runs with a path": "경로를 찾은 실행의 비율",
   "How likely a planner is to have a path by then.": "그 시점까지 경로를 찾았을 가능성입니다.",
   "Who beats whom": "맞대결",
-  "Share of seeds on which the planner of the row finds the better path than the one of the column. A draw counts half.":
-    "같은 시드에서 행의 알고리즘이 열의 알고리즘보다 좋은 경로를 찾은 비율입니다. 비기면 절반으로 셉니다.",
-  "percent of the seeds on which the row is better than the column": "행이 열보다 좋은 시드의 비율(%)",
+  "Of the seeds on which at least one of the two has a path. A path is better than none.":
+    "둘 가운데 하나라도 경로를 찾은 시드만 셉니다. 경로를 찾은 쪽이 못 찾은 쪽보다 좋은 것으로 봅니다.",
+  "percent of the seeds on which the row is better than the column, a draw as half a seed": "행이 열보다 좋은 시드의 비율(%), 비기면 절반",
   "{0} beats {1} on {2} % of the seeds": "시드의 {2}%에서 {0}의 경로가 {1}보다 좋습니다",
   "All runs as CSV": "모든 실행을 CSV로 저장",
   "All flights as CSV": "모든 비행을 CSV로 저장",

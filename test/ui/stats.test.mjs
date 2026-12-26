@@ -10,9 +10,13 @@ test("a run with a path beats a run without one", () => {
   assert.equal(duel(runs(null, null, null, 5), runs(1, 1, 1, 1)), 0);
 });
 test("the two sides of a duel add up to one", () => {
-  const [a, b] = [runs(1, null, 3, 4, null), runs(2, 7, 3 + 1e-9, null, null)];
+  const [a, b] = [runs(1, null, 3, 4), runs(2, 7, 3 + 1e-9, null)];
   assert.equal(duel(a, b) + duel(b, a), 1);
-  assert.equal(duel(a, b), (1 + 0 + 0.5 + 1 + 0.5) / 5);
+  assert.equal(duel(a, b), (1 + 0 + 0.5 + 1) / 4);
+});
+test("a planner takes no points where neither has a path", () => {
+  assert.equal(duel(runs(null, null, null), runs(5, null, null)), 0);
+  assert.equal(duel(runs(null, null), runs(null, null)), null);
 });
 test("only common seeds count, and a planner without a seed meets them all", () => {
   assert.equal(duel([{ seed: 1, cost: 1 }], [{ seed: 2, cost: 5 }]), null);

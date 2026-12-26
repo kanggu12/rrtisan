@@ -234,10 +234,7 @@ function Crowd<T>({
 type Side = { key: string; name: string; color: string; style?: number; once: boolean; seen: Seen[] };
 export function Duels({ rows, on }: { rows: Side[]; on: string | null }) {
   return (
-    <Figure
-      title={t("Who beats whom")}
-      note={t("Share of seeds on which the planner of the row finds the better path than the one of the column. A draw counts half.")}
-    >
+    <Figure title={t("Who beats whom")} note={t("Of the seeds on which at least one of the two has a path. A path is better than none.")}>
       <Field rows={rows} on={on} />
     </Figure>
   );
@@ -285,14 +282,14 @@ function Field({ rows, on: lit }: { rows: Side[]; on: string | null }) {
                   }}
                   data-tip={v === null ? undefined : t("{0} beats {1} on {2} % of the seeds", a.name, b.name, fixed(v * 100, 0))}
                 >
-                  {v === null ? "" : fixed(v * 100, 0)}
+                  {v === null ? (a === b ? "" : "–") : fixed(v * 100, 0)}
                 </span>
               );
             })}
           </div>
         ))}
       </div>
-      <p className="mt-1.5 text-xs text-ink-3">{t("percent of the seeds on which the row is better than the column")}</p>
+      <p className="mt-1.5 text-xs text-ink-3">{t("percent of the seeds on which the row is better than the column, a draw as half a seed")}</p>
     </>
   );
 }
