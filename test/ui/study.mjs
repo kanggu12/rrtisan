@@ -61,7 +61,8 @@ await margin.press("Tab");
 const run = async (what) => {
   await radio(what).click();
   await button("Run").click();
-  await result.getByRole("heading", { name: what }).waitFor();
+  // The proof takes seconds on many cores, and a good while on the two of a machine at GitHub.
+  await result.getByRole("heading", { name: what }).waitFor({ timeout: 180000 });
   return result.innerText();
 };
 // The best path of this map is known, with its thirteen contacts.
@@ -115,4 +116,5 @@ is("steps of time need motion", await radio("Steps of time").isDisabled());
 is("contacts do not", !(await radio("Contacts").isDisabled()));
 
 await browser.close();
+console.log(bad ? `${bad} wrong` : "all good");
 process.exit(bad ? 1 : 0);
