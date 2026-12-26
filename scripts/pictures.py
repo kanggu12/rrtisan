@@ -74,6 +74,6 @@ frames = [Image.open(f).convert("RGB") for f in sorted(shots.glob("hero-*.png"))
 for f in frames:
     ImageDraw.Draw(f).rectangle((0, 0, f.width - 1, f.height - 1), outline="#3a3c3f")
 frames[0].save(out / "hero-dark.webp", save_all=True, append_images=frames[1:], duration=80, loop=0, quality=66, method=4, minimize_size=False)
-frames[56].save(out / "hero-still-dark.webp", quality=88, method=6)
+frames[98].save(out / "hero-still-dark.webp", quality=88, method=6)
 for f in sorted(out.glob("*.webp")):
     print(f"{f.name}: {f.stat().st_size // 1024} KB")
