@@ -139,17 +139,12 @@ export const modes: { value: Settings["post_mode"]; label: string; tip?: string 
   { value: "repeat", label: "Repeat", tip: "Until nothing gets shorter." },
   { value: "fine", label: "Fine", tip: "Repeats also after every new corner." },
 ];
-export const rankings: { value: Settings["ranking"]; label: string }[] = [
-  { value: "cost", label: "Shortest when pulled tight" },
-  { value: "network", label: "Transformer" },
-  { value: "random", label: "At random" },
-];
 
 const percent = (x: unknown) => `${num(+(x as number) * 100, 4)} %`;
 const plain = (x: unknown) => num(x as number, 5);
+const word = (list: { value: string; label: string }[]) => (x: unknown) => t(list.find((o) => o.value === x)?.label ?? String(x));
 // With the unit that the field on the Plan page has.
 const long = (x: unknown, m: Map) => far(m, plain(x));
-const word = (list: { value: string; label: string }[]) => (x: unknown) => t(list.find((o) => o.value === x)?.label ?? String(x));
 const knobs: [keyof Settings, string, (x: unknown, m: Map) => string][] = [
   ["step", "Step length", long],
   ["reach", "Greatest radius", long],
@@ -160,10 +155,11 @@ const knobs: [keyof Settings, string, (x: unknown, m: Map) => string][] = [
   ["cell", "Cell size", long],
   ["speed", "Speed", (x, m) => `${plain(x)} ${per(m)}`],
   ["per_batch", "Samples per batch", plain],
-  ["batch", "Candidates", plain],
+  ["batch", "Restarts per round", plain],
+  ["weave", "Work on weaving", percent],
+  ["guess", "Network's share", percent],
   ["edges", "Samples at edges", percent],
   ["graph", "Work on the graph", percent],
-  ["ranking", "Chosen candidate", word(rankings)],
   ["unlimited", "No limit on steps and radius", () => ""],
   ["mutual", "Neighbors rewire each other", () => ""],
   ["skip_blocked", "Skip samples inside obstacles", () => ""],
@@ -362,7 +358,7 @@ export function told(x: Settings, moving = true): string {
       ? x.post !== "none"
       : k === "epsilon"
         ? ["midpoint", "bisect"].includes(x.post)
-        : ["time_ms", "post"].includes(k) || (uses.includes(k) && k !== "seed" && (k !== "mix" || x.ranking === "network") && (k !== "pace" || moving));
+        : ["time_ms", "post"].includes(k) || (uses.includes(k) && k !== "seed" && (k !== "guess" || x.weave > 0) && (k !== "pace" || moving));
   return Object.entries(x)
     .filter(([k, v]) => counts(k) && v !== undefined && v !== null && v !== was[k])
     .map(([k, v]) => `${k}=${v}`)

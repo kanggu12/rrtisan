@@ -18,7 +18,7 @@ They are in three places, with the same numbers:
 | [Change of course](#change-of-course) | `change` | How much of a path is still good after an obstacle has turned? | moving obstacles |
 | [Random samples](#random-samples) | `samples` | How many samples does it take to hit a contact? | moving obstacles |
 | [Steps of time](#steps-of-time) | `steps` | What does a grid of times lose? | moving obstacles |
-| [Candidates of a round](#candidates-of-a-round) | `candidates` | Which path of a round is worth pulling tight? | every map |
+| [How a path is woven](#how-a-path-is-woven) | `ways` | How does the planner come to the path, and which guess is right? | every map |
 
 All examples below are from the map **Low-altitude traffic**, on which a drone flies for eight seconds among a hill, a
 tower, a hall, an airship, two cars and nine other drones. The margin is 0 there, so that the numbers are those of the
@@ -229,28 +229,32 @@ steps     loss    bound
 The loss falls with the square of the step, so a grid is good when it is fine. Its price is the number of unknowns: a
 hundred steps have three hundred coordinates, and the thirteen contacts have twenty-six.
 
-## Candidates of a round
+## How a path is woven
 
-One round of the planner has eight paths and pulls the most promising one tight. This experiment pulls all of them tight
-and compares: which one had the lowest cost before, which one [the small
-network](apex-rrt-star.md#the-planner-around-it) would have taken, and which one ended as the best.
+[Weaving](apex-rrt-star.md#the-planner-around-it) puts a path together from contacts alone: it takes one way around the
+first obstacle in the path, then looks at the next one. This experiment goes on with that until it has the best path of
+the search, and keeps every path that was better than all before it. For each of them it tells which ways there were
+around every obstacle, what the [small network](apex-rrt-star.md#which-way-first) thought of them, and which one led to
+the path.
 
 ```console
-$ rrtisan study candidates low-altitude-traffic --margin 0 --samples 60000
-the network takes path 4, the lowest cost path 4, and path 5 ends as the best
+$ rrtisan study ways low-altitude-traffic --margin 0 --samples 60000
+cost 456.430510 after 8 tries and 34 drafts; of 18 choices the cheapest way was the right one 17 times, and that of the network 13 times
 
-path     first  contracted  corners  expected   came    tight
-   1  1461.004     490.192        5     0.900  0.782  475.277
-   2   831.478     478.235        5     0.965  0.872  470.984
-   3  1077.745     488.236        7     0.881  0.662  465.774
-   4   590.654     466.385        6     0.780  0.949  464.111
-   5  1084.578     497.239        7     0.756  0.480  458.016
-[…]
+try  drafts  woven    choices  cheapest  network        cost  % over best
+  1       7  whole          6         6        5  460.443981        0.879
+  5      16  stretch        6         6        5  459.631829        0.701
+  8      34  stretch        6         5        3  456.430510        0.000
 ```
 
-<img alt="Left: what came of each of the eight candidates over what the network expected, with the chosen one in gold at the upper end. Right: eight rows of cells, what the network sees of each corner of the chosen one, from its time to the angle to the edge." src="assets/study-candidates-dark.webp" width="100%">
+<img alt="Left: the cost over the tries, a staircase that falls from 0.9 percent over the best to zero at the eighth try. Right: the chance that the network gives to every way at each choice, with the way that led to the path in gold." src="assets/study-ways-dark.webp" width="100%">
 
-`expected` and `came` are the share of the detour that is left after the path was pulled tight, as the network guessed
-it and as it was. In this round neither choice is right, and that is common enough: it is why the planner makes many
-rounds and not one good guess. On the page, a press on a path shows the eight numbers that the network sees at each of
-its corners.
+The first try is less than a percent over the best path after seven drafts, and two stretches that are woven anew take
+the rest away. `cheapest` and `network` count how often the way that costs least so far, or the one that the network
+finds most likely, was the right one. A choice with one way only does not count.
+
+Neither rule is the better one everywhere. Here the cheapest way is. On the eight lanes the network is right in nine of
+ten choices, and the cheapest way in six. That is why the planner asks the network in half of its tries.
+
+On the page, a press on a path of the table opens its choices, and a press on a choice shows the draft and all its ways
+on the map.

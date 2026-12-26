@@ -5,7 +5,7 @@ import { reveal } from "../parts/Columns";
 import { NumberField, Segments, Select, Switch } from "../parts/controls";
 import { changing, kinds, map, plan, planners, repeat, settings, state, stop, use, work } from "../state/store";
 import { meters, num, per, t, told, lang } from "../words/words";
-import { Hurdle, modes, posts, rankings, useHurdle } from "./shared";
+import { Hurdle, modes, posts, useHurdle } from "./shared";
 
 // Why a planner cannot take the map, in a few words.
 export function no(id: string, refused: Record<string, string>): string | undefined {
@@ -179,13 +179,39 @@ export function Settings() {
           )}
           {has("batch") && (
             <NumberField
-              label={t("Candidates")}
+              label={t("Restarts per round")}
               value={s.batch}
               onChange={(x) => set({ batch: x })}
               min={1}
               max={256}
               whole
-              tip={t("Paths per round, of which the most promising is pulled tight.")}
+              tip={t("At most so many trees of a round start from nothing. They grow side by side.")}
+            />
+          )}
+          {has("weave") && (
+            <NumberField
+              label={t("Work on weaving")}
+              value={+(s.weave * 100).toFixed(4)}
+              onChange={(x) => set({ weave: x! / 100 })}
+              min={0}
+              max={90}
+              step={10}
+              unit="%"
+              tip={t("Share of the work that goes into paths put together from the places where they touch, without any sample.")}
+            />
+          )}
+          {has("guess") && s.weave > 0 && (
+            <NumberField
+              label={t("Network's share")}
+              value={+(s.guess * 100).toFixed(4)}
+              onChange={(x) => set({ guess: x! / 100 })}
+              min={0}
+              max={100}
+              step={10}
+              unit="%"
+              tip={t(
+                "Share of the tries at weaving in which a small Transformer says which way around an obstacle comes first. In the others it is the cheapest one.",
+              )}
             />
           )}
           {has("edges") && (
@@ -213,19 +239,6 @@ export function Settings() {
             />
           )}
         </div>
-        {has("ranking") && (
-          <div className="mt-3">
-            <div className="label" data-tip={t("Which path of a round is pulled tight.")}>
-              {t("Chosen candidate")}
-            </div>
-            <Select<Set["ranking"]>
-              label={t("Chosen candidate")}
-              value={s.ranking}
-              onChange={(ranking) => set({ ranking })}
-              options={rankings.map((o) => ({ ...o, label: t(o.label) }))}
-            />
-          </div>
-        )}
         <div className="mt-2">
           {has("stop_at_goal") && <Switch label={t("Stop at the first path")} on={s.stop_at_goal} onChange={(x) => set({ stop_at_goal: x })} />}
           {has("skip_blocked") && <Switch label={t("Skip samples inside obstacles")} on={s.skip_blocked} onChange={(x) => set({ skip_blocked: x })} />}

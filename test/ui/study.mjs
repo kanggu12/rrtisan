@@ -80,7 +80,7 @@ const charts = {
   "Change of course": "How far each contact moves",
   "Random samples": "Loss of the best sample",
   "Steps of time": "Loss by the number of steps",
-  "Candidates of a round": "What the network expects",
+  "How a path is woven": "Which way was the right one",
 };
 for (const [what, chart] of Object.entries(charts)) {
   await run(what);

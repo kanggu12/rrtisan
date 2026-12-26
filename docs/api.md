@@ -154,7 +154,7 @@ print(rules["best"], sorted(r["tight"] for r in rules["runs"])[250])
 | `change` | `path`, `contact`, `by`, `from` | The path `before` and `after`, how far each of the `contacts` `moved` and the `bound` for it, and `intervals`: the `share` of the `gain` that rewiring so many `contacts` brings. `map` is the changed one. |
 | `samples` | `path`, `contact`, `most`, `repeats` | `rows` with the `low`, `middle` and `high` quarter of the loss for each number of `samples`, and the `slope`. |
 | `steps` | `path`, `most` | `rows` with the `loss` and its `bound` for each number of `steps`. |
-| `candidates` | `count` | `rows` with the cost of each path at `first` as `raw`, then `contracted` and in the end as `cost`, its `tokens`, and the shares `expected` and `came`. `network`, `least` and `right` are the numbers of the paths that the network takes, that the lowest cost takes, and that ends as the best, counted from 0. |
+| `ways` | `path` | `cost` and `path`, the best one that is known, how many `tries` and `drafts` it took to come to it, and `turns`: each path that was better than all before, with its `tries`, `drafts`, `cost` and `path`, and as `rows` the choices that led to it. Such a row has the `draft`, its `cost`, the `obstacle` in its way, the `ways` around it with the `cost`, the `share` that the network gives and the `path` of each, and as `right` the number of the one that was taken, counted from 0. |
 
 Contacts count from 1 along the path, and obstacles from 0. What stands after **Takes** can be left out.
 

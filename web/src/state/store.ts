@@ -197,7 +197,8 @@ export const fresh: Settings = {
   per_batch: 100,
   edges: 0.5,
   graph: 0.33,
-  ranking: "cost",
+  weave: 0.5,
+  guess: 0.5,
 };
 export const settings = kept<Settings>("settings", fresh, { numbers: ["time_ms", "step", "gamma", "reach", "epsilon", "cell", "speed", "pace"] });
 // Runs with seeds one after the other.

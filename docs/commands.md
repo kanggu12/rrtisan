@@ -302,7 +302,7 @@ rrtisan study samples city --most 1000000              # how many samples it tak
 | `change` | `--contact`, `--by` a change of velocity, `--from` a time |
 | `samples` | `--contact`, `--most` points (100000), `--repeats` (100) |
 | `steps` | `--most` steps of the finest grid (1000) |
-| `candidates` | `--count` of the restarts (8) |
+| `ways` | |
 
 All of them take the settings of `run`, `--csv` and `--json`. `--path` gives those that look at one path another one
 than the best that the planner finds.

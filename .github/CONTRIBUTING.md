@@ -32,7 +32,7 @@ new things go](../docs/architecture.md#where-new-things-go). In short:
 | `crates/cli` | The program: the commands and the server. |
 | `web` | The pages: React and TypeScript, three.js for the map, built with Vite. |
 | `examples` | The example maps, and a planner from outside. |
-| `research` | The comparison with OMPL and the training of the ranking network. The program does not need them. |
+| `research` | The comparison with OMPL and the training of the network for weaving. The program does not need them. |
 | `test` | Tests of the whole: `server` asks the server what a browser never would, `ui` uses the pages in a browser. |
 | `scripts` | What the Makefile and CI call. `release` packs a release, and `docs` makes the pictures and notices. |
 

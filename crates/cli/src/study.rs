@@ -422,7 +422,11 @@ fn show(s: &Scene, ask: &Study, r: &Value, csv: bool) {
                 (0..all.len()).min_by(|&a, &b| all[a].total_cmp(&all[b])).unwrap_or(0) as u64
             };
             let right = |rows: &[Value], key: &str, sign: f64| rows.iter().filter(|x| x["right"].as_u64() == Some(first(x, key, sign))).count();
-            let all: Vec<Value> = turns.iter().flat_map(|t| t["rows"].as_array().cloned().unwrap_or_default()).collect();
+            // Where there is one way only, nobody has to choose.
+            let open = |t: &Value| -> Vec<Value> {
+                t["rows"].as_array().map_or(vec![], |r| r.iter().filter(|x| x["ways"].as_array().is_some_and(|w| w.len() > 1)).cloned().collect())
+            };
+            let all: Vec<Value> = turns.iter().flat_map(open).collect();
             above(format!(
                 "cost {} after {} tries and {} drafts; of {} choices the cheapest way was the right one {} times, and that of the network {} times",
                 num(&r["cost"], 6),
@@ -435,9 +439,9 @@ fn show(s: &Scene, ask: &Study, r: &Value, csv: bool) {
             let rows = turns
                 .iter()
                 .map(|t| {
-                    let rows = t["rows"].as_array().cloned().unwrap_or_default();
+                    let rows = open(t);
                     // A try from nothing begins with the straight way.
-                    let whole = rows.first().is_some_and(|x| x["draft"].as_array().is_some_and(|d| d.len() == 2));
+                    let whole = t["rows"].get(0).is_some_and(|x| x["draft"].as_array().is_some_and(|d| d.len() == 2));
                     vec![
                         t["tries"].to_string(),
                         t["drafts"].to_string(),

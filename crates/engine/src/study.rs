@@ -180,8 +180,17 @@ impl Lab<'_> {
         p
     }
 
-    /// The tight path that an experiment is about, with its contacts.
+    /// The tight path that an experiment is about, each corner of which is a contact with one edge.
     fn subject(&self, path: &Option<Points>) -> Result<Chain, String> {
+        let x = self.tight(path)?;
+        if !x[1..x.len() - 1].iter().all(Contact::touches) {
+            return Err("a corner of this path lies where edges meet, and cannot be told from others".into());
+        }
+        Ok(x)
+    }
+
+    /// The given path or the best one that the planner finds, pulled tight.
+    fn tight(&self, path: &Option<Points>) -> Result<Chain, String> {
         let p = match path {
             Some(p) => {
                 let p = crate::api::points(self.s, p)?;
@@ -209,9 +218,6 @@ impl Lab<'_> {
         }
         if x.len() == 2 {
             return Err("the straight way is free, so the path touches nothing".into());
-        }
-        if !x[1..x.len() - 1].iter().all(Contact::touches) {
-            return Err("a corner of this path lies where edges meet, and cannot be told from others".into());
         }
         Ok(x)
     }
@@ -785,7 +791,8 @@ impl Lab<'_> {
     }
 
     fn ways(&self, path: &Option<Points>) -> Result<Value, String> {
-        let mut best = self.subject(path)?;
+        // Only its cost counts, wherever its corners are.
+        let mut best = self.tight(path)?;
         apex_rrt::level(&self.w, &mut best);
         let probe = Probe::new(&self.w);
         let r = Rewirer::new(&probe);
@@ -822,6 +829,10 @@ impl Lab<'_> {
         }
         if turns.is_empty() {
             return Err("weaving finds no path on this map".into());
+        }
+        // Weaving alone can come further than the planner did with few samples.
+        if loom.best() < cost(&best) {
+            best = loom.pool[0].x.clone();
         }
         Ok(
             json!({ "what": "ways", "floor": self.w.floor(), "cost": price(&best), "path": self.flat(&events(&best)), "tries": tries, "drafts": v.steps, "turns": turns }),

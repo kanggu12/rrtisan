@@ -4,7 +4,7 @@ import type { Map, P3, P4 } from "../engine/types";
 import type { Section } from "../parts/Bends";
 import { alike, cell, changing, clock, type Done, kept, map, mode, moment, say, settings, shown } from "./store";
 
-export type What = "contacts" | "rules" | "search" | "action" | "change" | "samples" | "steps" | "candidates";
+export type What = "contacts" | "rules" | "search" | "action" | "change" | "samples" | "steps" | "ways";
 
 // A corner of a tight path and the edge that it touches there. Speeds are those that the obstacle sees.
 export type Touch = {
@@ -20,16 +20,11 @@ export type Touch = {
 };
 export type Order = { runs: number; cost: number; before: number; contacts: [number, number][]; path: P4[] };
 export type Search = { problems: number; done: boolean; open: number[] };
-export type Candidate = {
-  raw: number;
-  contracted: number;
-  cost: number | null;
-  expected: number;
-  came: number | null;
-  tokens: number[][];
-  first: P4[];
-  path: P4[];
-};
+// A draft of a woven path, the obstacle that is in its way, the ways around it with the share that the network gives each of them, and
+// which one led to the path.
+export type Choice = { draft: P4[]; cost: number; obstacle: number | null; ways: { cost: number; share: number; path: P4[] }[]; right: number };
+// A path that was better than all before, after so many tries and drafts.
+export type Turn = { tries: number; drafts: number; cost: number; path: P4[]; rows: Choice[] };
 
 // The answers, as crates/engine/src/study.rs gives them. Contacts count from 1 along the path.
 export type Answers = {
@@ -85,8 +80,7 @@ export type Answers = {
     path: P4[];
   };
   steps: { contacts: number; cost: number; trace: number; rows: { steps: number; loss: number; bound: number; free: boolean }[]; path: P4[] };
-  // The one that the network takes, the one that costs least before it is pulled tight, and the one that does after it.
-  candidates: { floor: number; network: number; least: number; right: number; rows: Candidate[] };
+  ways: { floor: number; cost: number; path: P4[]; tries: number; drafts: number; turns: Turn[] };
 };
 export type Found = { [W in What]?: { of: Map; got: Answers[W]; ms: number } };
 
@@ -110,16 +104,15 @@ export const labs = kept<{
   points: number;
   repeats: number;
   finest: number;
-  count: number;
 }>(
   "studies",
-  { mine: false, samples: 60000, seed: 1, runs: 200, tries: 4000, bare: false, most: 200_000, points: 100_000, repeats: 100, finest: 1000, count: 8 },
+  { mine: false, samples: 60000, seed: 1, runs: 200, tries: 4000, bare: false, most: 200_000, points: 100_000, repeats: 100, finest: 1000 },
   { numbers: ["margin", "contact", "speed", "turn", "up", "from"] },
 );
 // These are about the times of the contacts, so something has to move.
 export const timed: ReadonlySet<What> = new Set(["action", "change", "samples", "steps"]);
 // These take a path that is given, so one from a file too.
-export const taking: ReadonlySet<What> = new Set(["contacts", "action", "change", "samples", "steps"]);
+export const taking: ReadonlySet<What> = new Set(["contacts", "action", "change", "samples", "steps", "ways"]);
 export const labOf = (m: Map): What => (timed.has(lab.get().what) && !changing(m) ? "contacts" : lab.get().what);
 
 // The path that is open on the Plan page, if it is one of this map.
@@ -177,8 +170,8 @@ function request(what: What, m: Map) {
       return { what, path, contact, most: l.points, repeats: l.repeats };
     case "steps":
       return { what, path, most: l.finest };
-    case "candidates":
-      return { what, count: l.count };
+    case "ways":
+      return { what, path };
   }
 }
 
@@ -254,9 +247,10 @@ export async function stage_(what: What) {
     const g = f.change!.got;
     return put(g.map, g.after, { before: g.before, chosen: g.contact - 1 });
   }
-  if (what === "candidates") {
-    const g = f.candidates!.got;
-    return put(m, g.rows[g.network]?.path ?? [], { many: g.rows.map((r) => r.first) });
+  if (what === "ways") {
+    // The last path, and those that came before it.
+    const g = f.ways!.got;
+    return put(m, g.turns.at(-1)?.path ?? g.path, { many: g.turns.slice(0, -1).map((q) => q.path) });
   }
   const g = f[what]!.got;
   return put(m, g.path, { chosen: "contact" in g ? g.contact - 1 : undefined });

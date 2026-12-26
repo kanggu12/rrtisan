@@ -68,7 +68,7 @@ These have no random numbers: one run is enough.
 
 | Planner | Works on | How | Source |
 | :--- | :--- | :--- | :--- |
-| ApexRRT\* | 2D, 3D, moving | Pulls paths from RRT-Connect tight until they bend exactly where they touch. | Kang 2026, introduced here |
+| ApexRRT\* | 2D, 3D, moving | Weaves paths that bend exactly where they touch, and pulls those of RRT-Connect and of a growing graph tight. | Kang 2026, introduced here |
 
 It has [a page of its own](apex-rrt-star.md).
 
@@ -97,10 +97,10 @@ planner uses which.
 | `per_batch` | Samples per batch of BIT\*. | 100 |
 | `cell` | Size of a cell for A\*, Theta\* and SIPP. | an 80th of the longer side, in space a 40th |
 | `speed` | Speed of the vehicle on the grid of SIPP. | enough for a detour of a third of the way |
-| `batch` | Restarts per round of ApexRRT\*. | 8 |
-| `graph` | Share of the work of ApexRRT\* that goes into [a graph beside the restarts](apex-rrt-star.md#the-planner-around-it). | 0.33 |
-| `ranking` | How it picks the one to pull tight: `cost`, `network` or `random`. | `cost` |
-| `mix` | How often `network` gives way to a random choice. | 0.1 |
+| `batch` | Restarts of ApexRRT\* in one round, at most. | 8 |
+| `weave` | Share of its work that goes into [weaving](apex-rrt-star.md#the-planner-around-it). | 0.5 |
+| `guess` | Share of the tries at weaving in which [the network](apex-rrt-star.md#which-way-first) says which way comes first. | 0.5 |
+| `graph` | Share of the work of a round that goes into [a graph beside the restarts](apex-rrt-star.md#the-planner-around-it). | 0.33 |
 | `edges` | Share of the restarts that sample beside the edges at which a better path can bend. | 0.5 |
 | `prove` | Then searches for a proof that no better path exists. | no |
 | `threads` | Threads for one run; 0 takes all. The path does not depend on it. | 0; 1 in comparisons |

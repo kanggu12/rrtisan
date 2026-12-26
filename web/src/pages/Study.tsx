@@ -24,7 +24,7 @@ import { Bends, Unfolded, type Bend } from "../parts/Bends";
 import { Curves, Figure, Scatter, type Curve, type Key } from "../parts/Chart";
 import { Columns, reveal } from "../parts/Columns";
 import { NumberField, Segments, Switch } from "../parts/controls";
-import { Cells, Land } from "../parts/Heat";
+import { Land } from "../parts/Heat";
 import { About } from "../parts/paper";
 import { quantile } from "../state/stats";
 import { alike, changing, clock, map, mode, moment, say, shown, state, use } from "../state/store";
@@ -50,6 +50,7 @@ import {
   timed,
   visit,
   type Answers,
+  type Choice,
   type What,
 } from "../state/study";
 import { fixed, full, int, lang, meters, ms, num, per, t } from "../words/words";
@@ -78,7 +79,12 @@ const studies: { id: What; icon: LucideIcon; name: string; tip: string }[] = [
   },
   { id: "samples", icon: Dices, name: "Random samples", tip: "What is lost if a contact is the best of many random points." },
   { id: "steps", icon: Timer, name: "Steps of time", tip: "What is lost if the path can bend only at the times of a grid." },
-  { id: "candidates", icon: Network, name: "Candidates of a round", tip: "The paths of one round, what the network expects of them, and what became of them." },
+  {
+    id: "ways",
+    icon: Network,
+    name: "How a path is woven",
+    tip: "Each better path that weaving comes to, and which way around every obstacle was the right one.",
+  },
 ];
 
 export function StudyPage() {
@@ -170,6 +176,7 @@ function Setup({ what }: { what: What }) {
   );
   const own: Record<What, ReactNode> = {
     contacts: null,
+    ways: null,
     rules: (
       <>
         <NumberField label={t("First paths")} value={c.runs} onChange={(x) => set({ runs: x! })} min={1} max={5000} whole step={50} />
@@ -254,7 +261,6 @@ function Setup({ what }: { what: What }) {
       </>
     ),
     steps: <NumberField label={t("Most steps")} value={c.finest} onChange={(x) => set({ finest: x! })} min={10} max={20_000} whole step={100} />,
-    candidates: <NumberField label={t("Candidates")} value={c.count} onChange={(x) => set({ count: x! })} min={2} max={32} whole step={4} />,
   };
   return (
     <section className="pane" aria-label={t("Study")}>
@@ -354,7 +360,7 @@ function Report({ what }: { what: What }) {
     change: () => <Change r={r.got as Answers["change"]} />,
     samples: () => <Samples r={r.got as Answers["samples"]} m={m} />,
     steps: () => <Steps r={r.got as Answers["steps"]} />,
-    candidates: () => <Candidates r={r.got as Answers["candidates"]} m={m} />,
+    ways: () => <Ways r={r.got as Answers["ways"]} m={m} />,
   };
   return (
     <About value={r.of.name || ""}>
@@ -904,78 +910,106 @@ function Steps({ r }: { r: Answers["steps"] }) {
   );
 }
 
-const sights = [
-  "Time",
-  "Time before it",
-  "Time after it",
-  "What the corner costs",
-  "Turn like the one before",
-  "Place on the edge",
-  "Best place on the edge",
-  "Angle to the edge",
-];
+// The way that a rule takes first: the one with the lowest cost, or the one that the network finds most likely.
+const firstOf = (q: Choice, by: (w: Choice["ways"][number]) => number) => q.ways.reduce((b, w, i) => (by(w) < by(q.ways[b]!) ? i : b), 0);
+const cheapest = (q: Choice) => firstOf(q, (w) => w.cost);
+const likeliest = (q: Choice) => firstOf(q, (w) => -w.share);
 
-function Candidates({ r, m }: { r: Answers["candidates"]; m: Map }) {
-  const [on, setOn] = useState(r.network);
-  const c = r.rows[on]!;
-  const show = (i: number) => (setOn(i), void put(m, r.rows[i]!.path, { many: r.rows.map((q) => q.first) }));
-  const say = (i: number) => t("candidate {0}", i + 1);
-  // Both axes begin at the same share, so that a guess that is right lies on the diagonal.
-  const low = Math.max(0, Math.floor(Math.min(...r.rows.flatMap((q) => [q.expected, q.came ?? 1])) * 10) / 10);
-  const [end, least] = [r.rows[r.network]!.cost, r.rows[r.right]!.cost];
-  const lost = end !== null && least !== null ? `${fixed((end / least - 1) * 100, 2)} %` : "–";
+function Ways({ r, m }: { r: Answers["ways"]; m: Map }) {
+  const [at, setAt] = useState(r.turns.length - 1);
+  const [on, setOn] = useState<number | null>(null);
+  const turn = r.turns[at]!;
+  const over = (c: number) => Math.max(0, (c / r.cost - 1) * 100);
+  // Where there is one way only, nobody has to choose.
+  const all = r.turns.flatMap((q) => q.rows.filter((c) => c.ways.length > 1));
+  const hits = (rows: Choice[], rule: (q: Choice) => number) => t("{0} of {1}", rows.filter((q) => rule(q) === q.right).length, rows.length);
+  // A path that was better than all before, with those that came before it.
+  const open = (i: number) => (setAt(i), setOn(null), void put(m, r.turns[i]!.path, { many: r.turns.slice(0, i).map((q) => q.path) }));
+  // A draft on the way to it, with all ways around what is in its way.
+  const show = (k: number) => {
+    if (k === on) return open(at);
+    const q = turn.rows[k]!;
+    setOn(k);
+    void put(m, turn.path, { before: q.draft, many: q.ways.map((w) => w.path) });
+  };
+  const say = (k: number, i: number) => `${t("choice {0}", k + 1)}, ${t("way {0}", i + 1)}`;
+  const dots = (right: boolean) =>
+    turn.rows.flatMap((q, k) =>
+      q.ways.flatMap((w, i) => ((i === q.right) === right ? [{ x: k + 1, y: w.share * 100, say: say(k, i), pick: () => show(k) }] : [])),
+    );
+  const last = r.turns[r.turns.length - 1]!;
+  const far = last.tries > 20 * r.turns[0]!.tries;
   return (
     <>
       <div className="grid gap-x-7 gap-y-5 @[560px]:grid-cols-2">
-        <Figure title={t("What the network expects")} note={t("Of the detour over the straight way: the share that is left after the path was pulled tight.")}>
-          <Scatter
-            name={t("What the network expects")}
+        <Figure title={t("Cost after each try")} note={t("A try weaves a whole path or a stretch of one anew. Press on a point to see its path.")}>
+          <Curves
+            name={t("Cost after each try")}
             height={240}
-            ax={{ label: t("expected"), from: low, to: 1 }}
-            ay={{ label: t("came"), from: low, to: 1 }}
-            held={{ key: on === r.network ? "net" : "all", say: say(on) }}
-            clouds={[
+            curves={[
               {
-                key: "all",
-                name: t("candidates"),
+                key: "cost",
+                name: t("over the best"),
                 color: "var(--data)",
-                p: r.rows.flatMap((q, i) => (i === r.network ? [] : [{ x: q.expected, y: q.came ?? NaN, say: say(i), pick: () => show(i) }])),
-              },
-              {
-                key: "net",
-                name: t("chosen"),
-                color: "var(--gold)",
-                p: [{ x: r.rows[r.network]!.expected, y: r.rows[r.network]!.came ?? NaN, say: say(r.network), pick: () => show(r.network) }],
+                step: true,
+                dots: true,
+                p: r.turns.map((q): [number, number] => [q.tries, over(q.cost)]),
               },
             ]}
+            ax={far ? { label: t("tries"), log: true } : { label: t("tries"), from: 0, whole: true }}
+            ay={{ label: t("over the best"), unit: "%", from: 0 }}
+            at={turn.tries}
+            onPick={(x) => open(r.turns.reduce((b, q, i) => (Math.abs(q.tries - x) < Math.abs(r.turns[b]!.tries - x) ? i : b), 0))}
           />
         </Figure>
-        <Figure title={t("What it sees of {0}", say(on))} note={t("Eight numbers for every corner of the contracted path.")}>
-          <Cells name={t("What it sees of {0}", say(on))} rows={sights.map((s) => t(s))} columns={c.tokens.map((_, i) => String(i + 1))} z={c.tokens} />
+        <Figure
+          title={t("Which way was the right one")}
+          note={t("The chance that the network gives to every way around what is in the path. Press on one to see all ways of its choice.")}
+        >
+          <Scatter
+            name={t("Which way was the right one")}
+            height={240}
+            ax={{ label: t("choice"), whole: true, from: 0, to: Math.max(2, turn.rows.length) + 0.5 }}
+            // The legend stands over the most that a chance can be.
+            ay={{ label: t("chance"), unit: "%", from: 0, to: 112 }}
+            clouds={[
+              { key: "no", name: t("other ways"), color: "var(--data)", p: dots(false) },
+              { key: "yes", name: t("led to the path"), color: "var(--gold)", p: dots(true) },
+            ]}
+          />
         </Figure>
       </div>
       <Facts
         of={[
-          [t("Chosen by the network"), say(r.network)],
-          [t("Lowest cost before"), say(r.least), t("Of the contracted paths.")],
-          [t("Lowest cost after"), say(r.right), t("Of the paths that were pulled tight.")],
-          [t("Lost by the choice"), lost],
+          [t("Tries"), int(r.tries)],
+          [t("Drafts"), int(r.drafts), t("Paths that were looked at on the way, each with one obstacle more.")],
+          [t("Cheapest way was right"), hits(all, cheapest)],
+          [t("Network was right"), hits(all, likeliest)],
         ]}
       />
       <Grid
-        head={[t("Candidate"), t("First path"), t("Contracted"), t("Bends"), t("Expected"), t("Came"), t("Tight")]}
-        on={on}
-        pick={show}
-        first={(i) => <Nth n={i + 1}>{i === r.network && <span className="inline-block size-2 bg-[var(--gold)]" />}</Nth>}
-        rows={r.rows.map((q) => [
-          fixed(q.raw, 1),
-          fixed(q.contracted, 2),
-          int(q.tokens.length),
-          fixed(q.expected, 3),
-          q.came === null ? "–" : fixed(q.came, 3),
-          q.cost === null ? "–" : fixed(q.cost, 3),
+        head={[t("Try"), t("Drafts"), t("Woven"), t("Choices"), t("Cost"), t("Over the best")]}
+        on={at}
+        pick={open}
+        first={(i) => <span className="mono">{int(r.turns[i]!.tries)}</span>}
+        // A try from nothing begins with the straight way.
+        rows={r.turns.map((q) => [
+          int(q.drafts),
+          q.rows[0]?.draft.length === 2 ? t("whole") : t("stretch"),
+          int(q.rows.length),
+          fixed(q.cost, 3),
+          `${fixed(over(q.cost), 3)} %`,
         ])}
       />
+      {turn.rows.length > 0 && (
+        <Grid
+          head={[t("Choice"), t("Ways"), t("Cheapest"), t("Network"), t("Right")]}
+          on={on}
+          pick={show}
+          first={(k) => <Nth n={k + 1}>{turn.rows[k]!.obstacle !== null && who(m, turn.rows[k]!.obstacle!)}</Nth>}
+          rows={turn.rows.map((q) => [int(q.ways.length), String(cheapest(q) + 1), String(likeliest(q) + 1), String(q.right + 1)])}
+        />
+      )}
     </>
   );
 }
@@ -1026,10 +1060,12 @@ function csv(what: What, got: Answers[What]): string {
         "steps,loss,bound,free",
         (got as Answers["steps"]).rows.map((r) => [r.steps, r.loss, r.bound, r.free]),
       );
-    case "candidates":
+    case "ways":
       return table(
-        "candidate,first,contracted,corners,expected,came,tight",
-        (got as Answers["candidates"]).rows.map((r, i) => [i + 1, r.raw, r.contracted, r.tokens.length, r.expected, r.came, r.cost]),
+        "try,choice,obstacle,way,cost,share,right",
+        (got as Answers["ways"]).turns.flatMap((q) =>
+          q.rows.flatMap((c, k) => c.ways.map((w, i) => [q.tries, k + 1, c.obstacle === null ? "" : c.obstacle + 1, i + 1, w.cost, w.share, i === c.right])),
+        ),
       );
   }
 }

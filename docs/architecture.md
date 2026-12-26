@@ -84,7 +84,7 @@ and to end one whose client has gone. It looks at the connection at most every 2
 | `test` | Tests of the whole: `server` and `ui`. Those of the parts are beside the parts |
 | `deploy` | The file for Docker Compose, and the Helm chart |
 | `scripts` | What `make` and CI call: at the top what a change needs, in `release` the archives, installers, the image and the chart, in `docs` the pictures, links and notices |
-| `research` | What the program does not need: the comparison with OMPL, and the training of the ranking network |
+| `research` | What the program does not need: the comparison with OMPL, and the training of the network for weaving |
 
 `cargo` is run in `crates`, where `rust-toolchain.toml` names the version of Rust. What it builds lies in `target` at the
 top.
@@ -103,7 +103,8 @@ In `crates/engine/src`, in the order in which a map goes through them:
 | `planner/batch.rs`, `planner/graph.rs` | BIT\*; the visibility graph, A\*, Theta\* and SIPP |
 | `planner/apex_rrt.rs` | ApexRRT\*, with the graph of `planner/batch.rs` and what is in `rewire` |
 | `planner/cycle.rs`, `planner/post.rs` | Planning again in flight; improving a finished path |
-| `rewire/taut.rs`, `rewire/exact.rs`, `rewire/net.rs` | A path pulled tight; the proof that none is better; the ranking of what to pull |
+| `rewire/taut.rs`, `rewire/exact.rs`, `rewire/corridor.rs` | A path pulled tight; the proof that none is better; the best path of a corridor |
+| `rewire/rails.rs`, `rewire/weave.rs`, `rewire/loom.rs`, `rewire/sides.rs` | Weaving: the parts of the edges that can be touched; one try, draft by draft; the pool of paths and the length of the tries; the network, whose weights are in `sides.bin` |
 | `check.rs` | The check of a finished path |
 | `flight/physics.rs`, `flight/fly.rs` | The vehicle with mass, and its flight along a path |
 | `record/trace.rs`, `record/table.rs`, `record/log.rs` | The record of a search; what many runs have in common, and tables of it for a paper; the log for OMPL |
@@ -118,7 +119,7 @@ In `crates/cli/src`:
 | `study.rs`, `path.rs` | The tables of the experiments; a path from a file |
 | `plug.rs` | Planners from outside |
 | `serve.rs`, `http.rs` | What the server answers, and how it speaks |
-| `lessons.rs` | What the ranking of ApexRRT\* is trained on |
+| `lessons.rs` | What the network of ApexRRT\* is trained on |
 
 In `web/src`:
 

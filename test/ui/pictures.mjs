@@ -383,8 +383,8 @@ if (!only.length || only.includes("studies")) {
   await keep("samples", [[0, 1, 56]]);
   await run("Steps of time");
   await keep("steps", [[0, 1, 56]]);
-  await run("Candidates of a round");
-  await keep("candidates", [
+  await run("How a path is woven");
+  await keep("ways", [
     [0, 1, 62],
     [1, 1],
   ]);
