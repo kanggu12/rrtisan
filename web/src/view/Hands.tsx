@@ -66,17 +66,23 @@ export function copy() {
 // be put in there.
 let board: Obstacle[] = [];
 let lofty = false;
+// The map in which they were taken or last put in, and how many copies there have been since.
+let [where, times] = [0, 0];
 // The same way without going up or down.
 const flatly = (w: Motion): Motion => ("velocity" in w ? { velocity: w.velocity.slice(0, 2) } : { path: w.path.map((k) => ({ ...k, by: k.by.slice(0, 2) })) });
 export function take(cut: boolean) {
   const m = map.get();
   board = picked.get().map((i) => m.obstacles[i]!);
   lofty = m.dim === 3;
+  // What was cut out goes back to its place, and a copy lies beside what it was made from.
+  [where, times] = [opened.get(), cut ? 0 : 1];
   if (cut) remove();
 }
 export function paste() {
   const m = map.get();
-  const d = side(m) * 0.02;
+  // On another map the first one lies where it was: many maps have the same ground plan.
+  if (where !== opened.get()) [where, times] = [opened.get(), 0];
+  const d = side(m) * 0.02 * times;
   // A flat map has no heights and no bodies from points, and a map without a time has nothing that moves.
   const fit = board.flatMap((o) => {
     const { z, motion, ...rest } = o;
@@ -87,8 +93,10 @@ export function paste() {
     return [clean(m, shift({ ...rest, ...way, ...ends }, d, -d))];
   });
   // The next copy goes a little farther.
-  board = board.map((o) => shift(o, d, -d));
+  times++;
   if (fit.length) swap([], fit);
+  if (fit.length < board.length) say("A flat map takes no bodies made of points.");
+  else if (!moving(m) && board.some((o) => o.motion)) say("Without motion: this map has no time.");
 }
 
 // Moves what is chosen until it lies against an edge of the map.

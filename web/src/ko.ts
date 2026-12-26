@@ -357,6 +357,8 @@ export const ko: Record<string, string> = {
     "꼭짓점을 끌면 옮기고, 사이의 점을 끌면 새로 만듭니다. Alt를 누르고 클릭하면 지웁니다.",
   "Join into one (Ctrl J)": "하나로 합치기 (Ctrl J)",
   "Join with everything that it touches (Ctrl J)": "맞닿은 것과 모두 합치기 (Ctrl J)",
+  "A flat map takes no bodies made of points.": "평면 지도에는 점으로 만든 입체를 넣을 수 없습니다.",
+  "Without motion: this map has no time.": "움직임을 빼고 넣었습니다. 이 지도에는 시간이 없습니다.",
   "This obstacle touches no other one.": "맞닿은 장애물이 없습니다.",
   "These obstacles do not meet, so there is nothing to join.": "서로 닿지 않는 장애물이라 합칠 것이 없습니다.",
   "Obstacles that move differently cannot be joined.": "움직임이 다른 장애물은 합칠 수 없습니다.",

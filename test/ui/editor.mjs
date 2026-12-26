@@ -356,6 +356,14 @@ m = await saved();
 const ends = m.obstacles.map((o) => `${o.name ?? ""} ${o.z}`).sort();
 is("a cut with height makes a window", String(ends) === String([" 40,50", "Wall 0,30", "Wall 0,30", "Wall 0,8", "Wall 16,30"]), ends);
 
+// On another map it lies where it was taken, and the next one beside it.
+await load(lofty("still", []));
+await p.keyboard.press("Control+v");
+is("that it lost its motion is said", (await p.getByRole("status").allInnerTexts()).join().includes("Without motion"));
+await p.keyboard.press("Control+v");
+m = await saved();
+is("a copy lies in its old place on another map", String(m.obstacles.map((o) => o.outline[0])) === String([[20, 20], [22, 18]]), m.obstacles); // prettier-ignore
+
 // One that is in the way of the box of another, over what is joined, and touches neither.
 const bay = { outline: [[20, 20], [60, 20], [60, 30], [30, 30], [30, 60], [20, 60]], z: [0, 50] }; // prettier-ignore
 await load(lofty("heights", [block(10, 40, 12, { z: [0, 10] }), bay, block(40, 40, 10, { z: [20, 30] })]));
