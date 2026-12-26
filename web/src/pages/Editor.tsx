@@ -165,7 +165,10 @@ export function MapPane() {
         <h2>{t("Map")}</h2>
       </div>
       <div className="pane-body grid gap-3" onBlur={seal}>
-        <TextField label={t("Name")} value={m.name ?? ""} onChange={(v) => edit((n) => ({ ...n, name: v }), "name")} />
+        <div className="grid gap-1.5">
+          <TextField label={t("Name")} value={m.name ?? ""} onChange={(v) => edit((n) => ({ ...n, name: v }), "name")} />
+          <TextField long label={t("Note")} value={m.note ?? ""} onChange={(v) => edit((n) => ({ ...n, note: v || undefined }), "note")} />
+        </div>
         <div className={`grid gap-3 ${three ? "grid-cols-3" : "grid-cols-2"}`}>
           <NumberField label={t("Width")} unit={meters(m)} value={hi[0]! - lo[0]!} onChange={(x) => size(0, x!)} min={1e-6} max={1e7} />
           <NumberField label={t("Depth")} unit={meters(m)} value={hi[1]! - lo[1]!} onChange={(x) => size(1, x!)} min={1e-6} max={1e7} />

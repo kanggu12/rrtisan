@@ -372,6 +372,7 @@ export const ko: Record<string, string> = {
   "Middle x": "중심 x",
   "Middle y": "중심 y",
   "Middle z": "중심 z",
+  Note: "메모",
   "Lower end": "아래쪽 높이",
   "Upper end": "위쪽 높이",
   "To height": "위쪽 높이",

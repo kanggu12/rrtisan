@@ -346,6 +346,12 @@ await p.keyboard.press("Control+v");
 m = await saved();
 is("on a flat map it goes neither up nor down", m.obstacles[0]?.motion?.velocity?.length === 2 && !(await sound(m)), m.obstacles[0]);
 
+// Where a map comes from stands under its name and goes into its file, on as many lines as it needs.
+const said = p.getByLabel("Note", { exact: true });
+const line = (await said.boundingBox()).height;
+await said.fill("The ground plan is map 8 of Kang et al. 2021, Sensors 21(2), 333, at 0.2 m a pixel.");
+is("a note is saved with the map, and all of it is seen", (await saved()).note.startsWith("The ground plan") && (await said.boundingBox()).height > line + 10);
+
 // With height a window: what is beside it stays whole, there is something under and over it, and a beam high above is left alone.
 const gap = { outline: [[16, 30], [24, 30], [24, 70], [16, 70]], z: [8, 16] }; // prettier-ignore
 await load(lofty("window", [block(10, 40, 20, { z: [0, 30], name: "Wall" }), block(10, 40, 20, { z: [40, 50] }), gap]));
