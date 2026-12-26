@@ -32,7 +32,7 @@ pub struct Contact {
     /// Walls that it has got in the present Newton steps.
     pub(crate) walls: u8,
     /// The moment on the way that a weaver follows from which this contact comes.
-    pub(crate) from: f64,
+    pub from: f64,
     /// Which free piece of its edge it is on, for a weaver.
     pub(crate) piece: u32,
 }

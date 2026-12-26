@@ -28,6 +28,7 @@ pub mod rewire {
     pub mod exact;
     pub mod net;
     pub mod taut;
+    pub mod sides;
     pub mod weave;
 }
 

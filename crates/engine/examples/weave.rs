@@ -33,12 +33,14 @@ fn main() {
         let mut won = [0; 2];
         let (dup, mut full_n, mut full_ms) = (0, 0, 0.0);
         let (mut whole_n, mut better_n) = (0, 0);
+        let mut at_steps: Vec<usize> = vec![];
         let (mut hit, mut ex, mut tries, mut steps, mut ms) = (vec![], vec![], 0, 0, 0.0);
         for seed in 1..=runs {
             let probe = Probe::new(&w);
             let r = Rewirer::new(&probe);
             let mut full = Rewirer::new(&probe);
             let mut v = Weaver::new(&r, &yarn);
+            v.trust = env("TRUST", 0.0);
             v.wide = env("WIDE", 4.0) as usize;
             v.look = env("LOOK", 5.0) as usize;
             v.near = env("NEAR", 0.7);
@@ -94,6 +96,7 @@ fn main() {
                 }
                 let mut o = chain_of(&e);
                 full.rewire(&mut o, true);
+                v.place_on(&mut o);
                 show("best", &o);
                 let goal = cost(&o);
                 let g = groups(&o);
@@ -114,6 +117,7 @@ fn main() {
                 }
             }
             hit.push(at);
+            at_steps.push(if at.is_finite() { v.tally.steps } else { usize::MAX });
             ex.push((out(bc) / goal - 1.0) * 100.0);
             tries += v.tally.tries;
             steps += v.tally.steps;
@@ -124,7 +128,7 @@ fn main() {
         hit.sort_by(f64::total_cmp);
         ex.sort_by(f64::total_cmp);
         let share = |t: f64| 100 * hit.iter().filter(|h| **h <= t).count() / hit.len();
-        println!("{m:22} {:9.4} {:7.2} {:7.2}  {:5} {:5} {:5} {:5}  {:7.1} {:7.1}  {won:?}", ex[ex.len() / 2], hit[hit.len() / 2], hit[(hit.len() * 9 / 10).min(hit.len() - 1)], share(1.0), share(3.0), share(10.0), share(100.0), tries as f64 / ms, steps as f64 / tries as f64);
+        println!("{m:22} {:9.4} {:7.2} {:7.2}  {:5} {:5} {:5} {:5}  {:7.1} {:7.1}  {won:?}  steps {:?}", ex[ex.len() / 2], hit[hit.len() / 2], hit[(hit.len() * 9 / 10).min(hit.len() - 1)], share(1.0), share(3.0), share(10.0), share(100.0), tries as f64 / ms, steps as f64 / tries as f64, { at_steps.sort(); at_steps[at_steps.len() / 2] });
         if std::env::var("MORE").is_ok() { println!("   whole {whole_n} better {better_n} full {full_n} in {full_ms:.1} of {ms:.0} ms, dup {dup}"); }
     }
 }

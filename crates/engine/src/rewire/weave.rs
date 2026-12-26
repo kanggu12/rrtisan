@@ -4,6 +4,7 @@
 //! contacts around it slide to their best places in closed form, and those that bend the wrong way go. A draft leaves out
 //! obstacles that it has not met yet, so its cost only rises, and as soon as it reaches that of the best path it is given up.
 
+use super::sides;
 use super::taut::{Chain, Contact, Rewirer};
 use crate::map::world::{Part, World};
 use crate::math::{Event, Rng, V3, action};
@@ -15,6 +16,17 @@ const GRAZE: f64 = 2e-8;
 
 /// Two faces that are this near to each other are one.
 const FLUSH: f64 = 1e-7;
+
+/// What a way around an obstacle looks like before it is taken. Nothing here changes if the map is turned, mirrored or scaled, or
+/// seen from a moving frame.
+pub const LOOK: usize = 12;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Look {
+    pub side: V3,
+    pub kind: usize,
+    pub sees: [f32; LOOK],
+}
 
 /// What a try has cost and brought.
 #[derive(Clone, Copy, Debug, Default)]
@@ -43,6 +55,9 @@ struct Rails {
     /// What closes a piece at its beginning and at its end: the normal of the face there, and its velocity seen from the body. Zero
     /// if nothing does.
     wall: [Vec<(V3, V3)>; 2],
+    /// Bodies that cover a part of an edge. Together with this one they are one obstacle, and the way around it can lead over
+    /// theirs.
+    by: Vec<u32>,
     /// The pieces of edge `k` are those from `of[k]` to `of[k + 1]`.
     of: Vec<u32>,
 }
@@ -125,6 +140,7 @@ impl Rails {
                 false
             });
             cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+            r.by.extend(cuts.iter().map(|c| w.parts[c.2].body as u32));
             let long = if flat { q.t - p.t } else { e.len };
             // The face of a part through which the edge goes at one of its cuts.
             let face = |j: usize, x: f64| {
@@ -158,6 +174,8 @@ impl Rails {
             }
         }
         r.of.push(r.len.len() as u32);
+        r.by.sort();
+        r.by.dedup();
         r
     }
 
@@ -183,6 +201,17 @@ pub struct Weaver<'a, 'b, 'c> {
     open: Vec<(f64, (usize, usize), Chain, f64)>,
     pub near_by: usize,
     pub quick: usize,
+    /// Whether the way around a body may lead over those that cover a part of it.
+    pub joint: bool,
+    /// Whether the network says which way comes first.
+    pub wise: bool,
+    /// Share of the tries in which it does.
+    pub trust: f64,
+    /// Whether the way in `guide` only tells which side was the right one.
+    pub teach: bool,
+    asked: Option<(V3, V3, V3, f64, f64)>,
+    /// For each new draft of the last step: its side seen from the side that was hit, and what is known about it.
+    pub looks: Vec<Look>,
     /// A free way to follow: what is in the way of a chain is passed on the side on which this one passes it.
     pub guide: Vec<Event>,
     past: HashSet<u64>,
@@ -192,6 +221,8 @@ pub struct Weaver<'a, 'b, 'c> {
     price: Vec<f64>,
     place: Vec<f64>,
     share: Vec<f64>,
+    /// From where on they belong to which body.
+    owners: Vec<(usize, usize)>,
     /// Where the edges of a body cross a plane, and over which of them a way around it goes.
     cross: Vec<(f64, f64, usize, f64)>,
     round: Vec<(usize, f64, f64)>,
@@ -218,11 +249,18 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
             near_by: 2,
             quick: 1,
             guide: Vec::new(),
+            joint: true,
+            wise: false,
+            trust: 0.0,
+            teach: false,
+            asked: None,
+            looks: Vec::new(),
             past: HashSet::new(),
             spare: Vec::new(),
             price: Vec::new(),
             place: Vec::new(),
             share: Vec::new(),
+            owners: Vec::new(),
             cross: Vec::new(),
             round: Vec::new(),
             rows: Vec::new(),
@@ -232,7 +270,7 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         }
     }
 
-    /// Fills `price` with what a contact on each edge of a body would add to the straight way from `a` to `c`.
+    /// Adds to `price` what a contact on each edge of a body would add to the straight way from `a` to `c`.
     ///
     /// Seen from the body, and with the side after the edge turned into the plane of the side before it, the best way over an edge
     /// is straight. With `p` the point where it crosses, and `x` and `z` the ways from `p` to both ends, it costs
@@ -243,9 +281,9 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         let u = self.w.bodies[b].u;
         let a0 = a;
         let (a, c, t) = (a.q - u * a.t, c.q - u * c.t, c.t - a.t);
+        let had = self.price.len();
         for v in [&mut self.price, &mut self.place, &mut self.share] {
-            v.clear();
-            v.resize(n, 0.0);
+            v.resize(had + n, 0.0);
         }
         // Slices of one length: then nothing is checked inside the loop.
         let ([wx, wy, wz], [ex, ey, ez], [mx, my, mz]) = (&g.w, &g.e, &g.m);
@@ -253,7 +291,7 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         let (t0, t1) = (&g.t0[..n], &g.t1[..n]);
         // The times as shares of the whole, a little inside.
         let (from, one, dd) = (a0.t, 1.0 / t, (c - a).len2());
-        let (len, price, place, share) = (&g.len[..n], &mut self.price[..n], &mut self.place[..n], &mut self.share[..n]);
+        let (len, price, place, share) = (&g.len[..n], &mut self.price[had..], &mut self.place[had..], &mut self.share[had..]);
         for k in 0..n {
             let (xx, xy, xz) = (a.x - wx[k], a.y - wy[k], a.z - wz[k]);
             let (zx, zy, zz) = (c.x - wx[k], c.y - wy[k], c.z - wz[k]);
@@ -646,34 +684,33 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         let b = self.w.parts[part].body;
         let body = &self.w.bodies[b];
         self.tally.steps += 1;
+        self.looks.clear();
         let was = cost(x);
-        if std::env::var("WHY2").is_ok() {
-            println!("      {was:.3} {b} in the way of side {n} at {share:.2} deep {} : {}", n + 2 < x.len() && self.w.parts[part].holds(x[n + 1].y, -GRAZE), x.iter().map(|c| format!("{}/{}.{}", c.body as isize, c.edge as isize, c.piece)).collect::<Vec<_>>().join(" "));
-            for c in &x[n..=n + 1] {
-                if c.touches() {
-                    let g = self.yarn.of(self.w, c.body);
-                    let j = c.piece as usize;
-                    let e = &self.w.bodies[c.body].edges[c.edge];
-                    println!("          {}/{} at {:.4} {:.4} {:.4}, {:.6} of {:.6} from {:.4}, dir {:.2?} normals {:.2?} walls {:.2?}", c.body, c.edge, c.y.q.x, c.y.q.y, c.y.q.z, self.r.along(c) - g.lo[j], g.len[j], g.lo[j], [e.e.x, e.e.y, e.e.z], e.n.map(|n| [n.x, n.y, n.z]), [g.wall[0][j].0, g.wall[1][j].0].map(|n| [n.x, n.y, n.z]));
-                }
-            }
-        }
         // The contact at the end of this side may itself have slid into the body. Then the way around can also come after it, or in
         // its place.
         let deep = n + 2 < x.len() && self.w.parts[part].holds(x[n + 1].y, -GRAZE);
         for (p, q) in [(n, n + 1), (n + 1, n + 2), (n, n + 2)].into_iter().take(if deep { 3 } else { 1 }) {
             let (a, c) = (x[p].y, x[q].y);
             self.work += 1.0 + self.w.bodies[b].edges.len() as f64 / 16.0;
-            let g = self.yarn.of(self.w, b);
-            self.appraise(a, c, b);
-            // The edges at which the side begins or ends do not lead around the body.
-            for q in [&x[p], &x[q]] {
-                if q.body == b {
-                    g.pieces(q.edge).for_each(|j| self.price[j] = f64::INFINITY);
+            [&mut self.price, &mut self.place, &mut self.share].into_iter().for_each(|v| v.clear());
+            self.owners.clear();
+            // The body itself, and those that it is one with.
+            let by = &self.yarn.of(self.w, b).by;
+            let by = if self.joint { &by[..] } else { &[] };
+            for o in [b].into_iter().chain(by.iter().map(|&o| o as usize)) {
+                let g = self.yarn.of(self.w, o);
+                let from = self.price.len();
+                self.appraise(a, c, o);
+                self.owners.push((from, o));
+                // The edges at which the side begins or ends do not lead around the body.
+                for q in [&x[p], &x[q]] {
+                    if q.body == o {
+                        g.pieces(q.edge).for_each(|j| self.price[from + j] = f64::INFINITY);
+                    }
                 }
             }
             let (za, d) = (a.q - body.u * a.t, (c.q - body.u * c.t - a.q + body.u * a.t).unit());
-            if !self.guide.is_empty() {
+            if !self.guide.is_empty() && !self.teach {
                 // Where the way that is followed goes past the place of the hit, seen from the body.
                 let (from, to) = (x[p].from, x[q].from);
                 let at = if (p, q) == (n, n + 1) { za + d * ((c.q - body.u * c.t - za).dot(d) * share) } else { x[n + 1].y.q - body.u * x[n + 1].y.t };
@@ -684,6 +721,9 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
                     continue;
                 }
             }
+            if self.teach && (p, q) == (n, n + 1) {
+                self.asked = Some((za + d * ((c.q - body.u * c.t - za).dot(d) * share), d, body.u, x[p].from, x[q].from));
+            }
             let mut sides: [V3; 8] = [V3::ZERO; 8];
             // The cheapest edge on each side.
             let mut m = 0;
@@ -693,18 +733,58 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
                     break;
                 }
                 self.price[k] = f64::INFINITY;
-                let y = crate::math::v3(g.w[0][k], g.w[1][k], g.w[2][k]) + crate::math::v3(g.e[0][k], g.e[1][k], g.e[2][k]) * self.place[k] - za;
+                let &(from, o) = self.owners.iter().rev().find(|o| o.0 <= k).unwrap();
+                let (g, j) = (self.yarn.of(self.w, o), k - from);
+                let y = crate::math::v3(g.w[0][j], g.w[1][j], g.w[2][j]) + crate::math::v3(g.e[0][j], g.e[1][j], g.e[2][j]) * self.place[k] - za;
                 let side = (y - d * y.dot(d)).unit();
                 if self.w.dim == 3 && sides[..m].iter().any(|s| s.dot(side) > self.near) {
                     continue;
                 }
                 sides[m] = side;
                 m += 1;
-                if self.w.dim == 2 || !self.wrap(a, c, part, y) {
+                // The convex piece on which the edge lies.
+                let over = if o == b {
+                    part
+                } else {
+                    let far = |p: usize| self.w.parts[p].planes.iter().map(|h| h.n.dot(y + za) - h.d).fold(f64::NEG_INFINITY, f64::max);
+                    self.w.bodies[o].parts.clone().min_by(|&p, &q| far(p).total_cmp(&far(q))).unwrap_or(part)
+                };
+                if self.w.dim == 2 || !self.wrap(a, c, over, y) {
                     self.round.clear();
-                    self.round.push((k, self.place[k], a.t + (c.t - a.t) * self.share[k]));
+                    self.round.push((j, self.place[k], a.t + (c.t - a.t) * self.share[k]));
                 }
-                self.child(x, (p, q), b, 0.5 * (x[p].from + x[q].from), was, Some(&mut *rng));
+                let when = 0.5 * (x[p].from + x[q].from);
+                if self.child(x, (p, q), o, when, was, Some(&mut *rng)) && (self.wise || self.teach) {
+                    let (now, (first, last), z, _) = self.open.last().unwrap();
+                    let more = (now - was).max(1e-12);
+                    let slack = if limit.is_finite() { limit - was } else { cost(&[x[0], x[x.len() - 1]]) }.max(1e-12);
+                    let ln = |v: f64| (libm::log(v.max(1e-9)) / 4.0) as f32;
+                    let last = (*last).min(z.len() - 1);
+                    let ways = first - 1..last;
+                    let shut = ways.clone().filter(|&k| self.first(z[k].y, z[k + 1].y).is_some()).count();
+                    let len = (x[q].y.q - x[p].y.q).len();
+                    let whole = (x[x.len() - 1].y.q - x[0].y.q).len();
+                    let y = z[*first.min(&(z.len() - 2))].y;
+                    let bend = ((y.q - x[p].y.q).unit()).dot((x[q].y.q - y.q).unit());
+                    self.looks.push(Look {
+                        side,
+                        kind: (p != n) as usize + 2 * (q != n + 1) as usize,
+                        sees: [
+                            ln(more / slack),
+                            ln(slack / was.max(1e-12)),
+                            (last - first) as f32 / 4.0,
+                            shut as f32 / ways.len().max(1) as f32,
+                            (x[p].body == b) as u8 as f32,
+                            (x[q].body == b) as u8 as f32,
+                            share as f32,
+                            ln(len / whole.max(1e-9)),
+                            (p != n) as u8 as f32,
+                            (q != n + 1) as u8 as f32,
+                            bend as f32,
+                            (x.len() + (last - first)).saturating_sub(z.len()) as f32 / 2.0,
+                        ],
+                    });
+                }
             }
         }
         true
@@ -776,6 +856,51 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         true
     }
 
+    /// Follows the way `best` from the draft `x` on, and hands to `tell` at every step what was to be chosen from and which of it
+    /// passes the obstacle on the side on which `best` does.
+    pub fn teach(&mut self, best: &Chain, x: &Chain, limit: f64, rng: &mut Rng, mut tell: impl FnMut(&[Look], &[f64], usize)) -> bool {
+        self.guide.clear();
+        self.guide.extend(best.iter().map(|c| c.y));
+        self.teach = true;
+        self.past.clear();
+        let mut x = x.clone();
+        let (mut first, mut last) = (1usize, 1usize);
+        let mut good = false;
+        for _ in 0..60 {
+            let (from, to) = (first.saturating_sub(self.wide).max(1), (last + self.wide).min(x.len() - 1));
+            self.settle(&mut x, from, to, 3, f64::INFINITY);
+            self.spare.extend(self.open.drain(..).map(|o| o.2));
+            self.looks.clear();
+            // Where the side that will be hit goes past the obstacle on the way to follow.
+            let n = from - 1;
+            if !self.branch(&mut x, n, limit, rng) {
+                good = cost(&x) <= cost(best) * (1.0 + 1e-6);
+                break;
+            }
+            let Some((at, d, u, a, b)) = self.asked else { break };
+            let Some((y, when)) = self.beside(at, d, u, a, b) else { break };
+            let y = y - at;
+            let y = (y - d * y.dot(d)).unit();
+            let Some(pick) = (0..self.looks.len()).max_by(|&i, &j| self.looks[i].side.dot(y).total_cmp(&self.looks[j].side.dot(y))) else { break };
+            if self.looks[pick].side.dot(y) < 0.3 {
+                break;
+            }
+            let costs: Vec<f64> = self.open.iter().map(|o| o.0).collect();
+            if self.looks.iter().all(|l| l.kind == 0) && self.looks.len() > 1 {
+                tell(&self.looks, &costs, pick);
+            }
+            let (_, at, z, _) = self.open.swap_remove(pick);
+            ((first, last), x) = (at, z);
+            let end = last.min(x.len() - 1);
+            for c in &mut x[first.min(end)..end] {
+                c.from = when;
+            }
+        }
+        self.guide.clear();
+        self.teach = false;
+        good
+    }
+
     /// Tells every contact of a chain from outside on which piece of its edge it is.
     pub fn place_on(&self, x: &mut Chain) {
         for c in x.iter_mut().filter(|c| c.touches()) {
@@ -796,11 +921,7 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         self.guide.extend(x.iter().map(|c| c.y));
         let mut y: Chain = x.iter().map(|c| Contact { from: c.y.t, ..*c }).collect();
         self.place_on(&mut y);
-        let had = self.tally.steps;
-        let (z, done) = self.explore(&y, f64::INFINITY, most, rng);
-        if std::env::var("WHY").is_ok() {
-            println!("   {} contacts, {} steps, {} -> {:?} done {done}", x.len(), self.tally.steps - had, cost(x), z.as_ref().map(|z| cost(z)));
-        }
+        let (z, _) = self.explore(&y, f64::INFINITY, most, rng);
         self.guide.clear();
         z
     }
@@ -812,6 +933,8 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         self.near = [0.4, 0.7, 0.85][rng.below(3)];
         self.noise = [0.0, 0.5, 1.5][rng.below(3)];
         self.near_by = 1 + rng.below(2);
+        self.joint = rng.unit() < 0.4;
+        self.wise = rng.unit() < self.trust;
     }
 
     /// The best free chain that costs less than `limit` among those that come from `x` by going around what is in the way, one
@@ -830,10 +953,25 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
             let Some((_, (first, last), mut x, _)) = next else { return (best, true) };
             let (from, to) = (first.saturating_sub(self.wide).max(1), (last + self.wide).min(x.len() - 1));
             let n = from - 1;
-            if self.settle(&mut x, from, to, 3, limit) && cost(&x) < limit {
+            let alive = self.settle(&mut x, from, to, 3, limit) && cost(&x) < limit;
+            if alive {
                 let had = self.open.len();
                 if self.branch(&mut x, n, limit, rng) {
-                    // The cheapest of them comes next.
+                    // The most likely of them comes next.
+                    if self.wise && self.looks.len() == self.open.len() - had && self.looks.len() > 1 {
+                        let m = self.looks.len();
+                        let mut sees = [[0.0; LOOK]; sides::MOST];
+                        let mut say = [0.0; sides::MOST];
+                        if m <= sides::MOST {
+                            sees.iter_mut().zip(&self.looks).for_each(|(s, l)| *s = l.sees);
+                            if sides::weigh(&sees[..m], &mut say[..m]) {
+                                for (o, s) in self.open[had..].iter_mut().zip(&say) {
+                                    // With noise of this law a way comes first as often as the network believes in it.
+                                    o.3 = -(*s as f64) + self.noise * libm::log(-libm::log(rng.unit().max(1e-300)));
+                                }
+                            }
+                        }
+                    }
                     self.open[had..].sort_by(|a, b| b.3.total_cmp(&a.3));
                 } else {
                     let c = cost(&x);
