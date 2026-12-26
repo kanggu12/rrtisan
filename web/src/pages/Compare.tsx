@@ -256,13 +256,22 @@ function Report({ rows }: { rows: Table[] }) {
           {/* What the map shows. In a narrow window the map has no room beside this pane, and the Plan page has it. */}
           {run && (
             <div className="mt-2 flex min-h-[30px] items-center gap-2 text-xs">
-              <span className="min-w-0 flex-1 truncate">
-                <span className="font-semibold">{name(run.settings.planner)}</span> <span className="text-ink-3">{`#${run.settings.seed}`}</span>{" "}
+              {/* In a narrow window the name gives way, and not what the run has come to. */}
+              <span className="flex min-w-0 flex-1 gap-1.5 whitespace-nowrap">
+                <span className="truncate font-semibold">{name(run.settings.planner)}</span>
+                <span className="text-ink-3">{`#${run.settings.seed}`}</span>
                 <span className="mono">{run.cost === null ? t("no path") : num(run.cost, 6)}</span>
               </span>
-              <button type="button" className="btn btn-quiet !h-[26px] !px-2" disabled={stale} onClick={() => openRun(run)}>
+              <button
+                type="button"
+                className="btn btn-quiet !h-[26px] !px-2"
+                aria-label={t("Open on the Plan page")}
+                data-tip={t("Open on the Plan page")}
+                disabled={stale}
+                onClick={() => openRun(run)}
+              >
                 <ArrowUpRight />
-                {t("Open on the Plan page")}
+                <span className="@max-[440px]:hidden">{t("Open on the Plan page")}</span>
               </button>
               <button
                 type="button"

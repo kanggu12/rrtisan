@@ -81,6 +81,9 @@ const look = () => {
     const g = document.createRange();
     g.selectNodeContents(e);
     const q = g.getBoundingClientRect();
+    // A line made of several texts ends in dots as a whole, and the last of them is gone.
+    const line = [e.parentElement, e.parentElement?.parentElement].find((p) => p && getComputedStyle(p).textOverflow === "ellipsis");
+    if (line && q.right > line.getBoundingClientRect().right + 1) said.push(`text cut off: ${name(e)} in ${name(line)}`);
     const k = clip(e);
     if (!scrolls(e) && (q.left < k.l - 1 || q.right > k.r + 1))
       said.push(`text leaves its place: ${name(e)} ${Math.round(q.left)}..${Math.round(q.right)} in ${Math.round(k.l)}..${Math.round(k.r)}`);
@@ -188,6 +191,10 @@ async function walk([lang, w], [width, height]) {
     await see(`${what} done`);
   };
   await run("compare");
+  await open("right");
+  // Of the second planner, whose name is longer.
+  await p.getByRole("listbox").nth(1).locator("[role=option]").last().click();
+  await see("compare held");
   await open("left");
   await go(w.race);
   await run("race");
