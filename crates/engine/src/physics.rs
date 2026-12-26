@@ -194,6 +194,44 @@ pub fn pace(s: &Scene) -> f64 {
     if s.dim == 2 { 1.0 } else { (size(s) / SIZE).sqrt() }
 }
 
+/// How far the controller lets a vehicle lean, as the tangent of the angle: as far as its own acceleration takes, or 65 degrees.
+fn lean(s: &Scene) -> f64 {
+    (1.5 * s.vehicle.accel / G).max(2.14)
+}
+
+/// The greatest acceleration in a direction that a plan may ask for at a velocity, in still air. The rotors carry the weight
+/// and overcome the drag as well, they only push, and the vehicle leans only so far. A part of all that is kept to steer with.
+/// On a flat map a quarter of the push covers the drag, and there is no weight.
+pub fn spare(s: &Scene, to: V3, v: V3) -> f64 {
+    let acc = s.vehicle.accel;
+    if s.dim == 2 {
+        return acc;
+    }
+    let k = size(s) / SIZE;
+    let top = 0.9 * (1.5 * (G * G + acc * acc).sqrt()).max(2.0 * G);
+    let turn = (top / G).sqrt();
+    let (rotor, frame, u) = (ROTOR_DRAG.map(|d| d / k.sqrt() * turn), FRAME_DRAG.map(|d| d / k), to.unit());
+    let fits = |a: f64| {
+        // The drag depends on the attitude and that on it; a few rounds settle it.
+        let mut f = u * a + v3(0.0, 0.0, G);
+        for _ in 0..8 {
+            let z = f.unit();
+            let (along, across) = (z * v.dot(z), v - z * v.dot(z));
+            f = u * a + v3(0.0, 0.0, G) + across * (rotor[0] + frame[0] * v.len()) + along * (rotor[1] + frame[1] * v.len());
+        }
+        f.len() <= top && f.z >= 0.4 * G && (f.x * f.x + f.y * f.y).sqrt() <= 0.85 * lean(s) * f.z
+    };
+    if fits(acc) {
+        return acc;
+    }
+    let (mut lo, mut hi) = (0.1 * acc, acc);
+    for _ in 0..20 {
+        let m = (lo + hi) / 2.0;
+        if fits(m) { lo = m } else { hi = m }
+    }
+    lo
+}
+
 impl Sim {
     /// The map with its obstacles, and the vehicle at a place with a velocity.
     pub fn new(s: &Scene, q: V3, v: V3, wind: Wind) -> Sim {
@@ -301,7 +339,7 @@ impl Sim {
             t: 0.0,
             dt,
             push: 1.5 * s.vehicle.accel,
-            lean: (1.5 * s.vehicle.accel / G).max(2.14),
+            lean: lean(s),
             spin: [1.0; 4],
             own: V3::ZERO,
             sum: V3::ZERO,

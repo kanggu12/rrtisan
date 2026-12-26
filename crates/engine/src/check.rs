@@ -77,6 +77,9 @@ pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
         if (0..s.dim).any(|k| p.q[k] < lo[k] - TOL || p.q[k] > hi[k] + TOL) {
             return fail(v, format!("point {} lies outside the area", i + 1));
         }
+        if s.dim == 3 && p.q.z < s.ground(path[0].q) - TOL {
+            return fail(v, format!("the path comes too close to the ground at point {}", i + 1));
+        }
     }
     if moving && z.t < s.duration.unwrap_or(0.0) - TOL {
         // Whoever is early stays at the goal.

@@ -77,6 +77,11 @@ pub fn fly(s: &Scene, path: &[Event], wind: Wind) -> Result<Option<Flight>, Stri
     if p.len() < 2 {
         return Ok(None);
     }
+    // Whoever wants no limit writes a large number, and a push of that size throws a vehicle about within one step. From rest to
+    // the top speed in a two-hundredth of a second is as good as none.
+    let mut s = s.clone();
+    s.vehicle.accel = s.vehicle.accel.min(200.0 * s.vehicle.speed);
+    let s = &s;
     // The vehicle is on its way already on maps with motion, and starts from rest on the others.
     let blur = BLUR * physics::pace(s);
     let (plan, end) = Plan::new(s, &p, blur);
@@ -87,6 +92,10 @@ pub fn fly(s: &Scene, path: &[Event], wind: Wind) -> Result<Option<Flight>, Stri
         return Err(format!("the flight would take {end:.0} s; {LONGEST} s are the most that is flown"));
     }
     let steps = ((end / DT).round() as usize).max(1);
+    // Where nothing moves there is no moment to be at the goal: a vehicle that is late has two more seconds for the rest of its
+    // way. One without size and margin has arrived when it is as close as a small one would have to be.
+    let late = if s.moving() { 0 } else { (2.0 / DT) as usize };
+    let near = (s.vehicle.radius + s.vehicle.margin).max(0.003 * (s.area[1].0 - s.area[0].0).len());
     let every = 10;
     let mut f = Flight {
         wind,
@@ -117,7 +126,7 @@ pub fn fly(s: &Scene, path: &[Event], wind: Wind) -> Result<Option<Flight>, Stri
     let mut leg = 0usize;
     let mut before: Option<(V3, V3)> = None;
     let mut last = V3::ZERO;
-    for k in 0..=steps {
+    for k in 0..=steps + late {
         let t = k as f64 * DT;
         let (q, v) = (sim.place(), sim.velocity());
         let apart = if s.moving() {
@@ -136,11 +145,12 @@ pub fn fly(s: &Scene, path: &[Event], wind: Wind) -> Result<Option<Flight>, Stri
         };
         // What a wreck does counts for nothing.
         let whole = sim.broken.is_none();
+        let done = k >= steps && (k == steps + late || !whole || (q - s.goal.0).len() <= near);
         if whole {
             f.off = f.off.max(apart);
             f.top_speed = f.top_speed.max(v.len());
         }
-        if k % every == 0 || k == steps {
+        if k % every == 0 || done {
             let r = sim.attitude();
             f.track.push([t, q.x, q.y, q.z, v.x, v.y, v.z, r[0], r[1], r[2], r[3]]);
             // Over a fiftieth of a second: what the vehicle feels, without the trembling of single steps.
@@ -183,15 +193,15 @@ pub fn fly(s: &Scene, path: &[Event], wind: Wind) -> Result<Option<Flight>, Stri
         } else {
             skip -= 1;
         }
-        if k < steps {
-            sim.step(s, &plan.aim(t + ahead, t, blur));
+        if done {
+            f.seconds = f.seconds.max(t);
+            break;
         }
+        sim.step(s, &plan.aim(t + ahead, t, blur));
     }
     f.hit = f.clearance.is_some_and(|c| c < 0.0);
     f.energy = (s.dim == 3).then_some(sim.energy);
     f.broken = sim.broken;
-    // A vehicle without size and margin has arrived when it is as close as a small one would have to be.
-    let near = (s.vehicle.radius + s.vehicle.margin).max(0.003 * (s.area[1].0 - s.area[0].0).len());
     f.arrived = f.broken.is_none() && (last - s.goal.0).len() <= near;
     f.contacts = std::mem::take(&mut sim.contacts);
     Ok(Some(f))
@@ -214,7 +224,7 @@ impl Plan {
     fn new(s: &Scene, p: &[Event], blur: f64) -> (Plan, f64) {
         let mut moved = p.to_vec();
         for round in 0.. {
-            let (pieces, end, turns) = if s.moving() { plan_timed(&moved, s.vehicle.accel) } else { plan_still(s, &moved) };
+            let (pieces, end, turns) = if s.moving() { plan_timed(s, &moved) } else { plan_still(s, &moved) };
             let plan = Plan { pieces, still: !s.moving() };
             if round == 4 {
                 return (plan, end);
@@ -272,11 +282,50 @@ fn fastest(s: &Scene) -> f64 {
     s.obstacles.iter().flat_map(|o| o.legs()).map(|l| l.3.len()).fold(0.0, f64::max)
 }
 
-/// The acceleration a plan may use in a direction. Rotors only push, so nothing falls faster than gravity pulls it;
-/// a part of that is kept to steer with. Flat maps have no height, and no such limit.
-fn allowed(acc: f64, to: V3) -> f64 {
-    let down = -to.unit().z;
-    if down > 1e-9 { acc.min(0.6 * crate::physics::G / down) } else { acc }
+/// How fast a vehicle speeds up along one line: less and less, since the drag grows with the speed and the rotors have to
+/// overcome it as well.
+struct Boost {
+    /// Upper end of each band of speeds, and the acceleration in it.
+    bands: Vec<(f64, f64)>,
+}
+
+impl Boost {
+    fn new(s: &Scene, to: V3) -> Boost {
+        let vmax = s.vehicle.speed;
+        // A vehicle that leans far at first and less and less later is hard to keep on the line, so it never speeds up much
+        // more than it can at the top speed. A quarter more still arrived on every map, twice as much did not.
+        let most = 1.25 * physics::spare(s, to, to * vmax);
+        // On a flat map the push does not know the drag, so one band is enough.
+        let n = if s.dim == 3 { 8 } else { 1 };
+        // What is left at the upper end of a band holds for all of it.
+        Boost { bands: (1..=n).map(|k| vmax * k as f64 / n as f64).map(|v| (v, most.min(physics::spare(s, to, to * v)))).collect() }
+    }
+
+    /// The bands between two speeds: from, to, and the acceleration.
+    fn between(&self, a: f64, b: f64) -> impl Iterator<Item = (f64, f64, f64)> {
+        let mut low = 0.0;
+        self.bands.iter().filter_map(move |&(high, acc)| {
+            let (x, y) = (a.max(low), b.min(high));
+            low = high;
+            (y > x).then_some((x, y, acc))
+        })
+    }
+
+    fn distance(&self, a: f64, b: f64) -> f64 {
+        self.between(a, b).map(|(x, y, acc)| (y * y - x * x) / (2.0 * acc)).sum()
+    }
+
+    /// The speed after a distance.
+    fn after(&self, v: f64, mut way: f64) -> f64 {
+        for (x, y, acc) in self.between(v, f64::INFINITY) {
+            let d = (y * y - x * x) / (2.0 * acc);
+            if d >= way {
+                return (x * x + 2.0 * acc * way).sqrt();
+            }
+            way -= d;
+        }
+        self.bands.last().map_or(v, |b| b.0.max(v))
+    }
 }
 
 /// Motion along a path without times: as fast as the vehicle can, from rest to rest, but slow enough at corners to
@@ -297,15 +346,15 @@ fn plan_still(s: &Scene, p: &[Event]) -> (Vec<Piece>, f64, Vec<f64>) {
     let dir: Vec<V3> = p.windows(2).map(|w| (w[1].q - w[0].q).unit()).collect();
     let len: Vec<f64> = p.windows(2).map(|w| (w[1].q - w[0].q).len()).collect();
     // What the vehicle can do on each line and at each corner: speeding up, slowing down, turning.
-    let up: Vec<f64> = dir.iter().map(|&u| allowed(acc, u)).collect();
-    let down: Vec<f64> = dir.iter().map(|&u| allowed(acc, u * -1.0)).collect();
+    let up: Vec<Boost> = dir.iter().map(|&u| Boost::new(s, u)).collect();
+    let down: Vec<f64> = dir.iter().map(|&u| physics::spare(s, u * -1.0, V3::ZERO)).collect();
     let mut v = vec![0.0; n];
     // Part of the lines before and after a corner that its arc takes, per squared speed.
     let mut share = vec![0.0; n];
     for k in 1..n - 1 {
         // An arc over the jump dv lasts dv / acc and misses the corner by dv^2 / (8 acc).
         let jump = (dir[k] - dir[k - 1]).len();
-        let turn = if jump > 1e-9 { allowed(acc, dir[k] - dir[k - 1]) } else { acc };
+        let turn = if jump > 1e-9 { physics::spare(s, dir[k] - dir[k - 1], V3::ZERO) } else { acc };
         v[k] = if jump > 1e-9 { vmax.min((8.0 * turn * cut).sqrt() / jump) } else { vmax };
         share[k] = jump / (2.0 * turn);
         // Two arcs must fit on one line.
@@ -318,7 +367,7 @@ fn plan_still(s: &Scene, p: &[Event]) -> (Vec<Piece>, f64, Vec<f64>) {
     // Speeds that the vehicle can reach from both sides. The arcs change with them, hence a few rounds.
     for _ in 0..4 {
         for k in 1..n - 1 {
-            v[k] = v[k].min((v[k - 1] * v[k - 1] + 2.0 * up[k - 1] * straight(k - 1, &v)).sqrt());
+            v[k] = v[k].min(up[k - 1].after(v[k - 1], straight(k - 1, &v)));
         }
         for k in (1..n - 1).rev() {
             v[k] = v[k].min((v[k + 1] * v[k + 1] + 2.0 * down[k] * straight(k, &v)).sqrt());
@@ -338,10 +387,20 @@ fn plan_still(s: &Scene, p: &[Event]) -> (Vec<Piece>, f64, Vec<f64>) {
         let l = straight(k, &v);
         let (a, b, u) = (v[k], v[k + 1], dir[k]);
         // Up to the top speed of this line, along, and down to that of the next corner.
-        let (x, y) = (0.5 / up[k], 0.5 / down[k]);
-        let top = vmax.min(((l + a * a * x + b * b * y) / (x + y)).sqrt()).max(a).max(b);
-        let ramps = (top * top - a * a) * x + (top * top - b * b) * y;
-        add(&mut t, &mut q, u * a, u * up[k], (top - a) / up[k]);
+        let need = |top: f64| up[k].distance(a, top) + (top * top - b * b) / (2.0 * down[k]);
+        let (mut top, mut high) = (a.max(b), vmax.max(a).max(b));
+        if need(high) <= l {
+            top = high;
+        } else {
+            for _ in 0..50 {
+                let m = (top + high) / 2.0;
+                if need(m) <= l { top = m } else { high = m }
+            }
+        }
+        let ramps = need(top);
+        for (x, y, acc) in up[k].between(a, top) {
+            add(&mut t, &mut q, u * x, u * acc, (y - x) / acc);
+        }
         add(&mut t, &mut q, u * top, V3::ZERO, (l - ramps).max(0.0) / top.max(1e-9));
         add(&mut t, &mut q, u * top, u * -down[k], (top - b) / down[k]);
         if k + 1 < n - 1 {
@@ -356,7 +415,7 @@ fn plan_still(s: &Scene, p: &[Event]) -> (Vec<Piece>, f64, Vec<f64>) {
 }
 
 /// A path with times as stretches of constant speed, and arcs in place of the corners.
-fn plan_timed(p: &[Event], acc: f64) -> (Vec<Piece>, f64, Vec<f64>) {
+fn plan_timed(s: &Scene, p: &[Event]) -> (Vec<Piece>, f64, Vec<f64>) {
     let n = p.len();
     let v: Vec<V3> = p.windows(2).map(|w| (w[1].q - w[0].q) / (w[1].t - w[0].t).max(1e-9)).collect();
     let mut out = Vec::new();
@@ -365,7 +424,7 @@ fn plan_timed(p: &[Event], acc: f64) -> (Vec<Piece>, f64, Vec<f64>) {
         let dv = v[k] - v[k - 1];
         let room = (p[k].t - p[k - 1].t).min(p[k + 1].t - p[k].t);
         // If the corners are too close for the vehicle, the arc is as long as it can be and too sharp.
-        let half = (dv.len() / allowed(acc, dv) / 2.0).min(0.48 * room);
+        let half = (dv.len() / physics::spare(s, dv, (v[k - 1] + v[k]) * 0.5) / 2.0).min(0.48 * room);
         if half < 1e-9 {
             continue;
         }

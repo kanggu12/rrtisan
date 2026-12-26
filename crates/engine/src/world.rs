@@ -165,6 +165,8 @@ impl World {
         let (mut lo, mut hi) = (s.area[0].0, s.area[1].0);
         if s.dim == 2 {
             (lo.z, hi.z) = (0.0, 0.0);
+        } else {
+            lo.z = s.ground(start.q);
         }
         let d = hi - lo;
         let mut w = World {

@@ -59,6 +59,16 @@ fn wrong_settings_are_refused_before_anything_runs() {
         (&["run", "clutter", "-p", "rrt", "--set", "pace=3"], "moving obstacles"),
         (&["run", "clutter", "-p", "taut-rrt-star", "--set", "mix=0.3"], "ranking=network"),
         (&["run", "clutter", "--set", "post_mode=repeat"], "without post"),
+        // Also where nobody was named, and for one planner alone.
+        (&["bench", "clutter", "--set", "pace=5"], "moving obstacles"),
+        (&["bench", "clutter", "--set", "speed=9"], "speed means nothing"),
+        (&["bench", "clutter", "-p", "rrt-star,a-star:gamma=3"], "gamma means nothing to A*"),
+        (&["bench", "clutter", "-p", "rrt-star:gamma=x"], "must be a number"),
+        (&["run", "clutter", "-p", "rrt-star:gamma=2+reach=4"], "--set gamma=2 --set reach=4"),
+        (&["run", "papers"], "rrtisan bench"),
+        (&["path", "clutter", "Cargo.toml"], "no path in it"),
+        (&["path", "clutter", "-", "--set", "step=3"], "step means nothing"),
+        (&["map", "free", "-"], "standard input"),
         (&["run", "clutter", "--gusts", "2"], "--wind"),
         (&["map", "random", "maze", "-", "--moving", "0.5"], "--moving"),
         (&["map", "random", "maze", "-", "--count", "9000"], "9000"),
@@ -80,6 +90,112 @@ fn a_table_has_a_row_for_every_planner() {
     assert!(c.lines().count() == 3 && c.lines().all(|l| l.split(',').count() == 15), "{c}");
     let s = out(&["bench", "clutter", "-r", "3", "-p", "rrt-star", "--set", "unlimited=true", "--set", "mutual=true", "--spread"]);
     assert!(s.contains("least") && s.contains("average") && s.contains("greatest"), "{s}");
+    assert!(out(&["bench", "clutter", "-r", "1", "-p", "rrt"]).contains(", 1 seed, "));
+}
+
+#[test]
+fn planners_have_one_name_in_every_table() {
+    let t = out(&["wind", "city", "-p", "rrt-star", "--speeds", "0", "-r", "1"]);
+    assert!(t.contains("\nRRT* "), "{t}");
+    let t = out(&["fly", "city", "-p", "taut-rrt-star:again", "-r", "1"]);
+    assert!(t.contains("\nTaut-RRT*:again "), "{t}");
+}
+
+/// The columns of a row of `bench --csv`.
+fn columns(args: &[&str], row: usize) -> Vec<String> {
+    out(args).lines().nth(row).unwrap().split(',').map(String::from).collect()
+}
+
+#[test]
+fn a_run_without_a_path_has_no_length() {
+    let r = columns(&["bench", "spiral", "-p", "rrt", "-r", "1", "--samples", "50", "--csv"], 1);
+    assert_eq!((r[3].as_str(), r[4].as_str(), r[5].as_str()), ("false", "", ""));
+}
+
+/// What a table says of the settings can be given back to `--set`.
+#[test]
+fn a_row_has_the_settings_that_its_planner_takes() {
+    let args = ["bench", "pass", "-p", "rrt,rrt-connect", "-r", "1", "--set", "goal_bias=0", "--samples", "200000", "--csv"];
+    assert_eq!((columns(&args, 1).pop().unwrap(), columns(&args, 2).pop().unwrap()), ("goal_bias=0 samples=200000".into(), "samples=200000".into()));
+}
+
+#[test]
+fn one_planner_can_take_part_with_several_settings() {
+    let args = ["bench", "clutter", "-p", "rrt-star,rrt-star:gamma=390+reach=72", "-r", "2", "--samples", "900"];
+    let t = out(&args);
+    assert!(t.contains("\nRRT* ") && t.contains("\nRRT* gamma=390 reach=72 "), "{t}");
+    let v: Value = serde_json::from_str(&out(&[&args[..], &["--json"]].concat())).unwrap();
+    let r = &v["rows"][1];
+    assert_eq!((&r["planner"], &r["name"], &r["all"][0]["settings"]["gamma"]), (&json!("rrt-star"), &json!("RRT* gamma=390 reach=72"), &json!(390.0)));
+    // Its own setting goes before the one for all.
+    let args = ["bench", "clutter", "-p", "rrt,rrt:samples=50", "-r", "1", "--samples", "900", "--csv"];
+    assert_eq!((columns(&args, 1).pop().unwrap(), columns(&args, 2).pop().unwrap()), ("samples=900".into(), "samples=50".into()));
+}
+
+#[test]
+fn many_maps_have_a_sum_and_a_table() {
+    let t = out(&["bench", "papers", "-p", "visibility-graph,rrt-connect", "-r", "2", "--samples", "200000", "--duels"]);
+    let last: Vec<&str> = t.lines().rev().take(2).collect();
+    assert!(last[1].starts_with("Visibility Graph") && last[1].contains("10/10") && last[1].ends_with(" 0.00") && last[0].contains("20/20"), "{t}");
+    let t = out(&["bench", "trap", "slit", "-p", "visibility-graph,rrt", "-r", "2", "--table", "markdown"]);
+    assert!(t.starts_with("| Map | Visibility Graph | RRT |\n") && t.contains("| trap | **435.54** |") && t.contains("| Over the best | 0.0 % |"), "{t}");
+    let t = out(&["bench", "trap", "-p", "visibility-graph,rrt-star", "-r", "2", "--table", "latex"]);
+    assert!(t.contains("\\textbf{435.54 (435.54--435.54)}") && t.contains("RRT$^*$"), "{t}");
+}
+
+#[test]
+fn the_list_says_who_needs_motion() {
+    let t = out(&["planners"]);
+    let line = |id: &str| t.lines().find(|l| l.starts_with(&format!("{id} "))).unwrap();
+    assert!(line("sipp").contains("only moving") && !line("rrt").contains("only"), "{t}");
+}
+
+/// The answer to a command that reads its standard input.
+fn told(args: &[&str], input: &str) -> Output {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_rrtisan")).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    c.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+    c.wait_with_output().unwrap()
+}
+
+/// A robot that has to go around a square, and a long way to do it.
+const SQUARE: &str = r#"{"format": "rrtmap", "version": 1, "dim": 2, "area": [[0, 0], [10, 10]], "start": [1, 5], "goal": [9, 5],
+    "vehicle": {"radius": 0.5, "margin": 0, "speed": 1, "accel": 1}, "obstacles": [{"outline": [[4, 4], [6, 4], [6, 6], [4, 6]]}]}"#;
+const AROUND: &str = "[[1, 5], [1, 1], [9, 1], [9, 5]]";
+
+/// A file that is there for as long as something is done with it.
+fn with_file<T>(name: &str, text: &str, f: impl Fn(&str) -> T) -> T {
+    let path = std::env::temp_dir().join(format!("rrtisan-{}-{name}", std::process::id()));
+    std::fs::write(&path, text).unwrap();
+    let r = f(path.to_str().unwrap());
+    std::fs::remove_file(&path).unwrap();
+    r
+}
+
+#[test]
+fn a_path_from_a_file_is_checked_improved_and_flown() {
+    let text = |o: &Output| String::from_utf8_lossy(&o.stdout).into_owned();
+    // As a table with a head, as a list with a name, and as what a run has printed.
+    let run = String::from_utf8(told(&["run", "-", "--json"], SQUARE).stdout).unwrap();
+    for (way, word) in
+        [("x,y\n1,5\n1,1\n9,1\n9,5\n", "length      16.0000"), (&format!(r#"{{"name": "Mine", "path": {AROUND}}}"#), "Mine"), (&run, "RRT-Connect")]
+    {
+        let o = with_file("way", way, |f| told(&["path", "-", f], SQUARE));
+        assert!(o.status.success() && text(&o).contains(word) && text(&o).contains("passed"), "{}", text(&o));
+    }
+    let o = with_file("long", AROUND, |f| told(&["path", "-", f, "--post", "contact", "--fly", "--json"], SQUARE));
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert!(v["run"]["cost"].as_f64().unwrap() < 9.0 && v["flight"]["seconds"].is_f64(), "{v}");
+    let o = with_file("through", "1 5\n9 5\n", |f| told(&["path", "-", f], SQUARE));
+    assert!(o.status.code() == Some(1) && text(&o).contains("failed"), "{}", text(&o));
+    // Nothing was measured of one that ends elsewhere.
+    let o = with_file("short", "1 5\n1 1\n", |f| told(&["path", "-", f], SQUARE));
+    assert!(o.status.code() == Some(1) && !text(&o).contains("clearance"), "{}", text(&o));
+}
+
+#[test]
+fn lines_are_free_or_not() {
+    let o = with_file("square", SQUARE, |f| told(&["map", "free", f], &format!("[[[1, 5], [9, 5]], {AROUND}]\n[[[1, 5]]]\n")));
+    assert_eq!(String::from_utf8(o.stdout).unwrap(), "[false,true]\n[true]\n");
 }
 
 #[test]
@@ -148,6 +264,31 @@ fn planners_from_outside_can_fail() {
     assert!(bench("Mine=yes", &[]).contains("0/2"));
     assert!(bench("Mine=sleep 1000", &["--time-ms", "10"]).contains("0/2"));
     assert!(t.elapsed().as_secs() < 60, "{:?}", t.elapsed());
+}
+
+#[test]
+#[cfg(unix)]
+fn planners_from_outside_are_recorded_as_they_were_asked() {
+    let mine = |answer: &str| format!("Mine=cat > /dev/null; echo '{answer}'");
+    let around = mine(&format!(r#"{{"path": {AROUND}, "ms": 1.5, "samples": 40}}"#));
+    // It can take part alone.
+    let ask = |more: &[&str]| {
+        let args = ["bench", "-", "-p", "Mine", "--plug", &around, "-r", "1", "--samples", "700", "--time-ms", "100", "--all-samples"];
+        String::from_utf8(told(&[&args[..], more].concat(), SQUARE).stdout).unwrap()
+    };
+    let r: Vec<String> = ask(&["--csv"]).lines().nth(1).unwrap().split(',').map(String::from).collect();
+    assert_eq!((r[4].as_str(), r[7].as_str(), &r[10..13]), ("16", "1.5", &["40".to_string(), "".into(), "".into()][..]));
+    assert_eq!(r.last().unwrap(), "samples=700 stop_at_goal=false time_ms=100");
+    let v: Value = serde_json::from_str(&ask(&["--post", "contact", "--json"])).unwrap();
+    let r = &v["rows"][0]["all"][0];
+    assert!(r["cost"].as_f64().unwrap() < 9.0 && r["settings"]["samples"] == 700 && v["rows"][0]["checks"]["median"].is_null(), "{r}");
+    // A message on the wrong stream is shown.
+    let o = rrtisan(&["bench", "clutter", "-p", "Mine", "--plug", "Mine=echo Loading the model", "-r", "1"]);
+    assert!(String::from_utf8_lossy(&o.stderr).contains("not JSON: \"Loading the model\""), "{}", String::from_utf8_lossy(&o.stderr));
+    // A path without times where obstacles move is a wrong one.
+    let late = mine(r#"{"path": [[0, 0, 0], [1, 1, 1]]}"#);
+    let o = rrtisan(&["bench", "city", "-p", "Mine", "--plug", &late, "-r", "2"]);
+    assert!(o.status.code() == Some(1) && String::from_utf8_lossy(&o.stdout).contains("2 wrong"), "{}", String::from_utf8_lossy(&o.stdout));
 }
 
 /// What a program from outside has started ends with it, whether it answered or not.

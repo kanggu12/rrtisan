@@ -19,3 +19,5 @@ robust = "1.2.0"
 # Rigid bodies and their contacts. In double precision, and with the feature that makes a step give the same result on
 # every machine.
 rapier3d-f64 = { version = "0.36.1", default-features = false, features = ["dim3", "f64", "std", "enhanced-determinism"] }
+# The example maps inside the library, so that scripts, pages and commands find the same ones without the files.
+rust-embed = "8.14.0"

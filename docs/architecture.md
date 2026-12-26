@@ -32,12 +32,21 @@ files](#where-things-are) and [where new things go](#where-new-things-go).
 
 | Part | What it is | What it leaves to others |
 | :--- | :--- | :--- |
-| `crates/engine` | A Rust library: maps, collisions, planners, the check, the flight | Files and connections. Even the clock comes from outside, as a function. |
-| `crates/cli` | The program `rrtisan`: the commands, and a small HTTP server with the pages built in | Everything that is computed. |
-| `web` | The pages: React for the panes, three.js for the map | The same. What they show comes from the engine. |
+| `crates/engine` | A Rust library: maps, collisions, planners, the check, the flight, and the tables of a comparison | Files and connections. Even the clock comes from outside, as a function. |
+| `crates/cli` | The program `rrtisan`: the commands, and a small HTTP server with the pages built in | Everything that is computed about a map, a path or a comparison. |
+| `web` | The pages: React for the panes, three.js for the map | The same, up to the points of its charts: quarters, who beats whom and the curves over time are drawn from the runs in `stats.ts`, since they change with every run that comes in. |
 
 The pages and scripts reach the engine through `api.rs`, where one function takes a request as JSON. The commands call
 the functions behind it. Equal maps and settings give equal runs both ways.
+
+Four small rules stand in two places, and a change of one has to reach the other:
+
+| Rule | In Rust | On the pages |
+| :--- | :--- | :--- |
+| Quarters, and who beats whom | `table.rs` | `stats.ts` |
+| Which settings a table names | `Settings::idle` in `planner/mod.rs` | `told` in `pages/shared.tsx` |
+| The direction of the wind for a seed | `wind.rs` in `crates/cli` | `around` in `store.ts` |
+| The usual change of course, 0.06 of the top speed | `planner/cycle.rs` | `defaultChange` in `store.ts` |
 
 ## The way of a run
 
@@ -81,11 +90,14 @@ In `crates/engine/src`, in the order in which a map goes through them:
 | `check.rs` | The check of a finished path |
 | `physics.rs`, `fly.rs` | The vehicle with mass, and its flight along a path |
 | `trace.rs`, `log.rs` | The record of a search; the log for OMPL |
+| `table.rs` | What many runs have in common, and tables of it for a paper |
+| `examples.rs` | The example maps, which are compiled in, and the names for ten of them |
 | `random.rs`, `image.rs`, `open.rs` | Maps by chance; outlines from a picture; how open a map is |
 | `api.rs` | The one entry for requests |
 
-In `crates/cli/src`, `main.rs` has the commands, `bench.rs`, `wind.rs` and `drill.rs` those with many runs, `plug.rs` the
-planners from outside, `serve.rs` what the server answers, and `http.rs` how it speaks.
+In `crates/cli/src`, `main.rs` has the commands, `bench.rs`, `wind.rs` and `drill.rs` those with many runs, `path.rs` the
+one for a path from a file, `plug.rs` the planners from outside, `serve.rs` what the server answers, and `http.rs` how it
+speaks. `lessons.rs` writes what the ranking of Taut-RRT\* is trained on.
 
 In `web/src`, `store.ts` holds what the pages share and starts every run, and `engine/client.ts` sends the requests.
 `pages` has the panes, and `parts` their controls and charts. `view` draws the map: `stage.ts` the scene, `marks.ts`
@@ -155,8 +167,8 @@ Equal maps and settings give the same path to the last bit, on every machine:
 - Threads never decide anything.
 - Rapier runs in double precision with its feature for determinism.
 
-Every run has a hash of its path and counts, FNV-1a over their bits. The tests compare those of every planner on every
-example with fixed ones, on Linux, macOS and Windows.
+Every run has a hash of its path and counts, FNV-1a over their bits. The tests compare those of every planner on ten of the
+examples with fixed ones, on Linux, macOS and Windows.
 
 A time limit ends a search after another number of samples on every machine, and the results then differ.
 
@@ -229,12 +241,24 @@ It also needs:
 1. A line in `PLANNERS` in `mod.rs`: its name, source and idea, the maps that it can take, and the settings that it uses.
    The commands, the API and the tests go by this list.
 2. An arm in `start`, below the list, that calls it.
-3. Its place in `kinds` in `web/src/store.ts`, from which the pages make their lists, and its idea in `web/src/ko.ts`.
-4. Its row in [planners.md](planners.md), and `make hashes` for its fixed runs.
+3. Its place in `kinds` in `web/src/store.ts`, from which the pages make their lists, and its idea in `web/src/ko.ts`. One
+   that needs obstacles that move also stands in `early` there.
+4. Its row in [planners.md](planners.md), the number of planners in the README, and `make hashes` for its fixed runs.
+
+If its search radius is wider than that of RRT\* or follows another bound, `Values::of` in `mod.rs` names it.
 
 **A setting** is a field of `Settings` with its default, a check of its range, and its name in `uses` of the planners that
-look at it. `--set` then takes it. The pages have it in `engine/types.ts` and `pages/Settings.tsx`, and planners.md in its
-table.
+look at it. `--set` then takes it, and tables name it. It also needs:
+
+1. A line in `Settings::idle` in `planner/mod.rs` if it counts for all planners, or only together with another setting, and
+   the same in `told` in `web/src/pages/shared.tsx`.
+2. On the pages its type in `engine/types.ts`, its field in `pages/Settings.tsx`, its name in `knobs` in `pages/shared.tsx`,
+   and its first value in `fresh` in `store.ts`. The usual values come from the engine, with the list of planners.
+3. Its row in the table of planners.md.
+
+**An example** is a file in `examples`. The commands, the API and the pages find it there when the program is built. Its
+name goes into `titles` in `web/src/files.ts`, or into `papers` for a pair of maps from a paper, and into `ko.ts`; the
+names behind `papers` and `papers-3d` are in `examples.rs`. [maps.md](maps.md#the-examples) has its row.
 
 **An operation of the API** is a variant of `Ask` and an arm in `call`, both in `api.rs`, with a row in [api.md](api.md)
 and a command for people who work in the shell.

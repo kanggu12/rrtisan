@@ -6,8 +6,10 @@ use crate::scene::{Motion, Obstacle, Pt, Scene, Vehicle};
 use crate::world::World;
 
 pub const KINDS: &[&str] = &["clutter", "maze", "traffic", "city", "forest"];
+/// Those of them in which a share of the obstacles can move. In `traffic` all of them do.
+pub const MOVES: &[&str] = &["clutter", "city"];
 
-/// A map with about `count` obstacles, of which the share `moving` moves where the kind allows it. Start and goal
+/// A map with about `count` obstacles, of which the share `moving` moves if the kind is one of `MOVES`. Start and goal
 /// are always free; whether a way leads from one to the other is for the planners to find out.
 pub fn random(kind: &str, seed: u64, count: usize, moving: f64) -> Result<Scene, String> {
     if !(1..=5000).contains(&count) {

@@ -2,7 +2,7 @@
 import { RotateCcw } from "lucide-react";
 import type { Map, Run, Settings } from "../engine/types";
 import { reveal } from "../parts/Columns";
-import { alike, apart, changing, fresh, late, map, mode, moment, plan, planners, repeat, settings, state, use } from "../store";
+import { alike, apart, changing, fresh, late, map, mode, moment, plan, planners, repeat, settings, state, use, usual } from "../store";
 import { far, int, ms, num, per, t, told as fault } from "../words";
 
 // Why no planner can find a path on the map as it is now; empty if nothing is known against one. Asked by every page.
@@ -226,26 +226,37 @@ export function report(r: Run, name: string, m: Map, uses: string[], group: Run[
 
 // ---- runs as a table for other programs
 
-// What the engine does without being told, as Settings::default() in crates/engine/src/planner/mod.rs has it.
-const engine: Partial<Settings> & Record<string, unknown> = { ...fresh, stop_at_goal: true, post_mode: "once", mix: 0.1 };
-// The settings of a run that differ from that, as the command line takes them with --set.
-export function told(x: Settings): string {
-  const all = Object.entries(x).filter(([k, v]) => !["planner", "seed", "threads"].includes(k) && v !== undefined && v !== null && v !== engine[k]);
-  return all
+// The settings of a run that are not the usual ones, as the command line takes them with --set. What its planner does not
+// look at is left out, by the rule of Settings::idle() in crates/engine/src/planner/mod.rs.
+export function told(x: Settings, moving = true): string {
+  const uses = planners.get().find((p) => p.id === x.planner)?.uses ?? [];
+  const was: Record<string, unknown> = usual.get();
+  const counts = (k: string) =>
+    k === "post_mode"
+      ? x.post !== "none"
+      : k === "epsilon"
+        ? ["midpoint", "bisect"].includes(x.post)
+        : ["time_ms", "post"].includes(k) || (uses.includes(k) && k !== "seed" && (k !== "mix" || x.ranking === "network") && (k !== "pace" || moving));
+  return Object.entries(x)
+    .filter(([k, v]) => counts(k) && v !== undefined && v !== null && v !== was[k])
     .map(([k, v]) => `${k}=${v}`)
     .sort()
     .join(" ");
 }
 
-export function csv(runs: Run[]): string {
-  const head = "planner,seed,solved,cost,length,clearance,first_ms,plan_ms,post_ms,samples,nodes,checks,hash,settings";
+// With the columns that `rrtisan bench --csv` has.
+export function csv(runs: Run[], of: Map): string {
+  const head = "map,planner,seed,solved,cost,length,clearance,first_ms,plan_ms,post_ms,samples,nodes,checks,hash,settings";
+  const word = (s: string) => `"${s.replaceAll('"', '""')}"`;
   const rows = runs.map((x) =>
     [
-      /[",\n]/.test(x.settings.planner) ? `"${x.settings.planner.replaceAll('"', '""')}"` : x.settings.planner,
+      word(of.name ?? ""),
+      /[",\n]/.test(x.settings.planner) ? word(x.settings.planner) : x.settings.planner,
       x.settings.seed,
       x.verdict.ok,
       x.cost ?? "",
-      x.verdict.length,
+      // No path has no length, which is not one of 0.
+      x.path.length ? x.verdict.length : "",
       x.verdict.clearance ?? "",
       x.counts.first_ms ?? "",
       x.counts.plan_ms,
@@ -254,7 +265,7 @@ export function csv(runs: Run[]): string {
       x.counts.nodes,
       x.counts.checks,
       x.hash,
-      told(x.settings),
+      told(x.settings, changing(of)),
     ].join(","),
   );
   return [head, ...rows, ""].join("\n");

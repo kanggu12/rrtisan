@@ -1,6 +1,6 @@
 //! How much wind the paths of a planner stand: the same flights in stronger and stronger wind.
 
-use crate::{Tune, alone, cell, changed, planner, read_map, say, seeds, with_margin};
+use crate::{Tune, alone, cell, planner, read_map, say, seeds, with_margin};
 use clap::Args;
 use rrtisan_engine::exact::each;
 use rrtisan_engine::fly::{Flight, fly};
@@ -54,7 +54,7 @@ pub fn direction(seed: u64) -> f64 {
 pub fn wind(a: &Wind) -> Result<bool, String> {
     let map = read_map(&a.map)?;
     let planners: Vec<String> = a.planners.iter().map(|p| planner(p)).collect::<Result<_, _>>()?;
-    a.tune.used(&planners, map.moving())?;
+    a.tune.used(&planners.iter().map(|p| Ok((a.tune.settings(p, 1)?, map.moving()))).collect::<Result<Vec<_>, String>>()?)?;
     for &speed in &a.speeds {
         Air { speed, to: a.wind_to.unwrap_or(0.0), gusts: a.gusts, seed: 1 }.check()?;
     }
@@ -128,7 +128,7 @@ pub fn wind(a: &Wind) -> Result<bool, String> {
                 let [broken, near, tilt, energy] = [f.broken, f.clearance, f.top_tilt, f.energy].map(cell);
                 format!("{},{},{broken},{near},{},{tilt},{energy},{},", f.arrived, f.hit, f.off, f.seconds)
             }));
-            say(&format!("{}\n", changed(set)));
+            say(&format!("{}\n", set.told(map.moving())));
         }
         return Ok(true);
     }
@@ -145,7 +145,7 @@ pub fn wind(a: &Wind) -> Result<bool, String> {
         }
         own.sort_unstable();
         own.dedup();
-        say(&format!("{p:26}{:>8}{:>8}", s.vehicle.margin, own.len()));
+        say(&format!("{:26}{:>8}{:>8}", info(p).map_or(p.as_str(), |i| i.name), s.vehicle.margin, own.len()));
         for j in 0..a.speeds.len() {
             let n = jobs.iter().zip(&all).filter(|((i, at, _), f)| plans[*i].0 == k && *at == j && f.as_ref().is_some_and(|f| f.arrived)).count();
             say(&format!("{n:>7}"));

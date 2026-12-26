@@ -4,13 +4,13 @@
 //! `{"map": …, "seed": 1, "samples": 5000, "time_ms": null, "stop_at_goal": true}`. The answer is
 //! `{"path": [[x, y], …]}`, with a height on maps that have one and the time as the last of four numbers where obstacles
 //! move. An empty path says that none was found. `"ms"` may tell how long the search itself took; without it the whole
-//! life of the program counts.
+//! life of the program counts. `"samples"`, `"nodes"`, `"checks"` and `"gains"` may tell what else is known of it.
 
 use rrtisan_engine::api::points;
-use rrtisan_engine::planner::{Run, Settings, adopt, info};
+use rrtisan_engine::planner::{Effort, Gain, Run, Settings, adopt, info};
 use rrtisan_engine::scene::Scene;
 use rrtisan_engine::world::World;
-use serde_json::Value;
+use serde::Deserialize;
 use std::io::{Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::str::FromStr;
@@ -24,6 +24,35 @@ const MOST: u64 = 64 << 20;
 
 /// After this time without an answer the one who waits is told for what.
 const PATIENCE: Duration = Duration::from_secs(10);
+
+/// What a planner prints. Names that are not known are its own business.
+#[derive(Deserialize)]
+struct Answer {
+    path: Vec<Vec<f64>>,
+    ms: Option<f64>,
+    #[serde(default)]
+    samples: usize,
+    #[serde(default)]
+    nodes: usize,
+    #[serde(default)]
+    checks: u64,
+    #[serde(default)]
+    gains: Vec<Gain>,
+}
+
+impl Answer {
+    fn read(b: &[u8]) -> Result<Answer, String> {
+        serde_json::from_slice(b).map_err(|e| {
+            let said = String::from_utf8_lossy(b);
+            match said.trim() {
+                "" => "it printed no answer".into(),
+                // Mostly it is a message that was meant for the standard error. Its beginning tells which one.
+                s if !e.is_data() => format!("the answer is not JSON: \"{}\"", s.chars().take(80).collect::<String>().lines().next().unwrap_or("")),
+                _ => format!("the answer cannot be used: {e}"),
+            }
+        })
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Plug {
@@ -103,6 +132,20 @@ impl FromStr for Plug {
 }
 
 impl Plug {
+    /// What the record of a run says of its settings: those that the planner was told, and what is done with its path.
+    fn told(&self, set: &Settings) -> Settings {
+        let Settings { seed, samples, time_ms, stop_at_goal, post, post_mode, epsilon, .. } = set.clone();
+        Settings { planner: self.name.clone(), seed, samples, time_ms, stop_at_goal, post, post_mode, epsilon, ..Default::default() }
+    }
+
+    /// The run of a seed that went wrong: without a path, and with the reason.
+    pub fn failed(&self, s: &Scene, w: &World, set: &Settings, why: String) -> Result<Run, String> {
+        let mut none = adopt(s, w, Vec::new(), self.told(set), Effort::default(), &|| 0.0, &|_, _| true)?;
+        // It took no time that would say anything about the planner.
+        none.counts.plan_ms = f64::NAN;
+        Ok(Run { note: why, ..none })
+    }
+
     pub fn run(&self, s: &Scene, w: &World, set: &Settings) -> Result<Run, String> {
         let fault = |e: String| format!("{}: {e}", self.name);
         let ask =
@@ -172,12 +215,9 @@ impl Plug {
             let said = said.unwrap_or_default();
             return Err(fault(format!("ended with {status}: {}", String::from_utf8_lossy(&said).trim().lines().last().unwrap_or(""))));
         }
-        let a: Value = serde_json::from_slice(&out.unwrap_or_default()).map_err(|e| fault(format!("the answer is not JSON: {e}")))?;
-        let path: Vec<Vec<f64>> = serde_json::from_value(a["path"].clone()).map_err(|e| fault(format!("the answer has no path: {e}")))?;
-        let ms = match &a["ms"] {
-            Value::Null => life,
-            x => x.as_f64().filter(|&m| m >= 0.0).ok_or_else(|| fault(format!("ms is {x}, but must be a number from 0 on")))?,
-        };
-        adopt(s, w, points(s, &path).map_err(fault)?, &self.name, set.seed, ms).map_err(fault)
+        let a = Answer::read(&out.unwrap_or_default()).map_err(fault)?;
+        let by = Effort { ms: a.ms.unwrap_or(life), samples: a.samples, nodes: a.nodes, checks: a.checks, gains: a.gains };
+        let t = Instant::now();
+        adopt(s, w, points(s, &a.path).map_err(fault)?, self.told(set), by, &|| t.elapsed().as_secs_f64() * 1e3, &|_, _| true).map_err(fault)
     }
 }

@@ -117,7 +117,9 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
     // Per work of the restarts and of the rewiring, that of the graph.
     let share = c.set.graph / (1.0 - c.set.graph);
     let mut beside: Option<Beside> = None;
-    while c.samples < c.set.samples && c.pause() {
+    // A proof needs its part of the time, once there is a path to prove something about.
+    let limit = |c: &Ctx| c.set.time_ms.map(|m| if c.set.prove && !c.best.is_empty() { m / 2.0 } else { m });
+    while c.samples < c.set.samples && limit(c).is_none_or(|m| c.clock_ms() < m) && c.pause() {
         let seeds: Vec<u64> = (0..c.set.batch.max(1)).map(|_| c.rng.bits()).collect();
         let (set, val, best, trace) = (c.set.clone(), c.val, c.best_cost, c.trace.is_some());
         let began = c.clock_ms();
@@ -147,7 +149,7 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
         // What is left of the time, and what the outside says, count for the restarts too: on a map without a way
         // one of them would use up all samples.
         let (clock, go, before) = (c.clock, c.go, c.samples);
-        let end = set.time_ms.map(|m| m - c.clock_ms() + clock());
+        let end = limit(c).map(|m| m - c.clock_ms() + clock());
         let go = |n: usize, _: f64| go(before + n, best);
         // One after the other, each restart has what the ones before it have left.
         let one = |s: u64, most: usize| {

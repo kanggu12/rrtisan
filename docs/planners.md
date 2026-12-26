@@ -105,6 +105,7 @@ planner uses which.
 | `prove` | Then searches for a proof that no better path exists. | no |
 | `threads` | Threads for one run; 0 takes all. The path does not depend on it. | 0; 1 in comparisons |
 | `epsilon` | `midpoint` and `bisect` below stop when the triangle at a corner is lower than this. | a third of `step` |
+| `post`, `post_mode` | [The improvement of a finished path](#improving-a-finished-path). | `none`, `repeat` |
 
 In the radius, n is the number of nodes and d the number of dimensions, with time as one of them where obstacles move.
 The bound is that of Karaman and Frazzoli for RRT\* and that of Gammell et al. for BIT\*, which counts only the part of
@@ -117,6 +118,19 @@ the map in which a better path can pass.
   that is what they have. Quick-RRT\* looks at ancestors as well and gains nothing from it.
   [Measuring](measuring.md#the-search-radius) has the numbers.
 
+### Where the pages differ
+
+The table has what the commands and the [API](api.md) do without being told. The pages are for looking on, so three of
+their defaults are others:
+
+| | Pages | Commands and API |
+| :--- | :--- | :--- |
+| After the first path | The search goes on, so that one sees the path get better. | It ends, unless `--all-samples` is given. |
+| `samples` in a comparison | 2000: with thirty seeds and several planners the result is there at once. | 5000 |
+| Seeds in a comparison | 30 | 50 |
+
+`rrtisan bench MAP -r 30 --samples 2000 --all-samples` repeats a comparison of the pages, for the same planners.
+
 ## Improving a finished path
 
 `post` improves the path of any planner after the search. The time it takes is counted apart.
@@ -128,9 +142,10 @@ the map in which a better path can pass.
 | `bisect` | Goes on in both directions until the cut is as wide as `epsilon` allows (Kang, Kang and Jung 2021). |
 | `contact` | Pulls the path tight, as Taut-RRT\* does. |
 
-`post_mode` is `once`, `repeat` until nothing gets shorter, or `fine` to repeat also after every new corner. A path that
-was pulled tight once can still have a corner that a longer straight line goes past, so `repeat` is worth it for
-`contact` too.
+`post_mode` is `repeat` until nothing gets shorter, which is the usual one, `once`, or `fine` to repeat also after every new
+corner. A path that was pulled tight once can still have a corner that a longer straight line goes past, so `repeat` is
+worth it for `contact` too. The path of a planner from outside is improved like any other, and so is [one from a
+file](commands.md#path).
 
 ## References
 

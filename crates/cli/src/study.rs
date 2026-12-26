@@ -1,10 +1,10 @@
 //! The experiments behind Taut-RRT*, printed as tables, CSV or JSON.
 
-use crate::bench::{quantile, sorted};
-use crate::{Tune, planner, read_map, say, told, with_margin};
+use crate::{Tune, bytes, planner, read_map, say, told, with_margin};
 use clap::{Args, Subcommand};
 use rrtisan_engine::scene::{Pt, Scene};
 use rrtisan_engine::study::{Study, study};
+use rrtisan_engine::table::{quantile, sorted};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::Instant;
@@ -109,8 +109,8 @@ struct Common {
     /// The planner whose best path is looked at; for `rules` the one that makes the first paths
     #[arg(short, long, default_value = "taut-rrt-star")]
     planner: String,
-    /// File with a path to look at in place of that one: a list of points [x, y, z, t], or what `run --json` prints. Not for
-    /// `rules`, `search` and `candidates`, which make their own
+    /// File with a path to look at in place of that one, in any form that `rrtisan path` reads. Not for `rules`, `search` and
+    /// `candidates`, which make their own
     #[arg(long)]
     path: Option<PathBuf>,
     /// The first seed
@@ -192,14 +192,11 @@ fn fine(v: &Value) -> String {
     v.as_f64().map_or("-".into(), |x| if x != 0.0 && x.abs() < 1e-3 { format!("{x:.2e}") } else { format!("{x:.4}") })
 }
 
-/// The points of a path file.
+/// The points of the path file, in any of the forms that `rrtisan path` reads.
 fn points(a: &Common) -> Result<Option<Vec<Vec<f64>>>, String> {
     let Some(p) = &a.path else { return Ok(None) };
-    let bad = |e: String| format!("{}: {e}", p.display());
-    let text = std::fs::read_to_string(p).map_err(|e| bad(e.to_string()))?;
-    let v: Value = serde_json::from_str(&text).map_err(|e| bad(e.to_string()))?;
-    let list = [&v, &v["path"], &v["run"]["path"]].into_iter().find(|x| x.is_array()).ok_or_else(|| bad("there is no path in it".into()))?;
-    serde_json::from_value(list.clone()).map(Some).map_err(|e| bad(e.to_string()))
+    let text = bytes(p)?;
+    crate::path::read(&String::from_utf8_lossy(&text)).map(|r| Some(r.0)).ok_or_else(|| format!("{}: there is no path in it", p.display()))
 }
 
 pub fn lab(l: &Lab) -> Result<bool, String> {

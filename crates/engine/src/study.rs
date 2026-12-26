@@ -179,7 +179,11 @@ impl Lab<'_> {
     /// The tight path that an experiment is about, with its contacts.
     fn subject(&self, path: &Option<Points>) -> Result<Chain, String> {
         let p = match path {
-            Some(p) => crate::api::whole(self.s, p)?,
+            Some(p) => {
+                let p = crate::api::points(self.s, p)?;
+                crate::api::whole(self.s, &p)?;
+                p
+            }
             None => run(self.s, &self.w, self.set, false, self.clock, self.go)?.0.path,
         };
         if p.len() < 2 {

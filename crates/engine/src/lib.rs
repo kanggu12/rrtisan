@@ -3,6 +3,7 @@
 pub mod api;
 pub mod check;
 pub mod exact;
+pub mod examples;
 pub mod fly;
 pub mod hull;
 pub mod image;
@@ -17,6 +18,7 @@ pub mod polygon;
 pub mod random;
 pub mod scene;
 pub mod study;
+pub mod table;
 pub mod taut;
 pub mod trace;
 pub mod world;

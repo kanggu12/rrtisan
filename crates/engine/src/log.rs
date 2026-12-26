@@ -3,7 +3,7 @@
 //! The format is described at <https://ompl.kavrakilab.org/benchmark.html>. Times are in seconds there, and a value
 //! that a run does not have is left empty.
 
-use crate::planner::{Gain, Run};
+use crate::planner::{Gain, Run, info};
 use serde::Deserialize;
 use std::fmt::Write;
 
@@ -18,9 +18,10 @@ pub struct Line {
     pub plan_ms: f64,
     pub post_ms: f64,
     pub first_ms: Option<f64>,
-    pub samples: usize,
-    pub nodes: usize,
-    pub checks: u64,
+    /// These three are missing where a planner from outside did not tell them.
+    pub samples: Option<usize>,
+    pub nodes: Option<usize>,
+    pub checks: Option<u64>,
     /// Lines of the path.
     pub segments: usize,
     pub gains: Vec<Gain>,
@@ -29,6 +30,7 @@ pub struct Line {
 impl From<&Run> for Line {
     fn from(r: &Run) -> Line {
         let (c, v) = (&r.counts, &r.verdict);
+        let ours = info(&r.settings.planner).is_some();
         Line {
             ok: v.ok,
             // A path that failed the check is no solution, and its cost would mix with those of the others.
@@ -38,9 +40,9 @@ impl From<&Run> for Line {
             plan_ms: c.plan_ms,
             post_ms: c.post_ms,
             first_ms: c.first_ms,
-            samples: c.samples,
-            nodes: c.nodes,
-            checks: c.checks,
+            samples: Some(c.samples).filter(|&n| ours || n > 0),
+            nodes: Some(c.nodes).filter(|&n| ours || n > 0),
+            checks: Some(c.checks).filter(|&n| ours || n > 0),
             segments: r.path.len().saturating_sub(1),
             gains: if v.ok { r.gains.clone() } else { Vec::new() },
         }
@@ -70,8 +72,9 @@ pub fn log(l: &Log) -> String {
     // Names go into lines of their own, and a line break in one would end it.
     let line = |s: &str| s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>();
     let mut s = String::new();
-    let all: f64 = l.planners.iter().flat_map(|p| &p.1).map(|r| r.plan_ms + r.post_ms).sum();
-    let most = l.planners.iter().flat_map(|p| &p.1).map(|r| r.plan_ms + r.post_ms).fold(0.0, f64::max);
+    // A planner from outside that failed has no time.
+    let times = || l.planners.iter().flat_map(|p| &p.1).map(|r| r.plan_ms + r.post_ms).filter(|t| t.is_finite());
+    let (all, most) = (times().sum::<f64>(), times().fold(0.0, f64::max));
     let runs = l.planners.iter().map(|p| p.1.len()).max().unwrap_or(0);
     // Whose machine it was is nobody's business.
     let _ = write!(
@@ -91,7 +94,8 @@ pub fn log(l: &Log) -> String {
         all / 1e3
     );
     let _ = write!(s, "1 enum type\nstatus|{STATUS}\n{} planners\n", l.planners.len());
-    let o = |x: Option<f64>| x.map_or(String::new(), |x| x.to_string());
+    let o = |x: Option<f64>| x.filter(|x| x.is_finite()).map_or(String::new(), |x| x.to_string());
+    let whole = |n: Option<u64>| n.map_or(String::new(), |n| n.to_string());
     for (name, runs) in &l.planners {
         let _ = write!(
             s,
@@ -104,10 +108,10 @@ pub fn log(l: &Log) -> String {
             let of = |x: f64| if has { x.to_string() } else { String::new() };
             let v = [
                 o(r.cost),
-                r.checks.to_string(),
+                whole(r.checks),
                 if has { (r.ok as u8).to_string() } else { String::new() },
-                r.nodes.to_string(),
-                r.samples.to_string(),
+                whole(r.nodes.map(|n| n as u64)),
+                whole(r.samples.map(|n| n as u64)),
                 String::new(),
                 (r.post_ms / 1e3).to_string(),
                 if has { o(r.clearance) } else { String::new() },
@@ -115,7 +119,7 @@ pub fn log(l: &Log) -> String {
                 of(r.segments as f64),
                 (r.ok as u8).to_string(),
                 if r.ok { 6 } else { 4 }.to_string(),
-                (r.plan_ms / 1e3).to_string(),
+                o(Some(r.plan_ms / 1e3)),
                 o(r.first_ms.map(|t| t / 1e3)),
             ];
             let _ = writeln!(s, "{}; ", v.join("; "));
@@ -143,12 +147,12 @@ mod tests {
             cost: (cost > 0.0).then_some(cost),
             length: cost,
             clearance: None,
-            plan_ms: 2.0,
+            plan_ms: if cost > 0.0 { 2.0 } else { f64::NAN },
             post_ms: 0.0,
             first_ms: None,
-            samples: 9,
-            nodes: 3,
-            checks: 4,
+            samples: Some(9),
+            nodes: None,
+            checks: Some(4),
             segments: 2,
             gains: vec![Gain { samples: 1, ms: 0.5, cost: 7.0 }],
         };
@@ -168,5 +172,7 @@ mod tests {
         assert_eq!(l[at + n + 2].matches(';').count(), n);
         assert_eq!(l[at + n + 3].matches(';').count(), n);
         assert_eq!(l.last(), Some(&"."));
+        // What is not known is left empty.
+        assert!(!t.contains("NaN") && t.contains("0.002 seconds spent"), "{t}");
     }
 }

@@ -752,6 +752,7 @@ dependencies = [
  "nix",
  "rrtisan-engine",
  "rust-embed",
+ "serde",
  "serde_json",
 ]
 
@@ -763,6 +764,7 @@ dependencies = [
  "libm",
  "rapier3d-f64",
  "robust",
+ "rust-embed",
  "serde",
  "serde_json",
 ]

@@ -16,5 +16,6 @@ notes=$(printf '%s\n' "$notes" | awk '
   /^$/ || /^[-#|]/ { if (line != "") print line; line = $0; if (/^$/) print ""; next }
   { sub(/^ +/, ""); line = line == "" ? $0 : line " " $0 }
   END { if (line != "") print line }')
-# Links that lead from the changelog into the repository have to be whole in a release.
-printf '%s\n' "$notes" | sed -e '/./,$!d' -e "s|](\(docs/[^)]*\))|](https://github.com/kanggu12/rrtisan/blob/v$version/\1)|g"
+# Links that lead from the changelog into the repository have to be whole in a release. The others have a colon or begin
+# with a number sign.
+printf '%s\n' "$notes" | sed -e '/./,$!d' -e "s|](\([^):#][^):]*\))|](https://github.com/kanggu12/rrtisan/blob/v$version/\1)|g"

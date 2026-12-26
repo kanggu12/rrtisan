@@ -139,6 +139,8 @@ the row of its planner, so you see the spread as well as the median.
 - Beyond six planners the lines differ by their style as well as by their color, and the last table numbers them.
 - **Save** has all runs as CSV or JSON, a log for Planner Arena, and the table for LaTeX or Markdown. The arrow at a
   chart saves it as SVG, on white and without the glass.
+- `rrtisan bench` writes the same files and tables. It also takes [several maps](commands.md#several-maps) at once, and [one
+  planner with several settings](commands.md#one-planner-with-several-settings).
 
 [Measuring](measuring.md) explains the numbers.
 

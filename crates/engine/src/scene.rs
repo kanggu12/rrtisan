@@ -205,6 +205,13 @@ const MAX_CORNERS: usize = 400_000;
 const MAX_OUTLINE: usize = 5_000;
 
 impl Scene {
+    /// The least height for the middle of a vehicle that sets out from somewhere: its radius and margin above the lower face of
+    /// the area, which is the ground. It may still start or end lower, and then go as low as that anywhere.
+    pub fn ground(&self, start: V3) -> f64 {
+        let low = self.area[0].0.z;
+        if self.dim == 2 { low } else { (low + self.vehicle.radius + self.vehicle.margin).min(start.z).min(self.goal.0.z).max(low) }
+    }
+
     pub fn empty(dim: usize, size: V3) -> Scene {
         // A flat map has no height, whatever the size says.
         let size = if dim == 2 { v3(size.x, size.y, 0.0) } else { size };

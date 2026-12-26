@@ -110,7 +110,7 @@ Open them in the page, drop them onto it, or use a command:
 | :--- | :--- |
 | Maps of the JGK RRT Simulator (`.jgk`) | A flat map. `rrtisan map convert old.jgk new.rrtmap` writes it. An outline that crosses itself becomes plain ones that enclose the same. |
 | A picture | Dark areas become obstacles, in the page from any picture that the browser can show. `rrtisan map picture plan.pgm plan.rrtmap` reads PGM, the format of occupancy grids. |
-| A table of numbers (`.csv`, `.txt`) or JSON with a path | A path for the map that is open. It is checked and measured like the path of a planner. |
+| A table of numbers (`.csv`, `.txt`) or JSON with a path | A path for the map that is open. It is checked and measured like the path of a planner, as by [`rrtisan path`](commands.md#path). |
 
 ## Random maps
 
@@ -174,12 +174,14 @@ number of the map in it:
   planning. Sensors 21(21), 7425. [doi:10.3390/s21217425](https://doi.org/10.3390/s21217425)
 
 The flat maps measure 600 × 600 pixels, and the robot is a point. The papers plan with steps of 30, draw no samples at
-the goal, and stop at the first path. As commands:
+the goal, and stop at the first path. As one command, in which `papers` stands for all ten flat maps and `papers-3d` for
+those in 3D:
 
 ```bash
-rrtisan bench spiral -p rrt,tri-rrt -r 50 --step 30 --set goal_bias=0 --samples 200000
-rrtisan bench spiral -p rrt-connect,tri-rrt-connect -r 50 --step 30 --samples 200000
+rrtisan bench papers -p rrt,tri-rrt,rrt-connect,tri-rrt-connect -r 50 --step 30 --set goal_bias=0 --samples 200000
 ```
+
+It ends with [what the ten maps have in common](commands.md#several-maps), and `--table latex` makes a table of them.
 
 In 3D a pixel is 0.2 m, which makes 120 × 120 m under a ceiling of 14 to 34 m. The vehicle has a radius of 0.4 m and a
 margin of 0.3 m, and wherever a gap is too narrow for it, as between the bars of the roofs, it has to find another way.
