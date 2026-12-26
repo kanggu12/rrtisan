@@ -1,6 +1,6 @@
 // The server of the program: many connections at once, what it refuses, and requests in pieces.
 //   node test/server/server.mjs        after `cargo build --release`
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { fileURLToPath } from "node:url";
@@ -104,6 +104,16 @@ const all = JSON.parse((await talk(post(planners))).split("\r\n\r\n")[1]).planne
 const store = readFileSync(new URL("../../web/src/store.ts", import.meta.url), "utf8");
 const listed = [...store.slice(store.indexOf("export const kinds"), store.indexOf("export const order")).matchAll(/"([a-z0-9-]+)"/g)].map((m) => m[1]);
 is("every planner has its place on the pages", all.length > 10 && all.every((q) => listed.includes(q)) && listed.every((q) => all.includes(q)), [all, listed]);
+
+// The script in the document does what stands below it. Not every machine has Python, and under Windows the name can stand
+// for a shop.
+const text = readFileSync(new URL("../../docs/api.md", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+const [, script, says] = /```python\n(.*?)```\n\nIt prints `(.*?)`/s.exec(text);
+const ran = ["python3", "python"]
+  .map((name) => spawnSync(name, ["-c", script.replace(":8797", `:${port}`)], { encoding: "utf8" }))
+  .find((r) => r.status !== 9009 && !r.error);
+if (ran) is("the script in docs/api.md prints what is written there", ran.stdout.split(/\r?\n/)[0] === says, ran.stdout + ran.stderr);
+else console.log("skip the script in docs/api.md: there is no Python");
 
 // Opened to others by an address and a name, which the first server is not.
 const [wide, there] = await start("--listen", process.platform === "linux" ? "0.0.0.0" : "127.0.0.1", "--name", "lab.example");

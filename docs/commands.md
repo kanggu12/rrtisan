@@ -12,6 +12,7 @@ rrtisan map random forest my.rrtmap --seed 7       # a map of your own
 - [serve](#serve)
 - [run](#run)
 - [bench](#bench)
+- [path](#path)
 - [fly](#fly)
 - [wind](#wind)
 - [map](#map)
@@ -83,7 +84,9 @@ The options that `run`, `bench`, `fly` and `wind` share:
 | `--post NAME` | [The improvement of the finished path](planners.md#improving-a-finished-path). In `fly` that of every new plan. |
 | `--set NAME=VALUE` | [Any other setting](planners.md#settings), as often as needed. |
 
-An option that would change nothing is refused, such as a step length for planners that have none.
+An option that would change nothing is refused, such as a step length for planners that have none. Commands and
+[API](api.md) stop at the first path unless they are told otherwise; the [defaults of the
+pages](planners.md#where-the-pages-differ) are others.
 
 ## bench
 
@@ -106,14 +109,77 @@ rrtisan bench clutter --spread -r 100
 rrtisan bench clutter --ompl-log logs
 ```
 
+`-p all` takes every planner that suits the map, which is also what happens without `-p`.
+
+### One planner with several settings
+
+Settings of one planner alone stand behind its name, with a `+` between them. They go before those for all planners:
+
+```console
+$ rrtisan bench clutter -p rrt-star,rrt-star:gamma=390+reach=72,rrt-star:mutual=true -r 50 -j 8 --all-samples --duels
+clutter, 50 seeds, 8 at a time
+                            solved        cost     quarter    three q.   first ms    time ms    checks
+RRT*                         50/50     902.649     901.116     903.536      0.097      8.286     14176
+RRT* gamma=390 reach=72      50/50     944.047     935.050     956.200      0.087      5.770     10340
+RRT* mutual=true             50/50     899.162     898.393     899.750      0.121     23.108     45828
+% of seeds won against          1      2      3
+1 RRT*                          -    100      0
+2 RRT* gamma=390 reach=72       0      -      0
+3 RRT* mutual=true            100    100      -
+```
+
+`--duels` adds the lower part: on how many of the same seeds the planner of the row finds a better path than the one with
+the number of the column. A seed on which both cost the same counts half for each.
+
+### Several maps
+
+After several maps comes what they have in common. `papers` stands for [the ten maps of two
+papers](maps.md#maps-of-two-papers) and `papers-3d` for the same ten in 3D, unless a file has that name:
+
+```console
+$ rrtisan bench papers -p rrt,rrt-connect,tri-rrt,tri-rrt-connect -r 50 --step 30 --set goal_bias=0 --samples 200000
+[…]
+all 10 maps
+                              maps      solved % over best
+RRT                             10     500/500       38.12
+RRT-Connect                     10     500/500       21.72
+Triangular RRT                  10     500/500        8.57
+Triangular RRT-Connect          10     500/500        6.18
+```
+
+For `% over best` the median cost of a planner on a map is compared with the best run that anyone had there, and the
+median of that over the maps is printed. `maps` counts those that the planner could take.
+
+### Tables for a paper
+
+`--table latex` or `--table markdown` prints a table in place of the text: of the planners if there is one map, and of
+maps and planners if there are several. The best cost of each map is bold. The LaTeX needs the package `booktabs`.
+
+```console
+$ rrtisan bench clutter forest city -p rrt-connect,rrt-star,taut-rrt-star -r 20 -j 8 \
+    --time-ms 100 --all-samples --samples 20000000 --table markdown
+| Map | RRT-Connect | RRT\* | Taut-RRT\* |
+| :--- | ---: | ---: | ---: |
+| clutter | 1,021.98 | 897.55 | **894.92** |
+| forest | 181.74 | 153.56 | **148.51** |
+| city | 3,551.23 | 2,991.69 | **2,669.96** |
+| Solved | 100.0 % | 100.0 % | 100.0 % |
+| Over the best | 22.4 % | 3.4 % | 0.0 % |
+```
+
+### Files and speed
+
 Each run has one thread. `-j` says how many run at the same time; without it these are half of the logical processors,
 because two runs on one core would slow each other down. [Measuring](measuring.md) explains the columns.
+
+In a terminal a comparison that takes longer than two seconds says on the standard error which map and planner is done.
 
 A path that fails the check is counted as `wrong` in its row.
 
 `--csv` prints one line for each run instead: `map`, `planner`, `seed`, `solved`, `cost`, `length`, `clearance`,
-`first_ms`, `plan_ms`, `post_ms`, `samples`, `nodes`, `checks`, `hash`, `settings`. The last column has every setting
-that is not the usual one, in the form that `--set` takes. `--json` has the quarters of each planner and all its runs
+`first_ms`, `plan_ms`, `post_ms`, `samples`, `nodes`, `checks`, `hash`, `settings`. A run without a path has no `cost` and
+no `length`. The last column has every setting that is not the usual one and that the planner looks at, in the form that
+`--set` takes. The CSV that the pages save has the same columns. `--json` has the quarters of each planner and all its runs
 with their paths.
 
 `--spread` prints the least, the average and the greatest cost, number of samples and time of each planner instead.
@@ -121,8 +187,34 @@ with their paths.
 `--ompl-log` writes a log for each map. OMPL's `ompl_benchmark_statistics.py`, which comes with `pip install ompl`,
 turns it into the database that [Planner Arena](https://plannerarena.org) reads.
 
-`--plug` adds [a planner of your own](api.md#a-planner-of-your-own). If one gives no usable answer to any seed, the
-command ends with 2. After ten seconds without an answer and without `--time-ms`, it says that it is waiting.
+`--plug` adds [a planner of your own](api.md#a-planner-of-your-own), which takes part whether `-p` names it or not; `-p
+Mine` runs it alone. What it does not tell of its search is `-` in the table and empty in the CSV. If one gives no
+usable answer to any seed, the command ends with 2. After ten seconds without an answer and without `--time-ms`, it says
+that it is waiting.
+
+## path
+
+Takes a path from a file, checks and measures it, and prints what `run` prints of one of its own.
+
+```console
+$ rrtisan run spiral -p rrt --step 30 --samples 200000 --json > spiral.json
+$ rrtisan path spiral spiral.json --post contact
+planner     RRT
+length      1225.1030
+bound       329.9470
+clearance   0.0000
+check       passed
+time        9.682 ms, first path after 9.116 ms
+note        taut: every corner obeys the contact law
+run         69e80f14a7c1e72b
+```
+
+The file is what `run --json` prints, [the answer of a planner of your own](api.md#a-planner-of-your-own), a list of points
+as JSON, or a table with a point in each line, with commas, semicolons or blanks between its numbers. `-` reads it from
+the standard input. A point is `x, y`, on maps in space `x, y, z`, and where obstacles move `x, y, z, t`.
+
+`--post` improves it, with `--set post_mode=…` and `--set epsilon=…`; a path that fails the check stays as it is. `--margin`,
+`--fly`, the wind and `--json` are those of `run`.
 
 ## fly
 
@@ -131,9 +223,9 @@ Flies a map whose obstacles change their course, and plans again at every cycle.
 ```console
 $ rrtisan fly lanes -r 10 --samples 3000
 planner                        cost % over best   ms/cycle   longest ms    rewired   arrived
-contact                     2316.61        0.28       2.19        10.22       74 %     10/10
-contact:again               2338.45        0.87       0.91         6.92          -     10/10
-rrt-connect                 4217.96       84.16       0.02         0.28          -     10/10
+Taut-RRT*                   2316.61        0.28       2.21         4.91       74 %     10/10
+Taut-RRT*:again             2338.45        0.87       0.80         2.49          -     10/10
+RRT-Connect                 4217.96       84.16       0.02         0.32          -     10/10
 ```
 
 `% over best` compares with [the best path in hindsight](flight.md#replanning). `ms/cycle` is the median time to plan in
@@ -170,10 +262,22 @@ rrtisan map check city.rrtmap                              # what is in it, or w
 rrtisan map random city new.rrtmap --seed 7 --count 60 --moving 0.25
 rrtisan map convert old.jgk new.rrtmap                     # maps of the JGK RRT Simulator
 rrtisan map picture plan.pgm plan.rrtmap --tolerance 2     # dark areas become obstacles
+rrtisan map free clutter < lines.json                      # which lines are free
 ```
 
 `map check` also names what has no effect, such as a duration where nothing moves, and an end that is blocked or too far
 away for the top speed.
+
+`map free` is the exact collision test of the planners, for a program of your own. Each line of its input is a JSON list, and
+the answer to it comes at once, so one process can be asked again and again. An entry is a point at which the vehicle
+would be, or a line or a whole path that it would take:
+
+```console
+$ echo '[[[60, 300], [940, 300]], [[60, 300], [60, 200]], [[500, 300]]]' | rrtisan map free clutter
+[false,true,false]
+```
+
+Where obstacles move, every point needs its time as the last of four numbers.
 
 `-` for the file to write prints the map, and `-` for the file to read takes the standard input, also for a picture. So
 the commands can follow each other:
@@ -184,7 +288,8 @@ rrtisan map random forest - --seed 3 | rrtisan run - -p taut-rrt-star --all-samp
 
 ## planners
 
-Lists the planners, the maps that each one works on, and its settings. `--json` prints it for programs. In `-p` the names
+Lists the planners, the maps that each one works on, and its settings. `only moving` stands for those that need obstacles
+that move. `--json` prints it for programs. In `-p` the names
 may be written as they are shown, `RRT*` for `rrt-star`, in small or capital letters.
 
 ## What a command ends with
@@ -192,6 +297,7 @@ may be written as they are shown, `RRT*` for `rrt-star`, in small or capital let
 | | 0 | 1 |
 | :--- | :--- | :--- |
 | `run` | The path passed the check. | There is no path, or the check failed. |
+| `path` | The path passed the check. | It failed. |
 | `bench` | Every path that was found passed the check. | One failed. |
 | `fly` | At least one flight arrived. | None did. |
 | `map check` | Start and goal are free, and the goal is near enough. | Otherwise. |
@@ -200,15 +306,27 @@ Every command ends with 2 if the request was wrong, with the reason on the stand
 
 ## JSON
 
-With `--json` the answer is one object, and that of the first four has the `version` of the program.
+With `--json` the answer is one object, and that of the first five has the `version` of the program.
 
 | Command | What is in it |
 | :--- | :--- |
-| `run` | `run`, and with `--fly` the `flight` |
-| `bench` | `jobs`, how many ran at a time, and `rows`: `map`, `planner`, `runs`, `solved`, `wrong`, the quarters of `cost`, `first_ms`, `time_ms`, `samples` and `checks`, and every run in `all` |
+| `run`, `path` | `run`, and with `--fly` the `flight` |
+| `bench` | `jobs`, how many ran at a time; `rows`, `duels` and `over`, see below |
 | `fly` | `flights`: the `name` that was asked for, such as `taut-rrt-star:again`, and `flown` with its `steps` |
 | `wind` | `flights`: `planner`, `margin`, `seed`, `wind` and `flight` |
 | `map check` | `ok`, `dim`, `obstacles`, `moving`, `edges`, `blocked`, `too_far`, `open`, as [`inspect`](api.md#what-an-answer-has) has them, and `without_effect` |
 | `planners` | A list with the `id`, `name`, `source` and `idea` of each, the maps that it takes, and `uses`, its settings |
+
+In `bench`:
+
+- A row has the `map`, the `planner`, its `name` in the table, `runs`, `solved` and `wrong`, and every run in `all`. `cost`,
+  `first_ms`, `time_ms`, `samples` and `checks` have `min`, `q1`, `median`, `q3`, `max` and `mean`, which are `null` if there
+  is nothing to count.
+- An entry of `duels` has the `map`, the `names` of its planners, and as `share` a row for each of them: on which part of the
+  seeds it beats each of the others.
+- An entry of `over` has the `name`, `maps`, `runs`, `solved` and `over_best`, the share by which the costs lie over the
+  best ones.
+
+The JSON that the page **Compare** saves has the same `rows` and `duels`.
 
 [What an answer has](api.md#what-an-answer-has) lists the fields of a run and a flight.

@@ -30,7 +30,8 @@ def ask(**request):
         raise ValueError(answer["error"])
     return answer
 
-# A file is read with ask(op="read", text=open("my.rrtmap").read())["map"].
+# An example is ask(op="examples", id="clutter")["map"], and a file is read with
+# ask(op="read", text=open("my.rrtmap").read())["map"].
 city = ask(op="random", kind="city", seed=2, count=40, moving=0.25)["map"]
 run = ask(op="run", map=city, settings={"planner": "taut-rrt-star", "samples": 5000, "stop_at_goal": False})["run"]
 print(run["cost"], run["verdict"]["ok"], len(run["path"]))
@@ -38,7 +39,7 @@ flight = ask(op="fly", map=city, path=run["path"], wind={"speed": 6}, brief=True
 print(flight["arrived"], flight["clearance"])
 ```
 
-It prints `2673.9368650053016 True 4` and what became of the flight.
+It prints `2482.6612321387643 True 3`, and then what became of the flight.
 
 The server keeps to these limits:
 
@@ -59,7 +60,8 @@ height is left out of account.
 
 | `op` | Takes | Gives |
 | :--- | :--- | :--- |
-| `planners` | | `planners`: the list with the settings of each. |
+| `planners` | | `planners`: the list with the settings that each one looks at, and `settings`: the usual value of every setting. |
+| `examples` | `id` or nothing | `map`: the example of that name. Without `id` `examples`: the `id`, `name`, `dim` and `obstacles` of each, and whether anything is `moving`. |
 | `read` | `text` of a map file | `map` |
 | `write` | `map` | `text` of its file |
 | `random` | `kind`, `seed`, `count` (40), `moving` (0) | `map` |
@@ -67,18 +69,22 @@ height is left out of account.
 | `inspect` | `map`, `settings` | Which end lies in an obstacle, the settings that suit the map, which planners cannot take it and why, and how open it is. |
 | `run` | `map`, `settings`, `trace` | `run`: the path, its cost, the bound, the cost over time, the counts, the verdict of the check, and a hash that is equal for equal runs. |
 | `judge` | `map`, `path` | `verdict` on a path from anywhere. |
-| `adopt` | `map`, `path`, `name`, `ms` | `run` made of a path from anywhere. |
+| `free` | `map`, `lines` | `free`: for each of the `lines` whether the vehicle can take it, by the exact test of the planners. A line is a list of points: one for a place, two for a line, more for a whole path. |
+| `adopt` | `map`, `path`, `name` (empty), `ms` (0), `samples`, `nodes`, `checks` (0, which stands for not told), `gains` (none), `settings` | `run` made of a path from anywhere. Of the settings `post`, `post_mode` and `epsilon` count: the path is improved if it passes the check. |
 | `tighten` | `map`, `path` | `path` pulled tight until nothing gets shorter, its `cost` and `verdict`, whether it is `taut`, and the `gradient` that is left. |
-| `fly` | `map`, `path`, `wind` (`speed`, `to`, `gusts`, `seed`), `brief` | `flight`; with `brief` without its course. |
+| `fly` | `map`, `path`, `wind` (`speed` (0), `to` (0), `gusts` (1), `seed` (1)), `brief` (no) | `flight`; with `brief` without its course. |
 | `drill` | `map`, `settings`, `drill` (`how`, `every` (1), `change`, `share` (0.3), `seed` (1)) | `flown`: a flight with replanning. |
 | `union` | `obstacles` | `obstacles` joined into one where they overlap. |
 | `untangle` | `obstacles` | `obstacles` whose outlines do not cross themselves. What is enclosed an even number of times is a hole. |
 | `subtract` | `from`, `cut` | `obstacles`: the first ones without the area of the others. |
 | `hull` | `points` | `corners` and `faces` of their convex hull. |
+| `table` | `maps`, `form` (`markdown`, or `latex`) | `text`: the table that `rrtisan bench --table` prints. `maps`: for each one the `rows` and `duels` of [`bench --json`](commands.md#json). `over`: the same as there. |
 | `ompl_log` | `name`, `date`, `seed`, `samples`, `setup`, `planners` | `text` of a benchmark log of OMPL. |
 
 What stands in brackets is taken if it is left out. `union`, `untangle` and `subtract` look at the outlines alone: their
 answer has `outline` and `holes`, without name, height or motion.
+
+`moving` of `random` is a share, and counts for `clutter` and `city` only.
 
 [Settings](planners.md#settings) lists what `settings` can have. A name that is not known is an error, and one that the
 planner does not use has no effect.
@@ -90,8 +96,9 @@ others. `drill.change` is six hundredths of the top speed. The planner is the on
 
 `planners` of `ompl_log` is a list of pairs, the name of a planner and its runs. A run has `ok`, `cost`, `length`,
 `clearance`, `plan_ms`, `post_ms`, `first_ms`, `samples`, `nodes`, `checks`, `segments`, and `gains`, a list of
-`samples`, `ms` and `cost` for each better path. The engine has no calendar, so `date` is a text such as `2026-12-25
-14:03:00`.
+`samples`, `ms` and `cost` for each better path. `maps` of `table` is a list of pairs as well, the name of a map and
+such a list of planners: `[["clutter", [["RRT*", [{…}, {…}]]]]]`. The engine has no calendar, so `date` is a text such
+as `2026-12-25 14:03:00`.
 
 ## What an answer has
 
@@ -103,7 +110,7 @@ A `run`:
 | `cost`, `bound` | What the path costs, and what no path can cost less than |
 | `verdict` | The check, see below |
 | `gains` | Each better path, with its `samples`, `ms` and `cost` |
-| `counts` | `samples`, `nodes`, `checks`, `first_samples`, `first_ms`, `plan_ms`, `post_ms` |
+| `counts` | `samples`, `nodes`, `checks`, `first_samples`, `first_ms`, `plan_ms`, `post_ms`. In the run of a planner from outside a 0 for one of the first three says that it was not told. |
 | `settings`, `values` | What was asked for, and what was chosen where nothing was given |
 | `raw` | The path before it was improved, with `post` |
 | `hash`, `map`, `note` | Of the path and the counts, of the map, and a word of the planner |
@@ -134,7 +141,7 @@ The pages send `Content-Type: application/octet-stream`: four bytes with the len
 follows it. Answers have the same form, with the JSON filled up to a multiple of four bytes and then each array of
 32-bit floats with its length in front. All lengths are 32-bit integers, with the lowest byte first. `arrays` in the JSON
 names the arrays in order. With `trace` this is [the record of a search](architecture.md#the-record-of-a-search), which
-would be large as text.
+would be large as text: an answer in plain JSON only names the arrays.
 
 ## Watching and stopping a run
 
@@ -172,17 +179,32 @@ It is started once per run. One line of JSON comes on its standard input:
 It prints its answer as JSON:
 
 ```json
-{ "path": [[60, 300], [410.5, 212], [940, 300]], "ms": 12.5 }
+{ "path": [[60, 300], [410.5, 212], [940, 300]], "ms": 12.5, "samples": 830, "checks": 2100 }
 ```
 
-The points have a height on maps in space, and the time as the last of four numbers where obstacles move. An empty path
-says that none was found. `ms` is how long the search took; without it the whole life of the program counts, with its
-start. What it prints on its standard error is shown if it fails. With a limit of time it is ended after three times
-that and ten seconds more, and with it everything that it has started. Without a limit it may take as long as it likes.
+`time_ms` is `null` without a limit of time.
 
-The path is checked and measured like those of the planners inside. One that cuts an obstacle does not count as solved.
+The points have a height on maps in space, and the time as the last of four numbers where obstacles move. An empty path
+says that none was found.
+
+Everything but the path may be left out:
+
+| Name | What it is |
+| :--- | :--- |
+| `ms` | How long the search took. Without it the whole life of the program counts, with its start. |
+| `samples`, `nodes`, `checks` | The work of the search. What is not told is `-` in the table and empty in the CSV. |
+| `gains` | Each better path on the way, as a list of `samples`, `ms` and `cost`. The first one gives the time of the first path, and the others the course of the cost in the log for OMPL. |
+
+Nothing but the answer may come on the standard output. What it prints on its standard error is shown if it fails. With
+a limit of time it is ended after three times that and ten seconds more, and with it everything that it has started.
+Without a limit it may take as long as it likes.
+
+The path is checked and measured like those of the planners inside, and `--post` improves it. One that cuts an obstacle does
+not count as solved. For the collisions of a search the operation `free` and [`rrtisan map free`](commands.md#map) have the
+exact test of the planners inside.
 
 [examples/plugs/ompl_planner.py](../examples/plugs/ompl_planner.py) runs the planners of OMPL this way on flat maps. Its
 collision checks are written in Python, so its times say nothing about OMPL.
 
-A single path from elsewhere can also be dropped onto the page as CSV or JSON.
+A single path from elsewhere can also be dropped onto the page as CSV or JSON, or given to [`rrtisan
+path`](commands.md#path).

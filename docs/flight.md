@@ -21,7 +21,8 @@ the corner is first moved out by half of that. The vehicle then follows this pla
 On maps with moving obstacles the times are those of the path. On others they follow from the top speed and the
 acceleration of the vehicle, and the flight starts and ends at rest.
 
-Paths are flown as their planner made them. `--post` improves them first.
+Paths are flown as their planner made them. `--post` improves them first. [`rrtisan path MAP FILE --fly`](commands.md#path)
+flies one from a file.
 
 ## The vehicle
 
@@ -91,9 +92,9 @@ path, direction and gusts, and count those that arrive:
 $ rrtisan wind city -r 20
 flights that arrive, of 20
 wind                        margin   paths      0      2      4      6      8     10     12
-contact                        0.8       4     20     16     15     15     12      8      6
-quick-rrt-star-connect         0.8      20      1      2      2      3      2      2      2
-rrt-connect                    0.8      20      1      0      0      0      0      0      0
+Taut-RRT*                      0.8       4     20     16     15     15     12      8      6
+Quick-RRT*-Connect             0.8      20      1      2      2      3      2      2      2
+RRT-Connect                    0.8      20      1      0      0      0      0      0      0
 ```
 
 Every planner uses all its samples here. `paths` counts how many different paths the seeds gave: a planner that always
@@ -110,9 +111,9 @@ moderate wind, until the longer way and its sharper turns cost as much:
 $ rrtisan wind city -r 20 -p taut-rrt-star --margins 0.8,1.2,1.6
 flights that arrive, of 20
 wind                        margin   paths      0      2      4      6      8     10     12
-contact                        0.8       4     20     16     15     15     12      8      6
-contact                        1.2       3     20     20     17     16     16     12      6
-contact                        1.6       4     20     20     16     15     13     10      6
+Taut-RRT*                      0.8       4     20     16     15     15     12      8      6
+Taut-RRT*                      1.2       3     20     20     18     17     17     13      7
+Taut-RRT*                      1.6       4     20     20     16     15     13     10      6
 ```
 
 ## Replanning
