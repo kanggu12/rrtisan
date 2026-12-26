@@ -196,6 +196,13 @@ impl Lab<'_> {
         let mut r = Rewirer::new(&probe);
         let mut x = chain_of(&self.timed(&p));
         r.rewire(&mut x, false);
+        if !self.w.moving {
+            // The path got shorter and kept its duration. With its new length as the duration the speed is 1 everywhere.
+            let p = self.timed(&events(&x));
+            if p.len() == x.len() {
+                x.iter_mut().zip(&p).for_each(|(c, e)| c.y.t = e.t);
+            }
+        }
         if x.len() == 2 {
             return Err("the straight way is free, so the path touches nothing".into());
         }
@@ -255,7 +262,7 @@ impl Lab<'_> {
                     "before": (v0 - b.u).len(),
                     "after": (v1 - b.u).len(),
                     "along": [v0.dot(e.e), v1.dot(e.e)],
-                    // The jump, which points away from the obstacle.
+                    // The jump, which points into the obstacle.
                     "jump": (v1 - v0).len(),
                 })
             })

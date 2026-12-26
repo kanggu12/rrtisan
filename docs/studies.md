@@ -1,0 +1,220 @@
+# Studies
+
+Eight experiments that take [Taut-RRT\*](taut-rrt-star.md) apart. They show how a path becomes tight, how good it is,
+and what other ways of choosing its corners lose. Each one works on any map that you open or draw.
+
+They are in three places, with the same numbers:
+
+- on the page **Study**, with charts, and with the path and its contacts on the map,
+- in the command `rrtisan study`,
+- and as the operation [`study`](api.md#operations) of the API.
+
+| On the page | Command | The question | Works on |
+| :--- | :--- | :--- | :--- |
+| [Contacts](#contacts) | `contacts` | Does the path obey the law wherever it touches? | every map |
+| [Rules of improvement](#rules-of-improvement) | `rules` | What does each rule leave of the length? | every map |
+| [Size of the proof](#size-of-the-proof) | `search` | How much work is it to show that no path is better? | every map |
+| [Cost of a contact](#cost-of-a-contact) | `action` | What does it cost to touch somewhere else, or at another time? | moving obstacles |
+| [Change of course](#change-of-course) | `change` | How much of a path is still good after an obstacle has turned? | moving obstacles |
+| [Random samples](#random-samples) | `samples` | How many samples does it take to hit a contact? | moving obstacles |
+| [Steps of time](#steps-of-time) | `steps` | What does a grid of times lose? | moving obstacles |
+| [Candidates of a round](#candidates-of-a-round) | `candidates` | Which path of a round is worth pulling tight? | every map |
+
+All examples below are from the map **Low altitude traffic**, on which a drone flies for eight seconds among a hill, a
+tower, a hall, an airship, two cars and nine other drones. The margin is 0 there, so that the numbers are those of the
+bodies as they are drawn. Every number comes out the same on your machine:
+
+```bash
+rrtisan study contacts low-altitude-traffic --margin 0 --samples 60000
+```
+
+- `--samples`, `--margin`, `--set` and the other settings are those of [`run`](commands.md#run). They decide which path
+  is found, and the experiment looks at the best one.
+- `--path FILE` looks at a path of your own in its place, in any form that [`rrtisan path`](commands.md#path) reads. It
+  is pulled tight first.
+- `--csv` prints the numbers for a table or a chart, and `--json` everything, with the paths.
+
+## Contacts
+
+A tight path touches the obstacles at its corners and nowhere else. At each contact [two things stay the
+same](taut-rrt-star.md#the-law-at-a-contact): the speed as the obstacle sees it, and the velocity along the edge.
+
+```console
+$ rrtisan study contacts low-altitude-traffic --margin 0 --samples 60000
+cost 456.430510, 13 contacts
+
+obstacle  contact  edge    time  speed_before  speed_after  along_before  along_after    jump
+hill            1     2  0.9033     11.384626    11.384626      5.807018     5.807018  0.6605
+hill            2     5  1.1136     11.384626    11.384626     -2.067229    -2.067229  2.6529
+uav7            3     6  1.8151     11.083785    11.083785     -0.569979    -0.569979  2.3870
+uav2            4     4  2.2836     10.579155    10.579155      3.742648     3.742648  2.1865
+[…]
+```
+
+`speed_before` and `speed_after` are equal in every row, and so are `along_before` and `along_after`. `jump` is by how
+much the velocity turns there. As seen from the ground the speed is not constant: a drone that passes behind the path
+pulls it along, and the chart **Speed along the path** shows these steps.
+
+On the page a press on a row goes to the contact on the map and shows its edge. The arrows over the map go from one
+contact to the next, on the page **Plan** as well.
+
+## Rules of improvement
+
+Many seeds give many first paths. Each is improved by three rules, and the question is how much of the detour is left:
+
+- **Random shortcuts** join two random points of the path by a straight line if it is free, 4000 times for each path.
+- **Contraction** cuts every corner off as far as the obstacles in its plane allow, once.
+- **Contact rewiring** pulls the path tight.
+
+```console
+$ rrtisan study rules low-altitude-traffic --margin 0 --samples 60000 --runs 783
+783 first paths of rrt-connect, best 456.430510
+
+rule              25% over best  median     75%  % within 1%  % within 2%
+first path                76.70  107.20  142.71          0.0          0.0
+random shortcuts           6.43   10.66   16.06          0.0          0.1
+contraction                7.72   12.82   19.42          0.0          0.4
+contact rewiring           1.68    2.96    4.13          8.0         40.1
+[…]
+```
+
+What contact rewiring leaves is no matter of polish any more. Such a path is the best one for the order in which it
+touches the edges, and the rest is the price of that order. The table below it on the page lists the orders in which the
+paths end, how many runs led to each, and what they cost. The planner pays that price down by trying many orders.
+
+`--tries` changes the number of shortcuts, and `-p` the planner that makes the first paths.
+
+## Size of the proof
+
+[The proof](taut-rrt-star.md#the-proof) goes through all orders in which a path could touch the edges, and closes those
+that cannot be better. This experiment starts with one obstacle, adds those that the best path touches one by one, and
+counts the problems that had to be solved.
+
+```console
+$ rrtisan study search low-altitude-traffic --margin 0 --samples 60000 --most 200000 --bare
+obstacles                                            edges  longest  problems  without_rule  contacts        cost
+tower                                                    8        1        18            10         2  430.828530
+tower, hall                                             16        3       150            71         4  448.300202
+tower, hall, hill                                       36       10      1846         12700         6  451.062217
+tower, hall, hill, ship                                 56       13      7389      > 209172         7  453.120136
+tower, hall, hill, ship, uav2                           68       13     16191      > 224004         8  453.302352
+[…]
+```
+
+- `longest` is the longest order that was still open.
+- `without_rule` is the count without the rule about neighbors: a contact has to be a corner of the obstacle as seen
+  from the one before it and from the one after it. For few edges the rule costs more than it saves. From three
+  obstacles on it decides whether the proof ends.
+- A `>` says that the search was given up there. `--most` sets how far it may go.
+- `--only tower,hall` asks for one set of your own, and can be given several times.
+
+The chart shows how many orders stay open at each length, with the rule and without it.
+
+## Cost of a contact
+
+The place of one contact on its edge and its time are the only two numbers that can change while the rest of the path
+stays. The chart shows how much more each choice costs than the best one, as a map with lines of equal height.
+
+```bash
+rrtisan study action low-altitude-traffic --margin 0 --samples 60000 --contact 9
+```
+
+It is always one valley without a second one, since the cost is convex in both. The mark shows where the contact lies
+after contraction, and the point where rewiring takes it. Without `--contact` it is the contact at which the velocity
+turns most.
+
+## Change of course
+
+One obstacle changes its velocity by `--by` at the time `--from`. The contacts on it move with it, and the neighbors
+follow, less with every contact in between.
+
+```console
+$ rrtisan study change low-altitude-traffic --margin 0 --samples 60000
+uav2 at contact 4 changes by (0.013, -0.358, -0.501) from 0.569 on: the best path costs 1.3737 less than the old contacts, at 459.825400
+
+obstacle  contact   moved    bound
+hill            1  0.4735  13.2999
+hill            2  0.5305  16.0769
+uav7            3  0.9950  19.4337
+uav2            4  0.8691  20.3821
+[…]
+contacts_rewired  % recovered
+               1          1.5
+               3         76.1
+               5         83.5
+               7         96.7
+[…]
+```
+
+- `moved` is how far each contact moves, and `bound` what the theory allows at most. Both fall off to the two sides.
+- `% recovered` is what rewiring only the contacts around the changed one brings, compared with rewiring all of them.
+  Seven of the thirteen bring 96.7 % here.
+
+That is why [replanning](taut-rrt-star.md#replanning) rewires a part of the path and leaves the rest. If the change is
+so large that the path has to take another order, the command says so.
+
+## Random samples
+
+What if a contact is not computed but taken from random points, the best one of all that were drawn? That is what a
+planner does that only connects samples.
+
+```console
+$ rrtisan study samples low-altitude-traffic --margin 0 --samples 60000 --contact 9 --most 1000000
+contact 9 of 13, on ship; the loss should fall with the power -0.333
+
+ points     25%  median     75%
+    100  0.7785  1.0327  1.4036
+    300  0.5437  0.7187  0.9311
+   1000  0.3298  0.4854  0.6191
+   3000  0.2337  0.3226  0.3971
+  10000  0.1711  0.2227  0.2720
+  30000  0.0979  0.1426  0.1892
+ 100000  0.0691  0.0894  0.1104
+ 300000  0.0486  0.0659  0.0817
+1000000  0.0337  0.0462  0.0574
+```
+
+To halve the loss at one contact, eight times as many samples are needed. A contact that is computed loses nothing. The
+chart has the line of that power beside the measured one.
+
+## Steps of time
+
+Planners with a fixed time step let the path bend only at the times of a grid. Here the contacts move to the times of
+such a grid, to those that cost the least together, and then to the best places for these times.
+
+```console
+$ rrtisan study steps low-altitude-traffic --margin 0 --samples 60000
+cost 456.430510 with 13 contacts; the loss should stay below 705.4 times the square of the step
+
+steps     loss    bound
+   24  14.6827  78.3759
+[…]
+  791   0.0200   0.0722
+```
+
+The loss falls with the square of the step, so a grid is good when it is fine. Its price is the number of unknowns: a
+hundred steps have three hundred coordinates, and the thirteen contacts have twenty-six.
+
+## Candidates of a round
+
+One round of the planner has eight paths and pulls the most promising one tight. This experiment pulls all of them tight
+and compares: which one had the lowest cost before, which one [the small
+network](taut-rrt-star.md#the-planner-around-it) would have taken, and which one ended as the best.
+
+```console
+$ rrtisan study candidates low-altitude-traffic --margin 0 --samples 60000
+the network takes path 4, the lowest cost path 4, and path 5 ends as the best
+
+path     first  contracted  corners  expected   came    tight
+   1  1461.004     490.192        5     0.900  0.782  475.277
+   2   831.478     478.235        5     0.965  0.872  470.984
+   3  1077.745     488.236        7     0.881  0.662  465.774
+   4   590.654     466.385        6     0.780  0.949  464.111
+   5  1084.578     497.239        7     0.756  0.480  458.016
+[…]
+```
+
+`expected` and `came` are the share of the detour that is left after the path was pulled tight, as the network guessed
+it and as it was. In this round neither choice is right, and that is common enough: it is why the planner makes many
+rounds and not one good guess. On the page, a press on a path shows the eight numbers that the network sees at each of
+its corners.

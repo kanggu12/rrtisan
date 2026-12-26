@@ -1,16 +1,28 @@
 # Taut-RRT\*
 
 RRT\* and its relatives shorten a path by connecting samples in a better way. A corner of such a path lies where a
-sample happened to fall, so the path comes closer to the best one with every sample and never reaches it. Taut-RRT\* puts the corners where they belong. A best path is straight until it touches an obstacle, and it bends there and
-nowhere else, like a string that is pulled tight.
+sample happened to fall, so the path comes closer to the best one with every sample and never reaches it. Taut-RRT\*
+puts the corners where they belong. A best path is straight until it touches an obstacle, and it bends there and nowhere
+else, like a string that is pulled tight.
 
+- [The name](#the-name)
 - [The law at a contact](#the-law-at-a-contact)
 - [Pulling a path tight](#pulling-a-path-tight)
 - [The planner around it](#the-planner-around-it)
 - [The proof](#the-proof)
 - [Where a better path can be](#where-a-better-path-can-be)
 - [Replanning](#replanning)
+- [Watching it work](#watching-it-work)
+- [How good it is](#how-good-it-is)
 - [What it does not do](#what-it-does-not-do)
+
+## The name
+
+- **Taut** is what sets it apart: the path that it returns is pulled tight.
+- **RRT** is where its paths come from: random trees that grow from both ends.
+- The **star** stands for the same promise as in RRT\*: with ever more samples the cost goes to that of the best path.
+  The trees alone could not give it, since each restart forgets the one before. The [graph beside
+  them](#the-planner-around-it) forgets nothing, and it brings the promise.
 
 ## The law at a contact
 
@@ -22,8 +34,8 @@ lower the cost, which gives two conditions:
 - (v₂ − v₁) · e = 0: along the edge the velocity does not change.
 - |v₂ − u| = |v₁ − u|: seen from the obstacle, the speed does not change.
 
-The change of velocity also has to point away from the obstacle, or the path would be better off without the contact. A
-path that obeys this at every corner is called **taut**.
+The change of velocity also has to point into the obstacle, as the bend of a string does around a post. If it points
+away from it, the path is better off without the contact. A path that obeys this at every corner is called **taut**.
 
 For an obstacle that stands still, the second condition says that the speed is the same before and after. The path then
 crosses the edge at equal angles, which is the known law for shortest paths over the edges of a polyhedron. On a flat
@@ -49,15 +61,28 @@ finding it is the task of the planner.
 
 ## The planner around it
 
-1. A round makes several restarts of RRT-Connect. Each path is contracted once, which costs little.
-2. The one with the lowest cost is pulled tight.
-3. Later rounds sample only where a better path can pass. Half of the restarts sample beside the edges at which such a
-   path can bend. A restart now gives up after 1000 samples, since the next one may be luckier.
+It works in rounds, and each of them has two halves.
 
-It goes on until the samples or the time are used up. The first round already gives an answer: within three milliseconds
-on 20 of the 27 examples and within 14 on all of them. RRT-Connect alone has a path eight to seventy times sooner.
+**Restarts.** Eight times RRT-Connect finds a path from nothing. Each path is contracted once, which costs little, and
+the one with the lowest cost is pulled tight. Restarts are quick, and different: each may find another way around the
+obstacles.
 
-The choice in step 2 can also be made by a small network (`--set ranking=network`). It sees each corner of the
+**A graph.** From the second round on, a third of the work goes into one graph that stays, that of BIT\*. It connects
+samples to ever better paths and forgets none, so it also finds a way that is short but hard to hit. Each new path that
+it finds is pulled tight as well.
+
+Both halves use the best path so far:
+
+- They sample only [where a better path can pass](#where-a-better-path-can-be). Half of the restarts sample beside the
+  edges at which such a path can bend.
+- Once there is a path, a restart gives up after 1000 samples, since the next one may be luckier.
+- The graph follows no way that is longer than the best path by more than a tenth. That much may still become the best
+  one when it is tight.
+
+It goes on until the samples or the time are used up. `--set graph=0` leaves the graph out, and then only the restarts
+remain. `--set batch=16` makes more of them in each round.
+
+The choice among the eight can also be made by a small network (`--set ranking=network`). It sees each corner of the
 contracted paths as eight numbers that do not depend on the place, the direction or the size of the map, and guesses how
 much each path will still lose. It gains little: the lowest cost is already the right choice in 93.8 % of the rounds of
 the test maps, and the network makes it in 93.2 %. It is off for that reason, and stays in the program as something to
@@ -68,10 +93,10 @@ compare with.
 With `--set prove=true`, or **Prove that no path is better** on the pages, the planner goes on to search all orders in
 which a path can touch the edges.
 
-For a fixed order the best contacts are the solution of a convex problem, whose multipliers give a lower bound that holds
-at any accuracy. An order whose bound is not below the best path is closed, and with it every longer order that contains
-it. The search starts without obstacles and adds those that the best path so far runs through. When no order is left, the
-path is the best one of the map, and the run says so.
+For a fixed order the best contacts are the solution of a convex problem, whose multipliers give a lower bound that
+holds at any accuracy. An order whose bound is not below the best path is closed, and with it every longer order that
+contains it. The search starts without obstacles and adds those that the best path so far runs through. When no order is
+left, the path is the best one of the map, and the run says so.
 
 | The note says | It means |
 | :--- | :--- |
@@ -101,6 +126,20 @@ and only the part between the first and the last contact that the change has rea
 keeps up to eight tight paths from cycle to cycle, and a few restarts compete with them. [Flight](flight.md#replanning)
 explains how this is compared.
 
+## Watching it work
+
+On the page **Plan** the playback goes through a search [step by step](guide.md#step-by-step): each branch, each path
+that a restart finds, and each round of tightening, with the counts beside it. `rrtisan run city --steps` prints the
+same as a table.
+
+The page **Study** and the command [`rrtisan study`](studies.md) open the parts of the method one by one: the law at
+every contact of a path, what each rule leaves of the length, what the proof has to do, and what other ways of choosing
+the corners lose. They work on any map.
+
+## How good it is
+
+@@GOOD@@
+
 ## What it does not do
 
 - The path bends at points, and a vehicle cannot. [Flight](flight.md) rounds the corners, and the margin of the map
@@ -109,6 +148,6 @@ explains how this is compared.
 - Where several edges meet almost in one point, a path can end within 0.1 % of taut and not at it. On random city maps
   with a quarter of the obstacles moving that is one to three paths in a hundred, with half of them moving eleven, and
   with all of them nineteen. Such a path is valid and checked, and the run does not call it taut.
-- Where the best order is hard to find, more samples help, and only the proof tells whether there is a better one. On the
-  spiral in 3D its paths stay 23 % longer than those of BIT\* that were [pulled tight
+- Where the best order is hard to find, more samples help, and only the proof tells whether there is a better one. On
+  the spiral in 3D its paths stay 23 % longer than those of BIT\* that were [pulled tight
   afterwards](measuring.md#maps-of-two-papers).

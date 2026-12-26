@@ -759,7 +759,11 @@ function Steps({ r }: { r: Answers["steps"] }) {
   ];
   return (
     <>
-      <Figure title={t("Loss by the number of steps")} note={t("The path bends only at the times of a grid, each contact at the nearest one.")} keys={curves}>
+      <Figure
+        title={t("Loss by the number of steps")}
+        note={t("The path bends only at the times of a grid, each contact at the best one for all of them.")}
+        keys={curves}
+      >
         <Curves
           name={t("Loss by the number of steps")}
           height={260}

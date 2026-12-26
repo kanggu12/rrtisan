@@ -10,6 +10,7 @@ const keys: [string, [string[], string][]][] = [
       [["Ctrl", "O"], "Open a map, a picture or a path"],
       [["Ctrl", "S"], "Save the map"],
       [["Space"], "Play or pause"],
+      [[",", "."], "One step of a search back, or on"],
       [["Enter"], "Plan, on the page Plan"],
       [["Left button"], "Turn the view"],
       [["Right button"], "Move the view"],

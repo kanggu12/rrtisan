@@ -446,6 +446,7 @@ export const ko: Record<string, string> = {
   Everywhere: "공통",
   "Map: tools": "지도: 도구",
   "Map: what is chosen": "지도: 선택한 장애물",
+  "One step of a search back, or on": "탐색을 한 걸음 뒤로, 앞으로",
   "Play or pause": "재생, 일시 정지",
   "Plan, on the page Plan": "계획 (경로 계획 화면)",
   "Open a map, a picture or a path": "지도, 그림, 경로 열기",
@@ -739,7 +740,8 @@ export const ko: Record<string, string> = {
   "Random points": "무작위 점",
   "Middle half": "가운데 절반",
   "Loss by the number of steps": "간격 수에 따른 손실",
-  "The path bends only at the times of a grid, each contact at the nearest one.": "경로는 격자의 시각에서만 꺾이며, 접점마다 가장 가까운 시각을 씁니다.",
+  "The path bends only at the times of a grid, each contact at the best one for all of them.":
+    "경로는 격자의 시각에서만 꺾이며, 접점들은 함께 손실이 가장 적은 시각으로 갑니다.",
   steps: "간격 수",
   "Cost without a grid": "격자 없는 비용",
   "Loss at most": "손실 상한",

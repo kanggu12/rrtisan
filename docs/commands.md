@@ -4,9 +4,9 @@
 `rrtisan map examples` lists these. Results go to the standard output, and what is wrong to the standard error.
 
 ```bash
-rrtisan run city                                   # one path
-rrtisan bench city -p rrt-star,taut-rrt-star -r 20       # two planners, twenty seeds each
-rrtisan map random forest my.rrtmap --seed 7       # a map of your own
+rrtisan run city                                    # one path
+rrtisan bench city -p rrt-star,taut-rrt-star -r 20  # two planners, twenty seeds each
+rrtisan map random forest my.rrtmap --seed 7        # a map of your own
 ```
 
 - [serve](#serve)
@@ -15,6 +15,7 @@ rrtisan map random forest my.rrtmap --seed 7       # a map of your own
 - [path](#path)
 - [fly](#fly)
 - [wind](#wind)
+- [study](#study)
 - [map](#map)
 - [planners](#planners)
 - [What a command ends with](#what-a-command-ends-with)
@@ -74,6 +75,29 @@ run         e2fa29d0c9b09855
 The wind comes from behind here, since `--wind-to` is 0, the direction of the x axis. In still air the same flight takes
 40.3 kJ. `--json` prints everything, with the path.
 
+`--steps` prints the search instead, as CSV with one line for each step, the same steps that the pages [go
+through](guide.md#step-by-step):
+
+```console
+$ rrtisan run rocks -p taut-rrt-star --steps > steps.csv
+$ head -5 steps.csv
+step,x,y,samples,tested,blocked,grown,rewired,gone,again,candidate,tight,best
+0,,,0,0,0,0,0,0,0,,,
+1,89.01626,53.54634,1,3,1,2,0,0,0,,,
+2,525.3184,549.3177,1,1,1,0,0,0,0,,,
+3,206.88905,311.80658,1,2,1,1,0,0,0,,,
+```
+
+| Column | What it is |
+| :--- | :--- |
+| `x`, `y`, and `z` and `t` if the map has them | The sample that was drawn. |
+| `samples` | How many were drawn in this step. |
+| `tested`, `blocked` | Lines tested in this step, and those among them that something blocks. |
+| `grown`, `rewired`, `gone` | Branches to new nodes, nodes that got another parent, and branches that were taken away. |
+| `again` | 1 where the planner begins anew, as at every restart. |
+| `candidate`, `tight` | The cost of a path that was found, or that is being pulled tight. |
+| `best` | The cost of the best path so far, where it gets better. |
+
 The options that `run`, `bench`, `fly` and `wind` share:
 
 | Option | What it sets |
@@ -128,8 +152,8 @@ RRT* mutual=true             50/50     899.162     898.393     899.750      0.12
 3 RRT* mutual=true            100    100      -
 ```
 
-`--duels` adds the lower part: on how many of the same seeds the planner of the row finds a better path than the one with
-the number of the column. A seed on which both cost the same counts half for each.
+`--duels` adds the lower part: on how many of the same seeds the planner of the row finds a better path than the one
+with the number of the column. A seed on which both cost the same counts half for each.
 
 ### Several maps
 
@@ -177,10 +201,10 @@ In a terminal a comparison that takes longer than two seconds says on the standa
 A path that fails the check is counted as `wrong` in its row.
 
 `--csv` prints one line for each run instead: `map`, `planner`, `seed`, `solved`, `cost`, `length`, `clearance`,
-`first_ms`, `plan_ms`, `post_ms`, `samples`, `nodes`, `checks`, `hash`, `settings`. A run without a path has no `cost` and
-no `length`. The last column has every setting that is not the usual one and that the planner looks at, in the form that
-`--set` takes. The CSV that the pages save has the same columns. `--json` has the quarters of each planner and all its runs
-with their paths.
+`first_ms`, `plan_ms`, `post_ms`, `samples`, `nodes`, `checks`, `hash`, `settings`. A run without a path has no `cost`
+and no `length`. The last column has every setting that is not the usual one and that the planner looks at, in the form
+that `--set` takes. The CSV that the pages save has the same columns. `--json` has the quarters of each planner and all
+its runs with their paths.
 
 `--spread` prints the least, the average and the greatest cost, number of samples and time of each planner instead.
 
@@ -209,12 +233,12 @@ note        taut: every corner obeys the contact law
 run         69e80f14a7c1e72b
 ```
 
-The file is what `run --json` prints, [the answer of a planner of your own](api.md#a-planner-of-your-own), a list of points
-as JSON, or a table with a point in each line, with commas, semicolons or blanks between its numbers. `-` reads it from
-the standard input. A point is `x, y`, on maps in space `x, y, z`, and where obstacles move `x, y, z, t`.
+The file is what `run --json` prints, [the answer of a planner of your own](api.md#a-planner-of-your-own), a list of
+points as JSON, or a table with a point in each line, with commas, semicolons or blanks between its numbers. `-` reads
+it from the standard input. A point is `x, y`, on maps in space `x, y, z`, and where obstacles move `x, y, z, t`.
 
-`--post` improves it, with `--set post_mode=…` and `--set epsilon=…`; a path that fails the check stays as it is. `--margin`,
-`--fly`, the wind and `--json` are those of `run`.
+`--post` improves it, with `--set post_mode=…` and `--set epsilon=…`; a path that fails the check stays as it is.
+`--margin`, `--fly`, the wind and `--json` are those of `run`.
 
 ## fly
 
@@ -254,6 +278,32 @@ used. [Flight](flight.md#what-is-measured) has an example and explains the colum
 `crashed_at`, `clearance`, `off`, `tilt`, `energy_j`, `seconds`, `settings`. A path that was not found is a line as
 well, with `false` for `arrived`.
 
+## study
+
+Eight experiments that take Taut-RRT\* apart, on any map. [Studies](studies.md) explains each of them with an example.
+
+```bash
+rrtisan study contacts city                            # the law at every contact of the best path
+rrtisan study rules city -r 500 --csv > rules.csv      # what each rule leaves of the length
+rrtisan study search city --only 3,14 --bare           # the size of the proof for these two obstacles
+rrtisan study change lanes --by 0,0.4                  # one obstacle turns
+rrtisan study samples city --most 1000000              # how many samples it takes to hit a contact
+```
+
+| Experiment | Options of its own |
+| :--- | :--- |
+| `contacts` | |
+| `rules` | `--runs` (200), `--tries` of the shortcuts (4000) |
+| `search` | `--only` names or numbers of obstacles, `--bare`, `--most` problems (1000000) |
+| `action` | `--contact` |
+| `change` | `--contact`, `--by` a change of velocity, `--from` a time |
+| `samples` | `--contact`, `--most` points (100000), `--repeats` (100) |
+| `steps` | `--most` steps of the finest grid (1000) |
+| `candidates` | `--count` of the restarts (8) |
+
+All of them take the settings of `run`, `--csv` and `--json`. `--path` gives those that look at one path another one
+than the best that the planner finds.
+
 ## map
 
 ```bash
@@ -268,9 +318,9 @@ rrtisan map free clutter < lines.json                      # which lines are fre
 `map check` also names what has no effect, such as a duration where nothing moves, and an end that is blocked or too far
 away for the top speed.
 
-`map free` is the exact collision test of the planners, for a program of your own. Each line of its input is a JSON list, and
-the answer to it comes at once, so one process can be asked again and again. An entry is a point at which the vehicle
-would be, or a line or a whole path that it would take:
+`map free` is the exact collision test of the planners, for a program of your own. Each line of its input is a JSON
+list, and the answer to it comes at once, so one process can be asked again and again. An entry is a point at which the
+vehicle would be, or a line or a whole path that it would take:
 
 ```console
 $ echo '[[[60, 300], [940, 300]], [[60, 300], [60, 200]], [[500, 300]]]' | rrtisan map free clutter
@@ -288,9 +338,9 @@ rrtisan map random forest - --seed 3 | rrtisan run - -p taut-rrt-star --all-samp
 
 ## planners
 
-Lists the planners, the maps that each one works on, and its settings. `only moving` stands for those that need obstacles
-that move. `--json` prints it for programs. In `-p` the names
-may be written as they are shown, `RRT*` for `rrt-star`, in small or capital letters.
+Lists the planners, the maps that each one works on, and its settings. `only moving` stands for those that need
+obstacles that move. `--json` prints it for programs. In `-p` the names may be written as they are shown, `RRT*` for
+`rrt-star`, in small or capital letters.
 
 ## What a command ends with
 
@@ -306,7 +356,8 @@ Every command ends with 2 if the request was wrong, with the reason on the stand
 
 ## JSON
 
-With `--json` the answer is one object, and that of the first five has the `version` of the program.
+With `--json` the answer is one object, and those of `run`, `path`, `bench`, `fly`, `wind` and `study` have the
+`version` of the program.
 
 | Command | What is in it |
 | :--- | :--- |
@@ -314,16 +365,17 @@ With `--json` the answer is one object, and that of the first five has the `vers
 | `bench` | `jobs`, how many ran at a time; `rows`, `duels` and `over`, see below |
 | `fly` | `flights`: the `name` that was asked for, such as `taut-rrt-star:again`, and `flown` with its `steps` |
 | `wind` | `flights`: `planner`, `margin`, `seed`, `wind` and `flight` |
+| `study` | `study`: the [answer of the experiment](api.md#studies) |
 | `map check` | `ok`, `dim`, `obstacles`, `moving`, `edges`, `blocked`, `too_far`, `open`, as [`inspect`](api.md#what-an-answer-has) has them, and `without_effect` |
 | `planners` | A list with the `id`, `name`, `source` and `idea` of each, the maps that it takes, and `uses`, its settings |
 
 In `bench`:
 
-- A row has the `map`, the `planner`, its `name` in the table, `runs`, `solved` and `wrong`, and every run in `all`. `cost`,
-  `first_ms`, `time_ms`, `samples` and `checks` have `min`, `q1`, `median`, `q3`, `max` and `mean`, which are `null` if there
-  is nothing to count.
-- An entry of `duels` has the `map`, the `names` of its planners, and as `share` a row for each of them: on which part of the
-  seeds it beats each of the others.
+- A row has the `map`, the `planner`, its `name` in the table, `runs`, `solved` and `wrong`, and every run in `all`.
+  `cost`, `first_ms`, `time_ms`, `samples` and `checks` have `min`, `q1`, `median`, `q3`, `max` and `mean`, which are
+  `null` if there is nothing to count.
+- An entry of `duels` has the `map`, the `names` of its planners, and as `share` a row for each of them: on which part
+  of the seeds it beats each of the others.
 - An entry of `over` has the `name`, `maps`, `runs`, `solved` and `over_best`, the share by which the costs lie over the
   best ones.
 

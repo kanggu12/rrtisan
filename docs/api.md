@@ -74,6 +74,7 @@ height is left out of account.
 | `tighten` | `map`, `path` | `path` pulled tight until nothing gets shorter, its `cost` and `verdict`, whether it is `taut`, and the `gradient` that is left. |
 | `fly` | `map`, `path`, `wind` (`speed` (0), `to` (0), `gusts` (1), `seed` (1)), `brief` (no) | `flight`; with `brief` without its course. |
 | `drill` | `map`, `settings`, `drill` (`how`, `every` (1), `change`, `share` (0.3), `seed` (1)) | `flown`: a flight with replanning. |
+| `study` | `map`, `settings`, `study` (`what`, and [what that takes](#studies)) | `study`: the numbers of one of [eight experiments](studies.md). |
 | `union` | `obstacles` | `obstacles` joined into one where they overlap. |
 | `untangle` | `obstacles` | `obstacles` whose outlines do not cross themselves. What is enclosed an even number of times is a hole. |
 | `subtract` | `from`, `cut` | `obstacles`: the first ones without the area of the others. |
@@ -115,14 +116,14 @@ A `run`:
 | `raw` | The path before it was improved, with `post` |
 | `hash`, `map`, `note` | Of the path and the counts, of the map, and a word of the planner |
 
-A `verdict`: `ok`, or `fault` with the reason in words; `clearance`, where it is least (`at`, the number of the segment with
-the share of it) and to which obstacle (`nearest`, counted from 0); `length`, and where something moves `action`,
+A `verdict`: `ok`, or `fault` with the reason in words; `clearance`, where it is least (`at`, the number of the segment
+with the share of it) and to which obstacle (`nearest`, counted from 0); `length`, and where something moves `action`,
 `duration` and `top_speed`.
 
 A `flight`: `arrived`, `hit`, `broken` (when it crashed), `clearance` and `closest_at`, `off` (how far it was from the
-path), `seconds`, `top_speed`, `top_accel`, `top_tilt`, `energy` in joules, `jerk` and `contacts`. Without `brief` it has
-`track` as well, with `[t, x, y, z, vx, vy, vz, qx, qy, qz, qw]` about fifty times per second, and beside it `accel`, `near`,
-`apart`, `thrust` and `air`.
+path), `seconds`, `top_speed`, `top_accel`, `top_tilt`, `energy` in joules, `jerk` and `contacts`. Without `brief` it
+has `track` as well, with `[t, x, y, z, vx, vy, vz, qx, qy, qz, qw]` about fifty times per second, and beside it
+`accel`, `near`, `apart`, `thrust` and `air`.
 
 What `inspect` gives:
 
@@ -135,13 +136,35 @@ What `inspect` gives:
 | `moving`, `bodies`, `parts`, `edges` | Whether anything moves, and what the obstacles have become |
 | `floor`, `open` | The bound, and [how open the map is](maps.md#the-examples) |
 
+### Studies
+
+`study` in a request says which experiment, and has what [`rrtisan study`](commands.md#study) takes as options:
+
+```python
+rules = ask(op="study", map=city, settings={"samples": 20000}, study={"what": "rules", "runs": 500})["study"]
+print(rules["best"], sorted(r["tight"] for r in rules["runs"])[250])
+```
+
+| `what` | Takes | Gives |
+| :--- | :--- | :--- |
+| `contacts` | `path` | `cost`, `path`, and `contacts`: for each one the `obstacle`, the `edge`, the event `at`, the `line` of the edge, the speeds `before` and `after` as the obstacle sees them, the velocities `along` the edge, and the `jump`. |
+| `rules` | `runs`, `tries` | `best`, `floor`, and `runs` with the costs `first`, `shortcut`, `contracted` and `tight`. `orders`: how many `runs` end in each order of `contacts`, at what `cost`, and a `path`. |
+| `search` | `sets` of names, `bare`, `most` | `sets`: for each one the `edges`, `contacts`, `cost` and `path`, and as `ruled` and `bare` the `problems` with the rule about neighbors and without it, how many were `open` at each length, and whether the search is `done`. |
+| `action` | `path`, `contact` | `least` and `more`, the cost over that for every time in `t` and every place in `s`; `start` and `best`, the place and time after contraction and in the end. |
+| `change` | `path`, `contact`, `by`, `from` | The path `before` and `after`, how far each of the `contacts` `moved` and the `bound` for it, and `intervals`: the `share` of the `gain` that rewiring so many `contacts` brings. `map` is the changed one. |
+| `samples` | `path`, `contact`, `most`, `repeats` | `rows` with the `low`, `middle` and `high` quarter of the loss for each number of `samples`, and the `slope`. |
+| `steps` | `path`, `most` | `rows` with the `loss` and its `bound` for each number of `steps`. |
+| `candidates` | `count` | `rows` with the cost of each path at `first` as `raw`, then `contracted` and in the end as `cost`, its `tokens`, and the shares `expected` and `came`. `network`, `least` and `right` are the numbers of the paths that the network takes, that the lowest cost takes, and that ends as the best, counted from 0. |
+
+Contacts count from 1 along the path, and obstacles from 0. What stands after **Takes** can be left out.
+
 ### The packed form
 
 The pages send `Content-Type: application/octet-stream`: four bytes with the length of the JSON, the JSON, and what
 follows it. Answers have the same form, with the JSON filled up to a multiple of four bytes and then each array of
-32-bit floats with its length in front. All lengths are 32-bit integers, with the lowest byte first. `arrays` in the JSON
-names the arrays in order. With `trace` this is [the record of a search](architecture.md#the-record-of-a-search), which
-would be large as text: an answer in plain JSON only names the arrays.
+32-bit floats with its length in front. All lengths are 32-bit integers, with the lowest byte first. `arrays` in the
+JSON names the arrays in order. With `trace` this is [the record of a search](architecture.md#the-record-of-a-search),
+which would be large as text: an answer in plain JSON only names the arrays.
 
 ## Watching and stopping a run
 
@@ -199,9 +222,9 @@ Nothing but the answer may come on the standard output. What it prints on its st
 a limit of time it is ended after three times that and ten seconds more, and with it everything that it has started.
 Without a limit it may take as long as it likes.
 
-The path is checked and measured like those of the planners inside, and `--post` improves it. One that cuts an obstacle does
-not count as solved. For the collisions of a search the operation `free` and [`rrtisan map free`](commands.md#map) have the
-exact test of the planners inside.
+The path is checked and measured like those of the planners inside, and `--post` improves it. One that cuts an obstacle
+does not count as solved. For the collisions of a search the operation `free` and [`rrtisan map free`](commands.md#map)
+have the exact test of the planners inside.
 
 [examples/plugs/ompl_planner.py](../examples/plugs/ompl_planner.py) runs the planners of OMPL this way on flat maps. Its
 collision checks are written in Python, so its times say nothing about OMPL.

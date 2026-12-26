@@ -8,6 +8,7 @@ The pages one after the other, and what to try on each. `rrtisan` opens them in 
 - [Map](#map)
 - [Compare](#compare)
 - [Flight](#flight)
+- [Study](#study)
 - [Words](#words)
 - [Keys](#keys)
 
@@ -26,8 +27,8 @@ right. The vehicle has 12 seconds to cross it.
    | **Checked against the drawn shapes** | A second measurement by other code finds the path free as well. |
 
 2. Press play in the bar below. **Search** shows how the path was found, and **Time** flies it among the aircraft.
-3. Choose **RRT\*** at the left and press **Plan** again. With the same 5000 samples its path costs 3,125.9, and it stays
-   away from the obstacles where the shorter one touches their margin.
+3. Choose **RRT\*** at the left and press **Plan** again. With the same 5000 samples its path costs 3,125.9, and it
+   stays away from the obstacles where the shorter one touches their margin.
 4. Press the wind in the bar. A vehicle with mass now follows the path in a wind, and you see where it is blown off.
 
 Which planner is better after one run is chance. **Compare** plans with thirty seeds and shows the spread.
@@ -40,13 +41,14 @@ Which planner is better after one run is chance. **Compare** plans with thirty s
 | **Map** | What does the world look like? |
 | **Compare** | Which planner is better here, and by how much? |
 | **Flight** | What is left of the path when obstacles change their course, or in wind? |
+| **Study** | Why is the path as good as it is, and what do other methods lose? |
 
 The map fills the window, and the panes lie over it. At its upper right are the tools for the view: layers, radii, from
-above or in perspective, the whole map, closer and farther, and a picture of what is seen. The arrow beside **3D** has the
-straight views of a map with height, from the front and from the side, in which heights are read off the scale.
+above or in perspective, the whole map, closer and farther, and a picture of what is seen. The arrow beside **3D** has
+the straight views of a map with height, from the front and from the side, in which heights are read off the scale.
 
-**Colors.** Gold is the path. Blue is what moves. Ice blue is what you have chosen, and the search radius. The white ring
-is where the vehicle is.
+**Colors.** Gold is the path. Blue is what moves. Ice blue is what you have chosen, and the search radius. The white
+ring is where the vehicle is.
 
 **Units.** Lengths are in meters on maps in space. A flat map may stand for anything, so its lengths have no unit.
 
@@ -62,49 +64,75 @@ settings and turns between **Result** and **Map**.
    On a map where nothing moves the second one is called **Flight**.
 2. The panel at the right has the cost, how far it is above the bound, and the check of the path. **Charts** shows the
    cost during the search, the distance to the obstacles, the height, the speed and the turns along the way. Press into
-   a chart to go to that moment. Below the list of runs stand the settings of the one that is shown, and the button at the
-   top copies all of it as text.
+   a chart to go to that moment. Below the list of runs stand the settings of the one that is shown, and the button at
+   the top copies all of it as text.
 3. Choose Taut-RRT\* and plan again. Both runs stay in the list below, and a press on one shows it.
-4. Choose **Time** in the bar. The video camera there follows the vehicle, and the wind beside it flies the path in wind.
+4. Choose **Time** in the bar. The video camera there follows the vehicle, and the wind beside it flies the path in
+   wind.
 
 | In the bar | |
 | :--- | :--- |
-| **+1**, **+10**, **+100**, **+500** | That many steps on |
+| **−1**, **+1**, **+10**, **+100** | That many steps, back or on |
 | The arrow beside them | A step of your own, and how long the whole search takes to play |
-| The flag | To the first path |
+| **Next path**, **Next rewiring**, **Next new beginning** | To the next step in which that happens |
 | **0.25×**, **1×**, **4×** | How fast the time goes |
 
-**Settings.** One that is left empty is chosen from the map, and the chosen value stands in gray. Point at a name to read
-what the setting does. While something is typed that a field cannot take, it says what it can.
+### Step by step
+
+Every planner can be gone through one step at a time, forward and back: with **−1** and **+1**, or with the keys `,` and
+`.` while the search stands still. A step is one sample and what the planner does with it. Over the bar stands what
+happened in it:
+
+| It says | That means |
+| :--- | :--- |
+| **Attempt** | How many times the planner has begun anew, such as at the restarts of Taut-RRT\* |
+| **Sample** | Which one it is, and where on the map |
+| **Lines tested**, **Lines blocked** | How many lines were checked in this step, and how many of them something blocks |
+| **New branches**, **Rewired**, **Removed** | What changed in the tree |
+| **Candidate**, **Pulled tight** | The cost of a path that was found, or of one while it is being pulled tight |
+| **Best path** | The cost of the best path so far |
+
+To compare two planners by their steps, plan with both and press on their runs in the list. `rrtisan run --steps` prints
+the steps [as a table](commands.md#run).
+
+### More on this page
+
+**Settings.** One that is left empty is chosen from the map, and the chosen value stands in gray. Point at a name to
+read what the setting does. While something is typed that a field cannot take, it says what it can.
 
 **Several runs.** With more than one **run**, each takes the next seed. All paths are drawn, and the best is gold. The
 panel then has the least, the average and the greatest cost, number of samples and time, and the charts show how the
 costs of the runs are spread.
 
 **Layers** has the tree, the samples, the collision checks and, for the planner Visibility graph, all lines of sight
-between the corners, on maps with up to 2,000 of them. **Scales and readings** are the rulers along the map, on which the
-place of the pointer is marked when the map is seen from above, the names and places of the start and the goal, the size
-of the map, and the speed and the height at the vehicle while it moves. They are not in saved pictures. **Cut at** takes
-everything off a map in space that is above a height: the halls under a roof lie open, and from above one has the floor
-plan of that height. On the page **Map** the bodies under a roof can be pressed then. Saved pictures have the cut too.
+between the corners, on maps with up to 2,000 of them. **Scales and readings** are the rulers along the map, on which
+the place of the pointer is marked when the map is seen from above, the names and places of the start and the goal, the
+size of the map, and the speed and the height at the vehicle while it moves. They are not in saved pictures. **Cut at**
+takes everything off a map in space that is above a height: the halls under a roof lie open, and from above one has the
+floor plan of that height. On the page **Map** the bodies under a roof can be pressed then. Saved pictures have the cut
+too.
 
 **Radii** shows the search radius, the step length, the room that the vehicle needs along the path, and the region
 in which [a better path can still be](taut-rrt-star.md#where-a-better-path-can-be).
+
+**Contacts.** Over the map stands how often a tight path touches something. The arrows go from one contact to the next,
+the map moves close to it, and the edge that the path touches there is lit. **Contacts of a tight path** in the layers
+hides the marks.
 
 **After a flight that touches something** the panel offers to plan again with as much more margin as was missing.
 
 ## Map
 
 **Maps** at the top has the examples, new and random maps, and opens and saves files. [The maps of two
-papers](maps.md#maps-of-two-papers) are among them, each flat and in 3D. A file or a picture can also be dropped onto the
-page. A map that is not saved is still there after the page was loaded again, and before you leave it for another one the
-page offers to save it.
+papers](maps.md#maps-of-two-papers) are among them, each flat and in 3D. A file or a picture can also be dropped onto
+the page. A map that is not saved is still there after the page was loaded again, and before you leave it for another
+one the page offers to save it.
 
 1. Draw an obstacle with **Polygon**, **Rectangle** or **Regular polygon**. In space it stands on
    the ground and is as high as **Height** beside the tools says; the arrow above it changes that.
 2. Drag it, turn it at the round handle, or type its numbers at the right. Double click it to move single corners.
-3. Give it a **Motion**: straight, or waypoints with their times. **Obstacles move** at the left sets the time from start
-   to goal. Switched off, all of them stand still; switched on again, they have their ways back.
+3. Give it a **Motion**: straight, or waypoints with their times. **Obstacles move** at the left sets the time from
+   start to goal. Switched off, all of them stand still; switched on again, they have their ways back.
 4. With **Plan while editing** the path follows every change.
 
 | To | Do this |
@@ -128,8 +156,8 @@ goal are moved with the mouse or by their numbers, in space with their height.
 
 ## Compare
 
-**Statistics** runs every chosen planner with many seeds, with the settings from the page **Plan**. Each run is a mark in
-the row of its planner, so you see the spread as well as the median.
+**Statistics** runs every chosen planner with many seeds, with the settings from the page **Plan**. Each run is a mark
+in the row of its planner, so you see the spread as well as the median.
 
 | Below | |
 | :--- | :--- |
@@ -142,8 +170,8 @@ the row of its planner, so you see the spread as well as the median.
 - Beyond six planners the lines differ by their style as well as by their color, and the last table numbers them.
 - **Save** has all runs as CSV or JSON, a log for Planner Arena, and the table for LaTeX or Markdown. The arrow at a
   chart saves it as SVG, on white and without the glass.
-- `rrtisan bench` writes the same files and tables. It also takes [several maps](commands.md#several-maps) at once, and [one
-  planner with several settings](commands.md#one-planner-with-several-settings).
+- `rrtisan bench` writes the same files and tables. It also takes [several maps](commands.md#several-maps) at once, and
+  [one planner with several settings](commands.md#one-planner-with-several-settings).
 
 [Measuring](measuring.md) explains the numbers.
 
@@ -159,6 +187,18 @@ it on the map, and go through its cycles in the bar.
 speed in the first chart to see how the flights in it ended.
 
 [Flight](flight.md) explains both.
+
+## Study
+
+Eight experiments on the map that is open. They take apart how a path becomes tight and compare it with what other
+methods do.
+
+1. Choose one at the left, such as **Contacts**, and press **Run**. The settings are those of the page **Plan**.
+2. The charts at the right show the result, and the map the path that it is about. Point at a chart for its numbers.
+3. Press on a row of a table or on a mark in a chart to see that contact, order or path on the map.
+
+Four of them need obstacles that move, and are gray on other maps. The arrow at a chart saves it as SVG, and **Save**
+has the numbers as CSV or JSON. [Studies](studies.md) explains all eight, and `rrtisan study` prints the same.
 
 ## Words
 
@@ -183,6 +223,7 @@ The question mark at the top right shows them on the page. On macOS, Cmd works l
 | Ctrl O | Open a map, a picture or a path |
 | Ctrl S | Save the map |
 | Space | Play or pause |
+| , and . | One step of a search back, one step on |
 | Enter | Plan, on the page **Plan** |
 | Left button | Turn a view in perspective |
 | Right button | Move the view |
