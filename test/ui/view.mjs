@@ -80,6 +80,28 @@ await button("Seen from").click();
 await button("From above").click();
 is("from above", !(await view()).free);
 
+// ---- a map that is cut open under its roof
+const open = async (name) => {
+  await button("Maps").click();
+  await button(name).click();
+  await p.waitForFunction((name) => window.stage.map.name === name && window.stage.path.visible, name);
+};
+await go("Map");
+await open("Spiral 3D");
+await view();
+// Obstacle 2 is a wall, and the bars of the roof stand before this place in it.
+const met = () => p.evaluate(() => window.stage.bodyAt(...window.stage.project([75, 43, 8])));
+const bar = await met();
+await button("Layers").click();
+await p.getByRole("slider", { name: "Cut at" }).press("Home");
+await p.getByRole("textbox", { name: "Cut at" }).fill("8");
+await p.keyboard.press("Escape");
+is("under a roof that is cut off a body can be pressed", bar > 3 && (await met()) === 1, [bar, await met()]);
+await p.getByText("Obstacle 2", { exact: true }).click();
+is("what is chosen is also drawn where others hide it", await p.evaluate(() => window.stage.solids[1].children[1]?.visible === true));
+await open("Box trap 3D");
+is("another map comes whole", await p.evaluate(() => window.stage.lid[0].constant === Infinity));
+
 await browser.close();
 console.log(bad ? `${bad} wrong` : "all good");
 process.exit(bad ? 1 : 0);

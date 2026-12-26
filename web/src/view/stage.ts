@@ -34,6 +34,8 @@ const themes = {
     ground: "#5a5c63",
     sun: 2.4,
     fill: 1.15,
+    // The face of a body that is cut open.
+    section: "#adb0b7",
     // The brightest and the darkest place of the light on the map, and the foot of a wall.
     lamp: [1.3, 0.55, 0.5],
     // How dark a shadow is.
@@ -65,6 +67,7 @@ const themes = {
     ground: "#c9cbd1",
     sun: 1.9,
     fill: 1.9,
+    section: "#5b5f68",
     lamp: [1.04, 0.86, 0.78],
     dusk: 0.5,
     lantern: 1.4,
@@ -123,18 +126,28 @@ const raster = { cell: { value: 1 }, clear: { value: 0 }, color: { value: new TH
 // A wall has a line at every floor, for the scale of a building seen from near. From far away, where the lines would run
 // into each other, they fade.
 const storey = { value: 4 };
+// The face at which a body is cut. It is the far side of its walls, seen through the opening, in one even color.
+const section = { value: new THREE.Color() };
 function coat(kind: "ground" | "body" | "storeys") {
   // Without the dithering a soft light on a dark floor falls into bands.
   const k = new THREE.MeshLambertMaterial({ dithering: true });
   k.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { lampAt: lamp.at, lampFar: lamp.far, lampLeast: lamp.least, lampMost: lamp.most });
     Object.assign(s.uniforms, { cell: raster.cell, clear: raster.clear, line: raster.color, deck: raster.deck });
-    Object.assign(s.uniforms, { storey, footFloor: foot.floor, footHigh: foot.high, footDark: foot.dark });
+    Object.assign(s.uniforms, { storey, footFloor: foot.floor, footHigh: foot.high, footDark: foot.dark, section });
     s.vertexShader = s.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vPlace;\nvarying float vUp, vWall;")
       .replace(
         "#include <begin_vertex>",
         "#include <begin_vertex>\nvUp = position.z;\nvWall = 1. - abs(normal.z);\nvPlace = (modelMatrix * vec4(position, 1.)).xyz;",
+      )
+      // Where another body begins at the far wall of one that is cut open, both lie at the same depth, and the wall is seen.
+      .replace(
+        "#include <project_vertex>",
+        `#include <project_vertex>
+#ifdef DOUBLE_SIDED
+      if (dot(normalMatrix * normal, isOrthographic ? vec3(0., 0., 1.) : -mvPosition.xyz) < 0.) gl_Position.z -= 2e-6 * gl_Position.w;
+#endif`,
       );
     const walls = `
       // Little light comes to the foot of a wall.
@@ -159,8 +172,9 @@ function coat(kind: "ground" | "body" | "storeys") {
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying vec3 vPlace;\nvarying float vUp, vWall;\nuniform vec2 lampAt;\nuniform float storey, lampFar, lampLeast, lampMost, footFloor, footHigh, footDark, cell, clear, deck;\nuniform vec3 line;",
+        "#include <common>\nvarying vec3 vPlace;\nvarying float vUp, vWall;\nuniform vec2 lampAt;\nuniform float storey, lampFar, lampLeast, lampMost, footFloor, footHigh, footDark, cell, clear, deck;\nuniform vec3 line, section;",
       )
+      .replace("#include <opaque_fragment>", `#include <opaque_fragment>${kind === "ground" ? "" : "\nif (!gl_FrontFacing) gl_FragColor.rgb = section;"}`)
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
@@ -244,12 +258,11 @@ export class Stage {
   private into: Box | null = null;
 
   private map: Plan | null = null;
-  private edgeOf = {
-    w: new THREE.Plane(new THREE.Vector3(1, 0, 0)),
-    e: new THREE.Plane(new THREE.Vector3(-1, 0, 0)),
-    s: new THREE.Plane(new THREE.Vector3(0, 1, 0)),
-    n: new THREE.Plane(new THREE.Vector3(0, -1, 0)),
-  };
+  // The sides of a flat map, from the west to the north, and the height at which a map in space is cut.
+  private border = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0)].map(
+    (n) => new THREE.Plane(n),
+  );
+  private lid = [new THREE.Plane(new THREE.Vector3(0, 0, -1))];
   private solids: (THREE.Mesh | null)[] = [];
   // Those of a large map that stand still, in one.
   // The obstacles whose ways are drawn.
@@ -292,6 +305,8 @@ export class Stage {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.radius = 2.4;
     this.ground.material.side = THREE.DoubleSide;
+    // The lower side of a body that is cut open lies on the ground, and is seen.
+    Object.assign(this.ground.material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     this.ground.receiveShadow = true;
     // Gold lies over everything else, and what comes later over what came before.
     const order = [
@@ -355,6 +370,7 @@ export class Stage {
     [lamp.most.value, lamp.least.value, foot.dark.value] = c.lamp;
     this.sun.shadow.intensity = c.dusk;
     raster.color.value.set(c.rim);
+    section.value.set(c.section);
     this.lanterns.forEach((l) => l.color.set(c.gold));
     this.hang();
     this.frame.set("color", c.rim);
@@ -442,7 +458,7 @@ export class Stage {
     for (const b of this.bodies.children.slice() as THREE.Mesh[])
       if (!used.has(b)) {
         b.geometry.dispose();
-        (b.children[0] as Lines | undefined)?.geometry.dispose();
+        for (const l of b.children as Lines[]) l.geometry.dispose();
         this.bodies.remove(b);
       }
     this.solids.forEach((b, i) => {
@@ -475,15 +491,8 @@ export class Stage {
     const e = side(m) * 1e-6;
     shared.low.value.set(p[0]! - e, p[1]! - e, z - side(m));
     shared.high.value.set(p[2]! + e, p[3]! + e, (m.dim === 3 ? hi[2]! : 0) + side(m));
-    [this.edgeOf.w, this.edgeOf.e, this.edgeOf.s, this.edgeOf.n].forEach(
-      (q, i) => (q.constant = i === 0 ? -p[0]! : i === 1 ? p[2]! : i === 2 ? -p[1]! : p[3]!),
-    );
-    for (const b of this.solids) {
-      if (!b) continue;
-      const k = b.material as THREE.MeshLambertMaterial;
-      if (!!k.clippingPlanes?.length !== (m.dim === 2)) ((k.clippingPlanes = m.dim === 2 ? Object.values(this.edgeOf) : null), (k.needsUpdate = true));
-    }
-    this.mass.clip(m.dim === 2 ? Object.values(this.edgeOf) : null);
+    [-p[0]!, p[2]!, -p[1]!, p[3]!].forEach((c, i) => (this.border[i]!.constant = c));
+    this.trim();
 
     const mid = this.ground.position;
     const r = Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, m.dim === 3 ? hi[2]! - z : 0) / 2;
@@ -539,6 +548,33 @@ export class Stage {
     if (!old || old.dim !== m.dim) this.view.free = m.dim === 3;
     if (!old) this.fit(false);
     this.draw();
+  }
+
+  // Cuts the bodies of a map in space off above a height, or nowhere.
+  setCut(z = Infinity) {
+    shared.cut.value = z;
+    // A roof that ends at this height is still whole.
+    this.lid[0]!.constant = z + (this.map ? side(this.map) * 1e-6 : 0);
+    this.trim();
+    this.renderer.shadowMap.needsUpdate = true;
+    this.draw();
+  }
+
+  // Where bodies end: at the border of a flat map, or at the height of the cut.
+  private trim() {
+    if (!this.map) return;
+    const open = this.map.dim === 3 && shared.cut.value < Infinity;
+    const planes = this.map.dim === 2 ? this.border : open ? this.lid : null;
+    this.mass.line.set("boxed", this.map.dim === 2 ? 1 : 0);
+    for (const b of [...this.solids, ...this.mass.meshes]) {
+      const k = b?.material as THREE.MeshLambertMaterial | undefined;
+      if (!k || k.clippingPlanes === planes) continue;
+      // Through the opening one sees the far walls from within. The shadow is that of what is left.
+      Object.assign(k, { clippingPlanes: planes, clipShadows: open, side: open ? THREE.DoubleSide : THREE.FrontSide, shadowSide: THREE.BackSide });
+      // Without it the border of the cut is a staircase.
+      k.alphaToCoverage = open;
+      k.needsUpdate = true;
+    }
   }
 
   // The raster of a map that is edited, or none.
@@ -1005,7 +1041,9 @@ export class Stage {
 
   // The place on a body that is seen at a point of the window.
   private struck(x: number, y: number): THREE.Intersection | null {
-    const all = this.ray(x, y).intersectObjects(this.bodies.children, false);
+    const all = this.ray(x, y)
+      .intersectObjects(this.bodies.children, false)
+      .filter((h) => h.point.z <= shared.cut.value);
     // Where one lies within another at the same height, the smaller one is meant: the larger can be taken beside it.
     const size = (o: THREE.Object3D) => {
       const g = (o as THREE.Mesh).geometry;
@@ -1210,17 +1248,23 @@ export class Stage {
       l.set("color", on ? c.ice : moves ? c.moved : c.edge);
       l.set("width", on ? 2.4 : 1);
       l.set("alpha", on || this.over === i ? 1 : 0.6);
+      l.set("whole", on ? 1 : 0);
+      // What is chosen is seen through what stands before it.
+      if (on) this.rim(b, true).set("color", c.ice);
+      if (b.children[1]) b.children[1].visible = on;
     });
   }
 
-  // The edges of a body, which are made when it is drawn on its own for the first time.
-  private rim(b: THREE.Mesh): Lines {
-    let l = b.children[0] as Lines | undefined;
+  // The edges of a body, and those of them that lie behind others. They are made when they are drawn for the first time.
+  private rim(b: THREE.Mesh, behind = false): Lines {
+    let l = b.children[behind ? 1 : 0] as Lines | undefined;
     if (!l) {
-      l = new Lines({ color: "#888", width: 1, cap: true, lift: 1e-5, relief: true, boxed: this.map!.dim === 2 });
+      const like = behind ? { width: 1.4, alpha: 0.4, behind } : { width: 1, lift: 1e-5 };
+      l = new Lines({ color: "#888", cap: true, relief: true, boxed: this.map!.dim === 2, ...like });
       l.renderOrder = 5;
       const e = b.userData.edges as Edges;
       l.fill(e.ends, e.life);
+      if (behind) l.set("whole", 1);
       b.add(l);
     }
     return l;

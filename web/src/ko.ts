@@ -458,6 +458,7 @@ export const ko: Record<string, string> = {
   "Turn the view": "화면 회전",
   "Move the view": "화면 이동",
   "Turn or move the view": "화면 회전 또는 이동",
+  "Cut at": "단면 높이",
   "Seen from": "보는 방향",
   "From a corner": "모서리에서",
   "From the front": "정면에서",

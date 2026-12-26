@@ -566,6 +566,42 @@ export function Tick({
   );
 }
 
+// A value on a line between two others: pulled along it, or moved with the arrow keys.
+export function Slider(p: { label: string; value: number; min: number; max: number; text: string; onChange: (v: number) => void }) {
+  // A hundredth of the greatest round number in the range is fine enough for a hand, and ten of them for a key.
+  const fine = 10 ** Math.floor(Math.log10(p.max - p.min)) / 100;
+  const set = (x: number) => p.onChange(Math.min(p.max, Math.max(p.min, +(Math.round(x / fine) * fine).toPrecision(10))));
+  const pull = (e: Pointing<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    set(p.min + ((e.clientX - r.left) / r.width) * (p.max - p.min));
+  };
+  const at = `${((p.value - p.min) / (p.max - p.min)) * 100}%`;
+  return (
+    <div
+      role="slider"
+      tabIndex={0}
+      aria-label={p.label}
+      aria-valuemin={p.min}
+      aria-valuemax={p.max}
+      aria-valuenow={p.value}
+      aria-valuetext={p.text}
+      className="relative h-8 min-w-16 flex-1 cursor-ew-resize touch-none"
+      onPointerDown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), pull(e))}
+      onPointerMove={(e) => e.buttons && pull(e)}
+      onKeyDown={(e) => {
+        const by = { ArrowLeft: -10, ArrowDown: -10, ArrowRight: 10, ArrowUp: 10, Home: -1e9, End: 1e9 }[e.key];
+        if (!by) return;
+        e.preventDefault();
+        set(p.value + by * fine);
+      }}
+    >
+      <div className="absolute inset-x-0 top-[15px] h-[2px] bg-[var(--track)]" />
+      <div className="absolute top-[15px] left-0 h-[2px] bg-[var(--ink)]" style={{ width: at }} />
+      <div className="absolute top-[9px] h-3.5 w-[7px] -translate-x-1/2 bg-[var(--ink)]" style={{ left: at }} />
+    </div>
+  );
+}
+
 // A direction as an arrow in a circle: pulled round, or turned with the arrow keys. Degrees run counterclockwise from
 // the right, as on the map.
 export function Dial({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {

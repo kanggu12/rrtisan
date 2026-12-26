@@ -1,12 +1,12 @@
 // What is drawn, and from where it is seen.
 import { Camera, ChevronDown, Layers as Sheets, Maximize, Minus, Plus, Radius } from "lucide-react";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { CheckRow, Drop, Segments } from "../parts/controls";
-import { layers, map, mode, planners, radii, say, settings, shown, state, theme, use } from "../store";
+import { CheckRow, Drop, NumberField, Segments, Slider } from "../parts/controls";
+import { cut, layers, map, mode, planners, radii, say, settings, shown, state, theme, use } from "../store";
 import { save } from "../files";
 import { stage } from "../view/Canvas";
 import type { Layers, Radii as Kinds, Stage } from "../view/stage";
-import { far, num, t } from "../words";
+import { far, meters, num, t } from "../words";
 
 // The whole map again, also for a camera that goes with the vehicle.
 export const whole = (s: Stage) => (s.chasing ? s.setChase(false) : s.fit());
@@ -56,6 +56,7 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
             {trace && row("tries", t("Paths on the way"))}
             {(m.duration ?? 0) > 0 && row("motion", t("Paths of moving obstacles"))}
             {!race && row("scales", t("Scales and readings"))}
+            {m.dim === 3 && <Cut />}
           </div>
         )}
       </Drop>
@@ -102,6 +103,23 @@ export function View({ trace, race = false }: { trace: boolean; race?: boolean }
       <button type="button" className={key} aria-label={t("Save the picture")} data-tip={t("Save the picture")} onClick={() => void picture()}>
         <Camera />
       </button>
+    </div>
+  );
+}
+
+// The height above which the bodies are cut off. At the top of the map nothing is.
+function Cut() {
+  const m = use(map);
+  const z = use(cut);
+  const [lo, hi] = [m.area[0][2]!, m.area[1][2]!];
+  const set = (x: number | undefined) => cut.set(x === undefined || x >= hi ? undefined : x);
+  return (
+    <div className="mt-1 flex items-center gap-3 border-t border-line px-3 pt-2.5 pb-1.5">
+      <span className="flex-none">{t("Cut at")}</span>
+      <Slider label={t("Cut at")} value={z ?? hi} min={lo} max={hi} text={far(m, num(z ?? hi, 3))} onChange={set} />
+      <div className="w-[84px] flex-none">
+        <NumberField name={t("Cut at")} value={z} auto={hi} min={lo} max={hi} unit={meters(m)} onChange={set} tight />
+      </div>
     </div>
   );
 }
