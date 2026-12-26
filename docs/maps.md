@@ -1,7 +1,7 @@
 # Maps
 
-A map is a text file with the ending `.rrtmap`: JSON with one obstacle per line, so that a change to a map is a change to
-a line.
+A map is a text file with the ending `.rrtmap`: JSON with one obstacle per line, so that a change to a map is a change
+to a line.
 
 - [An example](#an-example)
 - [The map](#the-map)
@@ -78,8 +78,8 @@ An obstacle has either an outline or points.
 An obstacle is drawn where it is at time 0. It moves without turning, in one of two ways:
 
 - `{ "velocity": [x, y, z] }`: the same velocity all the time.
-- `{ "path": [{ "t": 1, "by": [0, 0, 0] }, { "t": 3, "by": [10, 0, 0] }] }`: offsets from the drawn place at given times.
-  Between them it moves uniformly, and before the first and after the last it rests.
+- `{ "path": [{ "t": 1, "by": [0, 0, 0] }, { "t": 3, "by": [10, 0, 0] }] }`: offsets from the drawn place at given
+  times. Between them it moves uniformly, and before the first and after the last it rests.
 
 ## What is exact
 
@@ -97,6 +97,8 @@ everywhere, and a little more at some corners:
 
 A finished path is then measured against the shapes as they were drawn, without any of this.
 
+- In space the middle of the vehicle stays above the lower face of the area by the radius and the margin, unless the
+  start or the goal is lower.
 - Two obstacles that touch leave no way between them, not even for a point. If they move toward each other, the way is
   open until the moment in which they meet.
 - A wall without `z` has no end, also while it rises or sinks.
@@ -165,8 +167,8 @@ take the names in the second column, with `-3d` for the one with height, such as
 | Rooms | `rooms` | B 3 | 6 / 17 | 17.7 / 22.4 | 33.0 / 57.4 | A low ceiling, a high window in the slanting wall, ducts and cupboards. |
 | Round columns | `columns` | B 4 | 27 / 43 | 56.7 / 44.7 | 15.8 / 42.9 | Tanks of different heights with walkways between them. |
 
-Where a cell has two numbers, the first is of the flat map and the second of the one in 3D. **From** is the paper and the
-number of the map in it:
+Where a cell has two numbers, the first is of the flat map and the second of the one in 3D. **From** is the paper and
+the number of the map in it:
 
 - **A**: Kang, Lim, Choi, Jang and Jung 2021. Improved RRT-Connect algorithm based on triangular inequality for robot
   path planning. Sensors 21(2), 333. [doi:10.3390/s21020333](https://doi.org/10.3390/s21020333)

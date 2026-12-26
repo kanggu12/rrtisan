@@ -14,15 +14,16 @@ flies every path with a simulated quadrotor to show what is left of it.
 
 ## From a path to a flight
 
-Every corner becomes an arc of constant acceleration, as strong as the vehicle allows. The arcs are blurred over a short
-time so that the acceleration has no jumps. An arc cuts its corner, toward the obstacle that the path bends around, so
-the corner is first moved out by half of that. The vehicle then follows this plan.
+Every corner becomes an arc of constant acceleration. The rotors carry the weight and overcome the drag as well, so an
+arc is as strong as what they have left for that direction at that speed. The arcs are blurred over a short time so that
+the acceleration has no jumps. An arc cuts its corner, toward the obstacle that the path bends around, so the corner is
+first moved out by half of that. The vehicle then follows this plan.
 
-On maps with moving obstacles the times are those of the path. On others they follow from the top speed and the
-acceleration of the vehicle, and the flight starts and ends at rest.
+On maps with moving obstacles the times are those of the path. On others the plan goes as fast as the top speed and
+the rotors allow, slower into a climb than along the ground, and the flight starts and ends at rest.
 
-Paths are flown as their planner made them. `--post` improves them first. [`rrtisan path MAP FILE --fly`](commands.md#path)
-flies one from a file.
+Paths are flown as their planner made them. `--post` improves them first. [`rrtisan path MAP FILE
+--fly`](commands.md#path) flies one from a file.
 
 ## The vehicle
 
@@ -49,9 +50,9 @@ One step of the simulation takes 2 ms. A flight can last 4000 s; a longer one is
 
 ## The wind
 
-The mean wind is given for a height of ten meters and grows with the height to the power of 1/7, as over open ground. The
-gusts follow the model of Dryden for low heights (MIL-F-8785C): their strength is a share of the wind at 20 feet, which
-falls with the height, and they change over lengths that grow with it. `gusts` scales their strength.
+The mean wind is given for a height of ten meters and grows with the height to the power of 1/7, as over open ground.
+The gusts follow the model of Dryden for low heights (MIL-F-8785C): their strength is a share of the wind at 20 feet,
+which falls with the height, and they change over lengths that grow with it. `gusts` scales their strength.
 
 The speed can be from 0 to 1000 and the strength of the gusts from 0 to 100. A flight begins as if the vehicle had
 hovered in this wind for a while: it leans against the mean wind already.
@@ -60,11 +61,12 @@ Gusts have a seed of their own. The same seed gives the same gusts to every plan
 
 ## Collisions
 
-[Rapier](https://rapier.rs) moves the bodies and finds their contacts. The vehicle is a flat drum that just fits into the
-ball that the planners keep free. A contact pushes it off, and one with more than 0.7 m/s at the size of the Hummingbird
-breaks a rotor. A broken vehicle falls, and what is measured of the flight ends at the impact.
+[Rapier](https://rapier.rs) moves the bodies and finds their contacts. The vehicle is a flat drum that just fits into
+the ball that the planners keep free. A contact pushes it off, and one with more than 0.7 m/s at the size of the
+Hummingbird breaks a rotor. A broken vehicle falls, and what is measured of the flight ends at the impact.
 
-The ground is the lower face of the area.
+The ground is the lower face of the area. No path leads closer to it than the radius and the margin, unless the start or
+the goal is lower.
 
 ## Flat maps
 
