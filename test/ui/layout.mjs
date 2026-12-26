@@ -71,7 +71,8 @@ const look = () => {
     return false;
   };
   for (const e of document.querySelectorAll("body *")) {
-    if (!drawn(e) || e.closest("svg") !== null) continue;
+    // What only a screen reader gets has no place on the page.
+    if (!drawn(e) || e.closest("svg, .sr-only") !== null) continue;
     const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     if (!own) continue;
     const c = getComputedStyle(e);
