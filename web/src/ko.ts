@@ -66,8 +66,8 @@ export const ko: Record<string, string> = {
   Trees: "트리",
   "Trees in space-time": "시공간 트리",
   "Graphs and grids": "그래프와 격자",
-  "Pulls paths from RRT-Connect tight until they bend exactly where they touch.":
-    "RRT-Connect로 찾은 경로를 당겨, 장애물에 닿는 지점에서만 정확히 꺾이게 합니다.",
+  "Pulls the paths of RRT-Connect and of a growing graph tight until they bend exactly where they touch.":
+    "RRT-Connect와 나란히 자라는 그래프가 찾은 경로를 당겨, 장애물에 닿는 지점에서만 정확히 꺾이게 합니다.",
   "Grows a tree from the start toward random samples.": "시작점에서 무작위 샘플 쪽으로 트리를 키웁니다.",
   "Grows two trees, from start and goal, that run toward each other.": "시작점과 목표점에서 트리를 하나씩 키워 서로를 향해 뻗게 합니다.",
   "RRT whose new nodes hang from the farthest ancestor they can see.": "새 노드를 막힘없이 이어지는 가장 먼 조상 노드에 연결하는 RRT입니다.",
