@@ -19,6 +19,7 @@ export const ko: Record<string, string> = {
   Forest: "숲",
   "Eight lanes": "여덟 차선",
   "Drifting clutter": "떠다니는 장애물",
+  "Air corridor": "공중 회랑",
   Clutter: "장애물 밭",
   Maze: "미로",
   "Maps of the papers": "논문의 지도",
