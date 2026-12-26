@@ -36,11 +36,6 @@ const LEAST: f64 = 300.0;
 /// The restarts of a round become one more after so many rounds, up to those that are set: a short run turns to all four things soon.
 const GROW: usize = 4;
 
-/// With more units than this in a round it is woven on so many looms side by side. That does not depend on the threads, and so the
-/// result does not either.
-const WIDE: f64 = 8000.0;
-const LOOMS: usize = 8;
-
 /// Once a path is known, a single restart does not search longer than this; the next one may be luckier.
 const PATIENCE: usize = 1000;
 
@@ -157,79 +152,35 @@ fn take(c: &mut Ctx, loom: &mut Loom, x: Chain, woven: bool, tight: bool) {
     }
 }
 
-/// Weaves on one loom until `due` units are done or `go` says no, and hands every new best path to `tell`, with the drafts that led
-/// to it if they are wanted.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn spin(
-    w: &World,
-    loom: &mut Loom,
-    yarn: &Yarn,
-    due: f64,
-    guess: f64,
-    watch: bool,
-    go: &(dyn Fn() -> bool + Sync),
-    tell: &mut dyn FnMut(Vec<Event>, Vec<Vec<Event>>),
-) -> f64 {
-    let probe = Probe::new(w);
-    let r = Rewirer::new(&probe);
-    let mut full = Rewirer::new(&probe);
-    let mut v = Weaver::new(&r, yarn);
-    v.watch = watch;
-    let mut tries = 0;
-    while v.work < due {
-        tries += 1;
-        // Asking takes longer than a small try.
-        if tries % 8 == 0 && !go() {
-            break;
-        }
-        if loom.turn(&mut v, guess) {
-            // The last digits: the limits of the next tries come from it.
-            let mut x = loom.pool[0].x.clone();
-            full.newton(&mut x, 12);
-            if let Some(p) = flyable(w, &x) {
-                loom.offer(x, true, false);
-                tell(p, v.descent().iter().map(|l| events(&l.0.x)).collect());
-            }
-        }
-    }
-    v.work
-}
-
-/// Weaves until `due` units are done.
+/// Weaves until `due` units are done, and hands every new best path to the run.
+///
+/// All of this happens on one thread: most maps are done before others would have started.
 fn weave(c: &mut Ctx, loom: &mut Loom, yarn: &Yarn, due: f64) {
     if due <= 0.0 {
         return;
     }
     c.mark();
-    let (w, guess, watch) = (c.w, c.set.guess, c.trace.is_some());
-    // Whether to go on, asked without the run itself: that gets the paths in the meantime.
-    let (clock, go, samples, best) = (c.clock, c.go, c.samples, c.best_cost);
-    let end = c.set.time_ms.map(|m| m - c.clock_ms() + clock());
-    let on = || end.is_none_or(|e| clock() < e) && go(samples, best);
-    if due <= WIDE {
-        spin(w, loom, yarn, due, guess, watch, &on, &mut |p, seen| {
-            post::steps(c, seen);
-            hand(c, p);
-        });
-        return;
-    }
-    // Each loom starts with the pool of this one and goes its own way.
-    let looms: Vec<Loom> = (0..LOOMS).map(|_| loom.split()).collect();
-    let all = each(&looms, c.threads, |l| {
-        let (mut l, mut last) = (l.clone(), None);
-        spin(w, &mut l, yarn, due / LOOMS as f64, guess, watch, &on, &mut |p, seen| last = Some((p, seen)));
-        (l, last)
-    });
-    // What they found comes together in their order, whoever was quicker.
-    for (l, last) in all {
-        if let Some((p, seen)) = last
-            && w.path_cost(&p) < c.best_cost
-        {
-            post::steps(c, seen);
-            hand(c, p);
+    let w = c.w;
+    let probe = Probe::new(w);
+    let r = Rewirer::new(&probe);
+    let mut full = Rewirer::new(&probe);
+    let mut v = Weaver::new(&r, yarn);
+    v.watch = c.trace.is_some();
+    let mut tries = 0;
+    while v.work < due {
+        tries += 1;
+        // Asking takes longer than a small try.
+        if tries % 8 == 0 && !c.keep_going() {
+            break;
         }
-        for s in l.pool {
-            loom.offer(s.x, s.woven, s.tight);
+        if loom.turn(&mut v, c.set.guess) {
+            // The drafts that led to it, for the record of the search.
+            let seen = v.descent().iter().map(|d| events(&d.0.x)).collect();
+            post::steps(c, seen);
+            // The last digits: the limits of the next tries come from it.
+            let mut x = loom.pool[0].x.clone();
+            full.newton(&mut x, 12);
+            take(c, loom, x, true, false);
         }
     }
 }

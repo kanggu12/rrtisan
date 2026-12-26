@@ -38,7 +38,6 @@ pub struct Strand {
     pub tight: bool,
 }
 
-#[derive(Clone)]
 pub struct Loom {
     pub rng: Rng,
     /// The best path first.
@@ -52,12 +51,6 @@ pub struct Loom {
 impl Loom {
     pub fn new(line: Chain, seed: u64) -> Loom {
         Loom { rng: Rng::new(seed), pool: Vec::new(), line, count: [0; 2] }
-    }
-
-    /// Another loom with the same paths and random numbers of its own.
-    pub fn split(&mut self) -> Loom {
-        let rng = Rng::new(self.rng.bits());
-        Loom { rng, ..self.clone() }
     }
 
     /// The cost of the best path.
