@@ -20,6 +20,9 @@ export function Hurdle() {
   return why && <p className="text-xs text-bad">{why}</p>;
 }
 
+// A cost with its unit or, without one, under its name: it is a length only where nothing moves.
+export const costOf = (m: Map, x: number) => (changing(m) ? `${t("action")} ${num(x, 6)}` : m.dim === 3 ? far(m, num(x, 6)) : `${t("length")} ${num(x, 6)}`);
+
 // The head of a result: that of the map as it is, of an earlier state of it, or of another one, which is named.
 export function headOf(was: Map | null, now: Map): string {
   if (alike(was, now)) return t("Result");

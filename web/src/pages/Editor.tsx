@@ -10,7 +10,7 @@ import { dressed, join, swap } from "../view/join";
 import { stage } from "../view/Canvas";
 import { area, box, clean, moving, offset, plan, side, span, tidy, warp } from "../view/shape";
 import { far, meters, ms, num, per, t } from "../words";
-import { Row, title, useHurdle } from "./shared";
+import { Row, costOf, title, useHurdle } from "./shared";
 
 export function EditorLayer() {
   useHands();
@@ -259,8 +259,7 @@ export function MapPane() {
             (on && d
               ? d.run.cost === null
                 ? t("{0}: no path", name)
-                : // With its unit or, without one, by its name: a cost is a length only where nothing moves.
-                  `${name}: ${moving(m) ? `${t("action")} ` : three ? "" : `${t("length")} `}${moving(m) ? num(d.run.cost, 6) : far(m, num(d.run.cost, 6))}, ${ms(d.run.counts.plan_ms + d.run.counts.post_ms)}`
+                : `${name}: ${costOf(m, d.run.cost)}, ${ms(d.run.counts.plan_ms + d.run.counts.post_ms)}`
               : busy
                 ? t("Planning")
                 : "")}

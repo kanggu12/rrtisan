@@ -258,7 +258,7 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
     d.items.add(new File(["shopping list"], "list.txt", { type: "text/plain" }));
     window.dispatchEvent(new DragEvent("drop", { dataTransfer: d, bubbles: true, cancelable: true }));
   });
-  const note = p.getByRole("status");
+  const note = p.getByRole("status").first();
   await note.getByText("neither a map nor a path").waitFor();
   is("a file that is no map is named as such", true);
   await note.getByRole("button", { name: "Close" }).click();
