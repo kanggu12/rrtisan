@@ -204,9 +204,8 @@ mod tests {
 
     #[test]
     fn a_search_is_told_step_by_step() {
-        let mut t = Trace::default();
         // Two branches, the second in a step that also tests a line that is blocked.
-        t.now = 1;
+        let mut t = Trace { now: 1, ..Default::default() };
         t.sample(e(1.0));
         let a = t.link(e(0.0), e(1.0), 0);
         t.now = 2;
