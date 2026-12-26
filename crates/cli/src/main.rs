@@ -4,6 +4,7 @@ mod bench;
 mod drill;
 mod http;
 mod lessons;
+mod path;
 mod plug;
 mod serve;
 mod wind;
@@ -39,6 +40,8 @@ enum What {
     Serve(serve::Serve),
     /// Plan one path
     Run(RunArgs),
+    /// Check a path from a file, improve it and fly it
+    Path(path::PathArgs),
     /// Compare planners over many seeds
     Bench(bench::Bench),
     /// Fly a map whose obstacles change their course, and plan again at every cycle
@@ -73,6 +76,11 @@ enum MapWhat {
     },
     /// List the example maps, which every command takes by name
     Examples,
+    /// Tell which lines are free, by the test of the planners; reads lists of lines as JSON until the input ends
+    Free {
+        /// Map file, or the name of an example such as city
+        map: PathBuf,
+    },
     /// Write a map in the current format; reads .rrtmap and .jgk
     Convert {
         /// Map file, or - for standard input
@@ -370,6 +378,7 @@ fn main() -> ExitCode {
         None => serve::serve(&serve::Serve::default()),
         Some(What::Serve(s)) => serve::serve(&s),
         Some(What::Run(a)) => plan(&a),
+        Some(What::Path(p)) => path::path(&p),
         Some(What::Bench(b)) => bench::bench(&b),
         Some(What::Fly(f)) => drill::fly(&f),
         Some(What::Wind(w)) => wind::wind(&w),
@@ -556,6 +565,24 @@ fn map(w: &MapWhat) -> Result<bool, String> {
             }
             for (name, what) in [("papers", "the ten flat maps of two papers, for bench"), ("papers-3d", "the ten in 3D")] {
                 say(&format!("{name:24}{what}\n"));
+            }
+            Ok(true)
+        }
+        MapWhat::Free { map } => {
+            if map == Path::new("-") {
+                return Err("the lines come from the standard input, so the map has to be a file or an example".into());
+            }
+            let s = read_map(map)?;
+            let w = World::new(&s)?;
+            // One answer for each line of the input, at once: a planner can ask again and again while this runs.
+            for text in std::io::stdin().lines() {
+                let text = text.map_err(|e| format!("standard input: {e}"))?;
+                if gone() {
+                    break;
+                }
+                let lines: Vec<Vec<Vec<f64>>> = serde_json::from_str(&text).map_err(|e| format!("not a list of lines: {e}"))?;
+                say(&format!("{}\n", serde_json::json!(api::free(&s, &w, &lines)?)));
+                lost(std::io::stdout().flush());
             }
             Ok(true)
         }

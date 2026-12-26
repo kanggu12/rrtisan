@@ -66,6 +66,9 @@ fn wrong_settings_are_refused_before_anything_runs() {
         (&["bench", "clutter", "-p", "rrt-star:gamma=x"], "must be a number"),
         (&["run", "clutter", "-p", "rrt-star:gamma=2+reach=4"], "--set gamma=2 --set reach=4"),
         (&["run", "papers"], "rrtisan bench"),
+        (&["path", "clutter", "Cargo.toml"], "no path in it"),
+        (&["path", "clutter", "-", "--set", "step=3"], "step means nothing"),
+        (&["map", "free", "-"], "standard input"),
         (&["run", "clutter", "--gusts", "2"], "--wind"),
         (&["map", "random", "maze", "-", "--moving", "0.5"], "--moving"),
         (&["map", "random", "maze", "-", "--count", "9000"], "9000"),
@@ -149,6 +152,39 @@ fn told(args: &[&str], input: &str) -> Output {
 const SQUARE: &str = r#"{"format": "rrtmap", "version": 1, "dim": 2, "area": [[0, 0], [10, 10]], "start": [1, 5], "goal": [9, 5],
     "vehicle": {"radius": 0.5, "margin": 0, "speed": 1, "accel": 1}, "obstacles": [{"outline": [[4, 4], [6, 4], [6, 6], [4, 6]]}]}"#;
 const AROUND: &str = "[[1, 5], [1, 1], [9, 1], [9, 5]]";
+
+/// A file that is there for as long as something is done with it.
+fn with_file<T>(name: &str, text: &str, f: impl Fn(&str) -> T) -> T {
+    let path = std::env::temp_dir().join(format!("rrtisan-{}-{name}", std::process::id()));
+    std::fs::write(&path, text).unwrap();
+    let r = f(path.to_str().unwrap());
+    std::fs::remove_file(&path).unwrap();
+    r
+}
+
+#[test]
+fn a_path_from_a_file_is_checked_improved_and_flown() {
+    let text = |o: &Output| String::from_utf8_lossy(&o.stdout).into_owned();
+    // As a table with a head, as a list with a name, and as what a run has printed.
+    let run = String::from_utf8(told(&["run", "-", "--json"], SQUARE).stdout).unwrap();
+    for (way, word) in
+        [("x,y\n1,5\n1,1\n9,1\n9,5\n", "length      16.0000"), (&format!(r#"{{"name": "Mine", "path": {AROUND}}}"#), "Mine"), (&run, "RRT-Connect")]
+    {
+        let o = with_file("way", way, |f| told(&["path", "-", f], SQUARE));
+        assert!(o.status.success() && text(&o).contains(word) && text(&o).contains("passed"), "{}", text(&o));
+    }
+    let o = with_file("long", AROUND, |f| told(&["path", "-", f, "--post", "contact", "--fly", "--json"], SQUARE));
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert!(v["run"]["cost"].as_f64().unwrap() < 9.0 && v["flight"]["seconds"].is_f64(), "{v}");
+    let o = with_file("through", "1 5\n9 5\n", |f| told(&["path", "-", f], SQUARE));
+    assert!(o.status.code() == Some(1) && text(&o).contains("failed"), "{}", text(&o));
+}
+
+#[test]
+fn lines_are_free_or_not() {
+    let o = with_file("square", SQUARE, |f| told(&["map", "free", f], &format!("[[[1, 5], [9, 5]], {AROUND}]\n[[[1, 5]]]\n")));
+    assert_eq!(String::from_utf8(o.stdout).unwrap(), "[false,true]\n[true]\n");
+}
 
 #[test]
 fn equal_planners_and_winds_are_counted_apart() {
