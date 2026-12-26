@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { joined } from "../../web/src/ko.ts";
 import { duel, labels, quantile, reading, thin, ticks } from "../../web/src/stats.ts";
 
 const runs = (...c) => c.map((cost, i) => ({ seed: i + 1, cost }));
@@ -130,6 +131,11 @@ test("the bar goes from the first path to the last end, and back", () => {
   assert.deepEqual(span, [0.1, 200]);
   for (const x of [0.11, 1, 33, 200]) assert.ok(Math.abs(timed(span, placed(span, x)) - x) < 1e-9 * x);
   assert.equal(timed(span, 0), 0);
+});
+test("a unit behind a number has the particle of the word that it is read as", () => {
+  assert.equal(joined("여유 거리 0.48 m(으)로"), "여유 거리 0.48 m로");
+  assert.equal(joined("RRT-Connect 3(으)로, 지도 8은(는)"), "RRT-Connect 3으로, 지도 8은");
+  assert.equal(joined("Rooms을(를), Tom은(는)"), "Rooms를, Tom은");
 });
 test("boxes are laid out so that the map is large", () => {
   assert.equal(columns(1, 1000, 700, 1.6, 12, 60), 1);

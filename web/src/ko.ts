@@ -650,3 +650,15 @@ export const faults: [RegExp, string][] = [
   [/^the strength of the gusts must .*$/, "돌풍의 세기는 0~100이어야 합니다."],
   [/^no free place for start and goal$/, "시작점과 목표점을 놓을 빈 자리가 없습니다."],
 ];
+
+// Korean particles depend on how the word before them ends when it is spoken: 은(는), 이(가), 을(를), (으)로.
+export function joined(s: string): string {
+  return s.replace(/(\d ?m|.)(은\(는\)|이\(가\)|을\(를\)|\(으\)로)/g, (_, c: string, p: string) => {
+    const k = c.charCodeAt(0) - 0xac00;
+    // The final sound: 0 for none, 8 for ㄹ, which counts as none before 로. An m behind a number is read as 미터.
+    let end = k >= 0 && k < 11172 ? k % 28 : c.length > 1 ? 0 : /[013678]/.test(c) ? (/[178]/.test(c) ? 8 : 1) : /l/i.test(c) ? 8 : /[mng]/i.test(c) ? 1 : 0;
+    if (p === "(으)로") return c + (end && end !== 8 ? "으로" : "로");
+    end = end ? 0 : 1;
+    return c + (p === "은(는)" ? "은는" : p === "이(가)" ? "이가" : "을를")[end];
+  });
+}
