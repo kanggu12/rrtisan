@@ -92,6 +92,14 @@ for (const [what, chart] of Object.entries(charts)) {
   const wrong = await svg.first().evaluate((s) => /NaN|undefined|Infinity/.test(s.outerHTML));
   is(`${what} draws numbers only`, !wrong);
 }
+// A contact that was asked for can be given back to the engine: the field may be empty again.
+await radio("Cost of a contact").click();
+const which = p.getByRole("textbox", { name: "Contact", exact: true });
+await which.fill("9");
+await which.press("Tab");
+await which.fill("");
+await which.press("Tab");
+is("a field that may be empty stays empty", (await which.inputValue()) === "" && (await which.getAttribute("aria-invalid")) === null, await which.inputValue());
 // The path of another order goes to the map.
 await radio("Rules of improvement").click();
 const orders = result.locator("table").nth(1).locator("tbody tr");
