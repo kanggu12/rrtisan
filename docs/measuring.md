@@ -73,7 +73,7 @@ rrtisan bench clutter maze forest city low-altitude-traffic air-corridor lanes d
 | A\* | 962.8 / 0.316 | 1,258.9 / 0.199 | 153.9 / 0.764 |
 | Theta\* | 904.4 / 0.416 | 1,206.3 / 0.213 | 149.6 / 0.814 |
 | Visibility Graph | **894.9** / 0.431 | **1,192.5** / 0.060 | |
-| ApexRRT\* | **894.9** / 0.024 | **1,192.5** / 0.159 | **148.5** / 0.042 |
+| ApexRRT\* | **894.9** / 0.030 | **1,192.5** / 0.515 | **148.5** / 0.044 |
 
 **Obstacles move.** The cost is the action.
 
@@ -91,7 +91,7 @@ rrtisan bench clutter maze forest city low-altitude-traffic air-corridor lanes d
 | BIT\* | 2,766.4 / 0.425 | 488.5 / 0.069 | 306.3 / 0.083 | 2,464.7 / 0.383 | 42,262.9 / 0.442 |
 | ST-RRT\* | 4,106.5 / 0.055 | 1,047.1 / 0.028 | 732.8 / 0.028 | 4,911.0 / 0.112 | 89,308.4 / 0.071 |
 | SIPP | 3,554.3 / 1.971 | 626.4 / 0.772 | 416.7 / 2.391 | 3,328.3 / 5.660 | 55,440.7 / 0.508 |
-| ApexRRT\* | **2,670.0** / 0.093 | **471.2** / 0.022 | **299.8** / 0.022 | **2,405.3** / 0.084 | **40,728.5** / 0.069 |
+| ApexRRT\* | **2,670.0** / 0.164 | **471.2** / 0.028 | **299.8** / 0.021 | **2,405.3** / 0.459 | **40,728.5** / 0.282 |
 
 Every planner solved all its runs.
 
@@ -103,11 +103,24 @@ that is the cost of the visibility graph, which is the best there is. In the for
 rrtisan run city -p apex-rrt-star --all-samples --samples 100000 --set prove=true
 ```
 
-Its first path comes as soon as that of
-RRT-Connect, since the first restart is one.
+Its first path comes as soon as that of RRT-Connect where the way is open, and a few tenths of a millisecond later in a
+maze.
 
-The number of samples matters too. On the city map 27 of the 50 seeds end at 2,670.0 with 5000 samples, 49 with 100,000
-and all with 400,000. Seed 1, which the pages start with, shows 2,673.9 with 5000.
+### Time to the best path
+
+200 ms are more than it needs. This is the time until a run has the best path that anyone has found on the map, within a
+millionth of its cost, for 50 seeds on each of the 28 example maps. Every one of the 1400 runs gets there.
+
+| | Median | Nine in ten | All |
+| :--- | ---: | ---: | ---: |
+| All 28 maps | 0.94 ms | 7.6 ms | 61 ms |
+| The five with moving obstacles | 1.5 ms | 5.9 ms | 20 ms |
+| City crossing | 0.25 ms | 1.1 ms | 2.7 ms |
+| Low-altitude traffic | 2.8 ms | 6.4 ms | 11 ms |
+| Air corridor | 1.4 ms | 4.0 ms | 11 ms |
+| Spiral in 3D, the slowest | 19 ms | 36 ms | 60 ms |
+
+`rrtisan bench` with `--json` writes when each run found a better path, and what it cost.
 
 ## Maps of two papers
 
@@ -144,55 +157,74 @@ rrtisan bench spiral spiral-3d -r 50 -j 8 --time-ms 200 --all-samples --samples 
 | Cobblestones | 117.8 | 106.6 | 104.9 | 91.4 | 78.5 | 75.1 | 75.3 | **74.4** |
 | Rubble | 174.5 | 156.1 | 137.1 | 119.6 | 120.1 | 117.2 | 117.3 | **116.3** |
 | Narrow slit | 187.1 | 186.6 | 141.6 | 126.3 | 116.5 | 99.4 | 99.1 | **97.6** |
-| Spiral | 463.9 | 339.3 | 332.0 | 268.1 | 211.4 | 213.8 | 206.1 | **196.2** |
+| Spiral | 463.9 | 339.3 | 332.0 | 268.1 | 211.4 | 213.8 | 206.1 | **196.0** |
 | Rooms | 208.4 | 157.7 | 168.2 | 111.7 | 93.6 | 90.5 | 90.5 | **89.6** |
 | Round columns | 131.1 | 116.4 | 108.3 | 100.9 | 97.1 | 95.3 | 95.4 | **94.5** |
 
 Every planner solved all its runs. On the flat maps ApexRRT\* ends at the length of the visibility graph with every
-seed, which is the shortest there is. In 3D it ends at the same length with nearly every seed on nine maps, and
-on seven of them that length is proven to be the shortest: all but the winding pass, the cobblestones and the spiral.
+seed, which is the shortest there is. In 3D it ends at the same length with every seed as well, and on seven of the
+ten maps that length is proven to be the shortest: all but the winding pass, the cobblestones and the spiral.
 
-**The spiral in 3D is the hardest for it.** The shortest way takes a narrow corridor under the bars, which short
-restarts seldom find. The [graph beside them](apex-rrt-star.md#the-planner-around-it) finds it: without the graph, with
-`--set graph=0`, the median stays at 241.2 m. With it the median is 196.17 m, a tenth of a percent over the best path.
+**The spiral in 3D is the hardest for it.** The shortest way takes a narrow corridor under the bars. It finds that way
+after 19 ms, as the median, and with every seed after 60 ms.
 
 ## Against other programs
 
 The planners above are those of rrtisan. [OMPL](https://ompl.kavrakilab.org), a library that many robots plan with, has
-newer ones too: ABIT\*, AIT\*, EIT\* and AORRTC. Here both plan on the 23 example maps on which nothing moves. OMPL
-2.0.3 asks the same function as rrtisan whether a line is free, has the same time on one thread, and keeps its default
-settings. Each cell is of 368 runs, 16 seeds on each map: the share that found a path, and how many percent the length
-lies above the best one that anyone has found, as the median over the maps.
+newer ones too: ABIT\*, AIT\*, EIT\* and AORRTC, and ST-RRT\* for moving obstacles. OMPL 2.0.3 asks the same function as
+rrtisan whether a line is free, has the same time on one thread, and keeps its default settings. Each cell has the share
+of the runs that found a path, and how many percent the median run lies above the best cost that anyone has found.
+
+**Nothing moves.** 23 example maps, 16 seeds on each.
 
 | | 30 ms | 100 ms | 1 s |
 | :--- | ---: | ---: | ---: |
 | ApexRRT\* | 100 % / 0.00 % | 100 % / 0.00 % | 100 % / 0.00 % |
-| BIT\* of rrtisan | 100 % / 1.09 % | 100 % / 0.73 % | 100 % / 0.54 % |
-| RRT\* of OMPL | 80 % / 5.80 % | 88 % / 2.49 % | 100 % / 0.68 % |
-| Informed RRT\* of OMPL | 80 % / 2.84 % | 88 % / 1.67 % | 100 % / 0.66 % |
-| BIT\* of OMPL | 100 % / 4.95 % | 100 % / 3.47 % | 100 % / 2.22 % |
-| ABIT\* of OMPL | 100 % / 4.75 % | 100 % / 3.23 % | 100 % / 2.20 % |
-| AIT\* of OMPL | 57 % / 34.21 % | 72 % / 15.03 % | 92 % / 3.89 % |
-| EIT\* of OMPL | 91 % / 6.35 % | 98 % / 4.77 % | 100 % / 3.11 % |
-| AORRTC of OMPL | 91 % / 2.50 % | 98 % / 1.82 % | 100 % / 1.03 % |
+| BIT\* of rrtisan | 100 % / 1.11 % | 100 % / 0.79 % | 100 % / 0.50 % |
+| RRT\* of OMPL | 80 % / 4.76 % | 89 % / 2.47 % | 100 % / 1.02 % |
+| Informed RRT\* of OMPL | 81 % / 2.74 % | 90 % / 1.52 % | 100 % / 0.66 % |
+| BIT\* of OMPL | 100 % / 4.37 % | 100 % / 3.37 % | 100 % / 2.27 % |
+| ABIT\* of OMPL | 100 % / 4.12 % | 100 % / 3.24 % | 100 % / 2.22 % |
+| AIT\* of OMPL | 59 % / 25.38 % | 74 % / 13.11 % | 92 % / 4.01 % |
+| EIT\* of OMPL | 91 % / 7.38 % | 98 % / 4.65 % | 100 % / 3.37 % |
+| AORRTC of OMPL | 92 % / 2.46 % | 98 % / 1.74 % | 100 % / 1.05 % |
 
-- ApexRRT\* has the shortest median on every one of the 23 maps, at all three limits. It ends within a millionth of the
-  best length in 82 % of the runs after 30 ms, in 92 % after 100 ms and in 98 % after a second. No other planner does so
-  in a single run, because their corners lie where samples fell.
-- The others come closest where few corners are in the way. In the forest AORRTC is 0.10 % over the best after 30 ms and
-  ApexRRT\* 0.04 %.
-- It is weakest where the best way is narrow: on the spiral in 3D it is 9.5 % over the best after 30 ms, 0.13 % after
-  100 ms and 0.04 % after a second. The next one there is BIT\* of rrtisan with 10.6, 6.5 and 3.2 %.
-- Pulling a path tight helps the others as well. With it 80 % of the runs of Informed RRT\* of OMPL end at the best
-  length after a second, and 67 % of those of AORRTC.
+**Obstacles move.** The five example maps with motion and 24 random ones with about 40 obstacles, 10 seeds on each. The
+cost is the action. A dash means that fewer than half of the runs found a path.
+
+| | 30 ms | 100 ms | 1 s |
+| :--- | ---: | ---: | ---: |
+| ApexRRT\* | 100 % / 0.00 % | 100 % / 0.00 % | 100 % / 0.00 % |
+| BIT\* of rrtisan | 100 % / 3.28 % | 100 % / 2.43 % | 100 % / 1.46 % |
+| Informed RRT\* of rrtisan | 100 % / 3.63 % | 100 % / 2.54 % | 100 % / 1.20 % |
+| Informed RRT\* of OMPL | 72 % / 32.81 % | 68 % / 27.02 % | 85 % / 17.16 % |
+| BIT\* of OMPL | 59 % / 60.04 % | 68 % / 39.10 % | 70 % / 29.25 % |
+| ABIT\* of OMPL | 56 % / 74.52 % | 69 % / 40.60 % | 72 % / 27.20 % |
+| RRT\* of OMPL | 22 % / – | 20 % / – | 28 % / – |
+| SIPP of rrtisan | 100 % / 38.38 % | 100 % / 38.38 % | 100 % / 38.38 % |
+| ST-RRT\* of OMPL | 93 % / 112.20 % | 93 % / 111.13 % | 93 % / 109.34 % |
+
+- After 30 ms, 99 % of the runs of ApexRRT\* are within a millionth of the best cost, and after 100 ms all of them.
+  No other planner does so in a single run, because their corners lie where samples fell.
+- **Two of them look for something else.** ST-RRT\* and SIPP make the vehicle arrive as early as it can, so their action
+  says nothing about how good they are at that.
+- **The other planners of OMPL are not made for time.** To them it is one more coordinate, and a line that leads back in
+  time is as blocked as one through a wall. That is why many of their runs find nothing where obstacles move. AIT\*,
+  EIT\* and AORRTC take a line for free in both directions, so they are not in that table.
+- Pulling a path tight helps the others as well. With it 81 % of the runs of Informed RRT\* of OMPL end at the best
+  length after a second where nothing moves, and 67 % of those of AORRTC. Among moving obstacles it is 31 % at most, for
+  ABIT\*.
 
 ```bash
 tar c crates examples research/ompl | docker build -t rrtisan-ompl -f research/ompl/Dockerfile -
 docker run --rm rrtisan-ompl spiral-3d apex-rrt-star,bit-star,AORRTC,EITstar 30,100,1000 16
+docker run --rm rrtisan-ompl traffic:1:40:0.6 apex-rrt-star,bit-star,STRRTstar,ABITstar 30,100,1000 10
 ```
 
-Each line has the map, the planner, the limit, the seed, the length, the length after it was pulled tight, and the time
-which that took. EIT\* gets a small patch, without which it tests points along a line instead of the line.
+A random map is written as its kind, its seed, the number of obstacles and the share of them that moves: here `traffic`,
+`city` and `clutter` with the seeds 1 to 8. Each line of the output has the map, the planner, the limit, the seed, the
+cost, the cost after the path was pulled tight, and the time which that took. EIT\* gets a small patch, without which it
+tests points along a line instead of the line.
 
 ## The search radius
 

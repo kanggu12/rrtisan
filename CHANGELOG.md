@@ -4,6 +4,36 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 versions follow [semantic versioning](https://semver.org/). Each release's section here is its release notes, and its
 heading gets the date when the release is tagged.
 
+## [Unreleased]
+
+ApexRRT\* is at the best path of an example map after a millisecond, as the median, and after 61 ms with every one of 50
+seeds. It reaches the best one after a finite number of samples, also where obstacles move.
+
+### Added
+
+- **Weaving.** ApexRRT\* puts paths together from the places where they touch, one obstacle after the other and without
+  samples, and weaves stretches of a path anew. `--set weave` is its share of the work.
+- A small Transformer in the engine says which way around an obstacle to try first. `--set guess` is the share of the
+  tries in which it does, and `research/sides` trains it.
+- **Corridors.** Paths of the graph and of some restarts are made the best ones of their corridors by one convex
+  problem. [Why it reaches the best path](docs/apex-rrt-star.md#why-it-reaches-the-best-path) tells what follows from
+  that.
+- The experiment [How a path is woven](docs/studies.md#how-a-path-is-woven) on **Study**, in `rrtisan study ways` and in
+  the API. It takes the place of **Candidates of a round**.
+- [The comparison with OMPL](docs/measuring.md#against-other-programs) on 29 maps with moving obstacles, with ST-RRT\*
+  among its planners.
+
+### Changed
+
+- The graph of ApexRRT\* always finds the best path that it contains, and its radius no longer depends on a constant
+  that has to be large enough.
+- The first restart of ApexRRT\* is a short one, and its path is told before it is mended.
+- ApexRRT\* gives different paths for the same seed than 0.5.0 does.
+
+### Removed
+
+- The settings `ranking` and `mix`, and the experiment `candidates`, with the network that ranked paths.
+
 ## [0.5.1] - 2026-12-27
 
 rrtisan with Docker Compose and on Kubernetes: a Compose file and a Helm chart come out with every release from now on.

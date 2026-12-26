@@ -134,11 +134,14 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
 
 RRT\* and its relatives shorten a path by connecting samples in a better way, so its corners lie where samples happened
 to fall. **ApexRRT\*** puts them where they belong: on the edges of the obstacles, at the place and the time that cost
-least. Restarts find new ways around the obstacles, and a graph beside them forgets none. The star stands for the same
-promise as in RRT\*: with ever more samples the cost goes to that of the best path.
+least. It weaves whole paths from such contacts, and a small Transformer inside the engine says which way around an
+obstacle to try first. Restarts and a growing graph find what that misses.
 
-[Its page](docs/apex-rrt-star.md) has the law behind it and the proof, and [Studies](docs/studies.md) take it apart, on
-any map that you draw.
+The star stands for the same promise as in RRT\*: with ever more samples the cost goes to that of the best path. This
+planner goes further and reaches it after a finite number, also where obstacles move.
+
+[Its page](docs/apex-rrt-star.md) has the law behind it and the reasons, and [Studies](docs/studies.md) take it apart,
+on any map that you draw.
 
 ## Results
 
@@ -154,8 +157,9 @@ action](docs/planners.md#what-they-look-for) on the others, where obstacles move
 | BIT\* | 895.9 | 2,766.4 | 488.5 | 2,464.7 |
 | ApexRRT\* | **894.9** | **2,670.0** | **471.2** | **2,405.3** |
 
-ApexRRT\* ends at the lowest cost with every one of the seeds. [Measuring](docs/measuring.md#results) has all 28 maps,
-the other planners, the commands behind the numbers, and what the numbers do not say.
+ApexRRT\* ends at the lowest cost with every one of the seeds, and on all 28 example maps. The median time until it is
+there is 0.94 ms. [Measuring](docs/measuring.md#results) has the other maps and planners, those of OMPL among them, the
+commands behind the numbers, and what the numbers do not say.
 
 ## How it works
 

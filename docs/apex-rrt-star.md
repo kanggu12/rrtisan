@@ -3,7 +3,8 @@
 RRT\* and its relatives shorten a path by connecting samples in a better way. A corner of such a path lies where a
 sample happened to fall, so the path comes closer to the best one with every sample and never reaches it. ApexRRT\*
 puts the corners where they belong. A best path is straight until it touches an obstacle, and it bends there and nowhere
-else, like a string that is pulled tight.
+else, like a string that is pulled tight. So the planner looks for the obstacles that a path has to touch, and for the
+side on which it passes each of them. Everything else follows from that by calculation.
 
 <img alt="Four pictures of one search among 46 obstacles. First two trees join, and the path between them has many corners. Then the corners at its left are gone. Then it is straight between the places where it touches an obstacle. In the last one a shorter path goes another way, with the graph around it and the ellipse in which a better one could still be." src="assets/apex-dark.webp" width="100%">
 
@@ -11,6 +12,8 @@ else, like a string that is pulled tight.
 - [The law at a contact](#the-law-at-a-contact)
 - [Pulling a path tight](#pulling-a-path-tight)
 - [The planner around it](#the-planner-around-it)
+- [Which way first](#which-way-first)
+- [Why it reaches the best path](#why-it-reaches-the-best-path)
 - [The proof](#the-proof)
 - [Where a better path can be](#where-a-better-path-can-be)
 - [Replanning](#replanning)
@@ -25,10 +28,9 @@ else, like a string that is pulled tight.
   and that is where the planner is going: to the best path, with [a proof](#the-proof) that there is none better.
 - **RRT** is where its paths come from: random trees that grow from both ends.
 - The **star** stands for the same promise as in RRT\*: with ever more samples the cost goes to that of the best path.
-  It does not say that the trees rewire as those of RRT\* do: they are those of RRT-Connect, which could not give the
-  promise, since each restart forgets the one before. The [graph beside them](#the-planner-around-it), that of BIT\*,
-  forgets nothing and brings it. As for BIT\* itself, it is proven where the cost is the length. Where obstacles move
-  the cost is the action, and there [nobody has proven it yet](measuring.md#the-search-radius).
+  It does not say that the trees rewire as those of RRT\* do. What keeps the promise here is [the graph beside
+  them](#the-planner-around-it), and the planner goes a step further than RRT\*: it [reaches the best
+  path](#why-it-reaches-the-best-path) after a finite number of samples, also where obstacles move.
 
 ## The law at a contact
 
@@ -67,32 +69,88 @@ finding it is the task of the planner.
 
 ## The planner around it
 
-It works in rounds, and each of them has two halves.
+Four parts work side by side and put what they find into one pool of paths. Three of them have a fixed share of the
+work, which the settings change.
 
-**Restarts.** Eight times RRT-Connect finds a path from nothing. Each path is contracted once, which costs little, and
-the one with the lowest cost is pulled tight. Restarts are quick, and different: each may find another way around the
-obstacles. The very first path is told at once, so there is an answer as soon as RRT-Connect alone would have one.
+**Weaving** has half of it. A try begins with the straight way and looks at the first obstacle in it. There are only a
+few ways around that obstacle: over one of its edges or another. The path takes one of them, comes to rest there as a
+taut path, and the next obstacle in its way is the next question. When nothing is in the way any more, the path is free
+and bends only where it touches. No sample is drawn for that.
 
-**A graph.** From the second round on, a third of the work goes into one graph that stays, that of BIT\*. It connects
-samples to ever better paths and forgets none, so it also finds a way that is short but hard to hit. Each new path that
-it finds is pulled tight as well.
+- Most tries weave only a stretch of a path that is there already, some obstacles long, and leave the rest as it is.
+  Most mistakes of a path are of that kind: one obstacle passed on the wrong side. Two of them that are far from each
+  other are put right one after the other, where a restart would have to get both right at once. On a way through
+  sixteen groups of nine obstacles that takes about 35 ms, and ten times as long with whole paths only. Restarts alone
+  seldom get through six such groups in two seconds.
+- One try in ten weaves a whole path from nothing, so that no way stays out of reach.
+- A try ends after some steps, and how many follows the sequence of Luby, Sinclair and Zuckerman (1993). Whatever the
+  map is like, this is close to the best plan for it.
 
-Both halves use the best path so far:
+**Restarts.** RRT-Connect finds a path from nothing, and the path is mended by the same steps. Restarts are quick, and
+different: each may find another way. There is one in the first round, and up to eight in the later ones. The very first
+one is short and its path is told at once, so on an open map there is an answer as soon as RRT-Connect alone would have
+one. In a maze it takes a few tenths of a millisecond longer.
 
-- They sample only [where a better path can pass](#where-a-better-path-can-be). Half of the restarts sample beside the
-  edges at which such a path can bend.
+- They sample only [where a better path can pass](#where-a-better-path-can-be), and half of them beside the edges at
+  which such a path can bend.
 - Once there is a path, a restart gives up after 1000 samples, since the next one may be luckier.
-- The graph follows no way that is longer than the best path by more than a tenth. That much may still become the best
-  one when it is tight.
 
-It goes on until the samples or the time are used up. `--set graph=0` leaves the graph out, and then only the restarts
-remain. `--set batch=16` makes more of them in each round.
+**A graph.** From the second round on, a third of the work of a round goes into one graph that stays, built like that of
+BIT\*. It connects samples to ever better paths and forgets none, so it also finds a way that is short but hard to hit.
+It follows no way that is longer than the best path by more than a tenth. That much may still become the best one.
 
-The choice among the eight can also be made by a small network (`--set ranking=network`). It sees each corner of the
-contracted paths as eight numbers that do not depend on the place, the direction or the size of the map, and guesses how
-much each path will still lose. It gains nothing: in 902 rounds on the example maps the
-lowest cost was the right choice in 76 % and the network's in 70 %, where chance would be right in 24 %. It is off for
-that reason, and stays in the program as [something to compare with](studies.md#candidates-of-a-round).
+**Corridors.** The last path of the graph, and now and then that of a restart, is made the best one of its corridor: the
+planner notes on which side the path passes each obstacle, and finds the best path that keeps to these sides. That is a
+convex problem, which is solved to ten digits in about a tenth of a millisecond.
+
+Besides that, the best path of the pool is [pulled tight](#pulling-a-path-tight) with every kind of corner, whenever a
+tenth of the work allows it. It goes on until the samples or the time are used up. `--set weave=0` leaves weaving out,
+`--set graph=0` the graph, and `--set batch=16` makes up to sixteen restarts in each round.
+
+## Which way first
+
+Weaving asks the same question again and again: which way around this obstacle? If the first answer is right each time,
+the path is there at once. If it is wrong, the way back costs time.
+
+The simplest answer is the way that costs least so far. On random maps that is right in 59 % of the choices that lead to
+the best path. A small Transformer does better: it sees all ways around the obstacle at the same time, each as twelve
+numbers that do not depend on the place, the direction or the size of the map, compares them by attention, and is right
+in 90 %. The same network without attention, which looks at each way by itself, is right in 84 %. None of these maps
+was used to train it.
+
+| On 366 random maps | Drafts until the best path, median | nine in ten need less than |
+| :--- | ---: | ---: |
+| Cheapest way first | 18 | 377 |
+| Network without attention | 15 | 154 |
+| Transformer | 9 | 124 |
+
+- It has 2,481 weights, which are part of the program, and one answer takes about a microsecond. No graphics card
+  and no other library is needed.
+- It has its say in half of the tries (`guess`). In the others the cheapest way comes first, because on some maps that
+  is the better rule: the network alone makes the narrow slit and the eight lanes two to three times as fast, and the
+  round columns slower.
+- It only decides what comes first. What it says cannot make a path wrong, and does not keep the best one out of reach.
+
+[Studies](studies.md#how-a-path-is-woven) shows its answers on any map, and `research/sides` has the program that trains
+it.
+
+## Why it reaches the best path
+
+**Near enough is enough.** Every free place is beyond at least one face of each obstacle. Choose one face for each, and
+the places beyond all of them form a convex cell of free space and time. There are finitely many such cells, and every
+path passes through some of them, each once. That is its corridor, and the best path of a corridor is the solution of
+one convex problem. So there are finitely many corridors, and finitely many costs that their best paths can have. The
+lowest of them is that of the best path of the map, and there is a gap to the next one. A path whose cost lies in that
+gap is in the right corridor, and one calculation makes it exact.
+
+**The graph gets near.** Its radius shrinks slowly enough that the cost goes to that of the best path with probability
+one, for the length and for the action among moving obstacles. That needs one thing of the map: that the best path does
+not lead through a gap of no width at all, or at the top speed throughout.
+
+**Together** they reach the best path after a finite number of samples. A planner whose corners are samples never does.
+None of this depends on what the network says, on weaving, or on the shares of the work, as long as the graph and the
+corridors have one. It does not say how soon, though: on most maps weaving is there long before. And it does not tell
+when it has happened. That takes [a proof](#the-proof) for the map at hand.
 
 ## The proof
 
@@ -139,22 +197,23 @@ that a restart finds, and each round of tightening, with the counts beside it. `
 same as a table.
 
 The page **Study** and the command [`rrtisan study`](studies.md) open the parts of the method one by one: the law at
-every contact of a path, what each rule leaves of the length, what the proof has to do, and what other ways of choosing
-the corners lose. They work on any map.
+every contact of a path, what each rule leaves of the length, what the proof has to do, how a path is woven, and what
+other ways of choosing the corners lose. They work on any map.
 
 ## How good it is
 
-On [the example maps](measuring.md#results), with 200 ms on one thread:
+On the 28 [example maps](measuring.md#results), on one thread:
 
-- **It has the lowest cost on all 28**, of all planners in the program, and ends there with nearly every seed.
-- **On 22 of them that cost is [proven](#the-proof) to be the lowest there is**: on the 12 flat maps without motion, on
-  the city, the forest and the eight lanes, and on seven of the ten maps of papers in 3D. No planner can do better
-  there. On the other six the proof was not finished in 40 s or gave up.
-- **Its first path is as quick** as that of RRT-Connect.
+- **It has the lowest cost on all of them**, of all planners in the program, and ends there with every one of 50 seeds.
+- **It is there in a millisecond.** The median of [the time to the best path](measuring.md#time-to-the-best-path) is
+  0.94 ms, nine runs in ten need less than 8 ms, and the slowest of 1400 runs took 61 ms.
+- **On 22 of them that cost is [proven](#the-proof) to be the lowest there is.** No planner can do better there. On the
+  others the proof was not finished in two minutes or gave up.
+- **Its first path is as quick** as that of RRT-Connect where the way is open.
 
-Against [the planners of OMPL](measuring.md#against-other-programs), on the 23 maps on which nothing moves, its median
-is the shortest on every map after 30 ms, 100 ms and a second. After 100 ms the next best one, AORRTC, lies 1.8 % over
-the best length, and 92 % of the runs of ApexRRT\* end at it.
+Against [the planners of OMPL](measuring.md#against-other-programs) it is the only one whose runs end at the best path
+at all. Where nothing moves, the next best one after a second is Informed RRT\*, 0.66 % over it. Where obstacles move,
+the other planners of rrtisan come closest, 1.2 % over it.
 
 ## What it does not do
 
@@ -164,7 +223,7 @@ the best length, and 92 % of the runs of ApexRRT\* end at it.
 - Where several edges meet almost in one point, a path can end within 0.1 % of taut and not at it. On random city maps
   with half of the obstacles moving that is one path in 240, and with all of them moving one in thirteen. Such a path is
   valid and checked, and the run does not call it taut.
-- Where the best order is hard to find, more samples help, and only the proof tells whether there is a better one. On
-  the spiral in 3D one path in four ends at the best length after 200 ms, and most others a tenth of a percent over it.
+- It does not know when it is done. That the best path comes after a finite number of samples says nothing about how
+  many they are, and only the proof tells whether there is a better one.
 - No planner is the best at everything. Finding the shortest path among obstacles in space is a hard problem (NP-hard),
   so there are maps on which this one takes long as well. Arms with many joints are not its field.
