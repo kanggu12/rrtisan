@@ -1,8 +1,7 @@
-# Contact Rewiring
+# Taut-RRT\*
 
 RRT\* and its relatives shorten a path by connecting samples in a better way. A corner of such a path lies where a
-sample happened to fall, so the path comes closer to the best one with every sample and never reaches it. Contact
-Rewiring puts the corners where they belong. A best path is straight until it touches an obstacle, and it bends there and
+sample happened to fall, so the path comes closer to the best one with every sample and never reaches it. Taut-RRT\* puts the corners where they belong. A best path is straight until it touches an obstacle, and it bends there and
 nowhere else, like a string that is pulled tight.
 
 - [The law at a contact](#the-law-at-a-contact)

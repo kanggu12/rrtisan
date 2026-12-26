@@ -176,7 +176,7 @@ void ask<{ planners: Info[] }>({ op: "planners" }).then(
 );
 
 export const fresh: Settings = {
-  planner: "contact",
+  planner: "taut-rrt-star",
   seed: 1,
   samples: 5000,
   stop_at_goal: false,
@@ -193,6 +193,7 @@ export const fresh: Settings = {
   threads: 0,
   per_batch: 100,
   edges: 0.5,
+  graph: 0.33,
   ranking: "cost",
 };
 export const settings = kept<Settings>("settings", fresh, { numbers: ["time_ms", "step", "gamma", "reach", "epsilon", "cell", "speed", "pace"] });
@@ -476,7 +477,7 @@ export async function follow() {
 
 // The order in which planners are listed everywhere, by kind.
 export const kinds: [string, string[]][] = [
-  ["Tight paths", ["contact"]],
+  ["Tight paths", ["taut-rrt-star"]],
   [
     "Trees",
     [
@@ -503,7 +504,7 @@ export const early = new Set(["st-rrt-star", "sipp"]);
 export const slots = kept<Record<string, number>>(
   "slots",
   {
-    contact: 1,
+    "taut-rrt-star": 1,
     "informed-rrt-star": 2,
     "quick-rrt-star-connect": 3,
     "tri-rrt-connect": 4,
@@ -609,7 +610,7 @@ export async function race() {
 
 export type Table = { planner: string; runs: Run[]; of: number };
 export const chosen = kept<{ list: string[]; seeds: number; samples: number; all: boolean; first: number }>("compare", {
-  list: ["rrt-connect", "tri-rrt-connect", "quick-rrt-star-connect", "informed-rrt-star", "contact"],
+  list: ["rrt-connect", "tri-rrt-connect", "quick-rrt-star-connect", "informed-rrt-star", "taut-rrt-star"],
   seeds: 30,
   samples: 2000,
   all: true,
@@ -707,12 +708,12 @@ export async function compare() {
 
 // ---- flights with changes of course
 
-// Contact rewiring flies in three ways; every other planner starts again at every cycle.
+// Taut-RRT* flies in three ways; every other planner starts again at every cycle.
 export const ways: { id: string; planner: string; how: Drill["how"] }[] = [
-  { id: "contact", planner: "contact", how: "cycle" },
-  { id: "contact:again", planner: "contact", how: "again" },
-  { id: "contact:once", planner: "contact", how: "once" },
-  ...order.filter((id) => id !== "contact").map((id) => ({ id, planner: id, how: "again" as const })),
+  { id: "taut-rrt-star", planner: "taut-rrt-star", how: "cycle" },
+  { id: "taut-rrt-star:again", planner: "taut-rrt-star", how: "again" },
+  { id: "taut-rrt-star:once", planner: "taut-rrt-star", how: "once" },
+  ...order.filter((id) => id !== "taut-rrt-star").map((id) => ({ id, planner: id, how: "again" as const })),
 ];
 export const drills = kept<{
   list: string[];
@@ -726,13 +727,13 @@ export const drills = kept<{
 }>(
   "drills",
   {
-    list: ["contact", "contact:again", "quick-rrt-star-connect", "rrt-connect"],
+    list: ["taut-rrt-star", "taut-rrt-star:again", "quick-rrt-star-connect", "rrt-connect"],
     every: 1,
     share: 0.3,
     seeds: 20,
     samples: 1000,
     first: 1,
-    slots: { contact: 1, "contact:again": 2, "quick-rrt-star-connect": 3, "rrt-connect": 5 },
+    slots: { "taut-rrt-star": 1, "taut-rrt-star:again": 2, "quick-rrt-star-connect": 3, "rrt-connect": 5 },
   },
   { numbers: ["change"] },
 );

@@ -5,7 +5,7 @@
 //! that they touch, rewires only the interval that a change has reached, and lets a few new restarts compete.
 //! `again` starts a planner from nothing. `once` flies the first path to the end.
 
-use super::{Clock, Ctx, Go, Settings, Values, contact, info, post, refuses, start};
+use super::{Clock, Ctx, Go, Settings, Values, info, post, refuses, start, taut_rrt};
 use crate::check::{Verdict, distance_to, judge};
 use crate::math::{Event, Rng, V3, action, ev};
 use crate::scene::{Key, Motion, Pt, Scene};
@@ -81,6 +81,9 @@ pub struct Flown {
 /// A corner of a kept path in the time of the map, with the obstacle that it touches.
 type Kept = Vec<(Event, Option<usize>)>;
 
+/// The planner that can keep its paths.
+const TAUT: &str = "taut-rrt-star";
+
 /// Paths that are kept from cycle to cycle.
 const POOL: usize = 8;
 
@@ -88,13 +91,13 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
     let p = info(&set.planner).ok_or_else(|| format!("there is no planner \"{}\"", set.planner))?;
     // Unless it is said, the planner that can keep its paths does so, and the others start anew.
     let how = match d.how.as_str() {
-        "" => if p.id == "contact" { "cycle" } else { "again" }.to_string(),
+        "" => if p.id == TAUT { "cycle" } else { "again" }.to_string(),
         "cycle" | "again" | "once" => d.how.clone(),
         other => return Err(format!("there is no way of replanning called \"{other}\"; choose one of cycle, again, once")),
     };
     let d = &Drill { how, ..d.clone() };
-    if d.how == "cycle" && p.id != "contact" {
-        return Err("only the contact planner keeps its paths; the others start anew".into());
+    if d.how == "cycle" && p.id != TAUT {
+        return Err("only Taut-RRT* keeps its paths; the others start anew".into());
     }
     let first = World::new(s)?;
     if !first.moving {
@@ -104,6 +107,7 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
         return Err(why);
     }
     set.check(&first)?;
+    let set = &Settings { planner: p.id.into(), ..set.clone() };
     let end = first.goal;
     if !(d.every > 0.0 && end.t / d.every <= 1000.0) {
         return Err("every must be positive and give a thousand cycles at most".into());
@@ -185,7 +189,7 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
             }
             if open {
                 let mut more = Vec::new();
-                contact::search(&mut c, &mut more);
+                taut_rrt::search(&mut c, &mut more);
                 chains.extend(more.into_iter().map(|x| (w.path_cost(&events(&x)), x, false)));
             }
             chains.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -249,9 +253,9 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
     let best = World::new(&truth).ok().filter(|w| w.free_at(w.goal, -1e-6)).and_then(|w| {
         // One search can end in the second best way around; several of them seldom do.
         let cost = |seed: u64| {
-            let set = Settings { planner: "contact".into(), stop_at_goal: false, samples: 4000, seed, ..Settings::default() };
+            let set = Settings { planner: TAUT.into(), stop_at_goal: false, samples: 4000, seed, ..Settings::default() };
             let mut c = Ctx::new(&w, set.clone(), Values::of(&w, &set).ok()?, seed, false, clock, go);
-            contact::plan(&mut c);
+            taut_rrt::plan(&mut c);
             Some(c.best_cost)
         };
         (1..=6).filter_map(cost).min_by(f64::total_cmp).filter(|c| c.is_finite())

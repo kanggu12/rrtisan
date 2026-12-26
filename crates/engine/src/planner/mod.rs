@@ -1,11 +1,11 @@
 //! What all planners share: settings, samples, trees, the record of a run, and the list of planners.
 
 pub mod batch;
-pub mod contact;
 pub mod cycle;
 pub mod graph;
 pub mod post;
 pub mod rrt;
+pub mod taut_rrt;
 
 use crate::check::{Verdict, judge};
 use crate::kd::{Kd, P4};
@@ -68,20 +68,22 @@ pub struct Settings {
     /// Length that counts as much as one second when planners look for the events nearby.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pace: Option<f64>,
-    /// Search for a proof that no better path exists, after the contact planner is done.
+    /// Search for a proof that no better path exists, after Taut-RRT* is done.
     pub prove: bool,
-    /// Candidates per round of the contact planner.
+    /// Restarts per round of Taut-RRT*.
     pub batch: usize,
     /// Samples per batch of BIT*.
     pub per_batch: usize,
     /// Threads for one run; 0 takes all. The result does not depend on it, the time does.
     pub threads: usize,
-    /// How the contact planner picks the candidate to rewire: `network`, `cost` or `random`.
+    /// How Taut-RRT* picks the candidate to rewire: `network`, `cost` or `random`.
     pub ranking: String,
     /// How often `network` is overruled by a random choice.
     pub mix: f64,
-    /// Share of the restarts of the contact planner that sample beside the edges at which a better path can bend.
+    /// Share of the restarts of Taut-RRT* that sample beside the edges at which a better path can bend.
     pub edges: f64,
+    /// Share of the work of Taut-RRT* that goes into a graph beside the restarts.
+    pub graph: f64,
 }
 
 impl Default for Settings {
@@ -114,6 +116,7 @@ impl Default for Settings {
             ranking: "cost".into(),
             mix: 0.1,
             edges: 0.5,
+            graph: 0.33,
         }
     }
 }
@@ -129,6 +132,9 @@ impl Settings {
             if !(0.0..=1.0).contains(&x) {
                 return Err(format!("{name} must lie between 0 and 1"));
             }
+        }
+        if !(0.0..=0.9).contains(&self.graph) {
+            return Err("graph must lie between 0 and 0.9".into());
         }
         if self.time_ms.is_some_and(|m| m.is_nan() || m < 0.0) {
             return Err("time_ms must not be negative".into());
@@ -263,10 +269,12 @@ pub const PLANNERS: &[Info] = &[
     info!("theta-star", "Theta*", "Nash et al. 2007", "A* whose nodes hang from any ancestor in sight.", 1 1 1 0, &["cell"]),
     info!("st-rrt-star", "ST-RRT*", "Grothe et al. 2022", "Two trees in space-time that look for the earliest arrival.", 1 1 0 1, &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "unlimited", "pace"]),
     info!("sipp", "SIPP", "Phillips and Likhachev 2011", "A* over the periods in which the cells of a grid stay free.", 1 1 0 1, &["cell", "speed"]),
-    info!("contact", "Contact Rewiring", "Kang 2026", "Pulls paths from RRT-Connect tight until they bend exactly where they touch.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "ranking", "mix", "edges", "pace", "prove"]),
+    info!("taut-rrt-star", "Taut-RRT*", "Kang 2026", "Pulls the paths of RRT-Connect and of a growing graph tight until they bend exactly where they touch.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "ranking", "mix", "edges", "graph", "pace", "prove"]),
 ];
 
+/// The planner with this name. Until 0.4.0 Taut-RRT* was `contact`, and what was saved then still counts.
 pub fn info(id: &str) -> Option<&'static Info> {
+    let id = if id == "contact" { "taut-rrt-star" } else { id };
     PLANNERS.iter().find(|p| p.id == id)
 }
 
@@ -396,6 +404,8 @@ pub struct Ctx<'a> {
     go: &'a Go<'a>,
     stopped: bool,
     frame: Frame,
+    /// What the paths of this search are in the record.
+    kind: u32,
 }
 
 /// Threads of this machine.
@@ -435,6 +445,7 @@ impl<'a> Ctx<'a> {
             go,
             stopped: false,
             frame: Frame { mid: (w.start.q + w.goal.q) * 0.5, axes: [d, side, d.cross(side)] },
+            kind: crate::trace::BEST,
         }
     }
 
@@ -587,7 +598,7 @@ impl<'a> Ctx<'a> {
         self.gains.push(Gain { samples: self.samples, ms: self.clock_ms(), cost });
         self.mark();
         if let Some(t) = &mut self.trace {
-            t.path(&p, cost, crate::trace::BEST);
+            t.path(&p, cost, self.kind);
         }
         self.best = p;
         true
@@ -765,7 +776,7 @@ pub(crate) fn start(c: &mut Ctx, id: &str) {
         }
         "st-rrt-star" => rrt::earliest(c),
         "bit-star" => batch::plan(c),
-        "contact" => contact::plan(c),
+        "taut-rrt-star" => taut_rrt::plan(c),
         "rrt" | "rrt-connect" | "tri-rrt" | "tri-rrt-connect" | "rrt-star" | "rrt-star-connect" => rrt::plan(c, id),
         "quick-rrt-star" | "quick-rrt-star-connect" | "informed-rrt-star" => rrt::plan(c, id),
         // A planner that was put into the list and not here must not run as another one.
@@ -812,6 +823,8 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &Clock, go:
         return Err(why);
     }
     set.check(w)?;
+    // A planner that was asked for by its old name is recorded under the new one.
+    let set = &Settings { planner: p.id.into(), ..set.clone() };
     let val = Values::of(w, set)?;
     let mut c = Ctx::new(w, set.clone(), val, set.seed, trace, clock, go);
     if !w.moving && w.start.q == w.goal.q {

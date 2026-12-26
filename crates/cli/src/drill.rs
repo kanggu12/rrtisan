@@ -13,9 +13,9 @@ use std::time::Instant;
 pub struct Fly {
     /// Map file, the name of an example such as city, or - for standard input
     map: PathBuf,
-    /// Planners, separated by commas. `contact` keeps its paths from cycle to cycle, the others start again;
-    /// `contact:again` and `contact:once` fly it without that
-    #[arg(short, long, default_value = "contact,contact:again,rrt-connect", value_delimiter = ',')]
+    /// Planners, separated by commas. `taut-rrt-star` keeps its paths from cycle to cycle, the others start again;
+    /// `taut-rrt-star:again` and `taut-rrt-star:once` fly it without that
+    #[arg(short, long, default_value = "taut-rrt-star,taut-rrt-star:again,rrt-connect", value_delimiter = ',')]
     planners: Vec<String>,
     /// Flights per planner, each with other changes
     #[arg(short, long, default_value_t = 1, value_parser = clap::value_parser!(u64).range(1..=100_000))]
@@ -54,7 +54,7 @@ pub fn fly(a: &Fly) -> Result<bool, String> {
     let mut jobs = Vec::new();
     seeds(a.changes, a.runs)?;
     let first = seeds(a.seed, a.runs)?;
-    // `contact:again` is a planner and a way of flying it.
+    // `taut-rrt-star:again` is a planner and a way of flying it.
     let named = |p: &String| match p.trim().split_once(':') {
         Some((id, how)) => planner(id).map(|id| format!("{id}:{how}")),
         None => planner(p),
@@ -62,7 +62,7 @@ pub fn fly(a: &Fly) -> Result<bool, String> {
     let planners: Vec<String> = a.planners.iter().map(named).collect::<Result<_, _>>()?;
     a.tune.used(&planners, s.moving())?;
     for name in &planners {
-        let (id, how) = name.split_once(':').unwrap_or((name, if name == "contact" { "cycle" } else { "again" }));
+        let (id, how) = name.split_once(':').unwrap_or((name, if name == "taut-rrt-star" { "cycle" } else { "again" }));
         for (k, seed) in first.clone().enumerate() {
             let k = k as u64;
             let mut set = a.tune.settings(id, seed)?;

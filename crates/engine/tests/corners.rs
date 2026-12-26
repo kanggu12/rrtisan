@@ -27,7 +27,7 @@ fn flat(from: [f64; 2], to: [f64; 2], boxes: &[[f64; 4]]) -> Scene {
 }
 
 fn contact(prove: bool) -> Settings {
-    Settings { planner: "contact".into(), prove, stop_at_goal: false, samples: 4000, ..Default::default() }
+    Settings { planner: "taut-rrt-star".into(), prove, stop_at_goal: false, samples: 4000, ..Default::default() }
 }
 
 /// What the planner, its proof and the visibility graph say must be one number.
@@ -107,7 +107,7 @@ fn an_arrival_before_something_crosses_the_goal_does_not_count() {
     s.obstacles[0].motion = Some(Motion::Velocity(Pt(v3(-4., 0., 0.))));
     let early = judge(&s, &[ev(v3(10., 50., 0.), 0.0), ev(v3(60., 50., 0.), 4.0)]);
     assert!(!early.ok, "{early:?}");
-    for planner in ["st-rrt-star", "sipp", "contact"] {
+    for planner in ["st-rrt-star", "sipp", "taut-rrt-star"] {
         for seed in 1..=5 {
             let r = try_it(&s, &Settings { planner: planner.into(), seed, samples: 5000, stop_at_goal: false, ..Default::default() }).unwrap();
             assert!(r.verdict.ok && r.cost.is_some(), "{planner} seed {seed}: {:?} {:?}", r.cost, r.verdict);
@@ -118,7 +118,7 @@ fn an_arrival_before_something_crosses_the_goal_does_not_count() {
 #[test]
 fn a_start_that_is_the_goal_costs_nothing() {
     let s = flat([20., 20.], [20., 20.], &[[40., 20., 60., 50.]]);
-    for planner in ["contact", "rrt", "rrt-connect", "a-star", "visibility-graph"] {
+    for planner in ["taut-rrt-star", "rrt", "rrt-connect", "a-star", "visibility-graph"] {
         let r = try_it(&s, &Settings { planner: planner.into(), ..Default::default() }).unwrap();
         assert!(r.cost == Some(0.0) && r.verdict.ok, "{planner}: {:?} {:?}", r.cost, r.verdict);
     }
@@ -386,7 +386,7 @@ fn a_faster_vehicle_finds_its_way_as_well() {
     let mut s = Scene::read(include_str!("../../../examples/city.rrtmap")).unwrap();
     // A hundred times as fast as the map was made for: time must not count for everything then.
     s.vehicle.speed = 3200.0;
-    for planner in ["rrt-star", "bit-star", "contact"] {
+    for planner in ["rrt-star", "bit-star", "taut-rrt-star"] {
         for seed in 1..=3 {
             let r = try_it(&s, &Settings { planner: planner.into(), seed, samples: 5000, stop_at_goal: false, ..Default::default() }).unwrap();
             // The straight way costs about 2480, and a path among the buildings not twice as much.

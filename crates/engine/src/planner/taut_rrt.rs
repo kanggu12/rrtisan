@@ -1,14 +1,18 @@
-//! The planner on top of contact rewiring: restarts, a ranking of their paths, and exact rewiring of the best.
+//! Taut-RRT*, the planner on top of contact rewiring: restarts, a ranking of their paths, and exact rewiring of the best.
 //!
 //! A path from RRT-Connect is contracted once, which costs little and tells which edges it touches. The candidate
 //! that promises the best result is then pulled tight. Later rounds sample only where a better path can pass.
+//!
+//! Restarts forget everything, so a way that is short but hard to find can escape them for long. Beside them grows a graph
+//! that forgets nothing, that of BIT*, and what it finds is pulled tight as well. It is also why the cost goes to the
+//! optimum for sure when the samples have no end.
 
-use super::{Clock, Ctx, Go, Hint, Settings, Values, graph, post, rrt};
+use super::{Clock, Ctx, Go, Hint, Settings, Values, batch::Batches, graph, post, rrt};
 use crate::exact::{certify, each};
 use crate::math::{Event, Rng};
 use crate::net::{self, Sight};
 use crate::taut::{Chain, Rewirer, chain_of, events};
-use crate::trace::Trace;
+use crate::trace::{CANDIDATE, GRAPH, Trace};
 use crate::world::{Probe, TOUCH, World};
 
 /// A path on the way from a restart to a tight one.
@@ -48,6 +52,48 @@ fn restart(w: &World, set: &Settings, val: Values, seed: u64, best: f64, hints: 
     Restart { path, samples: c.samples, nodes: c.nodes, checks: c.probe.checks.get(), trace: c.trace.take() }
 }
 
+/// The graph beside the restarts, with random numbers of its own.
+struct Beside<'a> {
+    c: Ctx<'a>,
+    b: Batches,
+    /// Cost of the best path that it has found itself.
+    own: f64,
+}
+
+/// The paths of the graph have loose corners, so one of them may still get tighter than the best path although it is
+/// longer by this much.
+const LOOSE: f64 = 1.1;
+
+/// Looking at so many neighbors takes as long as one check.
+const LOOKS: u64 = 16;
+
+impl<'a> Beside<'a> {
+    fn new(c: &Ctx<'a>, seed: u64) -> Beside<'a> {
+        let set = Settings { planner: "bit-star".into(), stop_at_goal: false, informed: true, gamma: None, per_batch: 100, ..c.set.clone() };
+        // The radius is that of BIT*. The settings have been checked with the others.
+        let val = Values::of(c.w, &set).unwrap_or(c.val);
+        let mut mine = Ctx::new(c.w, set, val, seed, false, c.clock, c.go);
+        (mine.born, mine.kind) = (c.born, CANDIDATE);
+        let b = Batches::new(&mut mine, GRAPH);
+        Beside { c: mine, b, own: f64::INFINITY }
+    }
+
+    /// What it has done so far, in checks.
+    fn work(&self) -> u64 {
+        self.c.probe.checks.get() + self.b.seen / LOOKS
+    }
+
+    /// Goes on until it has done `due`. `best` is the cost of the best path of the whole run.
+    fn turn(&mut self, best: f64, due: f64) {
+        self.c.best_cost = self.own.min(best * LOOSE);
+        let had = self.c.gains.len();
+        while (self.work() as f64) < due && self.b.next(&mut self.c) {}
+        if self.c.gains.len() > had {
+            self.own = self.c.best_cost;
+        }
+    }
+}
+
 pub fn plan(c: &mut Ctx) {
     search(c, &mut Vec::new());
 }
@@ -65,12 +111,34 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
     let (mut rounds, mut tight) = (0usize, 0usize);
     // Threads cost about as much as a small restart, so the first round tells whether they pay.
     let mut threads = 1;
+    // Per work of the restarts and of the rewiring, that of the graph.
+    let share = c.set.graph / (1.0 - c.set.graph);
+    let mut beside: Option<Beside> = None;
     while c.samples < c.set.samples && c.pause() {
-        let left = c.set.samples - c.samples;
         let seeds: Vec<u64> = (0..c.set.batch.max(1)).map(|_| c.rng.bits()).collect();
         let (set, val, best, trace) = (c.set.clone(), c.val, c.best_cost, c.trace.is_some());
         let began = c.clock_ms();
         c.mark();
+        // The graph waits for the first path: until then it is not known how far it has to look.
+        if share > 0.0 && best.is_finite() && beside.is_none() {
+            let seed = c.rng.bits();
+            beside = Some(Beside::new(c, seed));
+        }
+        let mut done = 0;
+        if let Some(b) = &mut beside {
+            // It counts on where the run stands, and writes into the same record.
+            (b.c.samples, b.c.trace) = (c.samples, c.trace.take());
+            done = b.c.probe.checks.get();
+        }
+        // The work of the last rounds decides, not that of this one: so both can go on at the same time.
+        let due = share * (c.probe.checks.get() - done) as f64;
+        // One after the other, the restarts have what the graph has left of the samples.
+        if threads < 2
+            && let Some(b) = &mut beside
+        {
+            b.turn(best, due);
+        }
+        let left = c.set.samples - if threads < 2 { beside.as_ref().map_or(c.samples, |b| b.c.samples) } else { c.samples };
         let patience = if best.is_finite() { PATIENCE } else { left };
         let hints = if best.is_finite() { Rewirer::new(&c.probe).promising(best) } else { Vec::new() };
         // What is left of the time, and what the outside says, count for the restarts too: on a map without a way
@@ -84,7 +152,14 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             restart(w, &set, val, s, best, &hints, most.min(patience), trace, clock, &go)
         };
         let all = if threads > 1 {
-            each(&seeds, threads, |&s| one(s, left))
+            std::thread::scope(|s| {
+                let turn = beside.as_mut().map(|b| s.spawn(move || b.turn(best, due)));
+                let all = each(&seeds, threads, |&s| one(s, left));
+                if let Some(Err(e)) = turn.map(|t| t.join()) {
+                    std::panic::resume_unwind(e);
+                }
+                all
+            })
         } else {
             // One after the other, the restarts beyond the limit need not even begin.
             let mut used = 0;
@@ -100,6 +175,16 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             all
         };
         threads = if threads > 1 || c.clock_ms() - began > 2.0 { c.threads } else { 1 };
+        // What the graph has done comes first in the record, whoever was quicker.
+        let mut found = None;
+        if let Some(b) = &mut beside {
+            c.samples = b.c.samples;
+            c.trace = b.c.trace.take();
+            c.nodes += std::mem::take(&mut b.c.nodes);
+            c.probe.checks.set(c.probe.checks.get() + b.c.probe.checks.get() - done);
+            // Its last path is its best one.
+            found = (!b.c.best.is_empty()).then(|| std::mem::take(&mut b.c.best));
+        }
         let mut set: Vec<Candidate> = Vec::new();
         for (mut r, &s) in all.into_iter().zip(&seeds) {
             // Restarts beyond the limit of samples count as not done, whoever computed them, and one that went past it
@@ -121,7 +206,7 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             let Some((p, x)) = r.path else { continue };
             let raw = w.path_cost(&p);
             if let Some(t) = &mut c.trace {
-                t.path(&p, raw, crate::trace::CANDIDATE);
+                t.path(&p, raw, CANDIDATE);
             }
             // The first path of a run is an answer already, however long it is.
             if c.best.is_empty() {
@@ -134,6 +219,11 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             }
         }
         rounds += 1;
+        if let Some(p) = found {
+            let mut x = timed(c, &p);
+            Rewirer::new(&c.probe).contract(&mut x, 1, 0.0, true);
+            tight += tighten(c, x, pool) as usize;
+        }
         if set.is_empty() {
             continue;
         }

@@ -157,7 +157,7 @@ const film = async () => {
   await frames(58, 0.0022);
   // The way of the other planner, which found it before.
   await p
-    .getByRole("button", { name: /^Contact Rewiring/ })
+    .getByRole("button", { name: /^Taut-RRT\*/ })
     .last()
     .click();
   await p.mouse.move(640, 1);

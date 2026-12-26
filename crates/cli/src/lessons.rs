@@ -3,7 +3,7 @@
 use clap::Args;
 use rrtisan_engine::exact::each;
 use rrtisan_engine::net::{HEAD, TOKEN, guess, heads};
-use rrtisan_engine::planner::contact::lessons;
+use rrtisan_engine::planner::taut_rrt::lessons;
 use rrtisan_engine::planner::{Settings, threads};
 use rrtisan_engine::random::random;
 use rrtisan_engine::world::World;
@@ -51,7 +51,7 @@ pub fn write(a: &Lessons) -> Result<bool, String> {
         // A few random maps have no free start or no way through; they teach nothing.
         let Ok(scene) = random(kind, s, count, moving) else { return out };
         let Ok(w) = World::new(&scene) else { return out };
-        let set = Settings { planner: "contact".into(), seed: s, samples: 4000, batch: a.batch, ..Settings::default() };
+        let set = Settings { planner: "taut-rrt-star".into(), seed: s, samples: 4000, batch: a.batch, ..Settings::default() };
         for l in lessons(&w, &set, a.rounds).unwrap_or_default() {
             let mut put = |v: f32| out.extend(v.to_le_bytes());
             put(l.seen.len() as f32);

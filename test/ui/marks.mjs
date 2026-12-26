@@ -173,7 +173,7 @@ await p.evaluate(() => {
 await p.reload();
 await p.waitForFunction(() => window.stage?.map && window.stage.path.visible);
 s = await once((x) => x.step.length === 2);
-is("Contact Rewiring keeps its steps", s.step.length === 2, s.step);
+is("Taut-RRT* keeps its steps", s.step.length === 2, s.step);
 await browser.close();
 console.log(bad ? `${bad} wrong` : "all good");
 process.exit(bad ? 1 : 0);

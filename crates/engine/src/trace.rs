@@ -11,6 +11,9 @@ pub const BEST: u32 = 0;
 pub const CANDIDATE: u32 = 1;
 pub const STEP: u32 = 2;
 
+/// Number of a tree that goes on while others start over.
+pub const GRAPH: u8 = 2;
+
 /// Beyond these a picture shows no more and the memory of a browser is at stake.
 const MAX_LINKS: usize = 4_000_000;
 const MAX_CHECKS: usize = 1_000_000;
@@ -68,10 +71,10 @@ impl Trace {
         }
     }
 
-    /// Ends all branches that are still alive, when a planner starts over.
+    /// Ends the branches that are still alive when a planner starts over. The graph beside it stays.
     pub fn clear(&mut self) {
         let now = self.now as f32;
-        self.life.chunks_mut(3).filter(|l| l[1] == EVER).for_each(|l| l[1] = now);
+        self.life.chunks_mut(3).filter(|l| l[1] == EVER && l[2] != GRAPH as f32).for_each(|l| l[1] = now);
     }
 
     /// Appends the record of a part of the run that was computed apart, after the last moment of this one.

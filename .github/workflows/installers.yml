@@ -36,7 +36,7 @@ jobs:
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           test "$(rrtisan --version)" = "rrtisan ${V#v}"
-          rrtisan run city -p contact
+          rrtisan run city -p taut-rrt-star
       - name: its pages are there
         run: |
           "$HOME/.local/bin/rrtisan" serve --no-open &
@@ -55,7 +55,7 @@ jobs:
       - run: |
           image=ghcr.io/${GITHUB_REPOSITORY,,}
           test "$(docker run --rm "$image:${V#v}" --version)" = "rrtisan ${V#v}"
-          docker run --rm "$image:${V#v}" run city -p contact
+          docker run --rm "$image:${V#v}" run city -p taut-rrt-star
           docker run -d --rm -p 8797:8797 "$image"
           curl -fsS --retry 10 --retry-all-errors http://localhost:8797/ | grep "<title>"
 
@@ -72,7 +72,7 @@ jobs:
     steps:
       - name: install, as the README says, and start it by its name in the same window
         shell: cmd
-        run: ${{ matrix.shell }} -NoProfile -Command "irm https://github.com/%GITHUB_REPOSITORY%/releases/download/%V%/rrtisan-%V:~1%-installer.ps1 | iex; rrtisan run city -p contact; exit $LASTEXITCODE"
+        run: ${{ matrix.shell }} -NoProfile -Command "irm https://github.com/%GITHUB_REPOSITORY%/releases/download/%V%/rrtisan-%V:~1%-installer.ps1 | iex; rrtisan run city -p taut-rrt-star; exit $LASTEXITCODE"
       # The path in the registry is what a new window gets.
       - name: a new window finds it, and it is that release
         shell: pwsh

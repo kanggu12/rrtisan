@@ -72,6 +72,7 @@ const knobs: [keyof Settings, string, (x: unknown, m: Map) => string][] = [
   ["per_batch", "Samples per batch", plain],
   ["batch", "Candidates", plain],
   ["edges", "Samples at edges", percent],
+  ["graph", "Work on the graph", percent],
   ["ranking", "Chosen candidate", word(rankings)],
   ["unlimited", "No limit on steps and radius", () => ""],
   ["mutual", "Neighbors rewire each other", () => ""],
@@ -101,7 +102,7 @@ export function Shared({ ids, improve = true }: { ids: string[]; improve?: boole
   const m = use(map);
   const moving = changing(m);
   const uses = (k: string) => list.some((p) => p.uses.includes(k)) && (k !== "pace" || moving);
-  const post = improve && s.post !== "none" && ids.some((id) => id !== "contact");
+  const post = improve && s.post !== "none" && ids.some((id) => id !== "taut-rrt-star");
   const rows = knobs.filter(([k]) => uses(k) && s[k] !== undefined && s[k] !== fresh[k]);
   if (!rows.length && !post) return null;
   const reset = () => {
@@ -157,7 +158,7 @@ export function madeWith(r: Run, uses: string[], m: Map): [string, string][] {
     else all.push([t(name), say(s[k] ?? r.values[k as keyof Run["values"]], m)]);
   }
   if (uses.includes("prove") && s.prove) all.push([t("Prove that no path is better"), t("yes")]);
-  if (s.post !== "none" && s.planner !== "contact") {
+  if (s.post !== "none" && s.planner !== "taut-rrt-star") {
     all.push([t("Improve the path"), `${word(posts)(s.post)}${s.post === "contact" ? "" : `, ${word(modes)(s.post_mode)}`}`]);
     if (["midpoint", "bisect"].includes(s.post)) all.push(["ε", long(s.epsilon ?? r.values.epsilon, m)]);
   }

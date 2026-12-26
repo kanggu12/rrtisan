@@ -200,6 +200,18 @@ export function Settings() {
               tip={t("Share of the restarts that sample beside the edges at which a better path can bend.")}
             />
           )}
+          {has("graph") && (
+            <NumberField
+              label={t("Work on the graph")}
+              value={+(s.graph * 100).toFixed(4)}
+              onChange={(x) => set({ graph: x! / 100 })}
+              min={0}
+              max={90}
+              step={10}
+              unit="%"
+              tip={t("Share of the work that goes into a graph like that of BIT*, which grows beside the restarts. It finds short ways that they miss.")}
+            />
+          )}
         </div>
         {has("ranking") && (
           <div className="mt-3">
@@ -248,7 +260,7 @@ export function Settings() {
           )}
         </div>
 
-        {s.planner !== "contact" && (
+        {s.planner !== "taut-rrt-star" && (
           <div className="part">
             <h3 className="mb-2">{t("Improve the path")}</h3>
             <Select<Post>

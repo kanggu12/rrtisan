@@ -75,7 +75,7 @@ In `crates/engine/src`, in the order in which a map goes through them:
 | `planner/mod.rs` | `PLANNERS`, `Settings`, `Values`, and `Ctx`, which all planners share: samples, tests, the best path |
 | `planner/rrt.rs` | The planners with one or two trees, and ST-RRT\* |
 | `planner/batch.rs`, `planner/graph.rs` | BIT\*; the visibility graph, A\*, Theta\* and SIPP |
-| `planner/contact.rs` | Contact Rewiring, with `taut.rs` (pulling tight), `exact.rs` (the proof) and `net.rs` (the ranking) |
+| `planner/taut_rrt.rs` | Taut-RRT\*, with the graph of `planner/batch.rs`, `taut.rs` (pulling tight), `exact.rs` (the proof) and `net.rs` (the ranking) |
 | `planner/cycle.rs`, `planner/post.rs` | Planning again in flight; improving a finished path |
 | `kd.rs` | The nearest nodes |
 | `check.rs` | The check of a finished path |
@@ -139,7 +139,7 @@ A planner whose path fails here is wrong, and `rrtisan bench` says so and ends w
 | Where | How many |
 | :--- | :--- |
 | The server | One for each connection, 256 at most. |
-| One run | One. Contact Rewiring takes all cores for a round of restarts if its first round took longer than 2 ms, and for the proof. A large map is prepared on up to 16. |
+| One run | One. Taut-RRT\* takes all cores for a round of restarts if its first round took longer than 2 ms, and for the proof. A large map is prepared on up to 16. |
 | Many runs | One for each run, on half of the logical processors: two runs on one core would slow each other down. |
 
 None of this changes a result. Restarts have seeds of their own, and what they find is taken in the order of the seeds,
@@ -211,7 +211,7 @@ the model and its numbers.
 
 ## Speed
 
-- The first path in the city takes about a tenth of a millisecond with two trees, and under two with Contact Rewiring.
+- The first path in the city takes about a tenth of a millisecond with two trees, and under two with Taut-RRT\*.
 - 20,000 samples of RRT\* in the city take 0.13 s, those of BIT\* 0.19 s. A node looks only at parents that are cheaper
   than its nearest one, and only at neighbors that have something to gain from it.
 - A comparison of 1000 seeds and five planners takes 12 s in the browser with 32 threads. The page shows new results for at

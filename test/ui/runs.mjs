@@ -42,9 +42,9 @@ is("a decimal comma is a mistake that is shown", (await field("Step length").get
 await field("Step length").press("Escape");
 
 // A run that takes long says how far it is, and Stop keeps what it has found.
-// Of Contact Rewiring, whose tree is small enough to be drawn quickly without a graphics card.
+// Of Taut-RRT*, whose tree is small enough to be drawn quickly without a graphics card.
 await p.getByRole("button", { name: "Planner" }).click();
-await p.getByRole("option", { name: "Contact Rewiring", exact: true }).first().click();
+await p.getByRole("option", { name: "Taut-RRT*", exact: true }).first().click();
 await field("Samples").fill("5000000");
 await field("Samples").press("Enter");
 const stop = p.getByRole("button", { name: /^Stop \(\d+ %, best / });

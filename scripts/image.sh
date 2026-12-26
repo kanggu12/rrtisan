@@ -20,14 +20,14 @@ done
 
 docker build -q -t rrtisan:try target/image
 test "$(docker run --rm rrtisan:try --version)" = "rrtisan $version"
-docker run --rm rrtisan:try run city -p contact
+docker run --rm rrtisan:try run city -p taut-rrt-star
 docker run --rm -v "$PWD/examples:/maps:ro" rrtisan:try map check maze.rrtmap
 
 # Through another port than the one inside.
 it=$(docker run -d --rm -p 127.0.0.1:18797:8797 rrtisan:try)
 trap 'docker kill "$it" >/dev/null 2>&1 || :' EXIT
 curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://localhost:18797/ | grep "<title>"
-curl -fsS http://localhost:18797/api -H "Origin: http://localhost:18797" -d '{"op": "planners"}' | grep -q contact
+curl -fsS http://localhost:18797/api -H "Origin: http://localhost:18797" -d '{"op": "planners"}' | grep -q taut-rrt-star
 # It ends when it is told to. Docker would end one that does not listen after ten seconds.
 began=$(date +%s)
 docker stop "$it" >/dev/null

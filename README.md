@@ -105,7 +105,7 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
 
 - **Sixteen planners.** RRT, RRT-Connect, RRT\*, Quick-RRT\*, Informed RRT\*, BIT\*, ST-RRT\*, SIPP, A\*, Theta\*, the
   visibility graph and more, [each with its source](docs/planners.md).
-- **One of them is new.** [Contact Rewiring](docs/contact-rewiring.md) pulls a path tight until it bends only where it
+- **One of them is new.** [Taut-RRT\*](docs/taut-rrt-star.md) pulls a path tight until it bends only where it
   touches an obstacle, and can prove that no path is better.
 - **Yours too.** Any program that reads and writes JSON [takes part in a comparison](docs/api.md#a-planner-of-your-own)
   and is checked like the others.
@@ -114,7 +114,7 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
 - **Checked twice.** Separate code measures every path against the shapes as they were drawn.
 - **Runs that repeat.** The same seed gives the same path on every system, to the last bit, unless a time limit ends
   the search.
-- **From the shell as well.** `rrtisan run city -p contact` plans once, `rrtisan bench city` compares all planners over
+- **From the shell as well.** `rrtisan run city -p taut-rrt-star` plans once, `rrtisan bench city` compares all planners over
   50 seeds, and `rrtisan wind city` flies their paths: [every command](docs/commands.md).
 - **Results for a paper.** Charts as SVG, tables for LaTeX, all runs as CSV or JSON, and logs for OMPL's statistics and
   Planner Arena.
@@ -132,9 +132,9 @@ action](docs/planners.md#what-they-look-for) on the others, where obstacles move
 | Quick-RRT\*-Connect | 896.4 | 2,802.1 | 529.4 | 2,504.0 |
 | Informed RRT\* | 895.5 | 2,767.8 | 490.5 | 2,467.8 |
 | BIT\* | 895.8 | 2,757.5 | 487.3 | 2,464.8 |
-| Contact Rewiring | **894.9** | **2,670.0** | **471.2** | **2,405.3** |
+| Taut-RRT\* | **894.9** | **2,670.0** | **471.2** | **2,405.3** |
 
-Contact Rewiring ends at the lowest cost with every one of the seeds. [Measuring](docs/measuring.md#results) has all
+Taut-RRT\* ends at the lowest cost with every one of the seeds. [Measuring](docs/measuring.md#results) has all
 27 maps, the other planners, the commands behind the numbers, one map on which it loses, and what the numbers do not say.
 
 ## How it works
@@ -187,7 +187,7 @@ is, and how to add a planner.
 
 - [The first hour](docs/guide.md): the pages one after the other, and all keys
 - [Planners](docs/planners.md): how each one works, where it comes from, and its settings
-- [Contact Rewiring](docs/contact-rewiring.md): the idea, the law at a contact, and the proof of the optimum
+- [Taut-RRT\*](docs/taut-rrt-star.md): the idea, the law at a contact, and the proof of the optimum
 - [Flight](docs/flight.md): the vehicle, the wind and replanning
 - [Measuring](docs/measuring.md): what is compared and how, with results
 - [Maps](docs/maps.md): the file format, imports and random maps

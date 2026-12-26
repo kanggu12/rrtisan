@@ -62,7 +62,7 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
 {
   const { p, end } = await visit({ settings: JSON.stringify({ planner: "visibility-graph", samples: 700 }) });
   const head = await p.locator(".pane h2").allTextContents();
-  is("a planner that cannot take the first map gives way", head.includes("Contact Rewiring"), head);
+  is("a planner that cannot take the first map gives way", head.includes("Taut-RRT*"), head);
   is("the other settings stay", (await p.getByLabel("Samples", { exact: true }).inputValue()) === "700");
   await end();
 }
@@ -239,7 +239,7 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   const [name, svg] = await file(() => p.getByRole("button", { name: "Save this chart as SVG" }).first().click());
   is(
     "a chart becomes a file with words in it",
-    name === "City crossing, Cost.svg" && svg.includes(">Contact Rewiring</text>") && !svg.includes("var(") && !svg.includes("oklab"),
+    name === "City crossing, Cost.svg" && svg.includes(">Taut-RRT*</text>") && !svg.includes("var(") && !svg.includes("oklab"),
     name,
   );
   await p.getByRole("button", { name: "Save", exact: true }).click();

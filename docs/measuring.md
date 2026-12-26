@@ -71,7 +71,7 @@ rrtisan bench clutter maze forest city low-altitude-traffic lanes drifting-clutt
 | A\* | 962.8 / 0.283 | 1,258.9 / 0.245 | 153.9 / 0.880 |
 | Theta\* | 904.4 / 0.243 | 1,206.3 / 0.216 | 149.6 / 0.885 |
 | Visibility Graph | **894.9** / 0.327 | **1,192.5** / 0.060 | |
-| Contact Rewiring | **894.9** / 0.418 | **1,192.5** / 1.453 | **148.5** / 2.139 |
+| Taut-RRT\* | **894.9** / 0.418 | **1,192.5** / 1.453 | **148.5** / 2.139 |
 
 **Obstacles move.** The cost is the action.
 
@@ -89,11 +89,11 @@ rrtisan bench clutter maze forest city low-altitude-traffic lanes drifting-clutt
 | BIT\* | 2,757.5 / 0.344 | 487.3 / 0.054 | 2,464.8 / 0.421 | 42,238.1 / 0.438 |
 | ST-RRT\* | 4,102.9 / 0.051 | 1,045.8 / 0.027 | 4,911.1 / 0.110 | 89,305.1 / 0.070 |
 | SIPP | 3,554.3 / 1.200 | 626.4 / 0.811 | 3,328.3 / 4.300 | 55,440.7 / 0.930 |
-| Contact Rewiring | **2,670.0** / 1.404 | **471.2** / 0.837 | **2,405.3** / 1.935 | **40,728.5** / 1.306 |
+| Taut-RRT\* | **2,670.0** / 1.404 | **471.2** / 0.837 | **2,405.3** / 1.935 | **40,728.5** / 1.306 |
 
 Every planner solved all its runs.
 
-Contact Rewiring ends at the same cost with every one of the 50 seeds on six of the maps. In the forest 49 end at 148.515
+Taut-RRT\* ends at the same cost with every one of the 50 seeds on six of the maps. In the forest 49 end at 148.515
 and one within a hundredth of a percent of it. On the two flat maps without motion the cost is that of the visibility
 graph, which is the best there is. The planners with two trees have a path sooner.
 
@@ -111,7 +111,7 @@ rrtisan bench spiral spiral-3d -r 50 -j 8 --time-ms 200 --all-samples --samples 
 
 **Flat, as in the papers**, in pixels.
 
-| | RRT | RRT-Connect | Tri. RRT | Tri. RRT-Connect | RRT\* | Informed RRT\* | BIT\* | Contact Rewiring |
+| | RRT | RRT-Connect | Tri. RRT | Tri. RRT-Connect | RRT\* | Informed RRT\* | BIT\* | Taut-RRT\* |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Winding pass | 1,277.0 | 1,279.5 | 1,199.5 | 1,174.9 | 1,120.8 | 1,121.0 | 1,121.7 | **1,116.8** |
 | Box trap | 568.9 | 545.5 | 479.1 | 451.4 | 437.4 | 436.1 | 436.2 | **435.5** |
@@ -126,7 +126,7 @@ rrtisan bench spiral spiral-3d -r 50 -j 8 --time-ms 200 --all-samples --samples 
 
 **In 3D**, in meters.
 
-| | RRT | RRT-Connect | Tri. RRT | Tri. RRT-Connect | RRT\* | Informed RRT\* | BIT\* | Contact Rewiring |
+| | RRT | RRT-Connect | Tri. RRT | Tri. RRT-Connect | RRT\* | Informed RRT\* | BIT\* | Taut-RRT\* |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Winding pass | 266.1 | 252.3 | 210.3 | 196.3 | 176.6 | 176.3 | 175.4 | **173.8** |
 | Box trap | 145.5 | 127.5 | 102.7 | 92.2 | 87.6 | 84.7 | 84.7 | **84.0** |
@@ -139,7 +139,7 @@ rrtisan bench spiral spiral-3d -r 50 -j 8 --time-ms 200 --all-samples --samples 
 | Rooms | 213.1 | 189.7 | 168.7 | 155.8 | 93.3 | 90.5 | 90.5 | **89.6** |
 | Round columns | 130.3 | 116.4 | 107.2 | 101.7 | 97.0 | 95.3 | 95.4 | **94.5** |
 
-Every planner solved all its runs. On the flat maps Contact Rewiring ends at the length of the visibility graph with
+Every planner solved all its runs. On the flat maps Taut-RRT\* ends at the length of the visibility graph with
 every seed, which is the shortest there is. In 3D its median is the shortest on nine maps, and on seven of them at least
 three quarters of the seeds end at the same path.
 
@@ -151,13 +151,13 @@ until they have the narrow one too. Pulled tight afterwards, their paths are the
 rrtisan bench spiral-3d -p bit-star -r 50 -j 8 --time-ms 200 --all-samples --samples 20000000 --post contact
 ```
 
-This gives 196.2 m on the spiral, and 172.1 m on the winding pass, where Contact Rewiring alone has 173.8 m.
+This gives 196.2 m on the spiral, and 172.1 m on the winding pass, where Taut-RRT\* alone has 173.8 m.
 
 ## The search radius
 
 RRT\* and its relatives rewire within a radius whose published bound was proven for lengths. Where obstacles move, the
 cost is the action, and nobody has proven a bound for it. Each cell says how many percent the median of 50 seeds after
-200 ms lies above the cost of Contact Rewiring, with 1.1 times the published bound, and with 1.5, 2 and 3 times as much.
+200 ms lies above the cost of Taut-RRT\*, with 1.1 times the published bound, and with 1.5, 2 and 3 times as much.
 The upper limit `reach` grows with it.
 
 | | City crossing | Low-altitude traffic | Eight lanes | Drifting clutter |
@@ -171,7 +171,7 @@ The upper limit `reach` grows with it.
 
 Twice as much is close to the best for the first four, with 2000 to 20,000 samples and with 20 ms to 1 s as well, so it
 is what they have by default on such maps. The two kinds of Quick-RRT\* look at the ancestors of a neighbor too, which
-reaches as far with fewer checks, and keep the narrow one. No radius closes the gap to Contact Rewiring.
+reaches as far with fewer checks, and keep the narrow one. No radius closes the gap to Taut-RRT\*.
 
 The last number of RRT\* on Eight lanes, with three times the bound:
 

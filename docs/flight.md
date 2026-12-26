@@ -107,7 +107,7 @@ other way round: a taut path runs along the obstacles, and one with detours has 
 moderate wind, until the longer way and its sharper turns cost as much:
 
 ```console
-$ rrtisan wind city -r 20 -p contact --margins 0.8,1.2,1.6
+$ rrtisan wind city -r 20 -p taut-rrt-star --margins 0.8,1.2,1.6
 flights that arrive, of 20
 wind                        margin   paths      0      2      4      6      8     10     12
 contact                        0.8       4     20     16     15     15     12      8      6
@@ -123,12 +123,12 @@ planners get the same changes.
 
 | Way | On the page | What it does |
 | :--- | :--- | :--- |
-| `contact` | Interval Rewiring | Keeps its paths from cycle to cycle, and rewires what a change has reached. |
-| `contact:again` | Contact Rewiring | Plans from nothing at every cycle, as all other planners do. |
-| `contact:once` | Without replanning | Flies the first path to the end. |
+| `taut-rrt-star` | Interval Rewiring | Keeps its paths from cycle to cycle, and rewires what a change has reached. |
+| `taut-rrt-star:again` | Taut-RRT\* | Plans from nothing at every cycle, as all other planners do. |
+| `taut-rrt-star:once` | Without replanning | Flies the first path to the end. |
 
 **In hindsight** is the cost of the best path with all changes known from the beginning: the least of six searches by
-Contact Rewiring and of the flight itself. The cost of a flight is compared with that. It can lie a little below, when
+Taut-RRT\* and of the flight itself. The cost of a flight is compared with that. It can lie a little below, when
 an obstacle turned toward the vehicle and left it less room than the margin, which no path in hindsight takes. Here the
 vehicle is a point that can change its velocity at once; its mass comes in when the finished way is flown.
 
@@ -136,13 +136,13 @@ Ten flights on each of three maps, with the medians of the cost over that in hin
 
 | | City crossing | Low-altitude traffic | Eight lanes |
 | :--- | ---: | ---: | ---: |
-| Interval Rewiring (`contact`) | 0.15 %, 10 of 10 | 0.52 %, 10 of 10 | 0.28 %, 10 of 10 |
-| Contact Rewiring (`contact:again`) | 0.15 %, 10 of 10 | 1.32 %, 10 of 10 | 0.87 %, 10 of 10 |
-| Without replanning (`contact:once`) | 0.15 %, 10 of 10 | 1.61 %, 7 of 10 | 0 of 10 |
+| Interval Rewiring (`taut-rrt-star`) | 0.15 %, 10 of 10 | 0.52 %, 10 of 10 | 0.28 %, 10 of 10 |
+| Taut-RRT\* (`taut-rrt-star:again`) | 0.15 %, 10 of 10 | 1.32 %, 10 of 10 | 0.87 %, 10 of 10 |
+| Without replanning (`taut-rrt-star:once`) | 0.15 %, 10 of 10 | 1.61 %, 7 of 10 | 0 of 10 |
 | RRT-Connect | 55.33 %, 10 of 10 | 147.27 %, 10 of 10 | 84.16 %, 10 of 10 |
 
 ```bash
-rrtisan fly lanes -r 10 --samples 3000 -p contact,contact:again,contact:once,rrt-connect
+rrtisan fly lanes -r 10 --samples 3000 -p taut-rrt-star,taut-rrt-star:again,taut-rrt-star:once,rrt-connect
 ```
 
 In the city the best way bends at buildings only, so no change reaches it.

@@ -4,7 +4,7 @@
 | :--- | :--- |
 | begin: the pages one after the other, and all keys | [The first hour](guide.md) |
 | know how a planner works, where it comes from and what its settings do | [Planners](planners.md) |
-| understand the new one | [Contact Rewiring](contact-rewiring.md) |
+| understand the new one | [Taut-RRT\*](taut-rrt-star.md) |
 | know what the simulated vehicle, the wind and replanning are made of | [Flight](flight.md) |
 | know what is compared and how, and see results | [Measuring](measuring.md) |
 | write a map by hand or read one from elsewhere | [Maps](maps.md) |

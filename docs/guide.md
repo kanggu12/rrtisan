@@ -16,7 +16,7 @@ The pages one after the other, and what to try on each. `rrtisan` opens them in 
 The first start opens **City crossing**: 34 buildings, 14 aircraft between them, a start at the left and a goal at the
 right. The vehicle has 12 seconds to cross it.
 
-1. Press **Plan**. Contact Rewiring is chosen, and a few milliseconds later the panel at the right shows its result:
+1. Press **Plan**. Taut-RRT\* is chosen, and a few milliseconds later the panel at the right shows its result:
 
    | It says | That means |
    | :--- | :--- |
@@ -63,7 +63,7 @@ settings and turns between **Result** and **Map**.
    cost during the search, the distance to the obstacles, the height, the speed and the turns along the way. Press into
    a chart to go to that moment. Below the list of runs stand the settings of the one that is shown, and the button at the
    top copies all of it as text.
-3. Choose Contact Rewiring and plan again. Both runs stay in the list below, and a press on one shows it.
+3. Choose Taut-RRT\* and plan again. Both runs stay in the list below, and a press on one shows it.
 4. Choose **Time** in the bar. The video camera there follows the vehicle, and the wind beside it flies the path in wind.
 
 | In the bar | |
@@ -86,7 +86,7 @@ place of the pointer is marked when the map is seen from above, the names and pl
 of the map, and the speed and the height at the vehicle while it moves. They are not in saved pictures.
 
 **Radii** shows the search radius, the step length, the room that the vehicle needs along the path, and the region
-in which [a better path can still be](contact-rewiring.md#where-a-better-path-can-be).
+in which [a better path can still be](taut-rrt-star.md#where-a-better-path-can-be).
 
 **After a flight that touches something** the panel offers to plan again with as much more margin as was missing.
 

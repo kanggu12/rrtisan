@@ -221,11 +221,12 @@ pub fn changed(set: &Settings) -> String {
     list.join(" ")
 }
 
-/// The planner that somebody means by `RRT*`, `bit_star` or `Contact Rewiring`, by the name that the list has for it.
+/// The planner that somebody means by `RRT*`, `bit_star` or `Taut-RRT*`, by the name that the list has for it.
 pub fn planner(name: &str) -> Result<String, String> {
     let name = name.trim();
     let id = name.to_lowercase().replace(['_', ' '], "-").replace('*', "-star");
-    if let Some(p) = PLANNERS.iter().find(|p| p.id == id || p.name.eq_ignore_ascii_case(name)) {
+    // `info` also knows the name that a planner had before.
+    if let Some(p) = info(&id).or_else(|| PLANNERS.iter().find(|p| p.name.eq_ignore_ascii_case(name))) {
         return Ok(p.id.into());
     }
     if id.split_once(':').is_some_and(|(p, _)| info(p).is_some()) {
@@ -248,7 +249,7 @@ impl Tune {
     /// A setting that none of the planners looks at would change nothing, and nobody would notice. `moving` tells whether
     /// obstacles move.
     pub fn used(&self, planners: &[String], moving: bool) -> Result<(), String> {
-        let s = self.settings("contact", 1)?;
+        let s = self.settings("taut-rrt-star", 1)?;
         let list: Vec<_> = planners.iter().filter_map(|p| info(p.trim().split(':').next()?)).collect();
         // A planner that does not exist is named elsewhere, and one from outside takes what it takes.
         if list.len() < planners.len() {

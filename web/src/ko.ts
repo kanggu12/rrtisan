@@ -580,6 +580,9 @@ export const ko: Record<string, string> = {
   "Samples at edges": "모서리 옆 샘플",
   "Share of the restarts that sample beside the edges at which a better path can bend.":
     "더 나은 경로가 꺾일 수 있는 모서리 옆에서 샘플을 뽑는 재시작의 비율입니다.",
+  "Work on the graph": "그래프의 몫",
+  "Share of the work that goes into a graph like that of BIT*, which grows beside the restarts. It finds short ways that they miss.":
+    "재시작과 나란히 자라는 BIT* 방식의 그래프에 쓰는 일의 비율입니다. 재시작이 놓치는 짧은 길을 찾아냅니다.",
   "Chosen candidate": "후보 고르기",
   "Which path of a round is pulled tight.": "한 번에 찾은 경로 가운데 팽팽하게 당길 것을 고르는 방법입니다.",
   "Shortest when pulled tight": "미리 당겨 본 비용이 가장 낮은 것",

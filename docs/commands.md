@@ -5,7 +5,7 @@
 
 ```bash
 rrtisan run city                                   # one path
-rrtisan bench city -p rrt-star,contact -r 20       # two planners, twenty seeds each
+rrtisan bench city -p rrt-star,taut-rrt-star -r 20       # two planners, twenty seeds each
 rrtisan map random forest my.rrtmap --seed 7       # a map of your own
 ```
 
@@ -41,8 +41,8 @@ rrtisan serve --port 9000 --no-open
 Plans one path and prints the result.
 
 ```console
-$ rrtisan run city -p contact --all-samples --fly --wind 6
-planner     Contact Rewiring
+$ rrtisan run city -p taut-rrt-star --all-samples --fly --wind 6
+planner     Taut-RRT*
 length      253.3268
 action      2673.9369
 bound       2482.3333
@@ -90,18 +90,18 @@ An option that would change nothing is refused, such as a step length for planne
 Runs every planner with many seeds and prints medians and quarters.
 
 ```console
-$ rrtisan bench clutter -p rrt-star,contact -r 10 --time-ms 100 --all-samples --samples 1000000
+$ rrtisan bench clutter -p rrt-star,taut-rrt-star -r 10 --time-ms 100 --all-samples --samples 1000000
 clutter, 10 seeds, 16 at a time
                             solved        cost     quarter    three q.   first ms    time ms    checks
 RRT*                         10/10     897.761     897.457     897.923      0.768    100.181     77304
-Contact Rewiring             10/10     894.921     894.921     894.921      0.683    100.298    284141
+Taut-RRT*                    10/10     894.921     894.921     894.921      0.683    100.298    284141
 ```
 
 Half of the runs cost less than `cost`, a quarter of them less than `quarter` and three quarters less than `three q.`
 
 ```bash
 rrtisan bench clutter city -r 50 --time-ms 200 --all-samples --samples 20000000
-rrtisan bench city -p rrt-star,contact --csv > city.csv
+rrtisan bench city -p rrt-star,taut-rrt-star --csv > city.csv
 rrtisan bench clutter --spread -r 100
 rrtisan bench clutter --ompl-log logs
 ```
@@ -152,7 +152,7 @@ every cycle with its path.
 Flies the paths of planners in stronger and stronger wind.
 
 ```bash
-rrtisan wind city -p contact,informed-rrt-star --speeds 0,4,8,12 --margins 0.8,1.6
+rrtisan wind city -p taut-rrt-star,informed-rrt-star --speeds 0,4,8,12 --margins 0.8,1.6
 ```
 
 Every seed has a path, a direction of the wind and gusts of its own, the same ones for every planner. All samples are
@@ -179,7 +179,7 @@ away for the top speed.
 the commands can follow each other:
 
 ```bash
-rrtisan map random forest - --seed 3 | rrtisan run - -p contact --all-samples
+rrtisan map random forest - --seed 3 | rrtisan run - -p taut-rrt-star --all-samples
 ```
 
 ## planners
@@ -206,7 +206,7 @@ With `--json` the answer is one object, and that of the first four has the `vers
 | :--- | :--- |
 | `run` | `run`, and with `--fly` the `flight` |
 | `bench` | `jobs`, how many ran at a time, and `rows`: `map`, `planner`, `runs`, `solved`, `wrong`, the quarters of `cost`, `first_ms`, `time_ms`, `samples` and `checks`, and every run in `all` |
-| `fly` | `flights`: the `name` that was asked for, such as `contact:again`, and `flown` with its `steps` |
+| `fly` | `flights`: the `name` that was asked for, such as `taut-rrt-star:again`, and `flown` with its `steps` |
 | `wind` | `flights`: `planner`, `margin`, `seed`, `wind` and `flight` |
 | `map check` | `ok`, `dim`, `obstacles`, `moving`, `edges`, `blocked`, `too_far`, `open`, as [`inspect`](api.md#what-an-answer-has) has them, and `without_effect` |
 | `planners` | A list with the `id`, `name`, `source` and `idea` of each, the maps that it takes, and `uses`, its settings |

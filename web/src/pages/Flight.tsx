@@ -44,18 +44,18 @@ import { Trials, WindReport, WindSetup } from "./Wind";
 export function useName() {
   const list = use(planners);
   return (id: string) =>
-    id === "contact"
+    id === "taut-rrt-star"
       ? "Interval Rewiring"
-      : id === "contact:again"
-        ? "Contact Rewiring"
-        : id === "contact:once"
+      : id === "taut-rrt-star:again"
+        ? "Taut-RRT*"
+        : id === "taut-rrt-star:once"
           ? t("Without replanning")
           : (list.find((p) => p.id === id)?.name ?? id);
 }
 const ideas: Record<string, string> = {
-  contact: "Keeps its paths from cycle to cycle and rewires only the part that a change has reached. New paths compete with them.",
-  "contact:again": "Plans from nothing at every cycle.",
-  "contact:once": "Flies the first path to the end.",
+  "taut-rrt-star": "Keeps its paths from cycle to cycle and rewires only the part that a change has reached. New paths compete with them.",
+  "taut-rrt-star:again": "Plans from nothing at every cycle.",
+  "taut-rrt-star:once": "Flies the first path to the end.",
 };
 
 const worst = (s: Sortie) => Math.max(...s.flown.steps.slice(1).map((q) => q.ms), 0);
@@ -245,7 +245,7 @@ function Report() {
           }
           return { key: r.key, name: r.name, color: r.color, style: r.style, p, band };
         })
-        .filter((c) => c.p.length && c.key !== "contact:once"),
+        .filter((c) => c.p.length && c.key !== "taut-rrt-star:once"),
     [rows, speech],
   );
   const mended = same.find((x) => x.q.flown.drill.how === "cycle");
@@ -323,7 +323,7 @@ function Report() {
             <Figure
               title={t("Planning time")}
               note={t("Median of all flights at each cycle, with the middle half as a band.")}
-              keys={keys.filter((k) => k.key !== "contact:once")}
+              keys={keys.filter((k) => k.key !== "taut-rrt-star:once")}
               on={on}
               onKey={setKey}
             >
@@ -341,7 +341,7 @@ function Report() {
             {mended && (
               <Figure
                 title={t("Corners that were rewired, flight {0}", one!.seed)}
-                note={t("By {0}, of all corners that the rest of the path had at a cycle.", name("contact"))}
+                note={t("By {0}, of all corners that the rest of the path had at a cycle.", name("taut-rrt-star"))}
                 keys={[
                   { key: "r", name: t("rewired"), color: "var(--p1)", box: true },
                   { key: "k", name: t("kept"), color: "var(--track)", box: true },

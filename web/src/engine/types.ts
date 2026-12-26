@@ -50,6 +50,8 @@ export type Settings = {
   per_batch: number;
   // Share of restarts that sample beside the edges at which a path can bend.
   edges: number;
+  // Share of the work that goes into a graph beside the restarts.
+  graph: number;
   ranking: "cost" | "network" | "random";
 };
 export type Values = { step: number; gamma: number; reach: number; epsilon: number; cell: number; speed: number; pace: number };

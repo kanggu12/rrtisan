@@ -7,7 +7,7 @@ clock. `rrtisan planners` prints this list with the settings of each.
 - [Trees](#trees)
 - [Trees in space-time](#trees-in-space-time)
 - [Graphs and grids](#graphs-and-grids)
-- [Contact Rewiring](#contact-rewiring)
+- [Taut-RRT\*](#taut-rrt)
 - [Settings](#settings)
 - [Improving a finished path](#improving-a-finished-path)
 - [References](#references)
@@ -64,13 +64,13 @@ changes that.
 
 These have no random numbers: one run is enough.
 
-## Contact Rewiring
+## Taut-RRT\*
 
 | Planner | Works on | How | Source |
 | :--- | :--- | :--- | :--- |
-| Contact Rewiring | 2D, 3D, moving | Pulls paths from RRT-Connect tight until they bend exactly where they touch. | Kang 2026, introduced here |
+| Taut-RRT\* | 2D, 3D, moving | Pulls paths from RRT-Connect tight until they bend exactly where they touch. | Kang 2026, introduced here |
 
-It has [a page of its own](contact-rewiring.md).
+It has [a page of its own](taut-rrt-star.md).
 
 ## Settings
 
@@ -93,11 +93,12 @@ planner uses which.
 | `goal_bias` | Share of samples that are the goal itself. | 0.05 |
 | `pace` | Length that counts as much as one second when a planner looks for the events nearby. On the pages it is called **1 s counts as**. | a fifth of the way at top speed, or at three times the speed of the straight way if that is less |
 | `skip_blocked` | Draws again if a sample falls into an obstacle. | no |
-| `informed` | Draws only samples that can shorten the best path. | no; always on in Informed RRT\*, BIT\* and Contact Rewiring |
+| `informed` | Draws only samples that can shorten the best path. | no; always on in Informed RRT\*, BIT\* and Taut-RRT\* |
 | `per_batch` | Samples per batch of BIT\*. | 100 |
 | `cell` | Size of a cell for A\*, Theta\* and SIPP. | an 80th of the longer side, in space a 40th |
 | `speed` | Speed of the vehicle on the grid of SIPP. | enough for a detour of a third of the way |
-| `batch` | Restarts per round of Contact Rewiring. | 8 |
+| `batch` | Restarts per round of Taut-RRT\*. | 8 |
+| `graph` | Share of the work of Taut-RRT\* that goes into [a graph beside the restarts](taut-rrt-star.md#the-planner-around-it). | 0.33 |
 | `ranking` | How it picks the one to pull tight: `cost`, `network` or `random`. | `cost` |
 | `mix` | How often `network` gives way to a random choice. | 0.1 |
 | `edges` | Share of the restarts that sample beside the edges at which a better path can bend. | 0.5 |
@@ -125,7 +126,7 @@ the map in which a better path can pass.
 | `shortcut` | Leaves out corners from which one can see past the next one (Kang and Jung 2021). |
 | `midpoint` | Also cuts the corners that remain, at the middle of their sides, a quarter, and so on (Kang, Choi and Jung 2021). |
 | `bisect` | Goes on in both directions until the cut is as wide as `epsilon` allows (Kang, Kang and Jung 2021). |
-| `contact` | Pulls the path tight, as Contact Rewiring does. |
+| `contact` | Pulls the path tight, as Taut-RRT\* does. |
 
 `post_mode` is `once`, `repeat` until nothing gets shorter, or `fine` to repeat also after every new corner. A path that
 was pulled tight once can still have a corner that a longer straight line goes past, so `repeat` is worth it for
@@ -154,7 +155,7 @@ was pulled tight once can still have a corner that a longer straight line goes p
   planning. Sensors 21(21), 7425. [doi:10.3390/s21217425](https://doi.org/10.3390/s21217425)
 - Kang and Jung 2021. Post triangular rewiring method for shorter RRT robot path planning. International Journal of Fuzzy
   Logic and Intelligent Systems 21(3). [doi:10.5391/IJFIS.2021.21.3.213](https://doi.org/10.5391/IJFIS.2021.21.3.213)
-- Kang 2026. Contact Rewiring and Interval Rewiring, introduced with rrtisan. [Their page](contact-rewiring.md) has the
+- Kang 2026. Taut-RRT\* and Interval Rewiring, introduced with rrtisan. [Their page](taut-rrt-star.md) has the
   method, the law at a contact and the proof.
 - Karaman and Frazzoli 2011. Sampling-based algorithms for optimal motion planning. The International Journal of Robotics
   Research 30(7). [doi:10.1177/0278364911406761](https://doi.org/10.1177/0278364911406761)
