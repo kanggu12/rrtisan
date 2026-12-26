@@ -744,6 +744,7 @@ export const ko: Record<string, string> = {
   "Along the edge after": "모서리 방향 뒤",
   Change: "변화",
   "First path": "첫 경로",
+  "Before (dashed)": "당기기 전(점선)",
   "Random shortcuts": "무작위 지름길",
   Contraction: "수축",
   "Contact rewiring": "접점 재배선",

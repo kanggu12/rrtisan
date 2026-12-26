@@ -4,11 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 versions follow [semantic versioning](https://semver.org/). Each release's section here is its release notes, and its
 heading gets the date when the release is tagged.
 
-## [Unreleased]
+## [0.5.0] - 2026-12-26
 
-The planner that is new here has a name with RRT in it, ApexRRT\*, and a graph beside its restarts, with which it finds
-the lowest cost on every example. A new page takes it apart in eight experiments, every search can be gone through one
-step at a time, charts and maps become figures for a paper, and a review of the whole program has brought many repairs.
+A release for research: the planner that is new here, now called ApexRRT\*, finds the lowest cost on every example map,
+and a page of its own takes it apart in eight experiments. Every search can be gone through one step at a time, charts
+and maps become figures for a paper, and a review of the whole program has brought many repairs.
 
 ### Added
 
@@ -21,7 +21,8 @@ step at a time, charts and maps become figures for a paper, and a review of the 
 - [Step by step](docs/guide.md#step-by-step): one step back as well as on, by the keys `,` and `.` too, with a line that
   says what the step did, and jumps to the next path, rewiring or new beginning. `rrtisan run --steps` prints the steps.
 - While a path is pulled tight, the playback shows how its corners go one after the other.
-- The contacts of a tight path are marked on the map, and arrows go from one to the next.
+- The contacts of a tight path are marked on the map, and arrows go from one to the next. On **Study** the first path
+  lies under it as a dashed line, with its cost.
 - The example **Air corridor**, with 13 drones between houses.
 - [A comparison with OMPL](docs/measuring.md#against-other-programs) on 23 maps: the planners of both under the same
   collision test, with the program for it in `scripts/ompl`.
@@ -262,7 +263,8 @@ move.
   OMPL logs.
 - The pages in English and Korean, dark and light.
 
-[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/kanggu12/rrtisan/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/kanggu12/rrtisan/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/kanggu12/rrtisan/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/kanggu12/rrtisan/compare/v0.1.0...v0.2.0

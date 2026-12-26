@@ -482,6 +482,7 @@ function Contacts({ r, m }: { r: Answers["contacts"]; m: Map }) {
       <Facts
         of={[
           [t("Cost"), full(r.cost, 9)],
+          [t("Before (dashed)"), full(r.first_cost, 9)],
           [t("Contacts"), int(r.contacts.length)],
         ]}
       />

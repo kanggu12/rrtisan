@@ -241,6 +241,8 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await p.getByRole("button", { name: "Fly", exact: true }).click();
   const chart = p.getByRole("img", { name: /^Cost of the whole way/ });
   await p.waitForFunction(() => document.querySelectorAll('[aria-label^="Cost of the whole way"] path[stroke^="var(--p"]').length === 2);
+  // The flights come one after the other, and the curves lie over each other when all are there.
+  await p.getByRole("button", { name: "Fly", exact: true }).waitFor();
   const wide = await chart.evaluate((c) => [...c.querySelectorAll('path[stroke^="var(--p"]')].map((x) => +x.getAttribute("stroke-width")));
   is("a curve under another one is seen at both sides of it", wide[0] > wide[1], wide);
   const low = (await chart.boundingBox()).height;

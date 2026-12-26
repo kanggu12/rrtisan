@@ -286,7 +286,9 @@ impl Lab<'_> {
             Some(q) => crate::api::points(self.s, q)?,
             None => run(self.s, &self.w, &self.plain(), false, self.clock, self.go)?.0.path,
         };
-        Ok(json!({ "what": "contacts", "cost": self.w.path_cost(&p), "path": self.flat(&p), "first": self.flat(&first), "contacts": list }))
+        Ok(
+            json!({ "what": "contacts", "cost": self.w.path_cost(&p), "path": self.flat(&p), "first": self.flat(&first), "first_cost": self.w.path_cost(&self.timed(&first)), "contacts": list }),
+        )
     }
 
     /// A path as others expect it: without times where nothing moves.

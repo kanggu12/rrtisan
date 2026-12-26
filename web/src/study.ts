@@ -33,7 +33,7 @@ export type Candidate = {
 
 // The answers, as crates/engine/src/study.rs gives them. Contacts count from 1 along the path.
 export type Answers = {
-  contacts: { cost: number; path: P4[]; first: P4[]; contacts: Touch[] };
+  contacts: { cost: number; path: P4[]; first: P4[]; first_cost: number; contacts: Touch[] };
   rules: {
     planner: string;
     best: number;
