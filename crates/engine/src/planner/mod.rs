@@ -176,10 +176,9 @@ impl Settings {
         if self.time_ms.is_some_and(|m| m.is_nan() || m < 0.0) {
             return Err("time_ms must not be negative".into());
         }
-        for (name, x, all) in [
-            ("post", &self.post, &["none", "shortcut", "midpoint", "bisect", "contact"][..]),
-            ("post_mode", &self.post_mode, &["once", "repeat", "fine"]),
-        ] {
+        for (name, x, all) in
+            [("post", &self.post, &["none", "shortcut", "midpoint", "bisect", "contact"][..]), ("post_mode", &self.post_mode, &["once", "repeat", "fine"])]
+        {
             if !all.contains(&x.as_str()) {
                 return Err(format!("{name} is \"{x}\", but must be one of {}", all.join(", ")));
             }

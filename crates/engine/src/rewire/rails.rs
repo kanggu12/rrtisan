@@ -152,4 +152,3 @@ impl Rails {
         self.of[k] as usize..self.of[k + 1] as usize
     }
 }
-

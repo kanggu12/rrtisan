@@ -92,7 +92,7 @@ enum What {
         #[arg(long, default_value_t = 1000)]
         most: usize,
     },
-    /// How the path is woven from the straight way, and which way around every obstacle the network takes
+    /// How weaving comes to the path, and how often the cheapest way around an obstacle and that of the network are right
     Ways {
         #[command(flatten)]
         all: Common,
@@ -415,41 +415,42 @@ fn show(s: &Scene, ask: &Study, r: &Value, csv: bool) {
             head(&["steps", "loss", "bound"], rows.iter().step_by(every).map(|x| vec![x["steps"].to_string(), fine(&x["loss"]), fine(&x["bound"])]).collect());
         }
         Study::Ways { .. } => {
-            let rows = list("rows");
-            // The first of the ways with the least cost, and the one that the network finds most likely.
+            let turns = list("turns");
+            // The way with the least cost, or the one that the network finds most likely.
             let first = |x: &Value, key: &str, sign: f64| {
                 let all: Vec<f64> = x["ways"].as_array().map_or(vec![], |w| w.iter().map(|w| sign * w[key].as_f64().unwrap_or(f64::INFINITY)).collect());
                 (0..all.len()).min_by(|&a, &b| all[a].total_cmp(&all[b])).unwrap_or(0) as u64
             };
-            let right = |key: &str, sign: f64| rows.iter().filter(|x| x["right"].as_u64() == Some(first(x, key, sign))).count();
+            let right = |rows: &[Value], key: &str, sign: f64| rows.iter().filter(|x| x["right"].as_u64() == Some(first(x, key, sign))).count();
+            let all: Vec<Value> = turns.iter().flat_map(|t| t["rows"].as_array().cloned().unwrap_or_default()).collect();
             above(format!(
-                "cost {}; at {} obstacles the cheapest way is the right one {} times, and that of the network {} times",
+                "cost {} after {} tries and {} drafts; of {} choices the cheapest way was the right one {} times, and that of the network {} times",
                 num(&r["cost"], 6),
-                rows.len(),
-                right("cost", 1.0),
-                right("share", -1.0)
+                r["tries"],
+                r["drafts"],
+                all.len(),
+                right(&all, "cost", 1.0),
+                right(&all, "share", -1.0)
             ));
-            let rows = rows
+            let rows = turns
                 .iter()
-                .enumerate()
-                .map(|(k, x)| {
-                    let n = x["right"].as_u64().unwrap_or(0) as usize;
-                    let w = &x["ways"][n];
-                    let count = x["ways"].as_array().map_or(0, Vec::len);
+                .map(|t| {
+                    let rows = t["rows"].as_array().cloned().unwrap_or_default();
+                    // A try from nothing begins with the straight way.
+                    let whole = rows.first().is_some_and(|x| x["draft"].as_array().is_some_and(|d| d.len() == 2));
                     vec![
-                        (k + 1).to_string(),
-                        num(&x["cost"], 3),
-                        name(s, &x["obstacle"]),
-                        count.to_string(),
-                        num(&w["cost"], 3),
-                        (1 + first(x, "cost", 1.0)).to_string(),
-                        (1 + first(x, "share", -1.0)).to_string(),
-                        (n + 1).to_string(),
-                        num(&w["share"], 3),
+                        t["tries"].to_string(),
+                        t["drafts"].to_string(),
+                        if whole { "whole" } else { "stretch" }.to_string(),
+                        rows.len().to_string(),
+                        right(&rows, "cost", 1.0).to_string(),
+                        right(&rows, "share", -1.0).to_string(),
+                        num(&t["cost"], 6),
+                        format!("{:.3}", 100.0 * (t["cost"].as_f64().unwrap_or(f64::NAN) / r["cost"].as_f64().unwrap_or(f64::NAN) - 1.0)),
                     ]
                 })
                 .collect();
-            head(&["draft", "cost", "obstacle", "ways", "right way", "cheapest", "network", "right", "share"], rows);
+            head(&["try", "drafts", "woven", "choices", "cheapest", "network", "cost", "% over best"], rows);
         }
     }
 }

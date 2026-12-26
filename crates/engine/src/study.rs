@@ -10,16 +10,16 @@ use crate::math::{Event, Rng, V3, action, ev, v3};
 use crate::planner::apex_rrt;
 use crate::planner::{Clock, Go, Settings, round, run, threads};
 use crate::rewire::exact::{each, tally};
+use crate::rewire::loom::Loom;
 use crate::rewire::rails::Yarn;
 use crate::rewire::sides::{self, MOST};
 use crate::rewire::taut::{Chain, Contact, Rewirer, chain_of, events};
-use crate::rewire::weave::{Node, Style, Weaver, cost};
+use crate::rewire::weave::{Node, Weaver, cost};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// Styles that are tried until weaving leads to a path, and the drafts of each.
-const STYLES: usize = 100;
-const DRAFTS: usize = 3000;
+/// Drafts after which weaving does not try any longer to come to the best path.
+const DRAFTS: usize = 100_000;
 
 /// Points as they come in a request.
 type Points = Vec<Vec<f64>>;
@@ -92,8 +92,8 @@ pub enum Study {
         #[serde(default = "Study::finest")]
         most: usize,
     },
-    /// How weaving makes the path from the straight way: every draft, the ways around what is in its way, and which of them the
-    /// network takes and which the path.
+    /// How weaving comes to the path: every path that was better than all before, with the drafts that led to it, the ways around what
+    /// was in the way of each, how likely the network found them, and which one was taken.
     Ways {
         #[serde(default)]
         path: Option<Points>,
@@ -792,21 +792,17 @@ impl Lab<'_> {
         let yarn = Yarn::new(&self.w);
         let mut v = Weaver::new(&r, &yarn);
         v.watch = true;
-        let straight = vec![best[0], best[best.len() - 1]];
         let price = |x: &Chain| self.w.path_cost(&events(x));
-        let mut rng = Rng::new(self.set.seed);
-        // The usual style leads there on most maps. Where it does not, others may.
-        for k in 0..STYLES {
-            if !(self.go)(0, f64::INFINITY) {
-                break;
-            }
-            v.style = Style { wise: true, noise: 0.0, ..if k == 0 { Style::default() } else { Style::draw(&mut rng, 0.0) } };
-            let before = v.steps;
-            // Nothing that costs more than the path is of interest.
-            let (found, _) = v.explore(&straight, cost(&best) * (1.0 + 1e-6), DRAFTS, &mut rng);
-            if found.is_none() {
+        let mut loom = Loom::new(vec![best[0], best[best.len() - 1]], self.set.seed);
+        let least = cost(&best) * (1.0 + 1e-6);
+        let mut turns: Vec<Value> = Vec::new();
+        let mut tries = 0;
+        while loom.best() > least && v.steps < DRAFTS && (self.go)(0, f64::INFINITY) {
+            tries += 1;
+            if !loom.turn(&mut v, self.set.guess) {
                 continue;
             }
+            // The drafts from the first one to the new path.
             let rows: Vec<Value> = v
                 .descent()
                 .iter()
@@ -821,16 +817,15 @@ impl Lab<'_> {
                     })
                 })
                 .collect();
-            return Ok(json!({
-                "what": "ways",
-                "floor": self.w.floor(),
-                "cost": price(&best),
-                "path": self.flat(&events(&best)),
-                "drafts": v.steps - before,
-                "rows": rows,
-            }));
+            let x = &loom.pool[0].x;
+            turns.push(json!({ "tries": tries, "drafts": v.steps, "cost": price(x), "path": self.flat(&events(x)), "rows": rows }));
         }
-        Err("weaving does not lead from the straight way to this path".into())
+        if turns.is_empty() {
+            return Err("weaving finds no path on this map".into());
+        }
+        Ok(
+            json!({ "what": "ways", "floor": self.w.floor(), "cost": price(&best), "path": self.flat(&events(&best)), "tries": tries, "drafts": v.steps, "turns": turns }),
+        )
     }
 }
 

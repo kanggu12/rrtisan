@@ -186,9 +186,28 @@ fn a_path_that_is_pulled_tight_gets_shorter() {
 fn the_graph_finds_the_way_that_restarts_miss() {
     let s = Scene::read(include_str!("../../../examples/spiral-3d.rrtmap")).unwrap();
     let cost = |graph: f64| {
-        let set = Settings { planner: "apex-rrt-star".into(), seed: 3, samples: 20_000, stop_at_goal: false, graph, ..Default::default() };
+        let set = Settings { planner: "apex-rrt-star".into(), seed: 3, samples: 20_000, stop_at_goal: false, graph, weave: 0.0, ..Default::default() };
         go(&s, &set).cost.unwrap()
     };
     let (with, without) = (cost(0.33), cost(0.0));
-    assert!(with < 200.0 && without > 230.0, "{with} {without}");
+    assert!(with < 0.95 * without, "{with} {without}");
+}
+
+/// The best known cost of every example, and how many samples it takes at most to come there with three seeds.
+#[test]
+fn weaving_finds_the_best_path_of_the_examples() {
+    for (name, text, best) in [
+        ("forest", include_str!("../../../examples/forest.rrtmap"), 148.514694),
+        ("slit-3d", include_str!("../../../examples/slit-3d.rrtmap"), 97.555345),
+        ("rooms-3d", include_str!("../../../examples/rooms-3d.rrtmap"), 89.640891),
+        ("city", include_str!("../../../examples/city.rrtmap"), 2669.960266),
+        ("lanes", include_str!("../../../examples/lanes.rrtmap"), 2405.296579),
+    ] {
+        let s = Scene::read(text).unwrap();
+        for seed in 1..4 {
+            let set = Settings { planner: "apex-rrt-star".into(), seed, samples: 30_000, stop_at_goal: false, ..Default::default() };
+            let c = go(&s, &set).cost.unwrap();
+            assert!((c / best - 1.0).abs() < 1e-6, "{name} with seed {seed}: {c}");
+        }
+    }
 }

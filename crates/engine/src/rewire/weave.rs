@@ -2,8 +2,9 @@
 //!
 //! The straight way is the first draft. Where a draft runs into an obstacle it gets contacts on a few edges of that obstacle, one
 //! new draft for every way around it. The contacts nearby slide to their best places in closed form, and those that bend the wrong
-//! way go. A draft leaves out obstacles that it has not met yet, so its cost only rises, and as soon as it reaches that of the best
-//! path it is given up. What is left when nothing is in the way any more is a path that bends only where it touches.
+//! way go. A draft leaves out obstacles that it has not met yet, so its cost rises with every one that it meets, and as soon as it
+//! reaches that of the best path it is given up. (Now and then a contact goes and it falls a little. So this is no proof, only a
+//! good guide.) What is left when nothing is in the way any more is a path that bends only where it touches.
 //!
 //! The same steps mend a loose path from elsewhere: whatever gets in the way while its corners move is passed on the side on which
 //! the loose path passes it.
@@ -283,7 +284,7 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
             // Along the edge, or in time.
             let (force, lever) = if flat { (0.5 * (rc * rc / (1.0 - h) * h - ra * ra / h * (1.0 - h)) / t, -n.dot(v)) } else { (push.dot(e), n.dot(e)) };
             if n != V3::ZERO && force * lever > 0.0 {
-                push = push - n * (force / lever);
+                push -= n * (force / lever);
             }
         }
         (more, s, a.t + t * h, push.dot(m) > 0.0 && ra > 1e-12 && rc > 1e-12 && h > 0.0 && h < 1.0)
@@ -705,11 +706,14 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         let flat = |v: bool| v as u8 as f32;
         // What may still be added until the draft is given up.
         let slack = if limit.is_finite() { limit - was } else { cost(&[x[0], x[x.len() - 1]]) }.max(1e-12);
-        let (first, last) = (z.new.0, z.new.1.min(z.x.len() - 1));
+        // Where the new contacts are now. Around them old ones may have gone, and they themselves.
+        let end = z.x.len() - 1;
+        let first = z.new.0.min(end);
+        let last = z.new.1.clamp(first, end);
         // Sides at the new contacts that are not free either.
         let ways = first - 1..last;
         let shut = ways.clone().filter(|&k| self.first(z.x[k].y, z.x[k + 1].y).is_some()).count();
-        let (a, c, y) = (x[p].y.q, x[q].y.q, z.x[first.min(z.x.len() - 2)].y.q);
+        let (a, c, y) = (x[p].y.q, x[q].y.q, z.x[first.min(end - 1)].y.q);
         let whole = (x[x.len() - 1].y.q - x[0].y.q).len();
         let sees = [
             // What this way adds, and how much the draft has left.
@@ -773,7 +777,7 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         }
         // Everything in the order of time.
         let mut last = x[p].y.t;
-        if self.round.iter().any(|r| !(r.2 > std::mem::replace(&mut last, r.2))) || !(x[q].y.t > last) {
+        if self.round.iter().any(|r| r.2 <= std::mem::replace(&mut last, r.2)) || x[q].y.t <= last {
             return false;
         }
         // And nothing beyond the borders of the map.
@@ -799,10 +803,12 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         }
         // What it adds counts, more or less.
         let key = match rng {
-            Some(rng) if self.style.noise > 0.0 => was + (now - was).max(1e-12) * libm::exp(self.style.noise * (rng.unit() + rng.unit() + rng.unit() - 1.5) * 2.0),
+            Some(rng) if self.style.noise > 0.0 => {
+                was + (now - was).max(1e-12) * libm::exp(self.style.noise * (rng.unit() + rng.unit() + rng.unit() - 1.5) * 2.0)
+            }
             _ => now,
         };
-        let new = (first, (last + z.len()).saturating_sub(had));
+        let new = (first, (last + z.len()).saturating_sub(had).max(first));
         self.open.push(Draft { x: z, cost: now, new, key, ..Draft::default() });
         true
     }

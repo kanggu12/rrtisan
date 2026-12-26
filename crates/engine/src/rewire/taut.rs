@@ -664,7 +664,12 @@ impl<'a, 'b> Rewirer<'a, 'b> {
                     let (i, j) = (x[m + 1].body, x[m + 1].edge);
                     let b = &self.w().bodies[i];
                     let to = (s[m] + r * d[2 * m]).clamp(0.0, b.edges[j].len);
-                    c[m + 1] = Contact { wall: x[m + 1].wall, walls: x[m + 1].walls, from: x[m + 1].from, ..self.at(i, j, to, (x[m + 1].y.t + r * d[2 * m + 1]).clamp(b.t0, b.t1)) };
+                    c[m + 1] = Contact {
+                        wall: x[m + 1].wall,
+                        walls: x[m + 1].walls,
+                        from: x[m + 1].from,
+                        ..self.at(i, j, to, (x[m + 1].y.t + r * d[2 * m + 1]).clamp(b.t0, b.t1))
+                    };
                 }
                 c
             };

@@ -57,7 +57,7 @@ fn wrong_settings_are_refused_before_anything_runs() {
         // What would change nothing.
         (&["run", "clutter", "-p", "a-star", "--samples", "9"], "--samples means nothing to A*"),
         (&["run", "clutter", "-p", "rrt", "--set", "pace=3"], "moving obstacles"),
-        (&["run", "clutter", "-p", "apex-rrt-star", "--set", "mix=0.3"], "ranking=network"),
+        (&["run", "clutter", "-p", "apex-rrt-star", "--set", "weave=0", "--set", "guess=0.3"], "weave"),
         (&["run", "clutter", "--set", "post_mode=repeat"], "without post"),
         // Also where nobody was named, and for one planner alone.
         (&["bench", "clutter", "--set", "pace=5"], "moving obstacles"),
@@ -103,7 +103,7 @@ fn every_experiment_gives_a_table() {
         (&["change", "lanes", "--by", "0,0.4"], "obstacle,contact,moved,"),
         (&["samples", "city", "--repeats", "5", "--most", "1000"], "points,"),
         (&["steps", "city"], "steps,loss,bound"),
-        (&["candidates", "city"], "path,first,contracted,"),
+        (&["ways", "city"], "try,drafts,woven,"),
     ] {
         let t = out(&[&["study"], args, &["--csv"]].concat());
         // As many columns in every row as in the head, and at least one row.

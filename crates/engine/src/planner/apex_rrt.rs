@@ -159,8 +159,17 @@ fn take(c: &mut Ctx, loom: &mut Loom, x: Chain, woven: bool, tight: bool) {
 
 /// Weaves on one loom until `due` units are done or `go` says no, and hands every new best path to `tell`, with the drafts that led
 /// to it if they are wanted.
-#[allow(clippy::type_complexity)]
-fn spin(w: &World, loom: &mut Loom, yarn: &Yarn, due: f64, guess: f64, watch: bool, go: &(dyn Fn() -> bool + Sync), tell: &mut dyn FnMut(Vec<Event>, Vec<Vec<Event>>)) -> f64 {
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn spin(
+    w: &World,
+    loom: &mut Loom,
+    yarn: &Yarn,
+    due: f64,
+    guess: f64,
+    watch: bool,
+    go: &(dyn Fn() -> bool + Sync),
+    tell: &mut dyn FnMut(Vec<Event>, Vec<Vec<Event>>),
+) -> f64 {
     let probe = Probe::new(w);
     let r = Rewirer::new(&probe);
     let mut full = Rewirer::new(&probe);
@@ -402,9 +411,7 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
                     }
                 });
                 used += r.samples;
-                if first
-                    && let Some(p) = r.path.as_ref().and_then(|f| flyable(w, &f.x))
-                {
+                if first && let Some(p) = r.path.as_ref().and_then(|f| flyable(w, &f.x)) {
                     let cost = w.path_cost(&p);
                     if cost < c.best_cost {
                         early(c, used, p, cost);

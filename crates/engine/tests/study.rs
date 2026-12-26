@@ -134,13 +134,21 @@ fn more_points_lose_less_and_the_action_has_one_valley() {
 }
 
 #[test]
-fn the_network_sees_the_paths_of_a_round() {
-    let r = ask(&town(), 60_000, json!({ "what": "candidates", "count": 6 }));
-    let rows = r["rows"].as_array().unwrap();
-    assert!(rows.len() > 2 && r["network"].as_u64().unwrap() < rows.len() as u64);
-    for x in rows {
-        assert!((0.0..=1.0).contains(&x["expected"].as_f64().unwrap()) && x["came"].as_f64().unwrap() <= 1.0 + 1e-9);
-        assert_eq!(x["tokens"][0].as_array().unwrap().len(), 8);
+fn weaving_comes_to_the_path() {
+    let r = ask(&town(), 60_000, json!({ "what": "ways" }));
+    let (turns, best) = (r["turns"].as_array().unwrap(), r["cost"].as_f64().unwrap());
+    let cost = |v: &Value| v["cost"].as_f64().unwrap();
+    // Every path is better than the one before, and the last one is the best.
+    assert!(turns.is_sorted_by(|a, b| cost(a) > cost(b)) && cost(turns.last().unwrap()) <= best * (1.0 + 1e-6), "{best}");
+    for t in turns {
+        let rows = t["rows"].as_array().unwrap();
+        // The first draft leaves out what the path has to go around, so it costs less.
+        assert!(cost(&rows[0]) < cost(t));
+        for x in rows {
+            let ways = x["ways"].as_array().unwrap();
+            assert!(x["right"].as_u64().unwrap() < ways.len() as u64);
+            assert!((ways.iter().map(|w| w["share"].as_f64().unwrap()).sum::<f64>() - 1.0).abs() < 1e-9);
+        }
     }
 }
 
