@@ -286,10 +286,13 @@ fn solve(mut y: Vec<Y>, rows: &[Vec<Wall>], fast: f64, work: &mut f64) -> Option
     let mut t = many as f64 / total(&y);
     let mut now = height(&y, rows, fast, t)?;
     let (mut near, mut end) = (false, 0);
+    // The last events that were in balance, and with what weight: that alone says how far from the least action they can be.
+    let mut sure: Option<(Vec<Y>, f64)> = None;
     for _ in 0..STEPS {
         *work += many as f64;
         let (f, rhs) = steep(&y, rows, fast, t);
-        let f = Tied::new(f.0, f.1)?;
+        // At the very end rounding can take away what holds the matrix up.
+        let Some(f) = Tied::new(f.0, f.1) else { break };
         let d = f.solve(&rhs);
         // The decrement: what the step promises, whatever the units.
         let more: f64 = rhs.iter().zip(&d).map(|(a, b)| dot(a, b)).sum();
@@ -304,6 +307,7 @@ fn solve(mut y: Vec<Y>, rows: &[Vec<Wall>], fast: f64, work: &mut f64) -> Option
             }
             end += near as usize;
             if !near {
+                sure = Some((y.clone(), t));
                 t *= MORE;
                 now = height(&y, rows, fast, t)?;
                 continue;
@@ -335,8 +339,12 @@ fn solve(mut y: Vec<Y>, rows: &[Vec<Wall>], fast: f64, work: &mut f64) -> Option
             break;
         }
     }
-    // Where the numbers have no more to give, the bound still holds for the last balance.
-    (near || many as f64 <= 1e-8 * t * total(&y)).then_some(y)
+    if near {
+        return Some(y);
+    }
+    // It stopped before the end: what was in balance last may be near enough, and what came after it is taken if it is better.
+    let (z, t) = sure?;
+    (many as f64 <= 1e-8 * t * total(&z)).then(|| if total(&y) < total(&z) { y } else { z })
 }
 
 /// Action weighed by `t` and barriers of a point. None if it is beyond one.
@@ -560,8 +568,41 @@ fn under(l: &Block, r: &Y) -> Y {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::map::examples;
     use crate::map::random::random;
+    use crate::map::scene::Scene;
     use crate::planner::{Settings, run};
+
+    /// The path of a planner, with times as long as the ways where nothing moves, and its cost.
+    fn path(map: &Scene, w: &World, id: &str, samples: usize, seed: u64) -> Option<(Vec<Event>, f64)> {
+        let set = Settings { planner: id.into(), samples, seed, stop_at_goal: false, post: "none".into(), ..Default::default() };
+        let r = run(map, w, &set, false, &|| 0.0, &|_, _| true).unwrap().0;
+        let mut p = r.path.clone();
+        if !w.moving {
+            let mut t = 0.0;
+            for k in 1..p.len() {
+                t += (p[k].q - p[k - 1].q).len();
+                p[k].t = t;
+            }
+        }
+        Some((p, r.cost?))
+    }
+
+    /// Rounding must not take the answer away at the very end, as it did where blocks stand wall to wall.
+    #[test]
+    fn every_corridor_is_solved() {
+        for name in ["cobbles-3d", "columns-3d", "pass-3d", "spiral-3d", "trap-3d", "city", "air-corridor"] {
+            let map = Scene::read(&examples::text(name).unwrap()).unwrap();
+            let w = World::new(&map).unwrap();
+            for seed in 1..=5 {
+                for id in ["bit-star", "rrt", "rrt-connect"] {
+                    let Some((p, cost)) = path(&map, &w, id, 500, seed).filter(|p| p.0.len() > 2) else { continue };
+                    let q = Corridor::of(&w, &p).and_then(|c| c.best(&mut 0.0)).unwrap_or_else(|| panic!("{name} {id} {seed}"));
+                    assert!(w.path_free(&q, -1e-9) && w.path_cost(&q) <= cost * (1.0 + 1e-12), "{name} {id} {seed}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_loose_path_becomes_the_best_one_of_its_corridor() {
@@ -570,24 +611,9 @@ mod tests {
             for seed in 1..=6 {
                 let map = random(kind, seed, 30, moving).unwrap();
                 let w = World::new(&map).unwrap();
-                let go = |id: &str, samples: usize| {
-                    let set = Settings { planner: id.into(), samples, seed, stop_at_goal: false, post: "none".into(), ..Default::default() };
-                    run(&map, &w, &set, false, &|| 0.0, &|_, _| true).unwrap().0
-                };
-                let best = go("apex-rrt-star", 30_000).cost.unwrap();
-                let r = go("bit-star", 3000);
-                let Some(cost) = r.cost.filter(|_| r.path.len() > 2) else { continue };
-                let mut p = r.path.clone();
-                // Times as long as the ways, where nothing moves.
-                if !w.moving {
-                    let mut t = 0.0;
-                    for k in 1..p.len() {
-                        t += (p[k].q - p[k - 1].q).len();
-                        p[k].t = t;
-                    }
-                }
-                let mut work = 0.0;
-                let q = Corridor::of(&w, &p).and_then(|c| c.best(&mut work)).unwrap_or_else(|| panic!("{kind} {moving} {seed}"));
+                let best = path(&map, &w, "apex-rrt-star", 30_000, seed).unwrap().1;
+                let Some((p, cost)) = path(&map, &w, "bit-star", 3000, seed).filter(|p| p.0.len() > 2) else { continue };
+                let q = Corridor::of(&w, &p).and_then(|c| c.best(&mut 0.0)).unwrap_or_else(|| panic!("{kind} {moving} {seed}"));
                 let c = w.path_cost(&q);
                 seen += 1;
                 // Free by a hair's breadth, not worse, and not better than the best path.
