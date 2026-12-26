@@ -184,7 +184,7 @@ fn short_paths_around_many_corners_are_flown_without_a_touch() {
         let s = Scene::read(text).unwrap();
         let w = World::new(&s).unwrap();
         for seed in 1..=3 {
-            let set = Settings { planner: "taut-rrt-star".into(), stop_at_goal: false, seed, ..Default::default() };
+            let set = Settings { planner: "apex-rrt-star".into(), stop_at_goal: false, seed, ..Default::default() };
             let r = run(&s, &w, &set, false, &|| 0.0, &|_, _| true).unwrap().0;
             if r.path.is_empty() {
                 continue;

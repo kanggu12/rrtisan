@@ -117,7 +117,7 @@ enum Ask {
         #[serde(default)]
         drill: Drill,
     },
-    /// One of the experiments behind Taut-RRT*.
+    /// One of the experiments behind ApexRRT*.
     Study {
         map: Scene,
         #[serde(default)]

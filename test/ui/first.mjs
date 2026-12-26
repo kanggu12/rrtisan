@@ -133,7 +133,7 @@ const walks = [
     const { p, button, open, pane, end } = await visit();
     await open("Forest");
     await p.waitForFunction(() => document.querySelector("header").textContent.includes("Forest"));
-    await pane("Taut-RRT*").or(pane("Result")).first().waitFor();
+    await pane("ApexRRT*").or(pane("Result")).first().waitFor();
     await p.waitForFunction(() => window.stage.path.visible);
     is("a map that is opened on the Plan page is planned", await pane("Result").getByText("Runs on this map").isVisible());
     await button("Closer").click();

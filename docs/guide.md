@@ -18,7 +18,7 @@ The pages one after the other, and what to try on each. `rrtisan` opens them in 
 The first start opens **City crossing**: 34 buildings, 14 aircraft between them, a start at the left and a goal at the
 right. The vehicle has 12 seconds to cross it.
 
-1. Press **Plan**. Taut-RRT\* is chosen, and a few milliseconds later the panel at the right shows its result:
+1. Press **Plan**. ApexRRT\* is chosen, and a few milliseconds later the panel at the right shows its result:
 
    | It says | That means |
    | :--- | :--- |
@@ -67,7 +67,7 @@ settings and turns between **Result** and **Map**.
    cost during the search, the distance to the obstacles, the height, the speed and the turns along the way. Press into
    a chart to go to that moment. Below the list of runs stand the settings of the one that is shown, and the button at
    the top copies all of it as text.
-3. Choose Taut-RRT\* and plan again. Both runs stay in the list below, and a press on one shows it.
+3. Choose ApexRRT\* and plan again. Both runs stay in the list below, and a press on one shows it.
 4. Choose **Time** in the bar. The video camera there follows the vehicle, and the wind beside it flies the path in
    wind.
 
@@ -86,7 +86,7 @@ happened in it:
 
 | It says | That means |
 | :--- | :--- |
-| **Attempt** | How many times the planner has begun anew, such as at the restarts of Taut-RRT\* |
+| **Attempt** | How many times the planner has begun anew, such as at the restarts of ApexRRT\* |
 | **Sample** | Which one it is, and where on the map |
 | **Lines tested**, **Lines blocked** | How many lines were checked in this step, and how many of them something blocks |
 | **New branches**, **Rewired**, **Removed** | What changed in the tree |
@@ -114,7 +114,7 @@ floor plan of that height. On the page **Map** the bodies under a roof can be pr
 too.
 
 **Radii** shows the search radius, the step length, the room that the vehicle needs along the path, and the region
-in which [a better path can still be](taut-rrt-star.md#where-a-better-path-can-be).
+in which [a better path can still be](apex-rrt-star.md#where-a-better-path-can-be).
 
 **Contacts.** Over the map stands how often a tight path touches something. The arrows go from one contact to the next,
 the map moves close to it, and the edge that the path touches there is lit. **Contacts of a tight path** in the layers

@@ -1,4 +1,4 @@
-//! Taut-RRT*, the planner on top of contact rewiring: restarts, a ranking of their paths, and exact rewiring of the best.
+//! ApexRRT*, the planner on top of contact rewiring: restarts, a ranking of their paths, and exact rewiring of the best.
 //!
 //! A path from RRT-Connect is contracted once, which costs little and tells which edges it touches. The candidate
 //! that promises the best result is then pulled tight. Later rounds sample only where a better path can pass.
@@ -16,7 +16,7 @@ use crate::trace::{BEST, CANDIDATE, GRAPH, Trace};
 use crate::world::{Probe, TOUCH, World};
 
 /// Its name.
-pub const ID: &str = "taut-rrt-star";
+pub const ID: &str = "apex-rrt-star";
 
 /// A path on the way from a restart to a tight one.
 struct Candidate {

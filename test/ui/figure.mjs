@@ -30,7 +30,12 @@ const file = async (press) => {
 // What the head of a PNG says: its size, and its dots per inch.
 const head = (b) => {
   const at = b.indexOf("pHYs");
-  return { png: b.subarray(1, 4).toString() === "PNG", wide: b.readUInt32BE(16), high: b.readUInt32BE(20), dpi: at < 0 ? 0 : Math.round(b.readUInt32BE(at + 4) * 0.0254) };
+  return {
+    png: b.subarray(1, 4).toString() === "PNG",
+    wide: b.readUInt32BE(16),
+    high: b.readUInt32BE(20),
+    dpi: at < 0 ? 0 : Math.round(b.readUInt32BE(at + 4) * 0.0254),
+  };
 };
 // How many different colors a picture has at places all over it, read by the browser.
 const colors = (b) =>
@@ -50,7 +55,10 @@ const colors = (b) =>
 
 await p.goto(url);
 await button("Maps").click();
-await p.getByRole("button", { name: /^Low-altitude traffic/ }).first().click();
+await p
+  .getByRole("button", { name: /^Low-altitude traffic/ })
+  .first()
+  .click();
 await p.getByText("Checked against the drawn shapes").waitFor();
 await radio("Study").click();
 await field("Margin", 0);
@@ -102,8 +110,16 @@ is("they stand side by side and end on one line", Math.abs(a.y + a.height - b.y 
 await panels.nth(1).click();
 await sheet.getByRole("textbox", { name: "Title", exact: true }).fill("Loss by sampling");
 await sheet.getByRole("button", { name: "Before the one before it" }).click();
-is("a panel gets another title and another place", JSON.stringify(await names()) === '["(a) Loss by sampling","(b) Loss by the number of steps"]', await names());
-const high = async () => (await panels.nth(0).locator("svg[data-chart]").evaluate((e) => +e.getAttribute("height")));
+is(
+  "a panel gets another title and another place",
+  JSON.stringify(await names()) === '["(a) Loss by sampling","(b) Loss by the number of steps"]',
+  await names(),
+);
+const high = async () =>
+  await panels
+    .nth(0)
+    .locator("svg[data-chart]")
+    .evaluate((e) => +e.getAttribute("height"));
 const before = await high();
 await sheet.getByRole("textbox", { name: "Height", exact: true }).fill("80");
 await p.waitForTimeout(300);
@@ -143,7 +159,7 @@ await sheet.getByRole("button", { name: "PDF", exact: true }).click();
 await p.waitForFunction(() => window.printed);
 const html = await p.evaluate(() => window.printed);
 is("the page has the size of the drawing", /@page\s*\{\s*size:\s*85mm [\d.]+mm/.test(html), html.slice(0, 300));
-is("the page carries its letters", html.includes("@font-face") && html.includes("format(\"woff2\")"), "");
+is("the page carries its letters", html.includes("@font-face") && html.includes('format("woff2")'), "");
 is("nothing of it stays behind", (await p.locator("iframe").count()) === 0);
 if (name === "chromium") {
   const q = await (await browser.newContext()).newPage();
@@ -167,13 +183,31 @@ await button("Picture with close-ups").click();
 await sheet.waitFor();
 await p.waitForFunction(() => document.querySelectorAll("[data-sheet] > *").length === 5);
 const said = await names();
-is("the whole path stands over four close-ups", said[0] === "(a) Low-altitude traffic" && said.slice(1).every((s) => /^\([b-e]\) Contact \d+: .+ s$/.test(s)), said);
+is(
+  "the whole path stands over four close-ups",
+  said[0] === "(a) Low-altitude traffic" && said.slice(1).every((s) => /^\([b-e]\) Contact \d+: .+ s$/.test(s)),
+  said,
+);
 const words = await panels.first().locator("text").allTextContents();
-is("the picture names the start, the goal and its contacts", words.includes("Start") && words.includes("Goal") && words.filter((w) => /^\d+$/.test(w)).length > 8, words);
+is(
+  "the picture names the start, the goal and its contacts",
+  words.includes("Start") && words.includes("Goal") && words.filter((w) => /^\d+$/.test(w)).length > 8,
+  words,
+);
 const [, with_] = await file(() => sheet.getByRole("button", { name: "SVG", exact: true }).click());
 is("the drawing carries its pictures", (String(with_).match(/href="data:image\/jpeg/g) ?? []).length === 5 && !String(with_).includes("blob:"), with_.length);
 await p.keyboard.press("Escape");
-is("the window behind it is as it was", (await p.locator("canvas").first().evaluate((c) => c.width)) === 1440, await p.locator("canvas").first().evaluate((c) => c.width));
+is(
+  "the window behind it is as it was",
+  (await p
+    .locator("canvas")
+    .first()
+    .evaluate((c) => c.width)) === 1440,
+  await p
+    .locator("canvas")
+    .first()
+    .evaluate((c) => c.width),
+);
 
 await p.getByRole("button", { name: "Save the picture" }).click();
 is("the map can open the figure again", (await button("Open the figure").count()) === 1);

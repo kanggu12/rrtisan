@@ -62,7 +62,7 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
 {
   const { p, end } = await visit({ settings: JSON.stringify({ planner: "visibility-graph", samples: 700 }) });
   const head = await p.locator(".pane h2").allTextContents();
-  is("a planner that cannot take the first map gives way", head.includes("Taut-RRT*"), head);
+  is("a planner that cannot take the first map gives way", head.includes("ApexRRT*"), head);
   is("the other settings stay", (await p.getByLabel("Samples", { exact: true }).inputValue()) === "700");
   await end();
 }
@@ -82,7 +82,7 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
     await p.locator(".pane-foot").getByRole("button", { name: "Plan", exact: true }).click();
     await p.waitForTimeout(1500);
   };
-  // From its beginning on: Taut-RRT* has RRT* in its name.
+  // From its beginning on: ApexRRT* has RRT* in its name.
   await planner(/^RRT\*( |$)/);
   await p.getByRole("switch", { name: "No limit on steps and radius" }).click();
   is("without a limit there is no field for it", (await p.getByLabel("Step length", { exact: true }).count()) === 0);
@@ -236,7 +236,7 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
 
 // ---- replanning, where two ways of it cost the same
 {
-  const { p, go, end } = await visit({ drills: JSON.stringify({ list: ["taut-rrt-star", "taut-rrt-star:again"], seeds: 2 }) });
+  const { p, go, end } = await visit({ drills: JSON.stringify({ list: ["apex-rrt-star", "apex-rrt-star:again"], seeds: 2 }) });
   await go("Flight");
   await p.getByRole("button", { name: "Fly", exact: true }).click();
   const chart = p.getByRole("img", { name: /^Cost of the whole way/ });
@@ -312,10 +312,16 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await p.keyboard.press("Home");
   const least = await p.locator('[role="option"][aria-selected="true"]').getAttribute("aria-label");
   is("the keys go through the runs by their value", (await p.locator('[role="option"][aria-selected="true"]').count()) === 1 && /^#\d+: /.test(least), least);
-  const [name, svg] = await file(() => p.getByRole("button", { name: "Save this chart" }).first().click().then(() => p.getByRole("button", { name: "Save as SVG" }).click()));
+  const [name, svg] = await file(() =>
+    p
+      .getByRole("button", { name: "Save this chart" })
+      .first()
+      .click()
+      .then(() => p.getByRole("button", { name: "Save as SVG" }).click()),
+  );
   is(
     "a chart becomes a file with words in it",
-    name === "City crossing, Cost.svg" && svg.includes(">Taut-RRT*</text>") && !svg.includes("var(") && !svg.includes("oklab"),
+    name === "City crossing, Cost.svg" && svg.includes(">ApexRRT*</text>") && !svg.includes("var(") && !svg.includes("oklab"),
     name,
   );
   await p.getByRole("button", { name: "Save", exact: true }).click();

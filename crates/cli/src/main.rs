@@ -222,7 +222,7 @@ pub fn cell(x: Option<f64>) -> String {
     x.map_or(String::new(), |x| x.to_string())
 }
 
-/// The planner that somebody means by `RRT*`, `bit_star` or `Taut-RRT*`, by the name that the list has for it.
+/// The planner that somebody means by `RRT*`, `bit_star` or `ApexRRT*`, by the name that the list has for it.
 pub fn planner(name: &str) -> Result<String, String> {
     let name = name.trim();
     let id = name.to_lowercase().replace(['_', ' '], "-").replace('*', "-star");

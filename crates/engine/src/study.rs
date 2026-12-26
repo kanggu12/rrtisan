@@ -1,4 +1,4 @@
-//! The experiments behind Taut-RRT*, on any map: how a path becomes tight, how good it is, and what other ways of choosing its
+//! The experiments behind ApexRRT*, on any map: how a path becomes tight, how good it is, and what other ways of choosing its
 //! corners lose.
 //!
 //! Each of them answers with numbers that the pages draw and the command prints. All are repeatable: equal maps, settings
@@ -7,7 +7,7 @@
 use crate::exact::{each, tally};
 use crate::math::{Event, Rng, V3, action, ev, v3};
 use crate::net;
-use crate::planner::taut_rrt::{self, Tried};
+use crate::planner::apex_rrt::{self, Tried};
 use crate::planner::{Clock, Go, Settings, round, run, threads};
 use crate::scene::{Motion, Obstacle, Pt, Scene};
 use crate::taut::{Chain, Contact, Rewirer, chain_of, events};
@@ -294,7 +294,7 @@ impl Lab<'_> {
         between("runs", runs, 1, 100_000)?;
         between("tries", tries, 0, 1_000_000)?;
         // The first path of a planner that knows nothing of contacts.
-        let id = if self.set.planner == taut_rrt::ID { "rrt-connect" } else { &self.set.planner };
+        let id = if self.set.planner == apex_rrt::ID { "rrt-connect" } else { &self.set.planner };
         let set = Settings { planner: id.into(), stop_at_goal: true, post: "none".into(), threads: 1, ..self.set.clone() };
         let seeds: Vec<u64> = (0..runs as u64).map(|k| self.set.seed.wrapping_add(k)).collect();
         struct Row {
@@ -341,7 +341,7 @@ impl Lab<'_> {
         }
         orders.sort_by(|a, b| rows[a.1[0]].cost[3].total_cmp(&rows[b.1[0]].cost[3]));
         // The best path that is known: of these runs, or of the planner with all of its samples.
-        let own = Settings { planner: taut_rrt::ID.into(), stop_at_goal: false, post: "none".into(), prove: false, ..self.set.clone() };
+        let own = Settings { planner: apex_rrt::ID.into(), stop_at_goal: false, post: "none".into(), prove: false, ..self.set.clone() };
         let known = run(self.s, &self.w, &own, false, self.clock, self.go)?.0.cost.unwrap_or(f64::INFINITY);
         let best = rows.iter().map(|r| r.cost[3]).fold(known, f64::min);
         let place = |k: usize| orders.iter().position(|o| o.1.contains(&k));
@@ -418,7 +418,7 @@ impl Lab<'_> {
             }
             let w = World::new(&s)?;
             // The search needs a good path to begin with: the better it is, the more is closed.
-            let set = Settings { planner: taut_rrt::ID.into(), stop_at_goal: false, prove: false, ..self.set.clone() };
+            let set = Settings { planner: apex_rrt::ID.into(), stop_at_goal: false, prove: false, ..self.set.clone() };
             let (r, _) = run(&s, &w, &set, false, self.clock, self.go)?;
             if r.path.len() < 2 {
                 return Err("the planner found no path".into());
@@ -770,8 +770,8 @@ impl Lab<'_> {
 
     fn candidates(&self, count: usize) -> Result<Value, String> {
         between("count", count, 2, 32)?;
-        let set = Settings { planner: taut_rrt::ID.into(), ..self.set.clone() };
-        let all: Vec<Tried> = taut_rrt::candidates(&self.w, &set, count)?;
+        let set = Settings { planner: apex_rrt::ID.into(), ..self.set.clone() };
+        let all: Vec<Tried> = apex_rrt::candidates(&self.w, &set, count)?;
         if all.len() < 2 {
             return Err("fewer than two paths were found".into());
         }

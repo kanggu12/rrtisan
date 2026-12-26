@@ -79,8 +79,8 @@ jobs:
           mkdir try && cd try
           if [ "$RUNNER_OS" = Windows ]; then 7z x -bso0 ../dist/*.zip; else tar -xzf ../dist/*.tar.gz; fi
           cd rrtisan-*
-          ./rrtisan run city -p taut-rrt-star --samples 4000 --all-samples | tee run.txt
-          grep -q "^run *$(awk '$1 == "city" && $2 == "taut-rrt-star" { print $3 }' ../../crates/engine/tests/hashes.txt)$" <(tr -d '\r' < run.txt)
+          ./rrtisan run city -p apex-rrt-star --samples 4000 --all-samples | tee run.txt
+          grep -q "^run *$(awk '$1 == "city" && $2 == "apex-rrt-star" { print $3 }' ../../crates/engine/tests/hashes.txt)$" <(tr -d '\r' < run.txt)
       # Before anybody can use them, the install scripts put this archive onto this system.
       - run: sh scripts/tryinstall.sh
         timeout-minutes: 8

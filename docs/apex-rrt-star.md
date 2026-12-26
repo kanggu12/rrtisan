@@ -1,11 +1,11 @@
-# Taut-RRT\*
+# ApexRRT\*
 
 RRT\* and its relatives shorten a path by connecting samples in a better way. A corner of such a path lies where a
-sample happened to fall, so the path comes closer to the best one with every sample and never reaches it. Taut-RRT\*
+sample happened to fall, so the path comes closer to the best one with every sample and never reaches it. ApexRRT\*
 puts the corners where they belong. A best path is straight until it touches an obstacle, and it bends there and nowhere
 else, like a string that is pulled tight.
 
-<img alt="Four pictures of one search among 46 obstacles. First two trees join, and the path between them has many corners. Then the corners at its left are gone. Then it is straight between the places where it touches an obstacle. In the last one a shorter path goes another way, with the graph around it and the ellipse in which a better one could still be." src="assets/taut-dark.webp" width="100%">
+<img alt="Four pictures of one search among 46 obstacles. First two trees join, and the path between them has many corners. Then the corners at its left are gone. Then it is straight between the places where it touches an obstacle. In the last one a shorter path goes another way, with the graph around it and the ellipse in which a better one could still be." src="assets/apex-dark.webp" width="100%">
 
 - [The name](#the-name)
 - [The law at a contact](#the-law-at-a-contact)
@@ -20,7 +20,9 @@ else, like a string that is pulled tight.
 
 ## The name
 
-- **Taut** is what sets it apart: the path that it returns is pulled tight.
+- An **apex** is the point of a bend at which the ideal line of a racing driver touches the inside. Every corner of the
+  path is one: it touches the edge of an obstacle, at the place and the time that cost least. The apex is also the top,
+  and that is where the planner is going: to the best path, with [a proof](#the-proof) that there is none better.
 - **RRT** is where its paths come from: random trees that grow from both ends.
 - The **star** stands for the same promise as in RRT\*: with ever more samples the cost goes to that of the best path.
   It does not say that the trees rewire as those of RRT\* do: they are those of RRT-Connect, which could not give the
@@ -152,7 +154,7 @@ On [the example maps](measuring.md#results), with 200 ms on one thread:
 
 Against [the planners of OMPL](measuring.md#against-other-programs), on the 23 maps on which nothing moves, its median
 is the shortest on every map after 30 ms, 100 ms and a second. After 100 ms the next best one, AORRTC, lies 1.8 % over
-the best length, and 92 % of the runs of Taut-RRT\* end at it.
+the best length, and 92 % of the runs of ApexRRT\* end at it.
 
 ## What it does not do
 

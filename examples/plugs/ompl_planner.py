@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs a planner of OMPL (pip install ompl) on flat maps without motion, so that it can be compared here.
 
-    rrtisan bench clutter -p bit-star,taut-rrt-star \
+    rrtisan bench clutter -p bit-star,apex-rrt-star \
         --plug "OMPL BIT*=python3 examples/plugs/ompl_planner.py BITstar" --time-ms 1000 --all-samples -r 5
 
 It is an example of how any planner is plugged in: a request comes as JSON on the standard input, and a path goes out

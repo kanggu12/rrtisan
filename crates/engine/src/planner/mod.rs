@@ -1,11 +1,11 @@
 //! What all planners share: settings, samples, trees, the record of a run, and the list of planners.
 
+pub mod apex_rrt;
 pub mod batch;
 pub mod cycle;
 pub mod graph;
 pub mod post;
 pub mod rrt;
-pub mod taut_rrt;
 
 use crate::check::{Verdict, judge};
 use crate::kd::{Kd, P4};
@@ -68,21 +68,21 @@ pub struct Settings {
     /// Length that counts as much as one second when planners look for the events nearby.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pace: Option<f64>,
-    /// Search for a proof that no better path exists, after Taut-RRT* is done.
+    /// Search for a proof that no better path exists, after ApexRRT* is done.
     pub prove: bool,
-    /// Restarts per round of Taut-RRT*.
+    /// Restarts per round of ApexRRT*.
     pub batch: usize,
     /// Samples per batch of BIT*.
     pub per_batch: usize,
     /// Threads for one run; 0 takes all. The result does not depend on it, the time does.
     pub threads: usize,
-    /// How Taut-RRT* picks the candidate to rewire: `network`, `cost` or `random`.
+    /// How ApexRRT* picks the candidate to rewire: `network`, `cost` or `random`.
     pub ranking: String,
     /// How often `network` is overruled by a random choice.
     pub mix: f64,
-    /// Share of the restarts of Taut-RRT* that sample beside the edges at which a better path can bend.
+    /// Share of the restarts of ApexRRT* that sample beside the edges at which a better path can bend.
     pub edges: f64,
-    /// Share of the work of Taut-RRT* that goes into a graph beside the restarts.
+    /// Share of the work of ApexRRT* that goes into a graph beside the restarts.
     pub graph: f64,
 }
 
@@ -303,12 +303,12 @@ pub const PLANNERS: &[Info] = &[
     info!("theta-star", "Theta*", "Nash et al. 2007", "A* whose nodes hang from any ancestor in sight.", 1 1 1 0, &["cell"]),
     info!("st-rrt-star", "ST-RRT*", "Grothe et al. 2022", "Two trees in space-time that look for the earliest arrival.", 1 1 0 1, &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "unlimited", "pace"]),
     info!("sipp", "SIPP", "Phillips and Likhachev 2011", "A* over the periods in which the cells of a grid stay free.", 1 1 0 1, &["cell", "speed"]),
-    info!("taut-rrt-star", "Taut-RRT*", "Kang 2026", "Pulls the paths of RRT-Connect and of a growing graph tight until they bend exactly where they touch.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "ranking", "mix", "edges", "graph", "pace", "prove"]),
+    info!("apex-rrt-star", "ApexRRT*", "Kang 2026", "Pulls the paths of RRT-Connect and of a growing graph tight until they bend exactly where they touch.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "ranking", "mix", "edges", "graph", "pace", "prove"]),
 ];
 
-/// The planner with this name. Until 0.4.0 Taut-RRT* was `contact`, and what was saved then still counts.
+/// The planner with this name. Until 0.4.0 ApexRRT* was `contact`, and what was saved then still counts.
 pub fn info(id: &str) -> Option<&'static Info> {
-    let id = if id == "contact" { "taut-rrt-star" } else { id };
+    let id = if id == "contact" { "apex-rrt-star" } else { id };
     PLANNERS.iter().find(|p| p.id == id)
 }
 
@@ -815,7 +815,7 @@ pub(crate) fn start(c: &mut Ctx, id: &str) {
         }
         "st-rrt-star" => rrt::earliest(c),
         "bit-star" => batch::plan(c),
-        "taut-rrt-star" => taut_rrt::plan(c),
+        "apex-rrt-star" => apex_rrt::plan(c),
         "rrt" | "rrt-connect" | "tri-rrt" | "tri-rrt-connect" | "rrt-star" | "rrt-star-connect" => rrt::plan(c, id),
         "quick-rrt-star" | "quick-rrt-star-connect" | "informed-rrt-star" => rrt::plan(c, id),
         // A planner that was put into the list and not here must not run as another one.

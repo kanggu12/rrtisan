@@ -92,7 +92,7 @@ await p.waitForTimeout(400);
 is("the race is still there", (await lanes()).length === n);
 // With two samples nobody arrives, and there is nothing to draw.
 await p.getByLabel("Samples", { exact: true }).fill("2");
-for (const one of ["Visibility Graph", "A*", "Theta*", "Taut-RRT*"]) await p.getByRole("checkbox", { name: one, exact: true }).click();
+for (const one of ["Visibility Graph", "A*", "Theta*", "ApexRRT*"]) await p.getByRole("checkbox", { name: one, exact: true }).click();
 await p.getByRole("button", { name: "Race", exact: true }).click();
 await p.getByRole("region", { name: "Cost over the race" }).getByText("No path", { exact: true }).waitFor();
 is("a race without a path has no chart", (await p.locator("[data-chart]").count()) === 0);

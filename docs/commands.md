@@ -5,7 +5,7 @@
 
 ```bash
 rrtisan run city                                    # one path
-rrtisan bench city -p rrt-star,taut-rrt-star -r 20  # two planners, twenty seeds each
+rrtisan bench city -p rrt-star,apex-rrt-star -r 20  # two planners, twenty seeds each
 rrtisan map random forest my.rrtmap --seed 7        # a map of your own
 ```
 
@@ -43,8 +43,8 @@ rrtisan serve --port 9000 --no-open
 Plans one path and prints the result.
 
 ```console
-$ rrtisan run city -p taut-rrt-star --all-samples --fly --wind 6
-planner     Taut-RRT*
+$ rrtisan run city -p apex-rrt-star --all-samples --fly --wind 6
+planner     ApexRRT*
 length      253.3268
 action      2673.9369
 bound       2482.3333
@@ -79,7 +79,7 @@ The wind comes from behind here, since `--wind-to` is 0, the direction of the x 
 through](guide.md#step-by-step):
 
 ```console
-$ rrtisan run rocks -p taut-rrt-star --steps > steps.csv
+$ rrtisan run rocks -p apex-rrt-star --steps > steps.csv
 $ head -5 steps.csv
 step,x,y,samples,tested,blocked,grown,rewired,gone,again,candidate,tight,best
 0,,,0,0,0,0,0,0,0,,,
@@ -117,18 +117,18 @@ pages](planners.md#where-the-pages-differ) are others.
 Runs every planner with many seeds and prints medians and quarters.
 
 ```console
-$ rrtisan bench clutter -p rrt-star,taut-rrt-star -r 10 --time-ms 100 --all-samples --samples 1000000
+$ rrtisan bench clutter -p rrt-star,apex-rrt-star -r 10 --time-ms 100 --all-samples --samples 1000000
 clutter, 10 seeds, 16 at a time
                             solved        cost     quarter    three q.   first ms    time ms    checks
 RRT*                         10/10     897.437     897.211     897.553      0.963    100.092    108517
-Taut-RRT*                    10/10     894.921     894.921     894.921      0.049    100.221    226412
+ApexRRT*                     10/10     894.921     894.921     894.921      0.049    100.221    226412
 ```
 
 Half of the runs cost less than `cost`, a quarter of them less than `quarter` and three quarters less than `three q.`
 
 ```bash
 rrtisan bench clutter city -r 50 --time-ms 200 --all-samples --samples 20000000
-rrtisan bench city -p rrt-star,taut-rrt-star --csv > city.csv
+rrtisan bench city -p rrt-star,apex-rrt-star --csv > city.csv
 rrtisan bench clutter --spread -r 100
 rrtisan bench clutter --ompl-log logs
 ```
@@ -183,9 +183,9 @@ maps and planners if there are several. The best cost of each map is bold. With 
 medians, and on one map the least and the greatest in place of the quartiles. The LaTeX needs the package `booktabs`.
 
 ```console
-$ rrtisan bench clutter forest city -p rrt-connect,rrt-star,taut-rrt-star -r 20 -j 8 \
+$ rrtisan bench clutter forest city -p rrt-connect,rrt-star,apex-rrt-star -r 20 -j 8 \
     --time-ms 100 --all-samples --samples 20000000 --table markdown
-| Map | RRT-Connect | RRT\* | Taut-RRT\* |
+| Map | RRT-Connect | RRT\* | ApexRRT\* |
 | :--- | ---: | ---: | ---: |
 | clutter | 1,021.98 | 897.43 | **894.92** |
 | forest | 179.59 | 153.38 | **148.51** |
@@ -250,8 +250,8 @@ Flies a map whose obstacles change their course, and plans again at every cycle.
 ```console
 $ rrtisan fly lanes -r 10 --samples 3000
 planner                        cost % over best   ms/cycle   longest ms    rewired   arrived
-Taut-RRT*                   2316.61        0.29       1.86         3.32       74 %     10/10
-Taut-RRT*:again             2338.45        0.87       0.56         2.48          -     10/10
+ApexRRT*                    2316.61        0.29       1.86         3.32       74 %     10/10
+ApexRRT*:again              2338.45        0.87       0.56         2.48          -     10/10
 RRT-Connect                 4217.96       84.16       0.02         0.19          -     10/10
 ```
 
@@ -271,7 +271,7 @@ every cycle with its path.
 Flies the paths of planners in stronger and stronger wind.
 
 ```bash
-rrtisan wind city -p taut-rrt-star,informed-rrt-star --speeds 0,4,8,12 --margins 0.8,1.6
+rrtisan wind city -p apex-rrt-star,informed-rrt-star --speeds 0,4,8,12 --margins 0.8,1.6
 ```
 
 Every seed has a path, a direction of the wind and gusts of its own, the same ones for every planner. All samples are
@@ -283,7 +283,7 @@ well, with `false` for `arrived`.
 
 ## study
 
-Eight experiments that take Taut-RRT\* apart, on any map. [Studies](studies.md) explains each of them with an example.
+Eight experiments that take ApexRRT\* apart, on any map. [Studies](studies.md) explains each of them with an example.
 
 ```bash
 rrtisan study contacts city                            # the law at every contact of the best path
@@ -336,7 +336,7 @@ Where obstacles move, every point needs its time as the last of four numbers.
 the commands can follow each other:
 
 ```bash
-rrtisan map random forest - --seed 3 | rrtisan run - -p taut-rrt-star --all-samples
+rrtisan map random forest - --seed 3 | rrtisan run - -p apex-rrt-star --all-samples
 ```
 
 ## planners
@@ -366,7 +366,7 @@ With `--json` the answer is one object, and those of `run`, `path`, `bench`, `fl
 | :--- | :--- |
 | `run`, `path` | `run`, and with `--fly` the `flight` |
 | `bench` | `jobs`, how many ran at a time; `rows`, `duels` and `over`, see below |
-| `fly` | `flights`: the `name` that was asked for, such as `taut-rrt-star:again`, and `flown` with its `steps` |
+| `fly` | `flights`: the `name` that was asked for, such as `apex-rrt-star:again`, and `flown` with its `steps` |
 | `wind` | `flights`: `planner`, `margin`, `seed`, `wind` and `flight` |
 | `study` | `study`: the [answer of the experiment](api.md#studies) |
 | `map check` | `ok`, `dim`, `obstacles`, `moving`, `edges`, `blocked`, `too_far`, `open`, as [`inspect`](api.md#what-an-answer-has) has them, and `without_effect` |

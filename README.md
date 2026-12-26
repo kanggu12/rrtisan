@@ -118,7 +118,7 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
 
 - **Sixteen planners.** RRT, RRT-Connect, RRT\*, Quick-RRT\*, Informed RRT\*, BIT\*, ST-RRT\*, SIPP, A\*, Theta\*, the
   visibility graph and more, [each with its source](docs/planners.md).
-- **One of them is new.** [Taut-RRT\*](#the-new-planner) pulls a path tight until it bends only where it touches an
+- **One of them is new.** [ApexRRT\*](#the-new-planner) pulls a path tight until it bends only where it touches an
   obstacle, and can prove that no path is better.
 - **Yours too.** Any program that reads and writes JSON [takes part in a comparison](docs/api.md#a-planner-of-your-own)
   and is checked like the others.
@@ -127,7 +127,7 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
 - **Checked twice.** Separate code measures every path against the shapes as they were drawn.
 - **Runs that repeat.** The same seed gives the same path on every system, to the last bit, unless a time limit ends
   the search.
-- **From the shell as well.** `rrtisan run city -p taut-rrt-star` plans once, `rrtisan bench city` compares all planners
+- **From the shell as well.** `rrtisan run city -p apex-rrt-star` plans once, `rrtisan bench city` compares all planners
   over 50 seeds, and `rrtisan wind city` flies their paths: [every command](docs/commands.md).
 - **Results for a paper.** Every chart is copied or saved as PNG or SVG, and [a
   figure](docs/guide.md#figures-for-a-paper) puts several together with pictures of the map, as wide as a column and in
@@ -138,15 +138,15 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
 ## The new planner
 
 <p align="center">
-  <img alt="Four pictures of one search among 46 obstacles. First two trees join, and the path between them has many corners. Then the corners at its left are gone. Then it is straight between the places where it touches an obstacle. In the last one a shorter path goes another way, with the graph around it and the ellipse in which a better one could still be." src="docs/assets/taut-dark.webp" width="100%">
+  <img alt="Four pictures of one search among 46 obstacles. First two trees join, and the path between them has many corners. Then the corners at its left are gone. Then it is straight between the places where it touches an obstacle. In the last one a shorter path goes another way, with the graph around it and the ellipse in which a better one could still be." src="docs/assets/apex-dark.webp" width="100%">
 </p>
 
 RRT\* and its relatives shorten a path by connecting samples in a better way, so its corners lie where samples happened
-to fall. **Taut-RRT\*** puts them where they belong: on the edges of the obstacles, at the place and the time that cost
+to fall. **ApexRRT\*** puts them where they belong: on the edges of the obstacles, at the place and the time that cost
 least. Restarts find new ways around the obstacles, and a graph beside them forgets none. The star stands for the same
 promise as in RRT\*: with ever more samples the cost goes to that of the best path.
 
-[Its page](docs/taut-rrt-star.md) has the law behind it and the proof, and [Studies](docs/studies.md) take it apart, on
+[Its page](docs/apex-rrt-star.md) has the law behind it and the proof, and [Studies](docs/studies.md) take it apart, on
 any map that you draw.
 
 ## Results
@@ -161,9 +161,9 @@ action](docs/planners.md#what-they-look-for) on the others, where obstacles move
 | Quick-RRT\*-Connect | 896.7 | 2,801.6 | 536.3 | 2,500.0 |
 | Informed RRT\* | 895.6 | 2,780.4 | 490.5 | 2,467.1 |
 | BIT\* | 895.9 | 2,766.4 | 488.5 | 2,464.7 |
-| Taut-RRT\* | **894.9** | **2,670.0** | **471.2** | **2,405.3** |
+| ApexRRT\* | **894.9** | **2,670.0** | **471.2** | **2,405.3** |
 
-Taut-RRT\* ends at the lowest cost with every one of the seeds. [Measuring](docs/measuring.md#results) has all 28 maps,
+ApexRRT\* ends at the lowest cost with every one of the seeds. [Measuring](docs/measuring.md#results) has all 28 maps,
 the other planners, the commands behind the numbers, and what the numbers do not say.
 
 ## How it works
@@ -216,7 +216,7 @@ code is, and how to add a planner.
 
 - [The first hour](docs/guide.md): the pages one after the other, and all keys
 - [Planners](docs/planners.md): how each one works, where it comes from, and its settings
-- [Taut-RRT\*](docs/taut-rrt-star.md): the idea, the law at a contact, and the proof of the optimum
+- [ApexRRT\*](docs/apex-rrt-star.md): the idea, the law at a contact, and the proof of the optimum
 - [Studies](docs/studies.md): eight experiments with it, for every map
 - [Flight](docs/flight.md): the vehicle, the wind and replanning
 - [Measuring](docs/measuring.md): what is compared and how, with results

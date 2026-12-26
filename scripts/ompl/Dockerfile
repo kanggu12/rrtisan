@@ -1,6 +1,6 @@
 # Compares planners of rrtisan with those of OMPL, on the same test of a line. From the folder of the repository:
 #   tar c Cargo.toml Cargo.lock crates examples scripts/ompl | docker build -t rrtisan-ompl -f scripts/ompl/Dockerfile -
-#   docker run --rm rrtisan-ompl rocks taut-rrt-star,AORRTC,EITstar 100,1000 16
+#   docker run --rm rrtisan-ompl rocks apex-rrt-star,AORRTC,EITstar 100,1000 16
 FROM rust:1-slim-trixie AS build
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates cmake g++ git libboost-filesystem-dev libboost-program-options-dev libboost-serialization-dev \

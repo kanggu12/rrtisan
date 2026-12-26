@@ -17,7 +17,7 @@ fn town() -> Scene {
 }
 
 fn ask(s: &Scene, samples: usize, what: Value) -> Value {
-    let set = Settings { planner: "taut-rrt-star".into(), samples, stop_at_goal: false, ..Default::default() };
+    let set = Settings { planner: "apex-rrt-star".into(), samples, stop_at_goal: false, ..Default::default() };
     study(s, &set, &serde_json::from_value(what).unwrap(), &|| 0.0, &|_, _| true).unwrap()
 }
 

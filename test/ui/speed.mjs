@@ -78,7 +78,7 @@ const plan = async (planner, samples) => {
   return [id, t];
 };
 
-await time("city, Taut-RRT*");
+await time("city, ApexRRT*");
 await plan(/^RRT\*/, 5000);
 await time("city, RRT* with 5,000 samples");
 await plan(/^RRT\*/, 100000);

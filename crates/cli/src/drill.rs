@@ -13,9 +13,9 @@ use std::time::Instant;
 pub struct Fly {
     /// Map file, the name of an example such as city, or - for standard input
     map: PathBuf,
-    /// Planners, separated by commas. `taut-rrt-star` keeps its paths from cycle to cycle, the others start again;
-    /// `taut-rrt-star:again` and `taut-rrt-star:once` fly it without that
-    #[arg(short, long, default_value = "taut-rrt-star,taut-rrt-star:again,rrt-connect", value_delimiter = ',')]
+    /// Planners, separated by commas. `apex-rrt-star` keeps its paths from cycle to cycle, the others start again;
+    /// `apex-rrt-star:again` and `apex-rrt-star:once` fly it without that
+    #[arg(short, long, default_value = "apex-rrt-star,apex-rrt-star:again,rrt-connect", value_delimiter = ',')]
     planners: Vec<String>,
     /// Flights per planner, each with other changes
     #[arg(short, long, default_value_t = 1, value_parser = clap::value_parser!(u64).range(1..=100_000))]
@@ -54,7 +54,7 @@ pub fn fly(a: &Fly) -> Result<bool, String> {
     let mut jobs = Vec::new();
     seeds(a.changes, a.runs)?;
     let first = seeds(a.seed, a.runs)?;
-    // `taut-rrt-star:again` is a planner and a way of flying it.
+    // `apex-rrt-star:again` is a planner and a way of flying it.
     let named = |p: &String| match p.trim().split_once(':') {
         Some((id, how)) => planner(id).map(|id| format!("{id}:{how}")),
         None => planner(p),
@@ -62,7 +62,7 @@ pub fn fly(a: &Fly) -> Result<bool, String> {
     let planners: Vec<String> = a.planners.iter().map(named).collect::<Result<_, _>>()?;
     let parts = |name: &'_ str| match name.split_once(':') {
         Some((id, how)) => (id.to_string(), how.to_string()),
-        None => (name.to_string(), if name == "taut-rrt-star" { "cycle" } else { "again" }.to_string()),
+        None => (name.to_string(), if name == "apex-rrt-star" { "cycle" } else { "again" }.to_string()),
     };
     let kinds: Vec<_> = planners.iter().map(|p| Ok((a.tune.settings(&parts(p).0, 1)?, s.moving()))).collect::<Result<_, String>>()?;
     a.tune.used(&kinds)?;

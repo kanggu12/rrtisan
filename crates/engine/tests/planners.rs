@@ -56,7 +56,7 @@ fn contact_rewiring_finds_the_exact_shortest_way() {
     let s = walls();
     let best = go(&s, &Settings { planner: "visibility-graph".into(), ..Default::default() }).cost.unwrap();
     for seed in 1..=10 {
-        let r = go(&s, &Settings { planner: "taut-rrt-star".into(), seed, samples: 20_000, stop_at_goal: false, ..Default::default() });
+        let r = go(&s, &Settings { planner: "apex-rrt-star".into(), seed, samples: 20_000, stop_at_goal: false, ..Default::default() });
         assert!((r.cost.unwrap() - best).abs() < 1e-6 * best, "seed {seed}: {:?} {best}", r.cost);
     }
 }
@@ -84,7 +84,7 @@ fn every_planner_runs_among_moving_obstacles() {
 #[test]
 fn equal_seeds_give_equal_runs() {
     for s in [walls(), town()] {
-        for p in ["rrt-star", "quick-rrt-star-connect", "taut-rrt-star"] {
+        for p in ["rrt-star", "quick-rrt-star-connect", "apex-rrt-star"] {
             let set = Settings { planner: p.into(), samples: 1500, stop_at_goal: false, ..Default::default() };
             assert_eq!(go(&s, &set).hash, go(&s, &set).hash);
         }
@@ -107,7 +107,7 @@ fn a_flat_map_can_move_too() {
 #[test]
 fn the_proof_confirms_the_best_path() {
     let mut s = walls();
-    let set = Settings { planner: "taut-rrt-star".into(), prove: true, stop_at_goal: false, samples: 8000, ..Default::default() };
+    let set = Settings { planner: "apex-rrt-star".into(), prove: true, stop_at_goal: false, samples: 8000, ..Default::default() };
     let r = go(&s, &set);
     assert!(r.note.contains("exact") && (r.bound - r.cost.unwrap()).abs() < 3e-6 * r.bound, "{} {:?} {}", r.note, r.cost, r.bound);
     // And among two moving obstacles.
@@ -123,7 +123,7 @@ fn the_proof_confirms_the_best_path() {
 #[test]
 fn trees_that_meet_at_the_limit_of_the_speed_come_to_an_end() {
     let s = Scene::read(include_str!("../../../examples/lanes.rrtmap")).unwrap();
-    for planner in ["rrt-connect", "tri-rrt-connect", "rrt-star-connect", "quick-rrt-star-connect", "st-rrt-star", "taut-rrt-star"] {
+    for planner in ["rrt-connect", "tri-rrt-connect", "rrt-star-connect", "quick-rrt-star-connect", "st-rrt-star", "apex-rrt-star"] {
         for seed in [5, 19, 27] {
             let set = Settings { planner: planner.into(), seed, samples: 5000, stop_at_goal: false, time_ms: Some(2000.0), ..Default::default() };
             let r = go(&s, &set);
@@ -186,7 +186,7 @@ fn a_path_that_is_pulled_tight_gets_shorter() {
 fn the_graph_finds_the_way_that_restarts_miss() {
     let s = Scene::read(include_str!("../../../examples/spiral-3d.rrtmap")).unwrap();
     let cost = |graph: f64| {
-        let set = Settings { planner: "taut-rrt-star".into(), seed: 3, samples: 20_000, stop_at_goal: false, graph, ..Default::default() };
+        let set = Settings { planner: "apex-rrt-star".into(), seed: 3, samples: 20_000, stop_at_goal: false, graph, ..Default::default() };
         go(&s, &set).cost.unwrap()
     };
     let (with, without) = (cost(0.33), cost(0.0));

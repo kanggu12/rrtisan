@@ -260,7 +260,7 @@ export function Settings() {
           )}
         </div>
 
-        {s.planner !== "taut-rrt-star" && (
+        {s.planner !== "apex-rrt-star" && (
           <div className="part">
             <h3 className="mb-2">{t("Improve the path")}</h3>
             <Select<Post>

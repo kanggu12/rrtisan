@@ -28,10 +28,10 @@ function fits(like: unknown, x: unknown): boolean {
 
 // Kept over a reload, if the browser lets us. `numbers` names what may be missing and is a number if it is there. With
 // `whole` the value is a list of its own, whose names are not known before.
-// Until 0.4.0 Taut-RRT* was called "contact". What a browser has kept from then still means it: as the planner of the
+// Until 0.4.0 ApexRRT* was called "contact". What a browser has kept from then still means it: as the planner of the
 // settings, in lists of planners, and as the owner of a color.
 function renamed(x: unknown): unknown {
-  const name = (s: string) => s.replace(/^contact(?=$|:)/, "taut-rrt-star");
+  const name = (s: string) => s.replace(/^contact(?=$|:)/, "apex-rrt-star");
   if (Array.isArray(x)) return x.map((y) => (typeof y === "string" ? name(y) : renamed(y)));
   if (!x || typeof x !== "object") return x;
   return Object.fromEntries(Object.entries(x).map(([k, y]) => [name(k), k === "planner" && typeof y === "string" ? name(y) : renamed(y)]));

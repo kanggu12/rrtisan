@@ -64,7 +64,8 @@ Inside the engine, `planner::run` does this:
 
 1. `refuses` says why a planner cannot take the map, and `Settings::check` what is wrong with the settings.
 2. `Values::of` fills the gaps: a step, a radius and a cell that suit the map.
-3. `start` calls the planner. It draws samples and offers paths, and every better one is noted with its time and samples.
+3. `start` calls the planner. It draws samples and offers paths, and every better one is noted with its time and
+   samples.
 4. `post::improve` shortens the path if that was asked for, on a clock of its own.
 5. `judge` checks it, and the hash of the path and the counts is made.
 
@@ -84,7 +85,7 @@ In `crates/engine/src`, in the order in which a map goes through them:
 | `planner/mod.rs` | `PLANNERS`, `Settings`, `Values`, and `Ctx`, which all planners share: samples, tests, the best path |
 | `planner/rrt.rs` | The planners with one or two trees, and ST-RRT\* |
 | `planner/batch.rs`, `planner/graph.rs` | BIT\*; the visibility graph, A\*, Theta\* and SIPP |
-| `planner/taut_rrt.rs` | Taut-RRT\*, with the graph of `planner/batch.rs`, `taut.rs` (pulling tight), `exact.rs` (the proof) and `net.rs` (the ranking) |
+| `planner/apex_rrt.rs` | ApexRRT\*, with the graph of `planner/batch.rs`, `taut.rs` (pulling tight), `exact.rs` (the proof) and `net.rs` (the ranking) |
 | `planner/cycle.rs`, `planner/post.rs` | Planning again in flight; improving a finished path |
 | `kd.rs` | The nearest nodes |
 | `check.rs` | The check of a finished path |
@@ -95,9 +96,9 @@ In `crates/engine/src`, in the order in which a map goes through them:
 | `random.rs`, `image.rs`, `open.rs` | Maps by chance; outlines from a picture; how open a map is |
 | `api.rs` | The one entry for requests |
 
-In `crates/cli/src`, `main.rs` has the commands, `bench.rs`, `wind.rs` and `drill.rs` those with many runs, `path.rs` the
-one for a path from a file, `plug.rs` the planners from outside, `serve.rs` what the server answers, and `http.rs` how it
-speaks. `lessons.rs` writes what the ranking of Taut-RRT\* is trained on.
+In `crates/cli/src`, `main.rs` has the commands, `bench.rs`, `wind.rs` and `drill.rs` those with many runs, `path.rs`
+the one for a path from a file, `plug.rs` the planners from outside, `serve.rs` what the server answers, and `http.rs`
+how it speaks. `lessons.rs` writes what the ranking of ApexRRT\* is trained on.
 
 In `web/src`, `store.ts` holds what the pages share and starts every run, and `engine/client.ts` sends the requests.
 `pages` has the panes, and `parts` their controls and charts. `view` draws the map: `stage.ts` the scene, `marks.ts`
@@ -111,8 +112,8 @@ follows waypoints becomes one body for each piece of uniform motion.
 
 The parts are held in a tree of boxes over space and time.
 
-Two obstacles that touch have a gap without width between them. A line in it meets neither, and nothing fits through. The
-world closes such gaps with thin sheets, which belong to both bodies.
+Two obstacles that touch have a gap without width between them. A line in it meets neither, and nothing fits through.
+The world closes such gaps with thin sheets, which belong to both bodies.
 
 ## Collisions
 
@@ -151,7 +152,7 @@ A planner whose path fails here is wrong, and `rrtisan bench` says so and ends w
 | Where | How many |
 | :--- | :--- |
 | The server | One for each connection, 256 at most. |
-| One run | One. Taut-RRT\* takes all cores for a round of restarts if its first round took longer than 2 ms, and for the proof. A large map is prepared on up to 16. |
+| One run | One. ApexRRT\* takes all cores for a round of restarts if its first round took longer than 2 ms, and for the proof. A large map is prepared on up to 16. |
 | Many runs | One for each run, on half of the logical processors: two runs on one core would slow each other down. |
 
 None of this changes a result. Restarts have seeds of their own, and what they find is taken in the order of the seeds,
@@ -167,8 +168,8 @@ Equal maps and settings give the same path to the last bit, on every machine:
 - Threads never decide anything.
 - Rapier runs in double precision with its feature for determinism.
 
-Every run has a hash of its path and counts, FNV-1a over their bits. The tests compare those of every planner on ten of the
-examples with fixed ones, on Linux, macOS and Windows.
+Every run has a hash of its path and counts, FNV-1a over their bits. The tests compare those of every planner on ten of
+the examples with fixed ones, on Linux, macOS and Windows.
 
 A time limit ends a search after another number of samples on every machine, and the results then differ.
 
@@ -223,11 +224,11 @@ the model and its numbers.
 
 ## Speed
 
-- The first path in the city takes about a tenth of a millisecond with two trees, and under two with Taut-RRT\*.
+- The first path in the city takes about a tenth of a millisecond with two trees, and under two with ApexRRT\*.
 - 20,000 samples of RRT\* in the city take 0.13 s, those of BIT\* 0.19 s. A node looks only at parents that are cheaper
   than its nearest one, and only at neighbors that have something to gain from it.
-- A comparison of 1000 seeds and five planners takes 12 s in the browser with 32 threads. The page shows new results for at
-  most a fifth of the time, however many come in.
+- A comparison of 1000 seeds and five planners takes 12 s in the browser with 32 threads. The page shows new results for
+  at most a fifth of the time, however many come in.
 - A picture with the tree of 100,000 samples takes 3.6 ms at 3840 × 2160 on an RTX 4090.
 - A picture of a city with 1000 obstacles takes 218 calls to the graphics card. One object for each body and one for its
   edges would take 2000.
@@ -238,22 +239,23 @@ the model and its numbers.
 whether to go on, `c.sample()` draws one, and `c.offer(path, cost)` hands over a better path. `rrt.rs` shows all three.
 It also needs:
 
-1. A line in `PLANNERS` in `mod.rs`: its name, source and idea, the maps that it can take, and the settings that it uses.
-   The commands, the API and the tests go by this list.
+1. A line in `PLANNERS` in `mod.rs`: its name, source and idea, the maps that it can take, and the settings that it
+   uses. The commands, the API and the tests go by this list.
 2. An arm in `start`, below the list, that calls it.
-3. Its place in `kinds` in `web/src/store.ts`, from which the pages make their lists, and its idea in `web/src/ko.ts`. One
-   that needs obstacles that move also stands in `early` there.
+3. Its place in `kinds` in `web/src/store.ts`, from which the pages make their lists, and its idea in `web/src/ko.ts`.
+   One that needs obstacles that move also stands in `early` there.
 4. Its row in [planners.md](planners.md), the number of planners in the README, and `make hashes` for its fixed runs.
 
 If its search radius is wider than that of RRT\* or follows another bound, `Values::of` in `mod.rs` names it.
 
-**A setting** is a field of `Settings` with its default, a check of its range, and its name in `uses` of the planners that
-look at it. `--set` then takes it, and tables name it. It also needs:
+**A setting** is a field of `Settings` with its default, a check of its range, and its name in `uses` of the planners
+that look at it. `--set` then takes it, and tables name it. It also needs:
 
-1. A line in `Settings::idle` in `planner/mod.rs` if it counts for all planners, or only together with another setting, and
-   the same in `told` in `web/src/pages/shared.tsx`.
-2. On the pages its type in `engine/types.ts`, its field in `pages/Settings.tsx`, its name in `knobs` in `pages/shared.tsx`,
-   and its first value in `fresh` in `store.ts`. The usual values come from the engine, with the list of planners.
+1. A line in `Settings::idle` in `planner/mod.rs` if it counts for all planners, or only together with another setting,
+   and the same in `told` in `web/src/pages/shared.tsx`.
+2. On the pages its type in `engine/types.ts`, its field in `pages/Settings.tsx`, its name in `knobs` in
+   `pages/shared.tsx`, and its first value in `fresh` in `store.ts`. The usual values come from the engine, with the
+   list of planners.
 3. Its row in the table of planners.md.
 
 **An example** is a file in `examples`. The commands, the API and the pages find it there when the program is built. Its
@@ -276,7 +278,7 @@ and a command for people who work in the shell.
 | `test/server` | The server, asked in ways in which a browser never would |
 | `test/ui` | The pages in Chromium, Firefox and WebKit: what a person does on them, and nothing cut off in any size |
 
-Vite builds the pages into `web/dist`, and the program takes them in when it is compiled, together with the examples. One
-file is therefore all there is to install. A tag starts the workflow that builds it for five systems and as a container
-image, signs where each came from, and then installs the archives as people would.
+Vite builds the pages into `web/dist`, and the program takes them in when it is compiled, together with the examples.
+One file is therefore all there is to install. A tag starts the workflow that builds it for five systems and as a
+container image, signs where each came from, and then installs the archives as people would.
 [CONTRIBUTING](../.github/CONTRIBUTING.md) has the commands.

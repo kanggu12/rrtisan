@@ -202,7 +202,7 @@ const film = async () => {
   await frames(58, 0.0022);
   // The way of the other planner, which found it before.
   await p
-    .getByRole("button", { name: /^Taut-RRT\*/ })
+    .getByRole("button", { name: /^ApexRRT\*/ })
     .last()
     .click();
   await p.mouse.move(640, 1);
@@ -250,9 +250,9 @@ if (!only.length || only.includes("papers")) {
   console.log("papers ok");
 }
 
-// Taut-RRT* at work, for docs/taut-rrt-star.md: a path as a restart found it, the same one while its corners go and when it is
+// ApexRRT* at work, for docs/apex-rrt-star.md: a path as a restart found it, the same one while its corners go and when it is
 // tight, and the best path of all with the region in which a better one could still be.
-if (!only.length || only.includes("taut")) {
+if (!only.length || only.includes("apex")) {
   const p = await open(1360, 900, 2);
   await map(p, "Clutter");
   await p.getByRole("switch", { name: "Stop at the first path" }).setChecked(false);
@@ -266,7 +266,7 @@ if (!only.length || only.includes("taut")) {
   await p.keyboard.press("Escape");
   // The command tells the same search step by step: which steps are the ones to look at.
   const told = execFileSync(new URL("../../target/release/rrtisan", import.meta.url).pathname, [
-    ..."run clutter -p taut-rrt-star --all-samples --samples 20000 --seed 14 --steps".split(" "),
+    ..."run clutter -p apex-rrt-star --all-samples --samples 20000 --seed 14 --steps".split(" "),
   ]);
   const rows = String(told)
     .trim()
@@ -305,11 +305,11 @@ if (!only.length || only.includes("taut")) {
       const [x, y] = [window.stage.project([a[0], b[1], 0]), window.stage.project([b[0], a[1], 0])];
       return { x: x[0], y: x[1], width: y[0] - x[0], height: y[1] - x[1] };
     });
-    await p.screenshot({ path: `${out}/taut-${i}.png`, clip });
+    await p.screenshot({ path: `${out}/apex-${i}.png`, clip });
     await bare.evaluate((e) => e.remove());
   }
   await p.context().close();
-  console.log("taut ok");
+  console.log("apex ok");
 }
 
 // The drawings, for pages in both themes: scripts/figures has them, each with its height.

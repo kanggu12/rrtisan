@@ -1,6 +1,6 @@
 # Studies
 
-Eight experiments that take [Taut-RRT\*](taut-rrt-star.md) apart. They show how a path becomes tight, how good it is,
+Eight experiments that take [ApexRRT\*](apex-rrt-star.md) apart. They show how a path becomes tight, how good it is,
 and what other ways of choosing its corners lose. Each one works on any map that you open or draw.
 
 They are in three places, with the same numbers:
@@ -38,7 +38,7 @@ rrtisan study contacts low-altitude-traffic --margin 0 --samples 60000
 ## Contacts
 
 A tight path touches the obstacles at its corners and nowhere else. At each contact [two things stay the
-same](taut-rrt-star.md#the-law-at-a-contact): the speed as the obstacle sees it, and the velocity along the edge.
+same](apex-rrt-star.md#the-law-at-a-contact): the speed as the obstacle sees it, and the velocity along the edge.
 
 ```console
 $ rrtisan study contacts low-altitude-traffic --margin 0 --samples 60000
@@ -96,7 +96,7 @@ paths end, how many runs led to each, and what they cost. The planner pays that 
 
 ## Size of the proof
 
-[The proof](taut-rrt-star.md#the-proof) goes through all orders in which a path could touch the edges, and closes those
+[The proof](apex-rrt-star.md#the-proof) goes through all orders in which a path could touch the edges, and closes those
 that cannot be better. This experiment starts with one obstacle, adds those that the best path touches one by one, and
 counts the problems that had to be solved.
 
@@ -160,7 +160,7 @@ contacts_rewired  % recovered
 - `% recovered` is what rewiring only the contacts around the changed one brings, compared with rewiring all of them.
   Seven of the thirteen bring 96.7 % here.
 
-That is why [replanning](taut-rrt-star.md#replanning) rewires a part of the path and leaves the rest. If the change is
+That is why [replanning](apex-rrt-star.md#replanning) rewires a part of the path and leaves the rest. If the change is
 so large that the path has to take another order, the command says so.
 
 ## Random samples
@@ -209,7 +209,7 @@ hundred steps have three hundred coordinates, and the thirteen contacts have twe
 
 One round of the planner has eight paths and pulls the most promising one tight. This experiment pulls all of them tight
 and compares: which one had the lowest cost before, which one [the small
-network](taut-rrt-star.md#the-planner-around-it) would have taken, and which one ended as the best.
+network](apex-rrt-star.md#the-planner-around-it) would have taken, and which one ended as the best.
 
 ```console
 $ rrtisan study candidates low-altitude-traffic --margin 0 --samples 60000

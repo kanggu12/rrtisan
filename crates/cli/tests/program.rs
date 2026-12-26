@@ -26,8 +26,8 @@ fn refusal(args: &[&str]) -> String {
 
 #[test]
 fn a_run_says_the_same_as_text_and_as_json() {
-    let text = out(&["run", "clutter", "-p", "taut-rrt-star", "--seed", "3"]);
-    let v: Value = serde_json::from_str(&out(&["run", "clutter", "-p", "taut-rrt-star", "--seed", "3", "--json"])).unwrap();
+    let text = out(&["run", "clutter", "-p", "apex-rrt-star", "--seed", "3"]);
+    let v: Value = serde_json::from_str(&out(&["run", "clutter", "-p", "apex-rrt-star", "--seed", "3", "--json"])).unwrap();
     assert!(v["run"]["verdict"]["ok"].as_bool().unwrap() && text.contains("check       passed"), "{text}");
     assert!(text.contains(v["run"]["hash"].as_str().unwrap()), "{text}");
 }
@@ -35,29 +35,29 @@ fn a_run_says_the_same_as_text_and_as_json() {
 #[test]
 fn wrong_settings_are_refused_before_anything_runs() {
     for (args, word) in [
-        (&["run", "clutter", "--set", "planner=taut-rrt-star"][..], "--planner"),
+        (&["run", "clutter", "--set", "planner=apex-rrt-star"][..], "--planner"),
         (&["bench", "clutter", "-r", "2", "-p", "rrt", "--set", "seed=4"], "--seed"),
-        (&["bench", "clutter", "-r", "2", "-p", "taut-rrt-star,nobody"], "nobody"),
+        (&["bench", "clutter", "-r", "2", "-p", "apex-rrt-star,nobody"], "nobody"),
         (&["bench", "clutter", "-r", "0"], "0"),
         (&["bench", "clutter", "--seed", "18446744073709551615"], "seeds"),
         (&["bench", "clutter", "--plug", "rrt=true"], "built in"),
         (&["run", "city", "--margin", "nan"], "margin"),
         (&["run", "city", "--margin", "1e9"], "greater than the map"),
-        (&["run", "clutter", "-p", "taut-rrt-star", "--set", "batch=1000000000000"], "batch"),
+        (&["run", "clutter", "-p", "apex-rrt-star", "--set", "batch=1000000000000"], "batch"),
         (&["fly", "city", "-p", "bit-star", "--set", "per_batch=0"], "per_batch"),
         (&["run", "nowhere"], "nowhere"),
         (&["run", "/"], "is a folder"),
         (&["run", "-"], "nothing in it"),
         (&["run", "city", "-p", "nobody"], "choose one of rrt,"),
-        (&["run", "city", "-p", "taut-rrt-star:again"], "rrtisan fly"),
-        (&["fly", "city", "-p", "taut-rrt-star:never"], "cycle, again, once"),
+        (&["run", "city", "-p", "apex-rrt-star:again"], "rrtisan fly"),
+        (&["fly", "city", "-p", "apex-rrt-star:never"], "cycle, again, once"),
         (&["run", "city", "--set", "samples=1e3"], "a whole number"),
         (&["run", "city", "--set", "sample=9"], "no setting \"sample\""),
         (&["run", "city", "--step", "-4", "-p", "rrt"], "step"),
         // What would change nothing.
         (&["run", "clutter", "-p", "a-star", "--samples", "9"], "--samples means nothing to A*"),
         (&["run", "clutter", "-p", "rrt", "--set", "pace=3"], "moving obstacles"),
-        (&["run", "clutter", "-p", "taut-rrt-star", "--set", "mix=0.3"], "ranking=network"),
+        (&["run", "clutter", "-p", "apex-rrt-star", "--set", "mix=0.3"], "ranking=network"),
         (&["run", "clutter", "--set", "post_mode=repeat"], "without post"),
         // Also where nobody was named, and for one planner alone.
         (&["bench", "clutter", "--set", "pace=5"], "moving obstacles"),
@@ -84,8 +84,8 @@ fn wrong_settings_are_refused_before_anything_runs() {
 
 #[test]
 fn a_table_has_a_row_for_every_planner() {
-    let t = out(&["bench", "clutter", "-r", "3", "-p", "taut-rrt-star, a-star"]);
-    assert!(t.contains("Taut-RRT*") && t.contains("3/3") && t.contains("1/1"), "{t}");
+    let t = out(&["bench", "clutter", "-r", "3", "-p", "apex-rrt-star, a-star"]);
+    assert!(t.contains("ApexRRT*") && t.contains("3/3") && t.contains("1/1"), "{t}");
     let c = out(&["bench", "clutter", "-r", "2", "-p", "rrt", "--csv"]);
     assert!(c.lines().count() == 3 && c.lines().all(|l| l.split(',').count() == 15), "{c}");
     let s = out(&["bench", "clutter", "-r", "3", "-p", "rrt-star", "--set", "unlimited=true", "--set", "mutual=true", "--spread"]);
@@ -97,8 +97,8 @@ fn a_table_has_a_row_for_every_planner() {
 fn planners_have_one_name_in_every_table() {
     let t = out(&["wind", "city", "-p", "rrt-star", "--speeds", "0", "-r", "1"]);
     assert!(t.contains("\nRRT* "), "{t}");
-    let t = out(&["fly", "city", "-p", "taut-rrt-star:again", "-r", "1"]);
-    assert!(t.contains("\nTaut-RRT*:again "), "{t}");
+    let t = out(&["fly", "city", "-p", "apex-rrt-star:again", "-r", "1"]);
+    assert!(t.contains("\nApexRRT*:again "), "{t}");
 }
 
 /// The columns of a row of `bench --csv`.
@@ -202,7 +202,7 @@ fn lines_are_free_or_not() {
 
 #[test]
 fn equal_planners_and_winds_are_counted_apart() {
-    let t = out(&["wind", "city", "-p", "taut-rrt-star,taut-rrt-star", "--speeds", "0,0", "-r", "2", "--time-ms", "50"]);
+    let t = out(&["wind", "city", "-p", "apex-rrt-star,apex-rrt-star", "--speeds", "0,0", "-r", "2", "--time-ms", "50"]);
     let rows: Vec<Vec<&str>> = t.lines().skip(2).map(|l| l.split_whitespace().collect()).collect();
     assert!(rows.len() == 2 && rows.iter().all(|r| r[3..].iter().all(|n| n.parse::<u32>().unwrap() <= 2)), "{t}");
 }
@@ -215,9 +215,9 @@ fn every_table_says_what_was_set() {
         assert!(t.lines().all(|l| l.split(',').count() == width), "{t}");
         t.lines().nth(line).unwrap().split(',').map(String::from).collect()
     };
-    let r = row(&["bench", "clutter", "-r", "1", "-p", "taut-rrt-star", "--post", "contact", "--step", "9", "--csv"], 1);
+    let r = row(&["bench", "clutter", "-r", "1", "-p", "apex-rrt-star", "--post", "contact", "--step", "9", "--csv"], 1);
     assert_eq!(r.last().unwrap(), "post=contact step=9");
-    let r = row(&["bench", "clutter", "-r", "1", "-p", "taut-rrt-star", "--csv"], 1);
+    let r = row(&["bench", "clutter", "-r", "1", "-p", "apex-rrt-star", "--csv"], 1);
     assert_eq!(r.last().unwrap(), "");
     let r = row(&["fly", "city", "-r", "2", "-p", "rrt-connect", "--step", "9", "--changes", "7", "--csv"], 2);
     assert_eq!((&r[..3], r.last().unwrap().as_str()), (&["rrt-connect".to_string(), "2".into(), "8".into()][..], "step=9"));

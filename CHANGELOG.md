@@ -6,7 +6,7 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
-The planner that is new here has a name with RRT in it, Taut-RRT\*, and a graph beside its restarts, with which it finds
+The planner that is new here has a name with RRT in it, ApexRRT\*, and a graph beside its restarts, with which it finds
 the lowest cost on every example. A new page takes it apart in eight experiments, every search can be gone through one
 step at a time, charts and maps become figures for a paper, and a review of the whole program has brought many repairs.
 
@@ -76,7 +76,7 @@ step at a time, charts and maps become figures for a paper, and a review of the 
 
 ### Changed
 
-- **Contact Rewiring is now [Taut-RRT\*](docs/taut-rrt-star.md)**, `taut-rrt-star`. The old name `contact` still works
+- **Contact Rewiring is now [ApexRRT\*](docs/apex-rrt-star.md)**, `apex-rrt-star`. The old name `contact` still works
   in commands and requests.
 - Beside its restarts grows a graph that forgets nothing, which takes a third of the work (`--set graph=0` leaves it
   out). After 100 ms its paths on 16 maps lie 0.1 % over the best one on average, where they were 1.6 % over it, and on

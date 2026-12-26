@@ -31,7 +31,7 @@ is("Enter in a field plans with its number", (await row("Samples")) === "2,500",
 // What a reader of the screen is told when it is done.
 const heard = p.getByRole("status").last();
 await heard.filter({ hasText: /./ }).waitFor({ state: "attached" });
-is("the end of a run is told, with its cost", /^Taut-RRT\*, length 8\d\d\.\d+$/.test(await heard.innerText()), await heard.innerText());
+is("the end of a run is told, with its cost", /^ApexRRT\*, length 8\d\d\.\d+$/.test(await heard.innerText()), await heard.innerText());
 
 // RRT* has a step length.
 await p.getByRole("button", { name: "Planner" }).click();
@@ -46,9 +46,9 @@ is("a decimal comma is a mistake that is shown", (await field("Step length").get
 await field("Step length").press("Escape");
 
 // A run that takes long says how far it is, and Stop keeps what it has found.
-// Of Taut-RRT*, whose tree is small enough to be drawn quickly without a graphics card.
+// Of ApexRRT*, whose tree is small enough to be drawn quickly without a graphics card.
 await p.getByRole("button", { name: "Planner" }).click();
-await p.getByRole("option", { name: "Taut-RRT*", exact: true }).first().click();
+await p.getByRole("option", { name: "ApexRRT*", exact: true }).first().click();
 await field("Samples").fill("5000000");
 await field("Samples").press("Enter");
 const stop = p.getByRole("button", { name: /^Stop \(\d+ %, best / });

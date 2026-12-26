@@ -7,7 +7,7 @@ clock. `rrtisan planners` prints this list with the settings of each.
 - [Trees](#trees)
 - [Trees in space-time](#trees-in-space-time)
 - [Graphs and grids](#graphs-and-grids)
-- [Taut-RRT\*](#taut-rrt)
+- [ApexRRT\*](#apexrrt)
 - [Settings](#settings)
 - [Improving a finished path](#improving-a-finished-path)
 - [References](#references)
@@ -20,8 +20,8 @@ On a map with moving obstacles a path has a time at every point, from 0 at the s
 goal, and its cost is the action, ½ ∫ |velocity|² dt. It is lowest for a straight way at constant speed, and grows with
 detours and with changes of speed. No part of the path may be faster than the top speed of the vehicle.
 
-The **bound** is the cost of the straight way without obstacles. No path of the map can cost less, and the pages show how
-far above it a path is.
+The **bound** is the cost of the straight way without obstacles. No path of the map can cost less, and the pages show
+how far above it a path is.
 
 ST-RRT\* and SIPP are made to arrive as early as possible, which is another aim. They are held to the same cost here, so
 their numbers say what an early arrival costs in action, and nothing about how early they arrive.
@@ -41,9 +41,9 @@ their numbers say what an early arrival costs in action, and nothing about how e
 | Informed RRT\* | 2D, 3D, moving | RRT\* that samples only where a better path can pass. | Gammell et al. 2014 |
 | BIT\* | 2D, 3D, moving | Draws samples in batches and checks their lines in the order of the cost they promise. | Gammell et al. 2015 |
 
-Most of these were published for spaces without time. Here a node is an event, a place with a time, and a line is allowed
-if it goes forward in time, keeps the top speed and stays clear of the obstacles where they are at that moment. The
-nearest node is found in a k-d tree over place and time, in which one second counts as a fifth of the way that the
+Most of these were published for spaces without time. Here a node is an event, a place with a time, and a line is
+allowed if it goes forward in time, keeps the top speed and stays clear of the obstacles where they are at that moment.
+The nearest node is found in a k-d tree over place and time, in which one second counts as a fifth of the way that the
 vehicle makes in it at top speed, or at three times the speed of the straight way if that is less. The setting `pace`
 changes that.
 
@@ -64,13 +64,13 @@ changes that.
 
 These have no random numbers: one run is enough.
 
-## Taut-RRT\*
+## ApexRRT\*
 
 | Planner | Works on | How | Source |
 | :--- | :--- | :--- | :--- |
-| Taut-RRT\* | 2D, 3D, moving | Pulls paths from RRT-Connect tight until they bend exactly where they touch. | Kang 2026, introduced here |
+| ApexRRT\* | 2D, 3D, moving | Pulls paths from RRT-Connect tight until they bend exactly where they touch. | Kang 2026, introduced here |
 
-It has [a page of its own](taut-rrt-star.md).
+It has [a page of its own](apex-rrt-star.md).
 
 ## Settings
 
@@ -93,12 +93,12 @@ planner uses which.
 | `goal_bias` | Share of samples that are the goal itself. | 0.05 |
 | `pace` | Length that counts as much as one second when a planner looks for the events nearby. On the pages it is called **1 s counts as**. | a fifth of the way at top speed, or at three times the speed of the straight way if that is less |
 | `skip_blocked` | Draws again if a sample falls into an obstacle. | no |
-| `informed` | Draws only samples that can shorten the best path. | no; always on in Informed RRT\*, BIT\* and Taut-RRT\* |
+| `informed` | Draws only samples that can shorten the best path. | no; always on in Informed RRT\*, BIT\* and ApexRRT\* |
 | `per_batch` | Samples per batch of BIT\*. | 100 |
 | `cell` | Size of a cell for A\*, Theta\* and SIPP. | an 80th of the longer side, in space a 40th |
 | `speed` | Speed of the vehicle on the grid of SIPP. | enough for a detour of a third of the way |
-| `batch` | Restarts per round of Taut-RRT\*. | 8 |
-| `graph` | Share of the work of Taut-RRT\* that goes into [a graph beside the restarts](taut-rrt-star.md#the-planner-around-it). | 0.33 |
+| `batch` | Restarts per round of ApexRRT\*. | 8 |
+| `graph` | Share of the work of ApexRRT\* that goes into [a graph beside the restarts](apex-rrt-star.md#the-planner-around-it). | 0.33 |
 | `ranking` | How it picks the one to pull tight: `cost`, `network` or `random`. | `cost` |
 | `mix` | How often `network` gives way to a random choice. | 0.1 |
 | `edges` | Share of the restarts that sample beside the edges at which a better path can bend. | 0.5 |
@@ -113,9 +113,9 @@ the map in which a better path can pass.
 
 - Solovey et al. (2020) found a gap in the proof of 2011 and show that the exponent should be 1/(d + 1); rrtisan keeps
   the published 1/d.
-- Both bounds were proven for the length of a path in a space without time. For the action among moving obstacles nothing
-  is proven, and there RRT\*, RRT\*-Connect, Informed RRT\* and BIT\* find much better paths with twice the radius, so
-  that is what they have. Quick-RRT\* looks at ancestors as well and gains nothing from it.
+- Both bounds were proven for the length of a path in a space without time. For the action among moving obstacles
+  nothing is proven, and there RRT\*, RRT\*-Connect, Informed RRT\* and BIT\* find much better paths with twice the
+  radius, so that is what they have. Quick-RRT\* looks at ancestors as well and gains nothing from it.
   [Measuring](measuring.md#the-search-radius) has the numbers.
 
 ### Where the pages differ
@@ -140,11 +140,11 @@ their defaults are others:
 | `shortcut` | Leaves out corners from which one can see past the next one (Kang and Jung 2021). |
 | `midpoint` | Also cuts the corners that remain, at the middle of their sides, a quarter, and so on (Kang, Choi and Jung 2021). |
 | `bisect` | Goes on in both directions until the cut is as wide as `epsilon` allows (Kang, Kang and Jung 2021). |
-| `contact` | Pulls the path tight, as Taut-RRT\* does. |
+| `contact` | Pulls the path tight, as ApexRRT\* does. |
 
-`post_mode` is `repeat` until nothing gets shorter, which is the usual one, `once`, or `fine` to repeat also after every new
-corner. A path that was pulled tight once can still have a corner that a longer straight line goes past, so `repeat` is
-worth it for `contact` too. The path of a planner from outside is improved like any other, and so is [one from a
+`post_mode` is `repeat` until nothing gets shorter, which is the usual one, `once`, or `fine` to repeat also after every
+new corner. A path that was pulled tight once can still have a corner that a longer straight line goes past, so `repeat`
+is worth it for `contact` too. The path of a planner from outside is improved like any other, and so is [one from a
 file](commands.md#path).
 
 ## References
@@ -157,8 +157,9 @@ file](commands.md#path).
   [doi:10.1109/ICRA.2015.7139620](https://doi.org/10.1109/ICRA.2015.7139620)
 - Grothe, Hartmann, Orthey and Toussaint 2022. ST-RRT\*: asymptotically-optimal bidirectional motion planning through
   space-time. ICRA. [doi:10.1109/ICRA46639.2022.9811814](https://doi.org/10.1109/ICRA46639.2022.9811814)
-- Hart, Nilsson and Raphael 1968. A formal basis for the heuristic determination of minimum cost paths. IEEE Transactions
-  on Systems Science and Cybernetics 4(2). [doi:10.1109/TSSC.1968.300136](https://doi.org/10.1109/TSSC.1968.300136)
+- Hart, Nilsson and Raphael 1968. A formal basis for the heuristic determination of minimum cost paths. IEEE
+  Transactions on Systems Science and Cybernetics 4(2).
+  [doi:10.1109/TSSC.1968.300136](https://doi.org/10.1109/TSSC.1968.300136)
 - Jeong, Lee and Kim 2019. Quick-RRT\*: triangular inequality-based implementation of RRT\* with improved initial
   solution and convergence rate. Expert Systems with Applications 123.
   [doi:10.1016/j.eswa.2019.01.032](https://doi.org/10.1016/j.eswa.2019.01.032)
@@ -168,19 +169,20 @@ file](commands.md#path).
   interpolation. Applied Sciences 11(18), 8483. [doi:10.3390/app11188483](https://doi.org/10.3390/app11188483)
 - Kang, Kang and Jung 2021. A bidirectional interpolation method for post-processing in sampling-based robot path
   planning. Sensors 21(21), 7425. [doi:10.3390/s21217425](https://doi.org/10.3390/s21217425)
-- Kang and Jung 2021. Post triangular rewiring method for shorter RRT robot path planning. International Journal of Fuzzy
-  Logic and Intelligent Systems 21(3). [doi:10.5391/IJFIS.2021.21.3.213](https://doi.org/10.5391/IJFIS.2021.21.3.213)
-- Kang 2026. Taut-RRT\* and Interval Rewiring, introduced with rrtisan. [Their page](taut-rrt-star.md) has the
+- Kang and Jung 2021. Post triangular rewiring method for shorter RRT robot path planning. International Journal of
+  Fuzzy Logic and Intelligent Systems 21(3).
+  [doi:10.5391/IJFIS.2021.21.3.213](https://doi.org/10.5391/IJFIS.2021.21.3.213)
+- Kang 2026. ApexRRT\* and Interval Rewiring, introduced with rrtisan. [Their page](apex-rrt-star.md) has the
   method, the law at a contact and the proof.
-- Karaman and Frazzoli 2011. Sampling-based algorithms for optimal motion planning. The International Journal of Robotics
-  Research 30(7). [doi:10.1177/0278364911406761](https://doi.org/10.1177/0278364911406761)
+- Karaman and Frazzoli 2011. Sampling-based algorithms for optimal motion planning. The International Journal of
+  Robotics Research 30(7). [doi:10.1177/0278364911406761](https://doi.org/10.1177/0278364911406761)
 - Klemm et al. 2015. RRT\*-Connect: faster, asymptotically optimal motion planning. ROBIO.
   [doi:10.1109/ROBIO.2015.7419012](https://doi.org/10.1109/ROBIO.2015.7419012)
 - Kuffner and LaValle 2000. RRT-Connect: an efficient approach to single-query path planning. ICRA.
   [doi:10.1109/ROBOT.2000.844730](https://doi.org/10.1109/ROBOT.2000.844730)
 - LaValle 1998. Rapidly-exploring random trees: a new tool for path planning. TR 98-11, Iowa State University.
-- Lozano-Pérez and Wesley 1979. An algorithm for planning collision-free paths among polyhedral obstacles. Communications
-  of the ACM 22(10). [doi:10.1145/359156.359164](https://doi.org/10.1145/359156.359164)
+- Lozano-Pérez and Wesley 1979. An algorithm for planning collision-free paths among polyhedral obstacles.
+  Communications of the ACM 22(10). [doi:10.1145/359156.359164](https://doi.org/10.1145/359156.359164)
 - Nash, Daniel, Koenig and Felner 2007. Theta\*: any-angle path planning on grids. AAAI.
 - Phillips and Likhachev 2011. SIPP: safe interval path planning for dynamic environments. ICRA.
   [doi:10.1109/ICRA.2011.5980306](https://doi.org/10.1109/ICRA.2011.5980306)

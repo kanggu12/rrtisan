@@ -33,7 +33,7 @@ def ask(**request):
 # An example is ask(op="examples", id="clutter")["map"], and a file is read with
 # ask(op="read", text=open("my.rrtmap").read())["map"].
 city = ask(op="random", kind="city", seed=2, count=40, moving=0.25)["map"]
-run = ask(op="run", map=city, settings={"planner": "taut-rrt-star", "samples": 5000, "stop_at_goal": False})["run"]
+run = ask(op="run", map=city, settings={"planner": "apex-rrt-star", "samples": 5000, "stop_at_goal": False})["run"]
 print(run["cost"], run["verdict"]["ok"], len(run["path"]))
 flight = ask(op="fly", map=city, path=run["path"], wind={"speed": 6}, brief=True)["flight"]
 print(flight["arrived"], flight["clearance"])
@@ -92,7 +92,7 @@ planner does not use has no effect.
 
 `wind.speed` is in units of the map per second, and `wind.to` the direction in which it blows, in degrees
 counterclockwise from the x axis. `drill.how` is `again` for a new plan at every cycle, `once` for the first path to the
-end, or `cycle` for Taut-RRT\* that keeps its paths; left out it is `cycle` for that planner and `again` for the
+end, or `cycle` for ApexRRT\* that keeps its paths; left out it is `cycle` for that planner and `again` for the
 others. `drill.change` is six hundredths of the top speed. The planner is the one in `settings`.
 
 `planners` of `ompl_log` is a list of pairs, the name of a planner and its runs. A run has `ok`, `cost`, `length`,
@@ -190,7 +190,7 @@ curl -s -X POST 'http://localhost:8797/api/stop?long'
 Any program can take part in a comparison:
 
 ```bash
-rrtisan bench clutter -p bit-star,taut-rrt-star --plug "Mine=python3 my_planner.py" --time-ms 1000 --all-samples -r 10
+rrtisan bench clutter -p bit-star,apex-rrt-star --plug "Mine=python3 my_planner.py" --time-ms 1000 --all-samples -r 10
 ```
 
 It is started once per run. One line of JSON comes on its standard input:

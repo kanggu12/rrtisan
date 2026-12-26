@@ -1,4 +1,4 @@
-//! The experiments behind Taut-RRT*, printed as tables, CSV or JSON.
+//! The experiments behind ApexRRT*, printed as tables, CSV or JSON.
 
 use crate::{Tune, bytes, planner, read_map, say, told, with_margin};
 use clap::{Args, Subcommand};
@@ -107,7 +107,7 @@ struct Common {
     /// Map file, the name of an example such as city, or - for standard input
     map: PathBuf,
     /// The planner whose best path is looked at; for `rules` the one that makes the first paths
-    #[arg(short, long, default_value = "taut-rrt-star")]
+    #[arg(short, long, default_value = "apex-rrt-star")]
     planner: String,
     /// File with a path to look at in place of that one, in any form that `rrtisan path` reads. Not for `rules`, `search` and
     /// `candidates`, which make their own

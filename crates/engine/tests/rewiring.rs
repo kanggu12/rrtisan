@@ -127,7 +127,7 @@ fn a_flight_with_changes() {
     use rrtisan_engine::planner::cycle::{Drill, drill};
     let s = random("clutter", 123, 46, 0.4).unwrap();
     for how in ["cycle", "again", "once"] {
-        let set = Settings { planner: "taut-rrt-star".into(), samples: 600, ..Default::default() };
+        let set = Settings { planner: "apex-rrt-star".into(), samples: 600, ..Default::default() };
         let d = Drill { how: how.into(), ..Default::default() };
         let a = drill(&s, &set, &d, &|| 0.0, &|_, _| true).unwrap();
         assert_eq!(a.hash, drill(&s, &Settings { threads: 3, ..set.clone() }, &d, &|| 0.0, &|_, _| true).unwrap().hash);

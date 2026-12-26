@@ -73,7 +73,7 @@ rrtisan bench clutter maze forest city low-altitude-traffic air-corridor lanes d
 | A\* | 962.8 / 0.316 | 1,258.9 / 0.199 | 153.9 / 0.764 |
 | Theta\* | 904.4 / 0.416 | 1,206.3 / 0.213 | 149.6 / 0.814 |
 | Visibility Graph | **894.9** / 0.431 | **1,192.5** / 0.060 | |
-| Taut-RRT\* | **894.9** / 0.024 | **1,192.5** / 0.159 | **148.5** / 0.042 |
+| ApexRRT\* | **894.9** / 0.024 | **1,192.5** / 0.159 | **148.5** / 0.042 |
 
 **Obstacles move.** The cost is the action.
 
@@ -91,16 +91,16 @@ rrtisan bench clutter maze forest city low-altitude-traffic air-corridor lanes d
 | BIT\* | 2,766.4 / 0.425 | 488.5 / 0.069 | 306.3 / 0.083 | 2,464.7 / 0.383 | 42,262.9 / 0.442 |
 | ST-RRT\* | 4,106.5 / 0.055 | 1,047.1 / 0.028 | 732.8 / 0.028 | 4,911.0 / 0.112 | 89,308.4 / 0.071 |
 | SIPP | 3,554.3 / 1.971 | 626.4 / 0.772 | 416.7 / 2.391 | 3,328.3 / 5.660 | 55,440.7 / 0.508 |
-| Taut-RRT\* | **2,670.0** / 0.093 | **471.2** / 0.022 | **299.8** / 0.022 | **2,405.3** / 0.084 | **40,728.5** / 0.069 |
+| ApexRRT\* | **2,670.0** / 0.093 | **471.2** / 0.022 | **299.8** / 0.022 | **2,405.3** / 0.084 | **40,728.5** / 0.069 |
 
 Every planner solved all its runs.
 
-Taut-RRT\* ends at the same cost with every one of the 50 seeds, on all eight maps. On the two flat maps without motion
+ApexRRT\* ends at the same cost with every one of the 50 seeds, on all eight maps. On the two flat maps without motion
 that is the cost of the visibility graph, which is the best there is. In the forest, in the city and on the eight lanes
-[the proof](taut-rrt-star.md#the-proof) says the same, and it takes a second or less:
+[the proof](apex-rrt-star.md#the-proof) says the same, and it takes a second or less:
 
 ```bash
-rrtisan run city -p taut-rrt-star --all-samples --samples 100000 --set prove=true
+rrtisan run city -p apex-rrt-star --all-samples --samples 100000 --set prove=true
 ```
 
 Its first path comes as soon as that of
@@ -120,7 +120,7 @@ rrtisan bench spiral spiral-3d -r 50 -j 8 --time-ms 200 --all-samples --samples 
 
 **Flat, as in the papers**, in pixels.
 
-| | RRT | RRT-Connect | Tri. RRT | Tri. RRT-Connect | RRT\* | Informed RRT\* | BIT\* | Taut-RRT\* |
+| | RRT | RRT-Connect | Tri. RRT | Tri. RRT-Connect | RRT\* | Informed RRT\* | BIT\* | ApexRRT\* |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Winding pass | 1,277.0 | 1,279.5 | 1,199.5 | 1,175.2 | 1,121.7 | 1,122.0 | 1,122.6 | **1,116.8** |
 | Box trap | 568.9 | 545.5 | 479.2 | 451.4 | 437.5 | 436.2 | 436.2 | **435.5** |
@@ -135,7 +135,7 @@ rrtisan bench spiral spiral-3d -r 50 -j 8 --time-ms 200 --all-samples --samples 
 
 **In 3D**, in meters.
 
-| | RRT | RRT-Connect | Tri. RRT | Tri. RRT-Connect | RRT\* | Informed RRT\* | BIT\* | Taut-RRT\* |
+| | RRT | RRT-Connect | Tri. RRT | Tri. RRT-Connect | RRT\* | Informed RRT\* | BIT\* | ApexRRT\* |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Winding pass | 266.1 | 251.4 | 209.3 | 196.7 | 176.8 | 176.7 | 175.9 | **172.1** |
 | Box trap | 140.8 | 128.5 | 100.8 | 92.8 | 88.2 | 84.9 | 84.8 | **84.0** |
@@ -148,12 +148,12 @@ rrtisan bench spiral spiral-3d -r 50 -j 8 --time-ms 200 --all-samples --samples 
 | Rooms | 208.4 | 157.7 | 168.2 | 111.7 | 93.6 | 90.5 | 90.5 | **89.6** |
 | Round columns | 131.1 | 116.4 | 108.3 | 100.9 | 97.1 | 95.3 | 95.4 | **94.5** |
 
-Every planner solved all its runs. On the flat maps Taut-RRT\* ends at the length of the visibility graph with every
+Every planner solved all its runs. On the flat maps ApexRRT\* ends at the length of the visibility graph with every
 seed, which is the shortest there is. In 3D it ends at the same length with nearly every seed on nine maps, and
 on seven of them that length is proven to be the shortest: all but the winding pass, the cobblestones and the spiral.
 
 **The spiral in 3D is the hardest for it.** The shortest way takes a narrow corridor under the bars, which short
-restarts seldom find. The [graph beside them](taut-rrt-star.md#the-planner-around-it) finds it: without the graph, with
+restarts seldom find. The [graph beside them](apex-rrt-star.md#the-planner-around-it) finds it: without the graph, with
 `--set graph=0`, the median stays at 241.2 m. With it the median is 196.17 m, a tenth of a percent over the best path.
 
 ## Against other programs
@@ -166,7 +166,7 @@ lies above the best one that anyone has found, as the median over the maps.
 
 | | 30 ms | 100 ms | 1 s |
 | :--- | ---: | ---: | ---: |
-| Taut-RRT\* | 100 % / 0.00 % | 100 % / 0.00 % | 100 % / 0.00 % |
+| ApexRRT\* | 100 % / 0.00 % | 100 % / 0.00 % | 100 % / 0.00 % |
 | BIT\* of rrtisan | 100 % / 1.09 % | 100 % / 0.73 % | 100 % / 0.54 % |
 | RRT\* of OMPL | 80 % / 5.80 % | 88 % / 2.49 % | 100 % / 0.68 % |
 | Informed RRT\* of OMPL | 80 % / 2.84 % | 88 % / 1.67 % | 100 % / 0.66 % |
@@ -176,11 +176,11 @@ lies above the best one that anyone has found, as the median over the maps.
 | EIT\* of OMPL | 91 % / 6.35 % | 98 % / 4.77 % | 100 % / 3.11 % |
 | AORRTC of OMPL | 91 % / 2.50 % | 98 % / 1.82 % | 100 % / 1.03 % |
 
-- Taut-RRT\* has the shortest median on every one of the 23 maps, at all three limits. It ends within a millionth of the
+- ApexRRT\* has the shortest median on every one of the 23 maps, at all three limits. It ends within a millionth of the
   best length in 82 % of the runs after 30 ms, in 92 % after 100 ms and in 98 % after a second. No other planner does so
   in a single run, because their corners lie where samples fell.
 - The others come closest where few corners are in the way. In the forest AORRTC is 0.10 % over the best after 30 ms and
-  Taut-RRT\* 0.04 %.
+  ApexRRT\* 0.04 %.
 - It is weakest where the best way is narrow: on the spiral in 3D it is 9.5 % over the best after 30 ms, 0.13 % after
   100 ms and 0.04 % after a second. The next one there is BIT\* of rrtisan with 10.6, 6.5 and 3.2 %.
 - Pulling a path tight helps the others as well. With it 80 % of the runs of Informed RRT\* of OMPL end at the best
@@ -188,7 +188,7 @@ lies above the best one that anyone has found, as the median over the maps.
 
 ```bash
 tar c Cargo.toml Cargo.lock crates examples scripts/ompl | docker build -t rrtisan-ompl -f scripts/ompl/Dockerfile -
-docker run --rm rrtisan-ompl spiral-3d taut-rrt-star,bit-star,AORRTC,EITstar 30,100,1000 16
+docker run --rm rrtisan-ompl spiral-3d apex-rrt-star,bit-star,AORRTC,EITstar 30,100,1000 16
 ```
 
 Each line has the map, the planner, the limit, the seed, the length, the length after it was pulled tight, and the time
@@ -198,7 +198,7 @@ which that took. EIT\* gets a small patch, without which it tests points along a
 
 RRT\* and its relatives rewire within a radius whose published bound was proven for lengths. Where obstacles move, the
 cost is the action, and nobody has proven a bound for it. Each cell says how many percent the median of 50 seeds after
-200 ms lies above the cost of Taut-RRT\*, with 1.1 times the published bound, and with 1.5, 2 and 3 times as much.
+200 ms lies above the cost of ApexRRT\*, with 1.1 times the published bound, and with 1.5, 2 and 3 times as much.
 The upper limit `reach` grows with it.
 
 | | City crossing | Low-altitude traffic | Eight lanes | Drifting clutter |
@@ -212,7 +212,7 @@ The upper limit `reach` grows with it.
 
 Twice as much is close to the best for the first four, with 2000 to 20,000 samples and with 20 ms to 1 s as well, so it
 is what they have by default on such maps. The two kinds of Quick-RRT\* look at the ancestors of a neighbor too, which
-reaches as far with fewer checks, and keep the narrow one. No radius closes the gap to Taut-RRT\*.
+reaches as far with fewer checks, and keep the narrow one. No radius closes the gap to ApexRRT\*.
 
 The last number of RRT\* on Eight lanes, with three times the bound:
 
@@ -225,7 +225,7 @@ rrtisan bench lanes -p rrt-star -r 50 --time-ms 200 --all-samples --samples 2000
 - They describe these implementations with settings that suit many maps. Tuned for one map, each planner can do better,
   and other implementations have other times.
 - They are about a round vehicle that can change its course at once, in the plane and in space. Arms with many joints
-  and vehicles that cannot stop or turn at once are other problems, and Taut-RRT\* does not solve them.
+  and vehicles that cannot stop or turn at once are other problems, and ApexRRT\* does not solve them.
 - Planners that test many lines at once, on a graphics card or with vector instructions, are not among them.
 - Twenty-eight maps are few, and all but the ten flat ones of the papers were made for this program. `rrtisan map
   random` makes as many as you like.

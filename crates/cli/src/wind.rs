@@ -16,7 +16,7 @@ pub struct Wind {
     /// Map file, the name of an example such as city, or - for standard input
     map: PathBuf,
     /// Planners, separated by commas
-    #[arg(short, long, default_value = "taut-rrt-star,quick-rrt-star-connect,rrt-connect", value_delimiter = ',')]
+    #[arg(short, long, default_value = "apex-rrt-star,quick-rrt-star-connect,rrt-connect", value_delimiter = ',')]
     planners: Vec<String>,
     /// Mean winds in meters per second
     #[arg(long, default_value = "0,2,4,6,8,10,12", value_delimiter = ',')]

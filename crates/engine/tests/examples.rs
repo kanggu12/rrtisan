@@ -24,7 +24,7 @@ fn every_example_has_a_way_through() {
     assert!(maps.len() >= 27, "{} maps", maps.len());
     for (name, s) in maps {
         let w = World::new(&s).unwrap();
-        for planner in ["rrt-connect", "taut-rrt-star"] {
+        for planner in ["rrt-connect", "apex-rrt-star"] {
             let set = Settings { planner: planner.into(), samples: 50_000, ..Default::default() };
             let r = run(&s, &w, &set, false, &|| 0.0, &|_, _| true).unwrap().0;
             assert!(r.cost.is_some() && r.verdict.ok, "{name} {planner}: {:?}", r.verdict);
