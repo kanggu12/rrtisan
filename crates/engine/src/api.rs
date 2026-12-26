@@ -88,6 +88,13 @@ enum Ask {
         #[serde(default)]
         drill: Drill,
     },
+    /// One of the experiments behind Taut-RRT*.
+    Study {
+        map: Scene,
+        #[serde(default)]
+        settings: Settings,
+        study: crate::study::Study,
+    },
     Fly {
         map: Scene,
         path: Vec<Vec<f64>>,
@@ -151,7 +158,7 @@ pub fn points(map: &Scene, p: &[Vec<f64>]) -> Result<Vec<Event>, String> {
 }
 
 /// The same for what needs a whole path: from somewhere to somewhere, and forward in time where obstacles move.
-fn whole(map: &Scene, p: &[Vec<f64>]) -> Result<Vec<Event>, String> {
+pub fn whole(map: &Scene, p: &[Vec<f64>]) -> Result<Vec<Event>, String> {
     let p = points(map, p)?;
     if p.len() < 2 {
         return Err("a path has two points or more".into());
@@ -264,6 +271,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
             )
         }
         Ask::Drill { map, settings, drill: d } => plain(json!({ "flown": drill(&map, &settings, &d, clock, go)? })),
+        Ask::Study { map, settings, study } => plain(json!({ "study": crate::study::study(&map, &settings, &study, clock, go)? })),
         Ask::Fly { map, path: p, wind, brief } => {
             map.check()?;
             wind.check()?;

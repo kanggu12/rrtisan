@@ -6,6 +6,7 @@ mod http;
 mod lessons;
 mod plug;
 mod serve;
+mod study;
 mod wind;
 
 use clap::{Args, Parser, Subcommand};
@@ -50,6 +51,8 @@ enum What {
     Fly(drill::Fly),
     /// Fly the paths of planners in stronger and stronger wind
     Wind(wind::Wind),
+    /// Look into how a path becomes tight, how good it is, and what other methods lose
+    Study(study::Lab),
     /// Write what the ranking network learns from (see train/rank.py)
     #[command(hide = true)]
     Lessons(lessons::Lessons),
@@ -381,6 +384,7 @@ fn main() -> ExitCode {
         Some(What::Bench(b)) => bench::bench(&b),
         Some(What::Fly(f)) => drill::fly(&f),
         Some(What::Wind(w)) => wind::wind(&w),
+        Some(What::Study(w)) => study::lab(&w),
         Some(What::Lessons(l)) => lessons::write(&l),
         Some(What::Planners { json }) => planners(json),
         Some(What::Map { what }) => map(&what),

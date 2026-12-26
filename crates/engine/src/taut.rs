@@ -114,14 +114,14 @@ impl<'a, 'b> Rewirer<'a, 'b> {
         x.windows(2).all(|w| w[1].y.t > w[0].y.t && !self.probe.hits(w[0].y, w[1].y, grow))
     }
 
-    fn at(&self, body: usize, edge: usize, s: f64, t: f64) -> Contact {
+    pub(crate) fn at(&self, body: usize, edge: usize, s: f64, t: f64) -> Contact {
         // The edges of a flat map stand upright, and the plane cuts them in the middle.
         let s = if self.w().dim == 2 { self.w().bodies[body].edges[edge].len / 2.0 } else { s };
         Contact { y: self.w().on(body, edge, s, t), body, edge, wall: None, held: false, walls: 0 }
     }
 
     /// Coordinate of a contact along its edge.
-    fn along(&self, c: &Contact) -> f64 {
+    pub(crate) fn along(&self, c: &Contact) -> f64 {
         let b = &self.w().bodies[c.body];
         let e = &b.edges[c.edge];
         (c.y.q - b.u * c.y.t - e.w).dot(e.e)
@@ -205,7 +205,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
     }
 
     /// The tightest chain from `a` to `c` on the side of `b`: the hull of the sections inside the triangle.
-    fn tight(&self, a: Event, b: Event, c: Event, shrink: f64) -> Chain {
+    pub(crate) fn tight(&self, a: Event, b: Event, c: Event, shrink: f64) -> Chain {
         let mut x = self.hull(a, b, c, shrink);
         let raw: Vec<Event> = x.iter().map(|k| k.y).collect();
         for k in &mut x {
@@ -382,38 +382,55 @@ impl<'a, 'b> Rewirer<'a, 'b> {
         (n, if lo > 1e-9 { gain } else { 0.0 })
     }
 
+    /// One walk along the path that replaces every corner by the tightest chain on its side.
+    fn corners(&mut self, x: &mut Chain) {
+        let (mut n, mut k) = (1, 0);
+        while n + 1 < x.len() && k < 4000 {
+            k += 1;
+            // The path is whole after every corner, so it can be left here.
+            if self.over() {
+                return;
+            }
+            let (a, b, c) = (x[n - 1].y, x[n].y, x[n + 1].y);
+            let ch = self.tight(a, b, c, 2.0 * GRAZE);
+            if ch.len() == 1 && ch[0].y.gap2(b) < 9e-16 {
+                // Already tight; now the corner knows its edge.
+                if !x[n].touches() {
+                    x[n] = ch[0];
+                }
+                n += 1;
+                continue;
+            }
+            if let (Some(f), Some(l)) = (ch.first(), ch.last())
+                && action(a, f.y) + action(l.y, c) + cost(&ch) > action(a, b) + action(b, c) - 1e-13
+            {
+                n += 1;
+                continue;
+            }
+            let m = ch.len();
+            x.splice(n..n + 1, ch);
+            self.note(x);
+            n = if m == 0 { (n - 1).max(1) } else { n + m };
+        }
+    }
+
+    /// Only that, again and again until nothing is gained: what rules can do that draw straight lines from one point of the path
+    /// to another.
+    pub fn chords(&mut self, x: &mut Chain) {
+        for _ in 0..60 {
+            let before = cost(x);
+            self.corners(x);
+            if before - cost(x) < 1e-10 {
+                break;
+            }
+        }
+    }
+
     /// Alternates contraction of all corners and slides of all contacts.
     pub fn contract(&mut self, x: &mut Chain, rounds: usize, tol: f64, label: bool) {
         for r in 0..rounds {
             let before = cost(x);
-            let (mut n, mut k) = (1, 0);
-            while n + 1 < x.len() && k < 4000 {
-                k += 1;
-                // The path is whole after every corner, so it can be left here.
-                if self.over() {
-                    return;
-                }
-                let (a, b, c) = (x[n - 1].y, x[n].y, x[n + 1].y);
-                let ch = self.tight(a, b, c, 2.0 * GRAZE);
-                if ch.len() == 1 && ch[0].y.gap2(b) < 9e-16 {
-                    // Already tight; now the corner knows its edge.
-                    if !x[n].touches() {
-                        x[n] = ch[0];
-                    }
-                    n += 1;
-                    continue;
-                }
-                if let (Some(f), Some(l)) = (ch.first(), ch.last())
-                    && action(a, f.y) + action(l.y, c) + cost(&ch) > action(a, b) + action(b, c) - 1e-13
-                {
-                    n += 1;
-                    continue;
-                }
-                let m = ch.len();
-                x.splice(n..n + 1, ch);
-                self.note(x);
-                n = if m == 0 { (n - 1).max(1) } else { n + m };
-            }
+            self.corners(x);
             let mut n = 1;
             while n + 1 < x.len() {
                 if x[n].touches() {
@@ -506,7 +523,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
 
     /// Violation of the contact law at every contact: the jump of the velocity along the edge and of half the
     /// squared relative speed. These are the derivatives of the action.
-    fn gradient(&self, x: &Chain, g: &mut Vec<f64>) -> f64 {
+    pub(crate) fn gradient(&self, x: &Chain, g: &mut Vec<f64>) -> f64 {
         g.clear();
         for w in x.windows(3) {
             if w[1].held || !w[1].touches() {
@@ -532,7 +549,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
     }
 
     /// Newton direction. The second derivatives couple only neighbors, so the system is solved in one pass.
-    fn direction(&self, x: &Chain, g: &[f64]) -> Vec<f64> {
+    pub(crate) fn direction(&self, x: &Chain, g: &[f64]) -> Vec<f64> {
         type M = [f64; 4];
         let k = x.len() - 2;
         let (mut d, mut o): (Vec<M>, Vec<M>) = (vec![[0.0; 4]; k], vec![[0.0; 4]; k]);

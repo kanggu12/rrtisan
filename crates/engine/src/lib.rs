@@ -16,6 +16,7 @@ pub mod planner;
 pub mod polygon;
 pub mod random;
 pub mod scene;
+pub mod study;
 pub mod taut;
 pub mod trace;
 pub mod world;

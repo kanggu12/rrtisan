@@ -15,6 +15,9 @@ use crate::taut::{Chain, Rewirer, chain_of, events};
 use crate::trace::{CANDIDATE, GRAPH, Trace};
 use crate::world::{Probe, TOUCH, World};
 
+/// Its name.
+pub const ID: &str = "taut-rrt-star";
+
 /// A path on the way from a restart to a tight one.
 struct Candidate {
     x: Chain,
@@ -299,6 +302,43 @@ fn tighten(c: &mut Ctx, mut x: Chain, pool: &mut Vec<Chain>) -> bool {
 /// Tight paths that are kept.
 const POOL: usize = 16;
 
+/// One path of a round, followed to its end.
+pub struct Tried {
+    pub first: Vec<Event>,
+    /// What the network sees of it after it was contracted once.
+    pub seen: Sight,
+    pub tight: Chain,
+    /// Whether rewiring could keep it free, and slow enough. If not it is worth nothing.
+    pub free: bool,
+}
+
+/// Makes one restart and pulls its path tight, whether it is worth it or not.
+fn follow(w: &World, set: &Settings, val: Values, seed: u64, best: f64, hints: &[Hint]) -> Option<Tried> {
+    let set = Settings { informed: true, ..set.clone() };
+    let (first, mut tight) = restart(w, &set, val, seed, best, hints, set.samples, false, &|| 0.0, &|_, _| true).path?;
+    let probe = Probe::new(w);
+    let mut r = Rewirer::new(&probe);
+    let seen = net::look(&r, &tight);
+    r.rewire(&mut tight, true);
+    let p = events(&tight);
+    let free = w.path_free(&p, -TOUCH) && p.windows(2).all(|s| w.reachable(s[0], s[1]));
+    Some(Tried { first, seen, tight, free })
+}
+
+/// The paths of one round, each another one.
+pub fn candidates(w: &World, set: &Settings, count: usize) -> Result<Vec<Tried>, String> {
+    let val = Values::of(w, set)?;
+    let mut g = Rng::new(set.seed);
+    let seeds: Vec<u64> = (0..count).map(|_| g.bits()).collect();
+    let mut out: Vec<Tried> = Vec::new();
+    for t in each(&seeds, super::threads(), |&s| follow(w, set, val, s, f64::INFINITY, &[])).into_iter().flatten() {
+        if !out.iter().any(|o| (o.seen.excess - t.seen.excess).abs() <= 1e-9 * t.seen.excess) {
+            out.push(t);
+        }
+    }
+    Ok(out)
+}
+
 /// One round as the network learns from it: what it sees of each candidate, and what rewiring made of its excess cost.
 pub struct Lesson {
     pub seen: Vec<Sight>,
@@ -316,26 +356,16 @@ pub fn lessons(w: &World, set: &Settings, rounds: usize) -> Result<Vec<Lesson>, 
         let mut costs: Vec<f64> = Vec::new();
         let hints = if best.is_finite() { Rewirer::new(&Probe::new(w)).promising(best) } else { Vec::new() };
         for _ in 0..set.batch {
-            let c = Ctx::new(w, set.clone(), val, 1, false, &|| 0.0, &|_, _| true);
-            let Some((_, mut x)) =
-                restart(w, &Settings { informed: true, ..set.clone() }, val, rng.bits(), best, &hints, set.samples, false, &|| 0.0, &|_, _| true).path
-            else {
-                continue;
-            };
-            let cost = length(&c, &x);
+            let Some(t) = follow(w, set, val, rng.bits(), best, &hints) else { continue };
+            let cost = w.floor() + t.seen.excess;
             if costs.iter().any(|s| (s - cost).abs() <= 1e-9 * cost) {
                 continue;
             }
             costs.push(cost);
-            let mut r = Rewirer::new(&c.probe);
-            let seen = net::look(&r, &x);
-            r.rewire(&mut x, true);
-            let p = events(&x);
-            // A path that rewiring could not keep free is worth nothing.
-            let end = if w.path_free(&p, -TOUCH) && p.windows(2).all(|s| w.reachable(s[0], s[1])) { length(&c, &x) } else { f64::INFINITY };
+            let end = if t.free { w.path_cost(&events(&t.tight)) } else { f64::INFINITY };
             best = best.min(end);
-            l.left.push((end - w.floor()) / seen.excess.max(1e-12));
-            l.seen.push(seen);
+            l.left.push((end - w.floor()) / t.seen.excess.max(1e-12));
+            l.seen.push(t.seen);
         }
         if l.seen.len() > 1 {
             out.push(l);

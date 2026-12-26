@@ -81,9 +81,6 @@ pub struct Flown {
 /// A corner of a kept path in the time of the map, with the obstacle that it touches.
 type Kept = Vec<(Event, Option<usize>)>;
 
-/// The planner that can keep its paths.
-const TAUT: &str = "taut-rrt-star";
-
 /// Paths that are kept from cycle to cycle.
 const POOL: usize = 8;
 
@@ -91,12 +88,12 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
     let p = info(&set.planner).ok_or_else(|| format!("there is no planner \"{}\"", set.planner))?;
     // Unless it is said, the planner that can keep its paths does so, and the others start anew.
     let how = match d.how.as_str() {
-        "" => if p.id == TAUT { "cycle" } else { "again" }.to_string(),
+        "" => if p.id == taut_rrt::ID { "cycle" } else { "again" }.to_string(),
         "cycle" | "again" | "once" => d.how.clone(),
         other => return Err(format!("there is no way of replanning called \"{other}\"; choose one of cycle, again, once")),
     };
     let d = &Drill { how, ..d.clone() };
-    if d.how == "cycle" && p.id != TAUT {
+    if d.how == "cycle" && p.id != taut_rrt::ID {
         return Err("only Taut-RRT* keeps its paths; the others start anew".into());
     }
     let first = World::new(s)?;
@@ -253,7 +250,7 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
     let best = World::new(&truth).ok().filter(|w| w.free_at(w.goal, -1e-6)).and_then(|w| {
         // One search can end in the second best way around; several of them seldom do.
         let cost = |seed: u64| {
-            let set = Settings { planner: TAUT.into(), stop_at_goal: false, samples: 4000, seed, ..Settings::default() };
+            let set = Settings { planner: taut_rrt::ID.into(), stop_at_goal: false, samples: 4000, seed, ..Settings::default() };
             let mut c = Ctx::new(&w, set.clone(), Values::of(&w, &set).ok()?, seed, false, clock, go);
             taut_rrt::plan(&mut c);
             Some(c.best_cost)

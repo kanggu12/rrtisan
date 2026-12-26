@@ -58,6 +58,9 @@ struct Problem {
     a: V3,
     z: V3,
     t: f64,
+    /// Whether neighbors have to see each other's edge as part of the outline. Without this rule the search is as sure and
+    /// has far more to do, which is what a study of it shows.
+    rule: bool,
 }
 
 /// Condition `c0 + c1 s + c2 t >= 0` on place and time of a contact.
@@ -108,7 +111,7 @@ impl<'a> Order<'a> {
         let height = |n: V3, k: usize, m: usize| -> Cond { [n.dot(l[m].w - l[k].w), n.dot(l[m].e), n.dot(l[m].u - l[k].u)] };
         for m in 0..s.len().saturating_sub(1) {
             // Within one face both contacts lie on it and the conditions hold as equalities.
-            if o[m].to == o[m + 1].from {
+            if !p.rule || o[m].to == o[m + 1].from {
                 continue;
             }
             c[m + 1].push(height(o[m].nt, m, m + 1));
@@ -386,6 +389,99 @@ pub fn each<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) -> R +
     parts.into_iter().flat_map(|p| p.1).collect()
 }
 
+/// Factors on lengths and times that make start and goal 85 apart and 8 seconds, and the time that the map takes.
+fn units(w: &World) -> (f64, f64, f64) {
+    let far = (w.goal.q - w.start.q).len();
+    let time = if w.moving { w.goal.t } else { far };
+    (85.0 / far, 8.0 / time, time)
+}
+
+/// How the solution of an order looks in the map.
+struct View<'a> {
+    w: &'a World,
+    p: &'a Problem,
+    /// Bodies that are part of the problem. The others come into play when the path runs through them.
+    chosen: &'a [usize],
+    ks: f64,
+    kt: f64,
+    time: f64,
+}
+
+impl View<'_> {
+    fn path(&self, order: &[u32], x: &[f64]) -> Vec<Event> {
+        let mut q = vec![ev(self.w.start.q, 0.0)];
+        for (m, &i) in order.iter().enumerate() {
+            let l = &self.p.lines[self.p.o[i as usize].edge as usize];
+            let t = x[2 * m + 1];
+            q.push(ev((l.w + l.e * x[2 * m] + l.u * t) / self.ks, t / self.kt));
+        }
+        q.push(ev(self.w.goal.q, self.time));
+        q
+    }
+
+    fn parts(&self) -> impl Iterator<Item = &Part> {
+        self.chosen.iter().flat_map(|&b| &self.w.parts[self.w.bodies[b].parts.clone()])
+    }
+
+    /// Whether it is free of the chosen obstacles.
+    fn free(&self, order: &[u32], x: &[f64]) -> bool {
+        let q = self.path(order, x);
+        q.windows(2).all(|s| s[1].t > s[0].t && !self.parts().any(|k| k.cut(s[0], s[1], -TOUCH).is_some()))
+    }
+
+    /// The planes of the piece in which contact `m` lies, with their velocity, if there is one.
+    fn inside(&self, order: &[u32], x: &[f64], m: usize) -> Option<Vec<(V3, f64, V3)>> {
+        let e = self.path(order, x)[m + 1];
+        self.parts().find(|k| k.holds(e, -TOUCH)).map(|k| {
+            let u = k.u * (self.ks / self.kt);
+            k.planes.iter().map(|h| (h.n, h.d * self.ks, u)).collect()
+        })
+    }
+}
+
+/// What a search among all obstacles of a map had to do.
+#[derive(Clone, Debug, Default)]
+pub struct Tally {
+    /// Edges at which a path can bend.
+    pub edges: usize,
+    /// For the lengths 1, 2, 3, ...: how many orders were left open.
+    pub open: Vec<usize>,
+    /// How many there are if neighbors only have to lie on different bodies or on one face.
+    pub fitting: Vec<f64>,
+    pub problems: u64,
+    /// Whether it came to its end. Then no path is better than the given one by more than a few millionths.
+    pub done: bool,
+    /// A better path, if there was one.
+    pub path: Option<Vec<Event>>,
+}
+
+/// The same search as that of the proof, but with all obstacles from the beginning, counted by the length of the orders. `rule`
+/// says whether neighbors have to see each other's edge as part of the outline, and `most` how many problems are enough.
+pub fn tally(w: &World, best: &[Event], rule: bool, most: u64, threads: usize, go: &dyn Fn(u64) -> bool) -> Result<Tally, String> {
+    if w.bodies.iter().any(|b| b.t0.is_finite() || b.t1.is_finite()) {
+        return Err("the search needs obstacles that move uniformly".into());
+    }
+    let (ks, kt, time) = units(w);
+    let chosen: Vec<usize> = (0..w.bodies.len()).collect();
+    let p = Problem::new(w, &chosen, ks, kt, rule);
+    let view = View { w, p: &p, chosen: &chosen, ks, kt, time };
+    // The action of the path at even speed, in the units of the problem.
+    let cost = w.path_cost(best);
+    let mut u = (if w.moving { cost } else { cost * cost / (2.0 * time) }) * ks * ks / kt;
+    let mut out = Tally { edges: p.lines.len(), ..Default::default() };
+    let more = |n: u64| n < most && go(n);
+    let eta = 2e-6 * u;
+    match p.search(&mut u, eta, threads, &mut out.problems, &mut out.open, &view, &more) {
+        Some(found) => {
+            out.done = true;
+            out.path = found.map(|(order, x)| view.path(&order, &x));
+        }
+        None => out.done = false,
+    }
+    out.fitting = p.fitting(out.open.len());
+    Ok(out)
+}
+
 /// Proves that `best` is the cheapest path, or finds a cheaper one. `go` can end the search.
 pub fn certify(w: &World, best: &[Event], threads: usize, go: &dyn Fn(u64) -> bool) -> Proof {
     let mut out = Proof { bound: w.floor(), ..Default::default() };
@@ -393,9 +489,7 @@ pub fn certify(w: &World, best: &[Event], threads: usize, go: &dyn Fn(u64) -> bo
         out.note = "the proof needs obstacles that move uniformly".into();
         return out;
     }
-    let far = (w.goal.q - w.start.q).len();
-    let time = if w.moving { w.goal.t } else { far };
-    let (ks, kt) = (85.0 / far, 8.0 / time);
+    let (ks, kt, time) = units(w);
     // Actions in the units of the problem, and back to the cost of the map.
     let inner = |c: f64| {
         if w.moving { c * ks * ks / kt } else { c * c / (2.0 * time) * ks * ks / kt }
@@ -449,35 +543,12 @@ pub fn certify(w: &World, best: &[Event], threads: usize, go: &dyn Fn(u64) -> bo
         }
         new.sort_unstable();
         chosen.extend(new);
-        let p = Problem::new(w, &chosen, ks, kt);
+        let p = Problem::new(w, &chosen, ks, kt, true);
         let limit = u;
-        let path = |order: &[u32], x: &[f64]| -> Vec<Event> {
-            let mut q = vec![ev(w.start.q, 0.0)];
-            for (m, &i) in order.iter().enumerate() {
-                let l = &p.lines[p.o[i as usize].edge as usize];
-                let t = x[2 * m + 1];
-                q.push(ev((l.w + l.e * x[2 * m] + l.u * t) / ks, t / kt));
-            }
-            q.push(ev(w.goal.q, time));
-            q
-        };
-        // Free of the chosen obstacles; the others come into play when the path runs through them.
-        let free = |order: &[u32], x: &[f64]| -> bool {
-            let q = path(order, x);
-            q.windows(2)
-                .all(|s| s[1].t > s[0].t && !chosen.iter().any(|&b| w.parts[w.bodies[b].parts.clone()].iter().any(|k| k.cut(s[0], s[1], -TOUCH).is_some())))
-        };
-        // The planes of a piece in which a contact lies, with their velocity.
-        let inside = |e: Event| -> Option<Vec<(V3, f64, V3)>> {
-            chosen.iter().flat_map(|&b| &w.parts[w.bodies[b].parts.clone()]).find(|k| k.holds(e, -TOUCH)).map(|k| {
-                let u = k.u * (ks / kt);
-                k.planes.iter().map(|h| (h.n, h.d * ks, u)).collect()
-            })
-        };
-        let inside = |order: &[u32], x: &[f64], m: usize| inside(path(order, x)[m + 1]);
-        match p.search(&mut u, eta, threads, &mut out.problems, &free, &inside, go) {
+        let view = View { w, p: &p, chosen: &chosen, ks, kt, time };
+        match p.search(&mut u, eta, threads, &mut out.problems, &mut Vec::new(), &view, go) {
             Some(Some((order, x))) => {
-                now = path(&order, &x);
+                now = view.path(&order, &x);
                 // Limits for later rounds must hold for all obstacles, so the value found here is not one.
                 u = limit;
             }
@@ -504,7 +575,7 @@ pub fn certify(w: &World, best: &[Event], threads: usize, go: &dyn Fn(u64) -> bo
 }
 
 impl Problem {
-    fn new(w: &World, bodies: &[usize], ks: f64, kt: f64) -> Problem {
+    fn new(w: &World, bodies: &[usize], ks: f64, kt: f64, rule: bool) -> Problem {
         let mut p = Problem {
             lines: Vec::new(),
             o: Vec::new(),
@@ -514,6 +585,7 @@ impl Problem {
             a: w.start.q * ks,
             z: w.goal.q * ks,
             t: 8.0,
+            rule,
         };
         let mut face = 0u32;
         for &b in bodies {
@@ -549,6 +621,10 @@ impl Problem {
                     // Heights of start and goal over both faces, as seen from the moving obstacle.
                     let high = |n: V3, q: V3, t: f64| n.dot(q - l.u * t - l.w);
                     for (i, j) in [(0, 1), (1, 0)] {
+                        // Without the rule it does not matter over which face a path arrives.
+                        if !rule && i == 1 {
+                            continue;
+                        }
                         let (nf, nt) = (e.n[i], e.n[j]);
                         p.o.push(Oriented {
                             edge: p.lines.len() as u32,
@@ -557,8 +633,8 @@ impl Problem {
                             to: face + e.f[j] as u32,
                             nf,
                             nt,
-                            first: high(nf, p.a, 0.0) >= -1e-9 && high(nt, p.a, 0.0) <= 1e-9,
-                            last: high(nt, p.z, p.t) >= -1e-9 && high(nf, p.z, p.t) <= 1e-9,
+                            first: !rule || high(nf, p.a, 0.0) >= -1e-9 && high(nt, p.a, 0.0) <= 1e-9,
+                            last: !rule || high(nt, p.z, p.t) >= -1e-9 && high(nf, p.z, p.t) <= 1e-9,
                         });
                     }
                     p.lines.push(l);
@@ -570,12 +646,36 @@ impl Problem {
         p
     }
 
+    /// Whether a straight way can lead from one edge to the other at all: on a convex body it stays in one face.
+    fn fits(&self, a: &Oriented, b: &Oriented) -> bool {
+        a.edge != b.edge && (a.body != b.body || !self.convex[a.body as usize] || a.from == b.from || a.from == b.to || a.to == b.from || a.to == b.to)
+    }
+
+    /// How many orders of the lengths up to `n` fit in this sense.
+    fn fitting(&self, n: usize) -> Vec<f64> {
+        // One of the two directions of every edge is enough.
+        let mut seen = HashSet::new();
+        let o: Vec<&Oriented> = self.o.iter().filter(|o| seen.insert(o.edge)).collect();
+        let mut ends = vec![1.0; o.len()];
+        (0..n)
+            .map(|_| {
+                let all = ends.iter().sum();
+                ends = o.iter().map(|b| o.iter().zip(&ends).filter(|(a, _)| self.fits(a, b)).map(|(_, n)| n).sum()).collect();
+                all
+            })
+            .collect()
+    }
+
     /// Whether contact `k` may follow the order `s`.
     fn allowed(&self, s: &[u32], k: u32) -> bool {
         let n = &self.o[k as usize];
         let l = &self.o[s[s.len() - 1] as usize];
         if l.edge == n.edge {
             return false;
+        }
+        if !self.rule {
+            // Never back to an edge that nothing stands in front of, and that is all.
+            return self.fits(l, n) && !(self.lone_lines[n.edge as usize] && s.iter().any(|&i| self.o[i as usize].edge == n.edge));
         }
         // On a convex body the way between two contacts stays in one face.
         if l.body == n.body && self.convex[n.body as usize] && l.to != n.from {
@@ -596,7 +696,7 @@ impl Problem {
 
     /// The best free path that touches the edges of the order `s` and no others, if it costs less than `u`. The flag
     /// is false if it might exist and was not found.
-    fn finish(&self, s: &[u32], u: f64, eta: f64, free: &Free, inside: &Inside) -> (Option<(f64, Vec<f64>)>, bool) {
+    fn finish(&self, s: &[u32], u: f64, eta: f64, view: &View) -> (Option<(f64, Vec<f64>)>, bool) {
         let mut best: Option<(f64, Vec<f64>)> = None;
         let mut sure = true;
         let mut todo: Vec<Vec<Wall>> = vec![Vec::new()];
@@ -615,12 +715,12 @@ impl Problem {
             if a >= limit - 1e-9 {
                 continue;
             }
-            if free(s, &x) {
+            if view.free(s, &x) {
                 best = Some((a, x));
                 continue;
             }
             // Contacts outside of all bodies, and yet the path is not free: it touches more edges than these.
-            let Some((m, planes)) = (0..s.len()).find_map(|m| inside(s, &x, m).map(|h| (m, h))) else { continue };
+            let Some((m, planes)) = (0..s.len()).find_map(|m| view.inside(s, &x, m).map(|h| (m, h))) else { continue };
             // Moved out through one face it must not come back, unless there is no solution that obeys all walls.
             let o = order();
             let broken = walls.iter().any(|&(m, n, d, v)| {
@@ -649,8 +749,8 @@ impl Problem {
         eta: f64,
         threads: usize,
         count: &mut u64,
-        free: &Free,
-        inside: &Inside,
+        levels: &mut Vec<usize>,
+        view: &View,
         go: &dyn Fn(u64) -> bool,
     ) -> Option<Option<(Vec<u32>, Vec<f64>)>> {
         let mut best: Option<(Vec<u32>, Vec<f64>)> = None;
@@ -686,10 +786,11 @@ impl Problem {
         let mut list: Vec<Vec<u32>> = ones.iter().filter(|s| self.o[s[0] as usize].first).cloned().collect();
         let mut solved = 0;
         while !list.is_empty() {
+            levels.push(list.len());
             let ends: Vec<&Vec<u32>> = list.iter().filter(|s| self.o[s[s.len() - 1] as usize].last).collect();
             for block in ends.chunks(64 * threads.max(1)) {
                 let limit = *u;
-                for (s, (found, sure)) in block.iter().zip(each(block, threads, |s| self.finish(s, limit, eta, free, inside))) {
+                for (s, (found, sure)) in block.iter().zip(each(block, threads, |s| self.finish(s, limit, eta, view))) {
                     if !sure {
                         return None;
                     }
@@ -712,11 +813,6 @@ impl Problem {
         Some(best)
     }
 }
-
-/// Whether the solution of an order is free of the obstacles.
-type Free<'a> = dyn Fn(&[u32], &[f64]) -> bool + Sync + 'a;
-/// The planes of the piece that holds a contact of a solution, with their velocity, if there is one.
-type Inside<'a> = dyn Fn(&[u32], &[f64], usize) -> Option<Vec<(V3, f64, V3)>> + Sync + 'a;
 
 /// The parts of an edge at which a path can bend. Where it runs inside a body that moves along with it, or on a face
 /// of one, there is nothing to go around.

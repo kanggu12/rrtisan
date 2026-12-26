@@ -216,7 +216,7 @@ impl Values {
 }
 
 /// Three significant digits: a proposal that people can read.
-fn round(x: f64) -> f64 {
+pub(crate) fn round(x: f64) -> f64 {
     let k = libm::pow(10.0, libm::floor(libm::log10(x)) - 2.0);
     (x / k).round() * k
 }
