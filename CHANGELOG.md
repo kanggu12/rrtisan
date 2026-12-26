@@ -4,6 +4,24 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 versions follow [semantic versioning](https://semver.org/). Each release's section here is its release notes, and its
 heading gets the date when the release is tagged.
 
+## [0.5.1] - 2026-12-27
+
+rrtisan with Docker Compose and on Kubernetes: a Compose file and a Helm chart come out with every release from now on.
+The program is the one of 0.5.0.
+
+### Added
+
+- A file for Docker Compose, [deploy/compose.yaml](deploy/compose.yaml), which keeps rrtisan running.
+  [With Docker Compose](docs/install.md#with-docker-compose) has its settings.
+- The Helm chart `oci://ghcr.io/kanggu12/charts/rrtisan`, with an Ingress or a route of the Gateway API if you like.
+  [On Kubernetes](docs/install.md#on-kubernetes) has the commands. It is also among the files of a release, and every
+  release is tried on a cluster before it comes out and after.
+
+### Changed
+
+- The repository is sorted: everything of the program in Rust is in `crates` with its settings, the comparison with OMPL
+  and the training of the network are in `research`, and the scripts of a release are in `scripts/release`.
+
 ## [0.5.0] - 2026-12-26
 
 A release for research: the planner that is new here, now called ApexRRT\*, finds the lowest cost on every example map,
@@ -266,7 +284,8 @@ move.
   OMPL logs.
 - The pages in English and Korean, dark and light.
 
-[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/kanggu12/rrtisan/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/kanggu12/rrtisan/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/kanggu12/rrtisan/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/kanggu12/rrtisan/compare/v0.2.0...v0.3.0

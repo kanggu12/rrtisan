@@ -1,0 +1,80 @@
+# The values of the chart, with what each is when nothing is set.
+
+image:
+  repository: ghcr.io/kanggu12/rrtisan
+  # The release. Empty is the one the chart came with.
+  tag: ""
+  # sha256:..., for exactly one image. It wins over the tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Names under which browsers and programs reach rrtisan, besides those of the Service, the Ingress and the route, which it is
+# told anyway. It refuses every other name, so that no page from elsewhere can use it through a browser.
+names: []
+#  - lab.example.org
+
+service:
+  type: ClusterIP
+  port: 8797
+  # With the type NodePort or LoadBalancer. Empty lets Kubernetes choose.
+  nodePort: null
+  annotations: {}
+
+# rrtisan has no accounts: whoever reaches the address can use it. A login is a matter of the controller, such as the
+# annotations nginx.ingress.kubernetes.io/auth-*.
+ingress:
+  enabled: false
+  className: ""
+  # A request lasts as long as its run, and a controller may end it earlier: ingress-nginx after a minute without the first
+  # annotation. The second one is for large maps.
+  annotations: {}
+  #  nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+  #  nginx.ingress.kubernetes.io/proxy-body-size: 80m
+  hosts: []
+  #  - rrtisan.example.org
+  tls: []
+  #  - secretName: rrtisan-example-org-tls
+  #    hosts: [rrtisan.example.org]
+
+# The same with the Gateway API: a route of a Gateway that is there already.
+httpRoute:
+  enabled: false
+  parentRefs: []
+  #  - name: gateway
+  #    namespace: gateways
+  hostnames: []
+  #  - rrtisan.example.org
+  annotations: {}
+  # 0s is none, as a request lasts as long as its run. Empty leaves it to the Gateway.
+  requestTimeout: 0s
+
+# A comparison uses every processor it gets. With limits.cpu it starts as many threads as that allows.
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits: {}
+
+podAnnotations: {}
+podLabels: {}
+priorityClassName: ""
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# The user of the image, who is nobody in particular. Nothing is written anywhere.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  runAsGroup: 65534
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]

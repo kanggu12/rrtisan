@@ -1,0 +1,35 @@
+{{- if .Values.httpRoute.enabled }}
+{{- if not .Values.httpRoute.parentRefs }}
+{{- fail "httpRoute.enabled needs the Gateway it belongs to in httpRoute.parentRefs, such as {name: gateway, namespace: gateways}" }}
+{{- end }}
+{{- if not .Values.httpRoute.hostnames }}
+{{- fail "httpRoute.enabled needs a name in httpRoute.hostnames, such as rrtisan.example.org" }}
+{{- end }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "rrtisan.fullname" . }}
+  labels:
+    {{- include "rrtisan.labels" . | nindent 4 }}
+  {{- with .Values.httpRoute.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  parentRefs:
+    {{- toYaml .Values.httpRoute.parentRefs | nindent 4 }}
+  hostnames:
+    {{- toYaml .Values.httpRoute.hostnames | nindent 4 }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: {{ include "rrtisan.fullname" . }}
+          port: {{ .Values.service.port }}
+      {{- with .Values.httpRoute.requestTimeout }}
+      timeouts:
+        request: {{ . }}
+      {{- end }}
+{{- end }}

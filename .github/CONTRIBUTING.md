@@ -14,8 +14,8 @@ planner that gives a wrong path is the worst thing that can happen.
 
 ## Ways to help
 
-- **A map that a planner handles badly.** One where a path is wrong, missing or much too long, with the seed, is the most
-  useful report there is.
+- **A map that a planner handles badly.** One where a path is wrong, missing or much too long, with the seed, is the
+  most useful report there is.
 - **A planner.** One that is missing here, with its paper. It can start as [a program of your
   own](../docs/api.md#a-planner-of-your-own).
 - **A mistake in a planner.** If one here differs from its paper, say where.
@@ -70,8 +70,8 @@ test/ui && npx playwright install chromium` gets the browser.
   them again. A change that should not alter any path leaves them as they are.
 - **Numbers in the engine** come from operations that IEEE 754 fixes and from `libm`. `f64::sin` and the like differ
   between systems, and a run would no longer repeat.
-- **Words on the pages** are written as `t("…")` in English, with their Korean in `web/src/words/ko.ts`. A test finds what is
-  missing.
+- **Words on the pages** are written as `t("…")` in English, with their Korean in `web/src/words/ko.ts`. A test finds
+  what is missing.
 - **A change of the pages** is looked at in both themes and in a narrow window.
 - **A new dependency** has a license of the MIT, BSD, Apache-2.0, ISC or Zlib kind. `make notices` writes
   [docs/THIRD_PARTY_NOTICES.md](../docs/THIRD_PARTY_NOTICES.md) again, and CI fails while the file is out of date.
@@ -80,13 +80,15 @@ test/ui && npx playwright install chromium` gets the browser.
 
 1. `CHANGELOG.md` gets a section `## [X.Y.Z] - YYYY-MM-DD` that opens with a sentence on what the release is. It becomes
    the release's notes; `sh scripts/release/notes.sh vX.Y.Z` shows them.
-2. The same version goes into `crates/Cargo.toml`, its `Cargo.lock` (any `cargo build` writes it) and `CITATION.cff`,
-   whose `date-released` is the day of the tag. `make badges` draws the one in the README.
+2. The same version goes into `crates/Cargo.toml`, its `Cargo.lock` (any `cargo build` writes it), both lines of
+   `deploy/helm/rrtisan/Chart.yaml`, and `CITATION.cff`, whose `date-released` is the day of the tag. `make badges`
+   draws the one in the README.
 3. A commit with these goes to `main`. Once CI is green, start the workflow `release` by hand on `main`: it builds and
-   installs all archives, lays out the image and publishes nothing.
+   installs all archives, lays out the image, runs the chart on a cluster and publishes nothing.
 4. An annotated tag `vX.Y.Z` on that commit publishes. The workflow builds the archives, the install scripts and the
-   checksums, puts the same programs into the image `ghcr.io/kanggu12/rrtisan`, signs a record of where each was built,
-   and then installs the release on every system as people would.
+   checksums, puts the same programs into the image `ghcr.io/kanggu12/rrtisan`, publishes the chart
+   `ghcr.io/kanggu12/charts/rrtisan`, signs a record of where each was built, and then installs the release on every
+   system and on a cluster as people would.
 
 The repository needs these settings once:
 
@@ -94,7 +96,7 @@ The repository needs these settings once:
 | :--- | :--- |
 | Private vulnerability reporting | on; SECURITY.md and the issue forms lead there |
 | Labels | `planner`, which one of the issue forms sets |
-| Package `rrtisan` | public, after the first release that has an image |
+| Packages `rrtisan` and `charts/rrtisan` | public, after the first release that has them |
 
 ## Style
 

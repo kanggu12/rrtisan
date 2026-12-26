@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "rrtisan.fullname" . }}
+  labels:
+    {{- include "rrtisan.labels" . | nindent 4 }}
+spec:
+  # A page asks how far its run is and may stop it, and only the pod that runs it can answer. So there is one.
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "rrtisan.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "rrtisan.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # rrtisan asks nothing of the cluster.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: rrtisan
+          image: {{ include "rrtisan.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - serve
+            - --no-open
+            - --listen=0.0.0.0
+            - --port=8797
+            {{- range include "rrtisan.names" . | splitList "\n" }}
+            - {{ printf "--name=%s" . | quote }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8797
+          {{- /* The way to wait without a shell, of which the image has none, came with Kubernetes 1.30. */}}
+          {{- if semverCompare ">=1.30.0-0" .Capabilities.KubeVersion.Version }}
+          # For a moment after a pod is told to end, the Service still sends requests to it. Without this they hang.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 3
+          {{- end }}
+          # It answers as soon as it has started, also while all processors are busy with a comparison.
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 1
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 10
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

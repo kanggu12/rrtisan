@@ -1,7 +1,8 @@
 name: release
 
-# A tag vX.Y.Z becomes a release: archives for every system, the install scripts, the checksums, an image for containers,
-# and a signed record of where each was built. Then the release is installed on every system as people would do it.
+# A tag vX.Y.Z becomes a release: archives for every system, the install scripts, the checksums, an image for containers, a
+# chart for Kubernetes, and a signed record of where each was built. Then the release is installed on every system as people
+# would do it.
 # By hand it does all up to the installers of the archives, and publishes nothing.
 on:
   push:
@@ -95,8 +96,37 @@ jobs:
             dist/*.zip
           retention-days: 7
 
+  # The chart with the image of this archive, on a cluster that is made for it.
+  kubernetes:
+    needs: archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: archive-linux-x64
+          path: dist
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+          checksum-policy: required
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: v0.33.0
+          node_image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+          cluster_name: rrtisan
+          wait: 120s
+      - run: |
+          sh scripts/release/image.sh lay
+          docker build -t rrtisan:try target/image
+          kind load docker-image rrtisan:try --name rrtisan
+      - run: sh scripts/release/trychart.sh rrtisan:try
+
   release:
-    needs: [ci, archive]
+    needs: [ci, archive, kubernetes]
     # Not when it is started by hand, even on a tag.
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
@@ -119,6 +149,11 @@ jobs:
         run: |
           set -- dist/*
           test $# = 5
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+          checksum-policy: required
+      - run: sh scripts/release/chart.sh
       - run: sh scripts/release/package.sh finish
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -195,8 +230,49 @@ jobs:
           # version of the package, and the page of the package would tell people to pull it instead of the image.
           push-to-registry: false
 
+  # The chart that is among the files of the release, in the registry, once its image is there.
+  chart:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+          checksum-policy: required
+      - id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "*-helm-chart.tgz"
+          echo "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          # Right after it took a chart, the registry sometimes does not find it when it gets its version. The same file
+          # has the same digest every time.
+          for wait in 5 10 20 40 0; do
+            if helm push ./*-helm-chart.tgz "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts" > said.txt 2>&1; then break; fi
+            cat said.txt
+            sleep "$wait"
+          done
+          cat said.txt
+          digest=$(sed -n 's/^Digest: //p' said.txt)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          {
+            echo "chart=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts/rrtisan"
+            echo "digest=$digest"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.chart }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: false
+
   installers:
-    needs: [release, image]
+    needs: [release, image, chart]
     uses: ./.github/workflows/installers.yml
     with:
       version: ${{ github.ref_name }}

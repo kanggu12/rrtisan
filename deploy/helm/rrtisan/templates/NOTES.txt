@@ -1,0 +1,22 @@
+{{- $me := include "rrtisan.fullname" . -}}
+rrtisan {{ .Values.image.tag | default .Chart.AppVersion }} starts in the namespace {{ .Release.Namespace }}.
+
+{{- if and .Values.ingress.enabled .Values.ingress.hosts }}
+
+It is at http{{ if .Values.ingress.tls }}s{{ end }}://{{ first .Values.ingress.hosts }}
+{{- else if and .Values.httpRoute.enabled .Values.httpRoute.hostnames }}
+
+It is at the name {{ first .Values.httpRoute.hostnames }} of your Gateway.
+{{- else if eq .Values.service.type "ClusterIP" }}
+
+To open it at http://localhost:8797:
+
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ $me }} 8797:{{ .Values.service.port }}
+{{- else }}
+
+Its Service says at which port and address:
+
+  kubectl --namespace {{ .Release.Namespace }} get service {{ $me }}
+{{- end }}
+
+Programs in the cluster reach it at http://{{ $me }}.{{ .Release.Namespace }}:{{ .Values.service.port }}/api, as docs/api.md of rrtisan says.

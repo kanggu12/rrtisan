@@ -5,6 +5,8 @@ of what it is built from are in it too: **Help** links to them, and `docs/THIRD_
 
 - [With the script](#with-the-script)
 - [With Docker](#with-docker)
+- [With Docker Compose](#with-docker-compose)
+- [On Kubernetes](#on-kubernetes)
 - [By hand](#by-hand)
 - [On another machine](#on-another-machine)
 - [Checking a download](#checking-a-download)
@@ -13,10 +15,10 @@ of what it is built from are in it too: **Help** links to them, and `docs/THIRD_
 
 ## With the script
 
-The line in the [README](../README.md#quick-start) downloads the release for your system, compares its checksum, puts the
-program into `~/.local/bin`, on Windows into `%LOCALAPPDATA%\Programs\rrtisan`, and starts it. If that folder is not in your
-`PATH` yet, the script adds it, on Linux and macOS with one line in the file that your shell reads, such as `~/.bashrc` or
-`~/.zshrc`. New terminals then know `rrtisan`.
+The line in the [README](../README.md#quick-start) downloads the release for your system, compares its checksum, puts
+the program into `~/.local/bin`, on Windows into `%LOCALAPPDATA%\Programs\rrtisan`, and starts it. If that folder is not
+in your `PATH` yet, the script adds it, on Linux and macOS with one line in the file that your shell reads, such as
+`~/.bashrc` or `~/.zshrc`. New terminals then know `rrtisan`.
 
 | Setting | Meaning |
 | :--- | :--- |
@@ -26,7 +28,7 @@ program into `~/.local/bin`, on Windows into `%LOCALAPPDATA%\Programs\rrtisan`, 
 | `RRTISAN_NO_START` | Anything here: it is installed and not started, as also in a script, where no terminal is. |
 
 ```bash
-curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.5.0/rrtisan-0.5.0-installer.sh | RRTISAN_BIN_DIR="$HOME/bin" sh
+curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.5.1/rrtisan-0.5.1-installer.sh | RRTISAN_BIN_DIR="$HOME/bin" sh
 ```
 
 A folder that you name yourself is not added to the `PATH`.
@@ -44,6 +46,58 @@ docker run --rm -v "$PWD:/maps" ghcr.io/kanggu12/rrtisan run my.rrtmap     # wit
 
 Commands that write files need your user, as in `docker run --user "$(id -u)" ...`. `ghcr.io/kanggu12/rrtisan:X.Y.Z` is
 one release, and the name alone the newest.
+
+## With Docker Compose
+
+[deploy/compose.yaml](../deploy/compose.yaml) keeps rrtisan running, also after a restart of the computer, with a
+read-only file system and without rights:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/kanggu12/rrtisan/main/deploy/compose.yaml
+docker compose up -d                                                       # and open http://localhost:8797
+```
+
+These variables come from the shell or from a file `.env` beside it:
+
+| Variable | Default | What it sets |
+| :--- | :--- | :--- |
+| `RRTISAN_VERSION` | `latest` | The release, as `X.Y.Z` |
+| `RRTISAN_LISTEN` | `127.0.0.1:8797` | The address and port. With `0.0.0.0:8797` other computers reach it. |
+| `RRTISAN_NAME` | | The name under which other computers open the pages, such as `lab.example.org` |
+| `RRTISAN_CPUS` | all | The processors that a comparison may use |
+
+Containers beside it, such as a notebook, ask [the API](api.md) at `http://rrtisan:8797/api`.
+
+## On Kubernetes
+
+A Helm chart comes out with every release, for Kubernetes 1.25 and Helm 3.14 or newer:
+
+```bash
+helm install rrtisan oci://ghcr.io/kanggu12/charts/rrtisan
+kubectl port-forward service/rrtisan 8797:8797                             # and open http://localhost:8797
+```
+
+With an Ingress it has an address of its own. As rrtisan has no accounts, whoever reaches the address can use it; a
+login is a matter of the controller. A request lasts as long as its run, which some controllers end after a minute:
+
+```yaml
+# rrtisan.yaml, for helm install ... --values rrtisan.yaml
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: 80m
+  hosts: [rrtisan.example.org]
+resources:
+  limits:
+    cpu: "16"
+```
+
+`httpRoute` does the same for a Gateway. With `limits.cpu` a comparison starts as many threads as that allows. Programs
+in the cluster, such as notebooks, ask [the API](api.md) at `http://rrtisan.NAMESPACE:8797/api`. All values are in [the
+chart's README](../deploy/helm/rrtisan/README.md). The chart is also among the files of a release, for clusters that
+reach no registry: `helm install rrtisan rrtisan-X.Y.Z-helm-chart.tgz`, with `image.repository` for a copy of the image.
 
 ## By hand
 
@@ -65,7 +119,8 @@ com.apple.quarantine rrtisan`, and Windows may ask before it starts one for the 
 
 ## On another machine
 
-A large comparison may run on a computer with more cores while you look at it on yours. Through SSH it needs nothing more:
+A large comparison may run on a computer with more cores while you look at it on yours. Through SSH it needs nothing
+more:
 
 ```bash
 ssh -L 8797:localhost:8797 server rrtisan serve --no-open        # and open http://localhost:8797 here
@@ -88,6 +143,7 @@ The server refuses names that it was not told, so that no page from elsewhere ca
 ```bash
 gh attestation verify rrtisan-X.Y.Z-linux-x64.tar.gz --repo kanggu12/rrtisan
 gh attestation verify oci://ghcr.io/kanggu12/rrtisan:X.Y.Z --repo kanggu12/rrtisan
+gh attestation verify oci://ghcr.io/kanggu12/charts/rrtisan:X.Y.Z --repo kanggu12/rrtisan
 ```
 
 ## From the source
@@ -104,11 +160,22 @@ target/release/rrtisan
 
 ## Upgrading and removing
 
-The script of a newer release replaces the program. To remove it, delete the file, and the two lines that the script added
-to the file of your shell. On Windows delete the folder `%LOCALAPPDATA%\Programs\rrtisan` and its entry in your user path.
+The script of a newer release replaces the program. To remove it, delete the file, and the two lines that the script
+added to the file of your shell. On Windows delete the folder `%LOCALAPPDATA%\Programs\rrtisan` and its entry in your
+user path.
 
 ```bash
 rm ~/.local/bin/rrtisan
+```
+
+With Docker, `docker pull ghcr.io/kanggu12/rrtisan` gets the newest release. With Docker Compose and on Kubernetes:
+
+```bash
+docker compose pull && docker compose up -d
+docker compose down
+
+helm upgrade rrtisan oci://ghcr.io/kanggu12/charts/rrtisan --reset-then-reuse-values
+helm uninstall rrtisan
 ```
 
 The pages keep their settings, such as the theme and the last choice of planners, in the storage of the browser, and a

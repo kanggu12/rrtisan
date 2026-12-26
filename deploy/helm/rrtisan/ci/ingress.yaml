@@ -1,0 +1,37 @@
+# Behind an Ingress with TLS, by a name of its own, on chosen nodes and within limits.
+fullnameOverride: planner
+names: [lab.example.org]
+image:
+  digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+imagePullSecrets:
+  - name: registry
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+  hosts: [rrtisan.example.org, plan.example.org]
+  tls:
+    - secretName: rrtisan-example-org-tls
+      hosts: [rrtisan.example.org]
+resources:
+  limits:
+    cpu: "8"
+    memory: 4Gi
+podAnnotations:
+  example.org/team: robotics
+podLabels:
+  team: robotics
+priorityClassName: low
+nodeSelector:
+  kubernetes.io/arch: arm64
+tolerations:
+  - key: many-cores
+    operator: Exists
+affinity:
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 1
+        preference:
+          matchExpressions:
+            - { key: many-cores, operator: Exists }

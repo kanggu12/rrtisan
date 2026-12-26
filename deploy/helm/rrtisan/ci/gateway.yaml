@@ -1,0 +1,14 @@
+# A route of a Gateway, and a port of the nodes beside it.
+service:
+  type: NodePort
+  port: 80
+  nodePort: 30797
+  annotations:
+    example.org/note: "yes"
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: gateway
+      namespace: gateways
+      sectionName: https
+  hostnames: [rrtisan.example.org]

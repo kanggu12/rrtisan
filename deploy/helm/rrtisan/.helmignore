@@ -1,0 +1,5 @@
+# What the packed chart does without: the values that only the tests use, and what editors leave behind.
+/ci/
+.DS_Store
+*.swp
+*~

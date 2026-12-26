@@ -1,0 +1,16 @@
+apiVersion: v2
+name: rrtisan
+description: Path planning simulator with RRT and its relatives in the plane, in space, and among moving obstacles
+type: application
+# The chart comes out with every release and has its number. scripts/release/notes.sh compares the two.
+version: 0.5.1
+appVersion: "0.5.1"
+kubeVersion: ">=1.25.0-0"
+home: https://github.com/kanggu12/rrtisan
+icon: https://raw.githubusercontent.com/kanggu12/rrtisan/main/web/public/icon.svg
+# The registry shows the chart beside the repository that stands here.
+sources:
+  - https://github.com/kanggu12/rrtisan
+keywords: [path-planning, motion-planning, rrt, robotics, simulator]
+annotations:
+  artifacthub.io/license: MIT

@@ -744,7 +744,7 @@ checksum = "4e27ee8bb91ca0adcf0ecb116293afa12d393f9c2b9b9cd54d33e8078fe19839"
 
 [[package]]
 name = "rrtisan"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "clap",
  "ctrlc",
@@ -758,7 +758,7 @@ dependencies = [
 
 [[package]]
 name = "rrtisan-engine"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "i_overlay",
  "libm",

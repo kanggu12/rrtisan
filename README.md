@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/kanggu12/rrtisan/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/kanggu12/rrtisan/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/kanggu12/rrtisan/releases"><img alt="Release v0.5.0" src="docs/assets/badges/release.svg"></a>
+  <a href="https://github.com/kanggu12/rrtisan/releases"><img alt="Release v0.5.1" src="docs/assets/badges/release.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="docs/assets/badges/license.svg"></a>
   <img alt="Runs on Linux, macOS and Windows" src="docs/assets/badges/runs-on.svg">
 </p>
@@ -47,17 +47,23 @@ Paste the line for your system. It installs rrtisan and opens it in your browser
 
 ```bash
 # Linux and macOS
-curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.5.0/rrtisan-0.5.0-installer.sh | sh
+curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.5.1/rrtisan-0.5.1-installer.sh | sh
 ```
 
 ```powershell
 # Windows (PowerShell)
-irm https://github.com/kanggu12/rrtisan/releases/download/v0.5.0/rrtisan-0.5.0-installer.ps1 | iex
+irm https://github.com/kanggu12/rrtisan/releases/download/v0.5.1/rrtisan-0.5.1-installer.ps1 | iex
 ```
 
 ```bash
 # Docker, at http://localhost:8797
 docker run --rm -p 8797:8797 ghcr.io/kanggu12/rrtisan
+
+# Docker Compose, at the same address, to keep it running
+curl -fsSLO https://raw.githubusercontent.com/kanggu12/rrtisan/main/deploy/compose.yaml && docker compose up -d
+
+# Kubernetes; it says how to open it
+helm install rrtisan oci://ghcr.io/kanggu12/charts/rrtisan
 ```
 
 A city with a path through it is there from the start: choose another planner and press **Plan**. The next time,
@@ -166,8 +172,8 @@ same check. The search is recorded on the way, which is what the pages play back
 
 A line and an obstacle are tested as a whole, also while both move, so no wall is too thin to be seen. Work is spread
 over all cores without changing a result. The server answers this machine only, unless you [tell it
-otherwise](docs/install.md#on-another-machine), and the program makes no connections. [Architecture](docs/architecture.md)
-has the parts, the way of a request, where the code is, and how to add a planner.
+otherwise](docs/install.md#on-another-machine), and the program makes no connections.
+[Architecture](docs/architecture.md) has the parts, the way of a request, where the code is, and how to add a planner.
 
 ## How it compares
 

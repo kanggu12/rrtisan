@@ -56,8 +56,37 @@ jobs:
           image=ghcr.io/${GITHUB_REPOSITORY,,}
           test "$(docker run --rm "$image:${V#v}" --version)" = "rrtisan ${V#v}"
           docker run --rm "$image:${V#v}" run city -p apex-rrt-star
-          docker run -d --rm -p 8797:8797 "$image"
+          it=$(docker run -d --rm -p 8797:8797 "$image")
           curl -fsS --retry 10 --retry-all-errors http://localhost:8797/ | grep "<title>"
+          docker stop "$it"
+      # The file of docs/install.md, as it is in that release.
+      - run: |
+          curl -fsSLO "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$V/deploy/compose.yaml"
+          RRTISAN_VERSION="${V#v}" docker compose up -d
+          curl -fsS --retry 10 --retry-all-errors http://localhost:8797/ | grep "<title>"
+          docker compose down
+
+  chart:
+    name: the chart, on a cluster
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+          checksum-policy: required
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: v0.33.0
+          node_image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+          cluster_name: rrtisan
+          wait: 120s
+      # Nobody is logged in here either. It takes the image of its own release.
+      - run: |
+          helm install rrtisan "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts/rrtisan" --version "${V#v}" --wait --timeout 3m
+          test "$(kubectl get deployment rrtisan -o jsonpath='{.spec.template.spec.containers[0].image}')" = "ghcr.io/${GITHUB_REPOSITORY,,}:${V#v}"
+          kubectl port-forward service/rrtisan 8797:8797 &
+          curl -fsS --retry 10 --retry-connrefused http://localhost:8797/ | grep "<title>"
 
   # In PowerShell 7, and in the Windows PowerShell 5.1 that every Windows has. The shell of a step cannot come from a
   # matrix.

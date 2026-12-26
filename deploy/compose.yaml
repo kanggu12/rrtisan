@@ -1,0 +1,39 @@
+# rrtisan with Docker Compose. This file is all it needs:
+#
+#   docker compose up -d        and open http://localhost:8797
+#
+# The variables come from the shell or from a file named .env beside this one:
+#
+#   RRTISAN_VERSION=0.5.1            the release, without a v; the newest by default
+#   RRTISAN_LISTEN=0.0.0.0:8797      address and port here; without it only this computer reaches the pages
+#   RRTISAN_NAME=lab.example.org     the name under which other computers open them
+#   RRTISAN_CPUS=8                   the processors that a comparison may use; all by default
+
+# What the container is named after, whatever the folder of this file is called.
+name: rrtisan
+
+services:
+  rrtisan:
+    image: ghcr.io/kanggu12/rrtisan:${RRTISAN_VERSION:-latest}
+    command:
+      - serve
+      - --no-open
+      - --listen=0.0.0.0
+      - --port=8797
+      # rrtisan refuses names that it was not told. This one is for containers beside it, such as a notebook, which reach
+      # it at http://rrtisan:8797/api.
+      - --name=rrtisan
+      - --name=${RRTISAN_NAME:-localhost}
+    ports:
+      # There are no accounts, and Docker would open the port to every network.
+      - "${RRTISAN_LISTEN:-127.0.0.1:8797}:8797"
+    # 0 is all of them. rrtisan starts as many threads as it may use.
+    cpus: ${RRTISAN_CPUS:-0}
+    restart: unless-stopped
+    # It writes nowhere and needs no rights.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Docker's own default keeps a log for ever.
+    logging:
+      driver: local

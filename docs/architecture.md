@@ -82,7 +82,8 @@ and to end one whose client has gone. It looks at the connection at most every 2
 | `examples` | The example maps, and a planner from outside |
 | `docs` | What you are reading, with its pictures in `assets` |
 | `test` | Tests of the whole: `server` and `ui`. Those of the parts are beside the parts |
-| `scripts` | What `make` and CI call: at the top what a change needs, in `release` the archives, installers and the image, in `docs` the pictures, links and notices |
+| `deploy` | The file for Docker Compose, and the Helm chart |
+| `scripts` | What `make` and CI call: at the top what a change needs, in `release` the archives, installers, the image and the chart, in `docs` the pictures, links and notices |
 | `research` | What the program does not need: the comparison with OMPL, and the training of the ranking network |
 
 `cargo` is run in `crates`, where `rust-toolchain.toml` names the version of Rust. What it builds lies in `target` at the
@@ -322,5 +323,5 @@ and its answer. [studies.md](studies.md) explains it, with a figure.
 
 Vite builds the pages into `web/dist`, and the program takes them in when it is compiled, together with the examples.
 One file is therefore all there is to install. A tag starts the workflow that builds it for five systems and as a
-container image, signs where each came from, and then installs the archives as people would.
+container image with a Helm chart, signs where each came from, and then installs them as people would.
 [CONTRIBUTING](../.github/CONTRIBUTING.md) has the commands.
