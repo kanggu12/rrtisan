@@ -24,7 +24,11 @@ use crate::rewire::weave::{Draft, Style, Weaver, cost, groups};
 /// Its name.
 pub const ID: &str = "apex-rrt-star";
 
-/// Units of weaving before anything else: on most maps that is enough for the best path.
+/// Samples of a pair of trees before anything else: whoever waits for a path has one as soon as RRT-Connect alone would, unless the map
+/// is a maze.
+const OPEN: usize = 1000;
+
+/// Units of weaving right after that: on most maps that is enough for the best path.
 const FIRST: f64 = 500.0;
 
 /// So many units of weaving take as long as one check of the others.
@@ -386,6 +390,7 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
     let mut loom = Loom::new(chain_of(&[w.start, Event { q: w.goal.q, t: span(w) }]), c.rng.bits());
     // What the last round of restarts and graph took, in checks.
     let mut other = FIRST / woven.max(1e-9);
+    open(c, &mut loom, &yarn);
     // A proof needs its part of the time, once there is a path to prove something about.
     let limit = |c: &Ctx| c.set.time_ms.map(|m| if c.set.prove && !c.best.is_empty() { m / 2.0 } else { m });
     while c.samples < c.set.samples && limit(c).is_none_or(|m| c.clock_ms() < m) && c.pause() {
@@ -573,6 +578,38 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
         }
         c.note = format!("{note}; {}", c.note);
     }
+}
+
+/// One short restart, for a path to begin with.
+fn open(c: &mut Ctx, loom: &mut Loom, yarn: &Yarn) {
+    let (w, set, val, seed, trace) = (c.w, c.set.clone(), c.val, c.rng.bits(), c.trace.is_some());
+    if set.samples == 0 || !c.pause() {
+        return;
+    }
+    c.mark();
+    let (clock, go, before) = (c.clock, c.go, c.samples);
+    let go = |n: usize, _: f64| go(before + n, f64::INFINITY);
+    let set = Settings { time_ms: set.time_ms.map(|m| m - c.clock_ms()), ..set };
+    let most = OPEN.min(set.samples);
+    let r = restart(w, &set, val, seed, f64::INFINITY, &[], most, false, trace, clock, &go, &mut |n, p| early(c, n, p.to_vec(), w.path_cost(p)), yarn);
+    c.samples += r.samples;
+    c.nodes += r.nodes;
+    c.probe.checks.set(c.probe.checks.get() + r.checks);
+    if let (Some(t), Some(o)) = (&mut c.trace, r.trace) {
+        t.clear();
+        t.append(o);
+    }
+    let Some(f) = r.path else { return };
+    let raw = w.path_cost(&f.raw);
+    if let Some(t) = &mut c.trace {
+        t.path(&f.raw, raw, CANDIDATE);
+    }
+    c.mark();
+    if let Some(t) = &mut c.trace {
+        t.path(&f.raw, raw, BEST);
+    }
+    show(c, &f.raw);
+    take(c, loom, f.x, f.woven, false);
 }
 
 /// Offers a path in the middle of the first round, `used` samples into it. The record of the search has its turn when the round

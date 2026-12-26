@@ -11,7 +11,7 @@ clutter bit-star 7e6211a775a46c6a 8fe4ecf4ed62a512
 clutter visibility-graph 2f0830e606d35630 4dc920302ac2ad00
 clutter a-star f35ed643e837bbb3 24ee52374906da9d
 clutter theta-star 4cfa3279fa21da75 93c4ff3aab00c10c
-clutter apex-rrt-star 4402f52ffafff7b5 4dc920302ac2ad00
+clutter apex-rrt-star f54fe4d4b8b264d1 4dc920302ac2ad00
 forest rrt df20392457be0666 336a681adb4e382b
 forest rrt-connect c69e5708654eec98 0ba7245a6df264d8
 forest tri-rrt 39f97b62c2d5d243 4a2722cd617a633b
@@ -24,7 +24,7 @@ forest informed-rrt-star bb5f5128af4c6839 3ac7a6d0d921f3b1
 forest bit-star 45ae7718017c344b ce2435df8283e1c2
 forest a-star 98b3392638810d5f 4aa3b66957a731a9
 forest theta-star 7a6847f999f25dba 229e55e499dbe940
-forest apex-rrt-star f64c6a45b086304d 51ce65b5d1e3caa0
+forest apex-rrt-star 190e71aa7bb3e43c ebc8602beceb7610
 city rrt fedd8802616ce608 aa653b95627b1f1a
 city rrt-connect b484404828716a70 8d19f78217f3fae6
 city tri-rrt aa210148977ec2f0 3298a62d78fb6e53
@@ -37,7 +37,7 @@ city informed-rrt-star 8a0caa05ecd387d3 95e5044b380338e7
 city bit-star 2ad4285a2fc11ddb c28025ebabb827d9
 city st-rrt-star 3e553414b3e778d5 64f751464bccdb4c
 city sipp c6ab82a779500ebe 527ada783c268622
-city apex-rrt-star 1a520dece5a4de5b 173b2f52aee9240e
+city apex-rrt-star 374156805ff1b522 173b2f52aee9240e
 lanes rrt 2de922dd5b900fce 9cd63d279918ccfa
 lanes rrt-connect e3131ad1ed36ad49 adcd5a6432bd903e
 lanes tri-rrt ccce74624316cd17 541b3c354e4d47bb
@@ -50,7 +50,7 @@ lanes informed-rrt-star b3553b348d6c1219 0c1a47ca283ca4a9
 lanes bit-star 0e82a3c4c35be4bc 6b2d2785383a7f83
 lanes st-rrt-star 0a8ec62a1b2e3ab2 514e4e81e783c037
 lanes sipp bbce9478d60590e8 306b08562148a786
-lanes apex-rrt-star 925c5619a36d2a10 5d39555ad6f4d91e
+lanes apex-rrt-star b98293de3d86a565 b47ea97d8fb097d7
 low-altitude-traffic rrt e1a8ed2e764a61c6 ce03a10aebf2f8ff
 low-altitude-traffic rrt-connect 33433bfe95828e2f c91dee6fa8775e82
 low-altitude-traffic tri-rrt 6afdff93cbff2e3a acc072e51ab7edb1
@@ -63,7 +63,7 @@ low-altitude-traffic informed-rrt-star 347b986306150805 37dee1299910bfbd
 low-altitude-traffic bit-star f0db2a1135ccee35 c0dddf35889feb25
 low-altitude-traffic st-rrt-star 74f0b5ddaaf84f1e 7bf82f2b43bd9e6b
 low-altitude-traffic sipp f039071a4be8efc3 eaec247c0345d36c
-low-altitude-traffic apex-rrt-star 3165b1033c40b2a5 891d35bcc83c512a
+low-altitude-traffic apex-rrt-star 6ee598deaa7cbacf 0b4936e40792f106
 maze rrt 8b90780c373709f0 d9695c877c490b07
 maze rrt-connect b16d1b439874ec64 9e0ae050745a7767
 maze tri-rrt 1ce94d1f4e538414 ed54625c976e7b68
@@ -90,7 +90,7 @@ drifting-clutter informed-rrt-star c32ed627236fd3a7 b14dc4e65fd2067c
 drifting-clutter bit-star 4c6c304111ce2a3d f29175ad1b127de1
 drifting-clutter st-rrt-star b180e18efd6fd621 4d9a2b6731d8a471
 drifting-clutter sipp 2f27ce4d3c1f63a8 e4d8f415c28b7862
-drifting-clutter apex-rrt-star 18e58caea47b763d 05fc332e6466db5a
+drifting-clutter apex-rrt-star 41debf91f3607686 05fc332e6466db5a
 slit rrt 328790f870c93240 c506a6572a380223
 slit rrt-connect a955e4c79533e59d 619e79faf4e92747
 slit tri-rrt fe4e3b1c47f2158c f93cae4663b68a07
@@ -104,7 +104,7 @@ slit bit-star aa68e613b35919c8 db5db0118523abaa
 slit visibility-graph 639a1b168280a302 8d67c4c986a0b3d4
 slit a-star 0b072e25468fd468 e1babafb92a6a362
 slit theta-star 7a2e41c27c5e0fce e4345565ddeda0d2
-slit apex-rrt-star 7eac03b78c986e14 8d67c4c986a0b3d4
+slit apex-rrt-star 4564a1ac810a99b1 8d67c4c986a0b3d4
 rubble-3d rrt 90912657aff8d73e 24709f66ae7bf621
 rubble-3d rrt-connect 9e07264816184e7e d4258afdd6f97a00
 rubble-3d tri-rrt c6da0a78da7ac95c 73a4e29ab0692e65
@@ -117,7 +117,7 @@ rubble-3d informed-rrt-star 85768fb733a0e4d8 b14f9ed5c2ed4a3d
 rubble-3d bit-star d47dc43624ee64ea 4220c7ad2d77bf45
 rubble-3d a-star 5a760231b7fca28a e07c21b4c33fa93d
 rubble-3d theta-star 5470f2ff969b0ea9 a3b3a064f3a4b4b5
-rubble-3d apex-rrt-star 1e501d7516d5428a 1fa8056bc3fe727f
+rubble-3d apex-rrt-star edcc3933ca4b2996 1fa8056bc3fe727f
 columns-3d rrt f3cdc2159985b306 56ee80a2ed3f1be9
 columns-3d rrt-connect 3adcbb80ab8b9e1c 14dc4b3299be6e25
 columns-3d tri-rrt 787dfde07c49aed2 3afa6005e96cc204
@@ -130,4 +130,4 @@ columns-3d informed-rrt-star ee2a5b98cd4dc22b 22ea77acecac1d3b
 columns-3d bit-star 3eb3d0f54149b7bd f61fe088c57fb416
 columns-3d a-star 01cacacd04133fee c2ff8cb6cabbc781
 columns-3d theta-star 1f8108dd51edb37e 11ed350907ff14a7
-columns-3d apex-rrt-star 24a47caf908d3006 ae163e3fc3940261
+columns-3d apex-rrt-star e3d7b6c75e779f8a ae163e3fc3940261

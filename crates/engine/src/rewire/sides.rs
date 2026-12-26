@@ -1,6 +1,6 @@
 //! The network that says which way around an obstacle to try first.
 //!
-//! Every way is a token of numbers that do not change if the map is turned, mirrored, scaled, or seen from a moving frame. The ways
+//! Every way is a token of numbers that do not change if the map is moved, turned, mirrored, or scaled in space or in time. The ways
 //! attend to each other, and each gets a number: the greater, the more likely it is the side on which the best path passes.
 //!
 //! The weights come from `research/sides/sides.py`. Only sums, products and `libm` are used, so that a run is the same on every
