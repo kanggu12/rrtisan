@@ -41,6 +41,11 @@ impl Spread {
         let mean = if v.is_empty() { f64::NAN } else { v.iter().sum::<f64>() / v.len() as f64 };
         Spread { min: q(0.0), q1: q(0.25), median: q(0.5), q3: q(0.75), max: q(1.0), mean }
     }
+
+    /// The one value that stands for all.
+    fn middle(&self, mean: bool) -> f64 {
+        if mean { self.mean } else { self.median }
+    }
 }
 
 /// The runs of one planner on one map.
@@ -85,25 +90,27 @@ pub struct Over {
     pub over_best: f64,
 }
 
-pub fn over(fields: &[Field]) -> Vec<Over> {
+/// `mean` takes the averages in place of the medians.
+pub fn over(fields: &[Field], mean: bool) -> Vec<Over> {
     let mut names: Vec<&str> = Vec::new();
     for (n, _) in fields.iter().flat_map(|f| &f.1) {
         if !names.contains(&n.as_str()) {
             names.push(n);
         }
     }
-    let costs = |r: &[Line]| sorted(r.iter().filter(|r| r.ok).filter_map(|r| r.cost));
+    let costs = |r: &[Line]| Row::of(r).cost;
     let one = |name: &str| {
         let mut o = Over { name: name.into(), runs: 0, solved: 0, maps: 0, over_best: f64::NAN };
         let mut shares = Vec::new();
         for (_, rows) in fields {
-            let best = rows.iter().filter_map(|r| costs(&r.1).first().copied()).fold(f64::INFINITY, f64::min);
+            // NaN, which a planner without any path has, is never the least.
+            let best = rows.iter().map(|r| costs(&r.1).min).fold(f64::INFINITY, f64::min);
             for (_, runs) in rows.iter().filter(|r| r.0 == name) {
                 o.maps += 1;
                 o.runs += runs.len();
                 o.solved += runs.iter().filter(|r| r.ok).count();
                 // Where the start is the goal every path costs nothing, and there is no share of that.
-                shares.extend(costs(runs).first().filter(|_| best > 0.0).map(|_| quantile(&costs(runs), 0.5) / best - 1.0));
+                shares.extend(Some(costs(runs).middle(mean)).filter(|c| best > 0.0 && c.is_finite()).map(|c| c / best - 1.0));
             }
         }
         o.over_best = quantile(&sorted(shares.into_iter()), 0.5);
@@ -158,8 +165,8 @@ fn number(x: f64, digits: usize) -> String {
 }
 
 /// A table for a paper. One map gives a row for each planner, several give a row for each map and a column for each planner.
-/// The best cost is bold.
-pub fn text(fields: &[Field], form: Form) -> String {
+/// The best cost is bold. `mean` prints averages with the least and the greatest in place of medians with the quartiles.
+pub fn text(fields: &[Field], form: Form, mean: bool) -> String {
     let latex = form == Form::Latex;
     // Names come from people, and what is a sign of the language in them has to stay a letter.
     let plain = |s: &str| {
@@ -188,31 +195,36 @@ pub fn text(fields: &[Field], form: Form) -> String {
     if let [(_, planners)] = fields {
         let rows: Vec<Row> = planners.iter().map(|p| Row::of(&p.1)).collect();
         // A planner without a path has no cost, and is not the best one for it.
-        let best = value(rows.iter().map(|r| r.cost.median).fold(f64::NAN, f64::min), 2);
+        let best = value(rows.iter().map(|r| r.cost.middle(mean)).fold(f64::NAN, f64::min), 2);
+        // The middle of a few would pass for the middle of all.
+        let of = if rows.iter().all(|r| r.solved == r.runs) { "Cost" } else { "Cost of solved" };
         let rows = planners.iter().zip(&rows).map(|((name, _), r)| {
-            let mid = value(r.cost.median, 2);
-            let cost = if r.solved == 0 { mid.clone() } else { format!("{mid} ({}{dash}{})", value(r.cost.q1, 2), value(r.cost.q3, 2)) };
+            let mid = value(r.cost.middle(mean), 2);
+            let (lo, hi) = if mean { (r.cost.min, r.cost.max) } else { (r.cost.q1, r.cost.q3) };
+            let cost = if r.solved == 0 { mid.clone() } else { format!("{mid} ({}{dash}{})", value(lo, 2), value(hi, 2)) };
             line(vec![
                 plain(name),
                 format!("{}/{}", r.solved, r.runs),
                 // Equal as they are printed is equal.
                 if r.solved > 0 && mid == best { bold(cost) } else { cost },
-                value(r.time_ms.median, 2),
-                value(r.checks.median, 0),
+                value(r.time_ms.middle(mean), 2),
+                value(r.samples.middle(mean), 0),
+                value(r.checks.middle(mean), 0),
             ])
         });
-        let head = ["Planner", "Solved", "Cost, median (quartiles)", "Time (ms)", "Checks"].map(String::from).to_vec();
+        let cost = format!("{of}, {}", if mean { "average (range)" } else { "median (quartiles)" });
+        let head = ["Planner", "Solved", &cost, "Time (ms)", "Samples", "Checks"].map(String::from).to_vec();
         return frame(head, rows.collect(), Vec::new());
     }
-    let all = over(fields);
+    let all = over(fields, mean);
     let rows = fields.iter().map(|(map, planners)| {
         let rows: Vec<Option<Row>> = all.iter().map(|o| planners.iter().find(|p| p.0 == o.name).map(|p| Row::of(&p.1))).collect();
-        let best = value(rows.iter().flatten().map(|r| r.cost.median).fold(f64::NAN, f64::min), 2);
+        let best = value(rows.iter().flatten().map(|r| r.cost.middle(mean)).fold(f64::NAN, f64::min), 2);
         let cell = |r: &Option<Row>| match r {
             // It cannot take this map.
             None => String::new(),
             Some(r) => {
-                let mid = value(r.cost.median, 2);
+                let mid = value(r.cost.middle(mean), 2);
                 let mid = if r.solved > 0 && mid == best { bold(mid) } else { mid };
                 // The middle of a few would pass for the middle of all.
                 if r.solved < r.runs { format!("{mid} ({}/{})", r.solved, r.runs) } else { mid }
@@ -277,20 +289,28 @@ mod tests {
             ("a".to_string(), vec![("A".to_string(), runs(&[10.0, 12.0])), ("B".into(), runs(&[20.0, 0.0]))]),
             ("b".to_string(), vec![("A".to_string(), runs(&[100.0, 100.0]))]),
         ];
-        let o = over(&f);
+        let o = over(&f, false);
         assert_eq!((o[0].maps, o[0].solved, o[1].maps, o[1].solved), (2, 4, 1, 1));
         // The middle of 10 % on the first map and nothing on the second, and twice the best.
         assert!((o[0].over_best - 0.05).abs() < 1e-12 && (o[1].over_best - 1.0).abs() < 1e-12, "{o:?}");
-        let t = text(&f, Form::Markdown);
+        let t = text(&f, Form::Markdown, false);
         assert!(t.contains("| a | **11.00** | 20.00 (1/2) |\n| b | **100.00** |  |\n| Solved | 100.0 % | 50.0 % |"), "{t}");
     }
 
     #[test]
     fn names_cannot_break_a_table() {
         let f = [("m".to_string(), vec![("My_100% | RRT*".to_string(), runs(&[1234.5])), ("none".into(), runs(&[0.0]))])];
-        let t = text(&f, Form::Latex);
-        assert!(t.contains("My\\_100\\% | RRT$^*$ & 1/1 & \\textbf{1,234.50 (1,234.50--1,234.50)} & 2.50 & -- \\\\\nnone & 0/1 & -- & 2.50"), "{t}");
-        assert!(text(&f, Form::Markdown).contains("| My\\_100% \\| RRT\\* | 1/1 |"));
+        let t = text(&f, Form::Latex, false);
+        assert!(t.contains("My\\_100\\% | RRT$^*$ & 1/1 & \\textbf{1,234.50 (1,234.50--1,234.50)} & 2.50 & 9 & -- \\\\\nnone & 0/1 & -- & 2.50"), "{t}");
+        assert!(text(&f, Form::Markdown, false).contains("| My\\_100% \\| RRT\\* | 1/1 |"));
+    }
+
+    #[test]
+    fn a_table_says_of_which_runs_its_cost_is() {
+        let of = |costs: &[f64]| [("m".to_string(), vec![("A".to_string(), runs(costs))])];
+        assert!(text(&of(&[1.0, 2.0, 6.0]), Form::Markdown, false).contains("| Cost, median (quartiles) |"));
+        let t = text(&of(&[1.0, 2.0, 6.0, 0.0]), Form::Markdown, true);
+        assert!(t.contains("| Cost of solved, average (range) |") && t.contains("| 3/4 | **3.00 (1.00–6.00)** |"), "{t}");
     }
 
     #[test]

@@ -76,16 +76,13 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await p.waitForTimeout(600);
   const planner = async (name) => {
     await p.getByLabel("Planner", { exact: true }).last().click();
-    // From its beginning on: Taut-RRT* has RRT* in its name.
-    await p
-      .getByRole("option", { name: new RegExp(`^${name.replace("*", "\\*")}`) })
-      .first()
-      .click();
+    await p.getByRole("option", { name }).first().click();
   };
   const run = async () => {
     await p.locator(".pane-foot").getByRole("button", { name: "Plan", exact: true }).click();
     await p.waitForTimeout(1500);
   };
+  // From its beginning on: Taut-RRT* has RRT* in its name.
   await planner(/^RRT\*( |$)/);
   await p.getByRole("switch", { name: "No limit on steps and radius" }).click();
   is("without a limit there is no field for it", (await p.getByLabel("Step length", { exact: true }).count()) === 0);
@@ -332,6 +329,39 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await p.getByLabel("Step length", { exact: true }).fill("30");
   await go("Compare");
   is("and does not change with the Plan page afterwards", (await p.locator('[role="option"]').count()) >= 6);
+  await end();
+}
+
+// ---- a comparison in which not every run has a path, and one of first paths
+{
+  const compare = JSON.stringify({ list: ["rrt-connect", "tri-rrt-connect"], seeds: 20, first: 1 });
+  const { p, go, end } = await visit({ compare });
+  await p.getByLabel("Samples", { exact: true }).fill("1200");
+  await go("Compare");
+  await p.getByRole("button", { name: "Maps" }).click();
+  await p.getByRole("button", { name: "Rooms 3D", exact: true }).click();
+  await p.waitForFunction(() => window.stage.map.name === "Rooms 3D");
+  const run = async () => {
+    await p.getByRole("button", { name: "Compare", exact: true }).click();
+    await p.waitForFunction(() => document.querySelector(".pane .btn-main") && document.querySelector('[role="option"]'));
+    await p.waitForTimeout(400);
+  };
+  await run();
+  const result = p.getByRole("region", { name: "Result" });
+  const has = (words) => result.getByText(words, { exact: true }).isVisible();
+  is("two medians of other runs have other names", (await has("median, solved only")) && (await has("Cost over time, all runs")), await result.innerText());
+  const mid = () => result.getByRole("listbox").first().getAttribute("aria-label");
+  const was = await mid();
+  await p.getByRole("radio", { name: "Average", exact: true }).click();
+  is("an average is another number under its own name", (await has("average, solved only")) && (await mid()) !== was, [was, await mid()]);
+  await p.getByRole("switch", { name: "Stop at the first path" }).click();
+  await run();
+  is(
+    "nothing falls over time with first paths only",
+    !(await result.innerText()).includes("Cost over time") &&
+      (await has("Share of runs with a path")) &&
+      (await p.getByRole("radiogroup", { name: "Over" }).isVisible()),
+  );
   await end();
 }
 

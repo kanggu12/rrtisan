@@ -115,9 +115,10 @@ export function Figure(p: Framed) {
       {paper ? (
         <figcaption className="mb-1.5 text-[14px] font-semibold">{title}</figcaption>
       ) : (
-        <figcaption className="mb-1 flex min-h-[30px] items-center gap-2">
+        <figcaption className={`mb-1 flex min-h-[30px] items-center gap-2 ${head ? "flex-wrap justify-end" : ""}`}>
           {head ? (
-            <div className="min-w-0 flex-1">
+            // On a phone the tools stand in a line of their own below it.
+            <div className="min-w-0 flex-1 basis-[180px]">
               <div className="max-w-[190px]">{head}</div>
             </div>
           ) : (

@@ -149,12 +149,14 @@ Triangular RRT-Connect          10     500/500        6.18
 ```
 
 For `% over best` the median cost of a planner on a map is compared with the best run that anyone had there, and the
-median of that over the maps is printed. `maps` counts those that the planner could take.
+median of that over the maps is printed. With `--spread` it is the average cost. `maps` counts those that the planner could
+take.
 
 ### Tables for a paper
 
 `--table latex` or `--table markdown` prints a table in place of the text: of the planners if there is one map, and of
-maps and planners if there are several. The best cost of each map is bold. The LaTeX needs the package `booktabs`.
+maps and planners if there are several. The best cost of each map is bold. With `--spread` it has averages in place of
+medians, and on one map the least and the greatest in place of the quartiles. The LaTeX needs the package `booktabs`.
 
 ```console
 $ rrtisan bench clutter forest city -p rrt-connect,rrt-star,taut-rrt-star -r 20 -j 8 \

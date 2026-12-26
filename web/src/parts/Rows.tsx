@@ -1,8 +1,10 @@
 // Tables of runs as pictures: every row a planner, every mark a run.
 import { useContext, useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { duel, labels, least, most, quantile, ticks, type Seen } from "../stats";
+import { kept, use } from "../cell";
+import { average, duel, labels, least, most, quantile, ticks, type Seen } from "../stats";
 import { fixed, t } from "../words";
 import { Figure, useWidth } from "./Chart";
+import { Segments } from "./controls";
 import { Paper, useInk } from "./paper";
 import { Swatch } from "./Swatch";
 
@@ -19,6 +21,15 @@ export type Measure<T> = {
 export type Line<T> = { key: string; name: string; color: string; style?: number; runs: T[]; of: number };
 
 export const spread = <T,>(rows: T[], m: Measure<T>) => rows.flatMap((r) => (m.of(r) === null ? [] : [m.of(r)!])).sort((a, b) => a - b);
+
+// The number that stands for all runs of a line: papers print either.
+export const middle = kept<"median" | "average">("middle", "median");
+export const middleOf = (v: number[]) => (middle.get() === "average" ? average(v) : quantile(v, 0.5));
+// What it is called, and of which runs it is if some of them have no such value: a run without a path has no cost.
+export const middleName = (some: boolean, solved = t("solved")) => {
+  const name = middle.get() === "average" ? t("average") : t("median");
+  return some ? t("{0}, {1} only", name, solved) : name;
+};
 
 // Each planner as a line of runs on one axis: where they lie, their middle half and their median. A press on a run
 // holds it, and the map shows it from then on. The arrow keys go from run to run.
@@ -48,8 +59,25 @@ export function Rows<T>({
   head: ReactNode;
   solved?: string;
 }) {
+  const now = use(middle);
   return (
-    <Figure title={by.label()} head={head}>
+    <Figure
+      title={by.label()}
+      head={head}
+      tools={
+        <div className="w-36 flex-none">
+          <Segments
+            label={t("What stands for all runs")}
+            value={now}
+            onChange={(v) => middle.set(v)}
+            options={[
+              { value: "median", label: t("Median") },
+              { value: "average", label: t("Average") },
+            ]}
+          />
+        </div>
+      }
+    >
       <Body {...{ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, solved }} />
     </Figure>
   );
@@ -59,13 +87,14 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
   const [box, w] = useWidth();
   const paper = useContext(Paper);
   const on = paper ? null : lit;
+  use(middle);
   const all = rows.map((r) => ({ r, v: spread(r.runs, by) }));
   const flat = all.flatMap((a) => a.v).filter((x) => !by.log || x > 0);
   const [lo, hi] = flat.length ? [least(flat), most(flat)] : [0, 1];
   const f = by.log ? (x: number) => Math.log10(Math.max(x, 1e-9)) : (x: number) => x;
   const at = (x: number) => 6 + (hi > lo ? (f(x) - f(lo)) / (f(hi) - f(lo)) : 0.5) * Math.max(1, w - 12);
-  // The best median stands out. A planner that hardly ever arrives has only its lucky runs to show, and does not count.
-  const some = all.filter((a) => a.v.length && a.r.runs.filter(good).length * 2 >= a.r.runs.length).map((a) => quantile(a.v, 0.5));
+  // The best one stands out. A planner that hardly ever arrives has only its lucky runs to show, and does not count.
+  const some = all.filter((a) => a.v.length && a.r.runs.filter(good).length * 2 >= a.r.runs.length).map((a) => middleOf(a.v));
   const top = some.length ? by.say(by.more ? most(some) : least(some)) : null;
   // Runs in the order of their values, for the keys.
   const step = (r: Line<T>, e: KeyboardEvent) => {
@@ -86,11 +115,17 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
     <>
       <div className={`${cols} mb-1 text-xs text-ink-3`}>
         <span className="@[440px]:col-span-2" />
-        <span className="text-right">{t("median")}</span>
+        {/* The name may be longer than its column, and grows to the left. */}
+        <span className="justify-self-end whitespace-nowrap">
+          {middleName(
+            all.some((a) => a.v.length && a.v.length < a.r.runs.length),
+            solved,
+          )}
+        </span>
         <span className="text-right">{solved ?? t("solved")}</span>
       </div>
       {all.map(({ r, v }, i) => {
-        const [a, m, b] = v.length ? [0.25, 0.5, 0.75].map((p) => quantile(v, p)) : [NaN, NaN, NaN];
+        const [a, m, b] = v.length ? [quantile(v, 0.25), middleOf(v), quantile(v, 0.75)] : [NaN, NaN, NaN];
         const ok = r.runs.filter((q) => good(q)).length;
         const best = v.length > 0 && by.say(m!) === top && some.includes(m!);
         const one = held?.key === r.key ? r.runs.find((q) => seed(q) === held.seed) : undefined;

@@ -57,6 +57,9 @@ enum Ask {
         maps: Vec<table::Field>,
         #[serde(default = "markdown")]
         form: table::Form,
+        /// Averages in place of medians.
+        #[serde(default)]
+        mean: bool,
     },
     /// Mistakes of a map, the settings that suit it, and why some planners cannot take it.
     Inspect {
@@ -269,9 +272,9 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
             plain(json!({ "text": map.write() }))
         }
         Ask::OmplLog(l) => plain(json!({ "text": crate::log::log(&l) })),
-        Ask::Table { maps, form } => {
+        Ask::Table { maps, form, mean } => {
             let rows = |f: &table::Field| json!({ "map": f.0, "rows": f.1.iter().map(|p| table::Row::of(&p.1)).collect::<Vec<_>>(), "duels": table::duels(f) });
-            plain(json!({ "text": table::text(&maps, form), "maps": maps.iter().map(rows).collect::<Vec<_>>(), "over": table::over(&maps) }))
+            plain(json!({ "text": table::text(&maps, form, mean), "maps": maps.iter().map(rows).collect::<Vec<_>>(), "over": table::over(&maps, mean) }))
         }
         Ask::Random { kind, seed, count, moving } => plain(json!({ "map": random::random(&kind, seed, count, moving)? })),
         Ask::Inspect { map, settings } => {

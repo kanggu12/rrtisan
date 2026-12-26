@@ -7,7 +7,7 @@ import { Curves, Figure, Scatter, type Axis, type Curve } from "../parts/Chart";
 import { Columns, reveal } from "../parts/Columns";
 import { Drop, NumberField, Segments, Select, Switch, Tick } from "../parts/controls";
 import { About } from "../parts/paper";
-import { Duels, Rows, spread, type Line, type Measure } from "../parts/Rows";
+import { Duels, Rows, middle, spread, type Line, type Measure } from "../parts/Rows";
 import { least, most, quantile } from "../stats";
 import { copyText, save } from "../files";
 import {
@@ -54,6 +54,7 @@ const measuresOf = (m: Map): Measure<Run>[] => [
   { id: "arrival", label: () => t("Arrival"), unit: "s", of: (r) => (r.cost === null ? null : r.verdict.duration || null), say: (x) => `${full(x, 4)} s` },
   { id: "time", label: () => t("Planning time"), unit: "ms", of: (r) => r.counts.plan_ms + r.counts.post_ms, log: true, say: ms },
   { id: "first", label: () => t("Time to the first path"), unit: "ms", of: (r) => r.counts.first_ms, log: true, say: ms },
+  { id: "samples", label: () => t("Samples"), of: (r) => r.counts.samples || null, log: true, say: int },
   { id: "checks", label: () => t("Collision checks"), of: (r) => r.counts.checks, log: true, say: int },
   { id: "nodes", label: () => t("Nodes"), of: (r) => r.counts.nodes || null, log: true, say: int },
   {
@@ -191,7 +192,7 @@ function Report({ rows }: { rows: Table[] }) {
   const name = (id: string) => list.find((p) => p.id === id)?.name ?? id;
   const measures = measuresOf(m);
   const by = measures.find((q) => q.id === what && (what !== "arrival" || changing(m))) ?? measures[0]!;
-  const cost = changing(m) ? t("action") : t("length");
+  const cost: Axis = changing(m) ? { label: t("action") } : { label: t("length"), unit: meters(m) };
   const some = rows.filter((r) => r.runs.length);
   const place = (r: Run) => ({ planner: r.settings.planner, seed: r.settings.seed });
   const peek = (r: Run) => singled.set(place(r));
@@ -225,6 +226,22 @@ function Report({ rows }: { rows: Table[] }) {
   const share = useMemo(() => some.map((r) => solved(r, name(r.planner), x)), [rows, list, x]);
   const axis: Axis = x === "ms" ? { label: t("planning time"), unit: "ms", log: true } : { label: t("samples"), log: true };
   const keys = some.map((r) => ({ key: r.planner, name: name(r.planner), ...face(r.planner) }));
+  // With first paths only nothing falls but the share of runs without one, and that has a chart of its own.
+  const better = some.some((r) => r.runs.some((q) => q.gains.length > 1));
+  const all = some.every((r) => r.runs.every((q) => q.cost !== null));
+  const over = (
+    <div className="w-36">
+      <Segments
+        label={t("Over")}
+        value={x}
+        onChange={setX}
+        options={[
+          { value: "ms", label: t("Time") },
+          { value: "samples", label: t("Samples") },
+        ]}
+      />
+    </div>
+  );
   const seeds = some.flatMap((r) => (usesSeed(r.planner) ? r.runs.map((q) => q.settings.seed) : []));
   const made: [string, string][] = [
     ...(seeds.length ? [[t("Seed"), least(seeds) < most(seeds) ? `${least(seeds)}–${most(seeds)}` : String(seeds[0])] as [string, string]] : []),
@@ -288,43 +305,40 @@ function Report({ rows }: { rows: Table[] }) {
                 height={Math.max(190, 230 - 20 * Math.ceil((keys.length + 1) / 3)) + 18 * Math.ceil((keys.length + 1) / 3)}
                 clouds={clouds}
                 ax={{ label: t("planning time"), unit: "ms", log: true }}
-                ay={{ label: cost }}
+                ay={cost}
                 on={on}
                 onKey={(k) => k !== on && setOn(k)}
                 held={held && { key: held.planner, say: `#${held.seed}` }}
               />
             </Figure>
+            {better && (
+              <Figure
+                title={`${x === "ms" ? t("Cost over time") : t("Cost over samples")}${all ? "" : `, ${t("all runs")}`}`}
+                note={t("Median of all runs, with the middle half as a band. It begins where half of the runs have a path.")}
+                keys={[...keys, ...(line ? [{ key: "best", name: t("best of all {0}", n5(line)), color: "var(--ink-2)", dash: true }] : [])]}
+                on={on}
+                onKey={setOn}
+                tools={over}
+              >
+                <Curves
+                  name={t("Cost over the search")}
+                  height={Math.max(190, 230 - 20 * Math.ceil((keys.length + 1) / 3))}
+                  curves={curves}
+                  ax={axis}
+                  ay={cost}
+                  on={on}
+                  lines={line ? [{ y: line, label: "" }] : []}
+                />
+              </Figure>
+            )}
             <Figure
-              title={x === "ms" ? t("Cost over time") : t("Cost over samples")}
-              note={t("Median of all runs, with the middle half as a band. It begins where half of the runs have a path.")}
-              keys={[...keys, ...(line ? [{ key: "best", name: t("best of all {0}", n5(line)), color: "var(--ink-2)", dash: true }] : [])]}
+              title={t("Share of runs with a path")}
+              note={t("How likely a planner is to have a path by then.")}
+              keys={keys}
               on={on}
               onKey={setOn}
-              tools={
-                <div className="w-36">
-                  <Segments
-                    label={t("Over")}
-                    value={x}
-                    onChange={setX}
-                    options={[
-                      { value: "ms", label: t("Time") },
-                      { value: "samples", label: t("Samples") },
-                    ]}
-                  />
-                </div>
-              }
+              tools={better ? undefined : over}
             >
-              <Curves
-                name={t("Cost over the search")}
-                height={Math.max(190, 230 - 20 * Math.ceil((keys.length + 1) / 3))}
-                curves={curves}
-                ax={axis}
-                ay={{ label: cost }}
-                on={on}
-                lines={line ? [{ y: line, label: "" }] : []}
-              />
-            </Figure>
-            <Figure title={t("Share of runs with a path")} note={t("How likely a planner is to have a path by then.")} keys={keys} on={on} onKey={setOn}>
               <Curves name={t("Share of runs with a path")} height={190} curves={share} ax={axis} ay={{ label: "", unit: "%", from: 0, to: 104 }} on={on} />
             </Figure>
             {some.length > 1 && (
@@ -433,7 +447,8 @@ function Exports({ rows, name, file, made }: { rows: Table[]; name: (id: string)
   const of = use(compared)!;
   // What the runs have in common, and a table of it, as `rrtisan bench` counts and writes them.
   type Counted = { text: string; maps: { rows: object[]; duels: (number | null)[][] }[] };
-  const table = (form: "latex" | "markdown") => ask<Counted>({ op: "table", form, maps: [[of.name ?? "", lines(rows, name)]] });
+  const mean = use(middle) === "average";
+  const table = (form: "latex" | "markdown") => ask<Counted>({ op: "table", form, mean, maps: [[of.name ?? "", lines(rows, name)]] });
   const copy = (form: "latex" | "markdown") =>
     copyText(
       // Under the table, what it was made with.
