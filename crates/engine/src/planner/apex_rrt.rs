@@ -87,6 +87,8 @@ fn restart(
     Restart { path, samples: c.samples, nodes: c.nodes, checks: c.probe.checks.get(), trace: c.trace.take() }
 }
 
+thread_local! { static TIMES: std::cell::RefCell<[f64; 6]> = const { std::cell::RefCell::new([0.0; 6]) }; }
+
 /// From the environment while this is on trial.
 fn env(k: &str, d: f64) -> f64 {
     std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
@@ -145,7 +147,10 @@ fn take(c: &mut Ctx, loom: &mut Loom, x: Chain, woven: bool, tight: bool) -> boo
 
 /// Sends the best path that has not been there yet through the full rewiring.
 fn finish(c: &mut Ctx, loom: &mut Loom, yarn: &Yarn) -> bool {
-    let Some(p) = loom.pool.iter_mut().find(|p| !p.tight) else { return false };
+    // A path that would not come together at once takes long to pull tight, so that has to wait for its share.
+    let budget = env("FULL", 0.03) * c.probe.checks.get() as f64;
+    let Some(p) = loom.pool.iter_mut().find(|p| !p.tight && (p.woven || (loom.spent as f64) < budget)) else { return false };
+    let (woven, before) = (p.woven, c.probe.checks.get());
     p.tight = true;
     let mut x = p.x.clone();
     let w = c.w;
@@ -155,6 +160,9 @@ fn finish(c: &mut Ctx, loom: &mut Loom, yarn: &Yarn) -> bool {
     }
     let mut r = Rewirer::new(&c.probe);
     let out = r.rewire(&mut x, true);
+    if !woven {
+        loom.spent += c.probe.checks.get() - before;
+    }
     level(w, &mut x);
     Weaver::new(&Rewirer::new(&Probe::new(w)), yarn).place_on(&mut x);
     take(c, loom, x, true, true);
@@ -226,22 +234,35 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
     let yarn = Yarn::new(w);
     let mut loom = Loom::new(chain_of(&[w.start, Event { q: w.goal.q, t: span(w) }]), c.rng.bits());
     let part = env("WEAVE", 0.5);
-    let k = env("RATE", 4.0);
+    let k = env("RATE", 1.5);
     let mut other = 0.0;
+    let add = |k: usize, d: f64| TIMES.with(|t| t.borrow_mut()[k] += d);
+    TIMES.with(|t| *t.borrow_mut() = [0.0; 6]);
     if part > 0.0 {
         c.mark();
-        weave_on(c, &mut loom, &yarn, env("FIRST", 2000.0));
+        let t = c.clock_ms();
+        weave_on(c, &mut loom, &yarn, env("FIRST", 500.0));
+        add(0, c.clock_ms() - t);
+        let t = c.clock_ms();
         finish(c, &mut loom, &yarn);
+        add(1, c.clock_ms() - t);
     }
     // A proof needs its part of the time, once there is a path to prove something about.
     let limit = |c: &Ctx| c.set.time_ms.map(|m| if c.set.prove && !c.best.is_empty() { m / 2.0 } else { m });
     while c.samples < c.set.samples && limit(c).is_none_or(|m| c.clock_ms() < m) && c.pause() {
-        let seeds: Vec<u64> = (0..c.set.batch.max(1)).map(|_| c.rng.bits()).collect();
+        let grow = env("GROW", 4.0) as usize;
+        let many = if grow > 0 { c.set.batch.max(1).min(1 + rounds / grow) } else { c.set.batch.max(1) };
+        let seeds: Vec<u64> = (0..many).map(|_| c.rng.bits()).collect();
         let (set, val, best, trace) = (c.set.clone(), c.val, c.best_cost, c.trace.is_some());
         if part > 0.0 && other > 0.0 {
             c.mark();
-            weave_on(c, &mut loom, &yarn, part / (1.0 - part) * other * k);
+            let t = c.clock_ms();
+            let did = weave_on(c, &mut loom, &yarn, part / (1.0 - part) * other * k);
+            add(5, did);
+            add(2, c.clock_ms() - t);
+            let t = c.clock_ms();
             finish(c, &mut loom, &yarn);
+            add(1, c.clock_ms() - t);
         }
         let weaved = 0;
         let start_round = c.probe.checks.get();
@@ -264,7 +285,9 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
         if threads < 2
             && let Some(b) = &mut beside
         {
+            let t = c.clock_ms();
             b.turn(best, due);
+            add(3, c.clock_ms() - t);
         }
         let left = c.set.samples - if threads < 2 { beside.as_ref().map_or(c.samples, |b| b.c.samples) } else { c.samples };
         let patience = if best.is_finite() { PATIENCE } else { left };
@@ -289,6 +312,7 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
                 all
             })
         } else {
+            let t0 = c.clock_ms();
             // One after the other, the restarts beyond the limit need not even begin.
             let mut used = 0;
             let mut all = Vec::new();
@@ -312,6 +336,7 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
                 }
                 all.push(r);
             }
+            add(4, c.clock_ms() - t0);
             all
         };
         threads = if threads > 1 || c.clock_ms() - began > 2.0 { c.threads } else { 1 };
@@ -390,7 +415,9 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             if c.set.stop_at_goal {
                 break;
             }
+            let t = c.clock_ms();
             tight += finish(c, &mut loom, &yarn) as usize;
+            add(1, c.clock_ms() - t);
             continue;
         }
         if set.is_empty() {
@@ -422,6 +449,9 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             x.iter_mut().for_each(|c| c.y.t *= k);
         }
         pool.push(x);
+    }
+    if std::env::var("TIMES").is_ok() {
+        TIMES.with(|t| { let t = t.borrow(); eprintln!("first {:.2} finish {:.2} weave {:.2} graph {:.2} restarts {:.2}, {:.0} units per ms, {rounds} rounds, threads {threads}", t[0], t[1], t[2], t[3], t[4], t[5] / t[2]) });
     }
     let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
     c.note = format!("{}, {} pulled tight", count(rounds, "round"), count(tight, "path"));

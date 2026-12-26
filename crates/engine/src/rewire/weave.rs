@@ -888,6 +888,8 @@ pub struct Loom {
     /// Tries of each kind so far, for their lengths.
     count: [u64; 2],
     pub line: Chain,
+    /// Checks that went into the full rewiring of paths that were not woven.
+    pub spent: u64,
     /// What each kind of try has brought.
     pub won: [usize; 2],
 }
@@ -895,7 +897,7 @@ pub struct Loom {
 impl Loom {
     pub fn new(line: Chain, seed: u64) -> Loom {
         let mix = Mix { unit: 10, whole: 0.1, span: 0.5, pool: 8 };
-        Loom { rng: Rng::new(seed), mix, pool: Vec::new(), count: [0; 2], line, won: [0; 2] }
+        Loom { rng: Rng::new(seed), mix, pool: Vec::new(), count: [0; 2], line, spent: 0, won: [0; 2] }
     }
 
     pub fn best(&self) -> f64 {
