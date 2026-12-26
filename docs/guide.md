@@ -28,7 +28,7 @@ right. The vehicle has 12 seconds to cross it.
    | **Checked against the drawn shapes** | A second measurement by other code finds the path free as well. |
 
 2. Press play in the bar below. **Search** shows how the path was found, and **Time** flies it among the aircraft.
-3. Choose **RRT\*** at the left and press **Plan** again. With the same 5000 samples its path costs 3,125.9, and it
+3. Choose **RRT\*** at the left and press **Plan** again. With the same 5000 samples its path costs 3,198.3, and it
    stays away from the obstacles where the shorter one touches their margin.
 4. Press the wind in the bar. A vehicle with mass now follows the path in a wind, and you see where it is blown off.
 
@@ -218,6 +218,8 @@ Every chart has a button at its right, and the map has one in its bar:
 | **Put into a figure** | The chart as one panel of a figure, beside those that are in it already. |
 
 A saved chart is always in the light colors on white, also when the pages are dark.
+
+<img alt="The window Figure over the page Study: a white sheet with four charts, called (a) to (d), in the letters of a journal. At the right stand its width on paper, the size of the letters, and how many charts are side by side." src="assets/figure-dark.webp" width="100%">
 
 **Figure** is a sheet of paper with these panels. Go on to another chart, on another page or map too, and put it there
 as well.

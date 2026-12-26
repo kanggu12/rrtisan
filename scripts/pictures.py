@@ -19,7 +19,7 @@ desk = Image.open(root / "web/src/assets/desk-dark.webp").convert("RGB")
 k = max(WIDTH / desk.width, HEIGHT / desk.height)
 desk = desk.resize((round(desk.width * k), round(desk.height * k)), Image.LANCZOS).crop((0, 0, WIDTH, HEIGHT))
 
-for name in ["search", "steps", "map", "compare", "race", "study", "flight", "wind"]:
+for name in ["search", "steps", "map", "compare", "race", "study", "flight", "wind", "figure"]:
     shot = Image.open(shots / f"{name}.png").convert("RGB")
     x, y = (WIDTH - shot.width) // 2, (HEIGHT - shot.height) // 2
     box = (x - 2, y - 2, x + shot.width + 1, y + shot.height + 1)
@@ -29,7 +29,7 @@ for name in ["search", "steps", "map", "compare", "race", "study", "flight", "wi
     page.paste("#000000", mask=shade.filter(ImageFilter.GaussianBlur(22)))
     ImageDraw.Draw(page).rectangle(box, outline="#4d4f52", width=2)
     page.paste(shot, (x, y))
-    page.save(out / f"readme-{name}-dark.webp", quality=88, method=6)
+    page.save(out / f"{'' if name == 'figure' else 'readme-'}{name}-dark.webp", quality=88, method=6)
 
 # The drawings, on a page of either color.
 for name in ["how-it-works", "architecture", "request"]:

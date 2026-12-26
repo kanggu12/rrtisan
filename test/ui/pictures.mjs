@@ -115,6 +115,27 @@ const shots = {
     await press(p, p.locator("svg[data-chart] g.group").nth(8));
     await wait(p, 1500);
   },
+  // Charts of four experiments on one sheet.
+  async figure(p) {
+    await map(p, "Low-altitude traffic");
+    await press(p, radio(p, "Study"));
+    await field(p, "Margin", 0);
+    for (const [name, chart] of [
+      ["Rules of improvement", 0],
+      ["Size of the proof", 0],
+      ["Random samples", 0],
+      ["Steps of time", 0],
+    ]) {
+      await press(p, p.getByRole("radio", { name: new RegExp(`^${name}`) }));
+      await press(p, button(p, "Run"));
+      const result = p.getByRole("region", { name: "Result" });
+      await until(p, ([n]) => [...document.querySelectorAll("h2")].some((h) => h.textContent === n) && document.querySelector("svg[data-chart]"), [name]);
+      await press(p, result.getByRole("button", { name: "Save this chart" }).nth(chart));
+      await press(p, button(p, "Put into a figure"));
+      await wait(p, 600);
+      if (name !== "Steps of time") await p.keyboard.press("Escape");
+    }
+  },
   async map(p) {
     await press(p, radio(p, "Map"));
     await press(p, button(p, "Building 1"));
