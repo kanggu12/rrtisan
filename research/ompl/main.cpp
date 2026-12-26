@@ -1,6 +1,11 @@
 // Planners of OMPL and of rrtisan on the same maps, with the same test of a line, the same time and one thread each.
 //   compare <map> <planner,...> <milliseconds,...> <seeds>
-// A line of the output: map, planner, limit, seed, length, length after it was pulled tight, milliseconds for that.
+// A line of the output: map, planner, limit, seed, cost, cost after it was pulled tight, milliseconds for that.
+//
+// Where nothing moves the cost is the length. On a map on which something moves, a state has the time as one more number, a line has to
+// lead forward in time within the greatest speed, and the cost is the kinetic action. ST-RRT* has a space of its own and looks for the
+// earliest arrival; the vehicle then waits at the goal. AIT*, EIT* and AORRTC take a line for free in both directions if it is in one,
+// so they are for maps without motion only.
 #include <chrono>
 #include <cmath>
 #include <iostream>
@@ -12,6 +17,7 @@
 #include <ompl/base/MotionValidator.h>
 #include <ompl/base/objectives/PathLengthOptimizationObjective.h>
 #include <ompl/base/spaces/RealVectorStateSpace.h>
+#include <ompl/base/spaces/SpaceTimeStateSpace.h>
 #include <ompl/geometric/SimpleSetup.h>
 #include <ompl/geometric/planners/informedtrees/ABITstar.h>
 #include <ompl/geometric/planners/informedtrees/AITstar.h>
@@ -20,6 +26,7 @@
 #include <ompl/geometric/planners/rrt/AORRTC.h>
 #include <ompl/geometric/planners/rrt/InformedRRTstar.h>
 #include <ompl/geometric/planners/rrt/RRTstar.h>
+#include <ompl/geometric/planners/rrt/STRRTstar.h>
 #include <ompl/util/RandomNumbers.h>
 
 namespace ob = ompl::base;
@@ -37,19 +44,58 @@ double rr_run(const Map *, const char *planner, unsigned long long seed, double 
 }
 
 static int dim;
-// The third number of a flat map is zero.
+// Time of the map, or zero if nothing moves, greatest speed, and the length that counts as much as a second in distances.
+static double last, fast, pace;
+// Whether states are those of the space of ST-RRT*.
+static bool pairs;
+
+// Place and time of a state. The third number of a flat map is zero.
 static void read(const ob::State *s, double *p) {
-    const double *v = s->as<ob::RealVectorStateSpace::StateType>()->values;
+    const auto *whole = s->as<ob::CompoundState>();
+    const double *v = (pairs ? whole->as<ob::RealVectorStateSpace::StateType>(0) : s->as<ob::RealVectorStateSpace::StateType>())->values;
     for (int k = 0; k < 3; k++) p[k] = k < dim ? v[k] : 0;
+    p[3] = last == 0 ? 0 : pairs ? whole->as<ob::TimeStateSpace::StateType>(1)->position : v[dim] / pace;
 }
+
+// Whether the vehicle can be at one event after the other.
+static bool causal(const double *p, const double *q) {
+    const double t = q[3] - p[3], d = std::hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+    return last == 0 || (t > 0 && d <= fast * t * (1 + 1e-9));
+}
+
+// The kinetic action. It is not the same in both directions, for one of them does not exist.
+struct Action : ob::OptimizationObjective {
+    const double *goal;
+    Action(const ob::SpaceInformationPtr &si, const double *goal) : ob::OptimizationObjective(si), goal(goal) {
+        setCostToGoHeuristic([this](const ob::State *s, const ob::Goal *) {
+            double p[4];
+            read(s, p);
+            return line(p, this->goal);
+        });
+    }
+    static ob::Cost line(const double *p, const double *q) {
+        if (p[0] == q[0] && p[1] == q[1] && p[2] == q[2] && p[3] == q[3]) return ob::Cost(0);
+        if (!causal(p, q)) return ob::Cost(INFINITY);
+        const double d = std::hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+        return ob::Cost(d * d / (2 * (q[3] - p[3])));
+    }
+    ob::Cost stateCost(const ob::State *) const override { return ob::Cost(0); }
+    ob::Cost motionCost(const ob::State *a, const ob::State *b) const override {
+        double p[4], q[4];
+        read(a, p), read(b, q);
+        return line(p, q);
+    }
+    ob::Cost motionCostHeuristic(const ob::State *a, const ob::State *b) const override { return motionCost(a, b); }
+    bool isSymmetric() const override { return false; }
+};
 
 struct Lines : ob::MotionValidator {
     const Map *m;
     Lines(const ob::SpaceInformationPtr &si, const Map *m) : ob::MotionValidator(si), m(m) {}
     bool checkMotion(const ob::State *a, const ob::State *b) const override {
-        double p[3], q[3];
+        double p[4], q[4];
         read(a, p), read(b, q);
-        const bool free = rr_line(m, p, q);
+        const bool free = causal(p, q) && rr_line(m, p, q);
         free ? valid_++ : invalid_++;
         return free;
     }
@@ -68,6 +114,7 @@ static ob::PlannerPtr planner(const std::string &name, const ob::SpaceInformatio
     if (name == "ABITstar") return std::make_shared<og::ABITstar>(si);
     if (name == "AITstar") return std::make_shared<og::AITstar>(si);
     if (name == "EITstar") return std::make_shared<og::EITstar>(si);
+    if (name == "STRRTstar") return std::make_shared<og::STRRTstar>(si);
     if (name == "AORRTC") return std::make_shared<og::AORRTC>(si);
     std::cerr << "there is no planner " << name << "\n";
     std::exit(2);
@@ -87,8 +134,10 @@ int main(int argc, char **argv) {
     ompl::RNG::setSeed(1);
     const Map *m = rr_open(argv[1]);
     if (!m) return std::cerr << "there is no example " << argv[1] << "\n", 2;
-    double s[12];
+    double s[15];
     dim = rr_shape(m, s);
+    last = s[12], fast = s[13], pace = s[14];
+    double from[4] = {s[6], s[7], s[8], 0}, to[4] = {s[9], s[10], s[11], last};
     for (const auto &limit : words(argv[3]))
         for (const auto &name : words(argv[2]))
             for (int seed = 1; seed <= std::stoi(argv[4]); seed++) {
@@ -100,24 +149,37 @@ int main(int argc, char **argv) {
                     std::cout << rr_run(m, name.c_str(), seed, ms, &first) << ",,\n" << std::flush;
                     continue;
                 }
-                auto space = std::make_shared<ob::RealVectorStateSpace>(dim);
-                ob::RealVectorBounds bounds(dim);
+                pairs = name == "STRRTstar";
+                const bool timed = last > 0 && !pairs;
+                auto places = std::make_shared<ob::RealVectorStateSpace>(dim + timed);
+                ob::RealVectorBounds bounds(dim + timed);
                 for (int k = 0; k < dim; k++) bounds.setLow(k, s[k]), bounds.setHigh(k, s[3 + k]);
-                space->setBounds(bounds);
+                if (timed) bounds.setLow(dim, 0), bounds.setHigh(dim, last * pace);
+                places->setBounds(bounds);
+                ob::StateSpacePtr space = places;
+                if (pairs) {
+                    auto both = std::make_shared<ob::SpaceTimeStateSpace>(places, fast);
+                    both->setTimeBounds(0, last);
+                    space = both;
+                }
                 og::SimpleSetup setup(space);
                 const auto &si = setup.getSpaceInformation();
                 setup.setStateValidityChecker([m](const ob::State *q) {
-                    double p[3];
+                    double p[4];
                     read(q, p);
                     return rr_point(m, p);
                 });
                 // Lines are not tested point by point; what looks at points alone, as EIT* does at first, never sees all of a line.
                 si->setStateValidityCheckingResolution(1e-6);
                 si->setMotionValidator(std::make_shared<Lines>(si, m));
-                ob::ScopedState<ob::RealVectorStateSpace> a(space), b(space);
-                for (int k = 0; k < dim; k++) a[k] = s[6 + k], b[k] = s[9 + k];
+                ob::ScopedState<> a(space), b(space);
+                for (int k = 0; k < dim; k++) a[k] = from[k], b[k] = to[k];
+                if (last > 0) a[dim] = 0, b[dim] = pairs ? last : last * pace;
                 setup.setStartAndGoalStates(a, b);
-                setup.setOptimizationObjective(std::make_shared<ob::PathLengthOptimizationObjective>(si));
+                if (timed)
+                    setup.setOptimizationObjective(std::make_shared<Action>(si, to));
+                else if (!pairs)
+                    setup.setOptimizationObjective(std::make_shared<ob::PathLengthOptimizationObjective>(si));
                 setup.setPlanner(planner(name, si));
                 // What is made ready counts, as it does for rrtisan.
                 const auto t = std::chrono::steady_clock::now();
@@ -128,12 +190,14 @@ int main(int argc, char **argv) {
                 if (setup.haveExactSolutionPath()) {
                     std::vector<double> p;
                     for (const auto *q : setup.getSolutionPath().getStates()) {
-                        double v[3];
+                        double v[4];
                         read(q, v);
-                        p.insert(p.end(), v, v + 3);
+                        p.insert(p.end(), v, v + 4);
                     }
-                    cost = rr_judge(m, p.data(), p.size() / 3);
-                    tight = rr_tight(m, p.data(), p.size() / 3, &took);
+                    // Whoever arrives early waits.
+                    if (p.back() < last * (1 - 1e-12)) p.insert(p.end(), to, to + 4);
+                    cost = rr_judge(m, p.data(), p.size() / 4);
+                    tight = rr_tight(m, p.data(), p.size() / 4, &took);
                 }
                 std::cout << cost << "," << tight << "," << took << "\n" << std::flush;
             }
