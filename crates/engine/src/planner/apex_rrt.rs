@@ -114,6 +114,7 @@ fn weave_on(c: &mut Ctx, loom: &mut Loom, yarn: &Yarn, due: f64) -> f64 {
     let r = Rewirer::new(&probe);
     let mut full = Rewirer::new(&probe);
     let mut v = Weaver::new(&r, yarn);
+    v.trust = env("TRUST", 0.5);
     let mut n = 0;
     while v.work < due {
         n += 1;
@@ -147,25 +148,40 @@ fn take(c: &mut Ctx, loom: &mut Loom, x: Chain, woven: bool, tight: bool) -> boo
 
 /// Sends the best path that has not been there yet through the full rewiring.
 fn finish(c: &mut Ctx, loom: &mut Loom, yarn: &Yarn) -> bool {
-    // A path that would not come together at once takes long to pull tight, so that has to wait for its share.
-    let budget = env("FULL", 0.03) * c.probe.checks.get() as f64;
-    let Some(p) = loom.pool.iter_mut().find(|p| !p.tight && (p.woven || (loom.spent as f64) < budget)) else { return false };
-    let (woven, before) = (p.woven, c.probe.checks.get());
-    p.tight = true;
+    // A path that would not come together at once takes long to pull tight, so it gets there little by little, within a share of
+    // the work.
+    let before = c.probe.checks.get();
+    let left = env("FULL", 0.1) * before as f64 - loom.spent as f64;
+    let Some(p) = loom.pool.iter_mut().find(|p| !p.tight && left > 300.0) else { return false };
+    let woven = p.woven;
     let mut x = p.x.clone();
     let w = c.w;
     if !w.moving {
         let k = w.path_cost(&events(&x)) / span(w);
         x.iter_mut().for_each(|c| c.y.t *= k);
     }
-    let mut r = Rewirer::new(&c.probe);
+    let probe = &c.probe;
+    let go = || ((probe.checks.get() - before) as f64) < left;
+    let mut r = Rewirer::new(probe);
+    r.go = Some(&go);
     let out = r.rewire(&mut x, true);
-    if !woven {
-        loom.spent += c.probe.checks.get() - before;
-    }
+    let done = go();
     level(w, &mut x);
-    Weaver::new(&Rewirer::new(&Probe::new(w)), yarn).place_on(&mut x);
-    take(c, loom, x, true, true);
+    let mut v = Weaver::new(&r, yarn);
+    let mut good = woven || out.taut;
+    if done {
+        p.tight = true;
+        v.place_on(&mut x);
+    } else {
+        // Now that it is tighter it may come together.
+        let id = p.cost;
+        if let Some(y) = v.follow(&x, env("MEND", 60.0) as usize, &mut loom.rng) {
+            (x, good) = (y, true);
+        }
+        loom.pool.retain(|p| p.cost != id);
+    }
+    loom.spent += probe.checks.get() - before;
+    take(c, loom, x, good, done);
     out.taut
 }
 
