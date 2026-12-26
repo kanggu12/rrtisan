@@ -94,6 +94,39 @@ fn a_table_has_a_row_for_every_planner() {
 }
 
 #[test]
+fn every_experiment_gives_a_table() {
+    for (args, first) in [
+        (&["contacts", "city"][..], "obstacle,contact,"),
+        (&["rules", "lanes", "-r", "5"], "seed,first,shortcut,contracted,tight,"),
+        (&["search", "city", "--only", "3"], "obstacles,edges,"),
+        (&["action", "city"], "place,time,more"),
+        (&["change", "lanes", "--by", "0,0.4"], "obstacle,contact,moved,"),
+        (&["samples", "city", "--repeats", "5", "--most", "1000"], "points,"),
+        (&["steps", "city"], "steps,loss,bound"),
+        (&["candidates", "city"], "path,first,contracted,"),
+    ] {
+        let t = out(&[&["study"], args, &["--csv"]].concat());
+        // As many columns in every row as in the head, and at least one row.
+        let n = t.lines().next().unwrap().split(',').count();
+        assert!(t.starts_with(first) && t.lines().count() > 1 && t.lines().all(|l| l.split(',').count() == n), "{args:?}: {t}");
+    }
+    let v: Value = serde_json::from_str(&out(&["study", "contacts", "city", "--json"])).unwrap();
+    assert!(v["study"]["contacts"].as_array().unwrap().len() + 2 == v["study"]["path"].as_array().unwrap().len(), "{v}");
+    assert!(refusal(&["study", "steps", "clutter"]).contains("obstacles that move"));
+}
+
+#[test]
+fn the_steps_of_a_search_end_at_its_cost() {
+    let args = ["run", "clutter", "-p", "rrt-star", "--samples", "300", "--all-samples"];
+    let t = out(&[&args[..], &["--steps"]].concat());
+    // The head, the roots, and a line for every sample.
+    assert!(t.starts_with("step,x,y,") && t.lines().count() == 302, "{}", t.lines().count());
+    let v: Value = serde_json::from_str(&out(&[&args[..], &["--json"]].concat())).unwrap();
+    let last = t.lines().rev().find_map(|l| l.rsplit(',').next().unwrap().parse::<f64>().ok()).unwrap();
+    assert!((last - v["run"]["cost"].as_f64().unwrap()).abs() < 1e-3, "{last} {}", v["run"]["cost"]);
+}
+
+#[test]
 fn planners_have_one_name_in_every_table() {
     let t = out(&["wind", "city", "-p", "rrt-star", "--speeds", "0", "-r", "1"]);
     assert!(t.contains("\nRRT* "), "{t}");
