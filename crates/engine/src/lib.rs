@@ -28,6 +28,7 @@ pub mod rewire {
     pub mod exact;
     pub mod net;
     pub mod taut;
+    pub mod weave;
 }
 
 /// A finished path flown by a vehicle with mass.

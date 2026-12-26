@@ -260,7 +260,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
     }
 
     /// The best place and time on an edge between two events, by unfolding both sides into one plane.
-    fn unfold(&self, a: Event, c: Event, body: usize, edge: usize) -> Option<(f64, f64)> {
+    pub(crate) fn unfold(&self, a: Event, c: Event, body: usize, edge: usize) -> Option<(f64, f64)> {
         let b = &self.w().bodies[body];
         let e = &b.edges[edge];
         let (za, zc) = (a.q - b.u * a.t - e.w, c.q - b.u * c.t - e.w);
@@ -383,7 +383,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
     }
 
     /// One walk along the path that replaces every corner by the tightest chain on its side.
-    fn corners(&mut self, x: &mut Chain) {
+    pub(crate) fn corners(&mut self, x: &mut Chain) {
         let (mut n, mut k) = (1, 0);
         while n + 1 < x.len() && k < 4000 {
             k += 1;
