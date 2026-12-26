@@ -93,11 +93,14 @@ is("from above", !(await view()).free);
 const open = async (name) => {
   await button("Maps").click();
   await button(name).click();
-  await p.waitForFunction((name) => window.stage.map.name === name && window.stage.path.visible, name);
+  // The camera follows the view only as a frame is drawn, which takes long without a graphics card.
+  await p.waitForFunction((name) => {
+    const { map, path, goal, asked } = window.stage;
+    return map.name === name && path.visible && !goal && !asked;
+  }, name);
 };
 await go("Map");
 await open("Spiral 3D");
-await view();
 // Obstacle 2 is a wall, and the bars of the roof stand before this place in it.
 const met = () => p.evaluate(() => window.stage.bodyAt(...window.stage.project([75, 43, 8])));
 const bar = await met();
