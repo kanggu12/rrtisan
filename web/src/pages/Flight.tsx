@@ -34,10 +34,10 @@ import {
   ways,
   type Sortie,
 } from "../store";
-import { fixed, full, lang, meters, ms, num, per, t } from "../words";
+import { fixed, full, lang, meters, ms, num, per, t, told as fault } from "../words";
 import { Saves } from "./Compare";
 import { Playback } from "./Playback";
-import { Hurdle, Shared, headOf, told, useHurdle } from "./shared";
+import { Held, Hurdle, Shared, headOf, told, tones, useHurdle } from "./shared";
 import { View } from "./View";
 import { Trials, WindReport, WindSetup } from "./Wind";
 
@@ -298,6 +298,15 @@ function Report() {
               />
             }
           />
+          {one && (
+            <Held
+              name={name(one.way)}
+              seed={one.seed}
+              said={one.flown.verdict.ok ? num(one.flown.cost, 6) : fault(one.flown.verdict.fault)}
+              tone={one.flown.verdict.ok ? undefined : tones.bad}
+              onClose={() => seen.set(null)}
+            />
+          )}
           <div className="mt-6 grid gap-x-7 gap-y-6 @[640px]:grid-cols-2">
             {same.length > 0 && (
               <Figure

@@ -1,5 +1,5 @@
 // Several planners over the same seeds: how good, how fast, how reliable, and who beats whom.
-import { ArrowUpRight, Download, Play, Square, X } from "lucide-react";
+import { Download, Play, Square, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ask } from "../engine/client";
 import type { Map, Run } from "../engine/types";
@@ -40,7 +40,7 @@ import { singled } from "../view/Canvas";
 import { fixed, full, int, meters, ms, num, t } from "../words";
 import { Race } from "./Race";
 import { no } from "./Settings";
-import { Hurdle, Shared, csv, headOf, openRun, useHurdle } from "./shared";
+import { Held, Hurdle, Shared, csv, headOf, openRun, useHurdle } from "./shared";
 import { View } from "./View";
 
 const n5 = (x: number) => full(x, 5);
@@ -253,36 +253,14 @@ function Report({ rows }: { rows: Table[] }) {
               />
             }
           />
-          {/* What the map shows. In a narrow window the map has no room beside this pane, and the Plan page has it. */}
           {run && (
-            <div className="mt-2 flex min-h-[30px] items-center gap-2 text-xs">
-              {/* In a narrow window the name gives way, and not what the run has come to. */}
-              <span className="flex min-w-0 flex-1 gap-1.5 whitespace-nowrap">
-                <span className="truncate font-semibold">{name(run.settings.planner)}</span>
-                <span className="text-ink-3">{`#${run.settings.seed}`}</span>
-                <span className="mono">{run.cost === null ? t("no path") : num(run.cost, 6)}</span>
-              </span>
-              <button
-                type="button"
-                className="btn btn-quiet !h-[26px] !px-2"
-                aria-label={t("Open on the Plan page")}
-                data-tip={t("Open on the Plan page")}
-                disabled={stale}
-                onClick={() => openRun(run)}
-              >
-                <ArrowUpRight />
-                <span className="@max-[440px]:hidden">{t("Open on the Plan page")}</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-quiet btn-icon !h-[26px] !w-[26px]"
-                aria-label={t("Choose nothing")}
-                data-tip={t("Choose nothing")}
-                onClick={() => pinned.set(null)}
-              >
-                <X className="!size-3.5" />
-              </button>
-            </div>
+            <Held
+              name={name(run.settings.planner)}
+              seed={run.settings.seed}
+              said={run.cost === null ? t("no path") : num(run.cost, 6)}
+              onOpen={stale ? undefined : () => openRun(run.settings)}
+              onClose={() => pinned.set(null)}
+            />
           )}
           <div className="mt-6 grid gap-x-7 gap-y-6 @[640px]:grid-cols-2">
             {/* The dots are named where they are, so this one has no key. Its height is that of the next with its key. */}

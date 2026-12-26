@@ -11,6 +11,7 @@ import { Rows, type Line, type Measure } from "../parts/Rows";
 import { Swatch } from "../parts/Swatch";
 import { quantile } from "../stats";
 import {
+  alike,
   blow,
   blowing,
   type Blown,
@@ -40,7 +41,7 @@ import {
 } from "../store";
 import { full, int, meters, num, t } from "../words";
 import { Saves } from "./Compare";
-import { Hurdle, Shared, headOf, told, useHurdle } from "./shared";
+import { Held, Hurdle, Shared, ended, headOf, openRun, solid, told, tones, useHurdle } from "./shared";
 
 // Which of the two trials the page is about; without moving obstacles there is only one.
 export function Trials() {
@@ -188,7 +189,9 @@ export function WindReport() {
   const flat = g.of.dim === 2;
   // On maps with times every flight takes as long as the path says, and flat vehicles neither lean nor hover.
   const measures = measuresOf(g.of);
-  const some = measures.filter((q) => !(flat && (q.id === "tilt" || q.id === "energy")) && !(q.id === "seconds" && (g.of.duration ?? 0) > 0));
+  const some = measures.filter(
+    (q) => !(flat && (q.id === "tilt" || q.id === "energy")) && !(q.id === "seconds" && (g.of.duration ?? 0) > 0) && (q.id !== "near" || solid(g.of)),
+  );
   const by = some.find((q) => q.id === what) ?? some[0]!;
   const name = (id: string) => list.find((p) => p.id === id)?.name ?? id;
   const say = `${num(at, 3)} ${flat ? "/s" : "m/s"}`;
@@ -301,8 +304,19 @@ export function WindReport() {
                 />
               }
             />
+            {one && (
+              <Held
+                name={name(one.planner)}
+                seed={one.seed}
+                said={ended(g.of, one.flight).said}
+                tone={tones[ended(g.of, one.flight).tone]}
+                onOpen={alike(g.of, m) ? () => openRun({ ...g.settings, planner: one.planner, seed: one.seed }, one.wind) : undefined}
+                onClose={() => held.set(null)}
+              />
+            )}
             <div className="mt-5">
               <Ends
+                point={!solid(g.of)}
                 lines={g.rows.map((r) => ({
                   key: r.planner,
                   name: name(r.planner),
@@ -315,25 +329,27 @@ export function WindReport() {
             </div>
           </div>
           <div className="part grid gap-x-7 gap-y-6 @[640px]:grid-cols-2">
-            <Figure
-              title={t("Closest to an obstacle")}
-              note={t("Median of the flights, with the middle half as a band. At zero the vehicle touches.")}
-              keys={keys}
-              on={on}
-              onKey={(k) => lone.set(k)}
-            >
-              <Curves
-                name={t("Closest to an obstacle")}
-                height={190}
-                curves={near}
-                ax={axis}
-                ay={{ label: t("distance"), unit: meters(g.of) }}
-                lines={[{ y: 0, label: t("contact") }]}
+            {solid(g.of) && (
+              <Figure
+                title={t("Closest to an obstacle")}
+                note={t("Median of the flights, with the middle half as a band. At zero the vehicle touches.")}
+                keys={keys}
                 on={on}
-                at={at}
-                onPick={pick}
-              />
-            </Figure>
+                onKey={(k) => lone.set(k)}
+              >
+                <Curves
+                  name={t("Closest to an obstacle")}
+                  height={190}
+                  curves={near}
+                  ax={axis}
+                  ay={{ label: t("distance"), unit: meters(g.of) }}
+                  lines={[{ y: 0, label: t("contact") }]}
+                  on={on}
+                  at={at}
+                  onPick={pick}
+                />
+              </Figure>
+            )}
             <Figure
               title={t("Farthest off the path")}
               note={t("Median of the flights that arrive, with the middle half as a band.")}
@@ -398,10 +414,22 @@ function csv(g: Gale): string {
 }
 
 // How the flights ended, one bar for each planner.
-function Ends({ lines, on }: { lines: { key: string; name: string; color: string; style?: number; tried: number; runs: Blown[] }[]; on: string | null }) {
+function Ends({
+  lines,
+  on,
+  point,
+}: {
+  point: boolean;
+  lines: { key: string; name: string; color: string; style?: number; tried: number; runs: Blown[] }[];
+  on: string | null;
+}) {
   const kinds: { name: string; color: string; is: (b: Blown) => boolean }[] = [
-    { name: t("arrived without a touch"), color: "var(--ok-dot)", is: (b) => flew(b) && !b.flight.hit },
-    { name: t("touched and went on"), color: "var(--warn-dot)", is: (b) => flew(b) && b.flight.hit },
+    ...(point
+      ? [{ name: t("arrived"), color: "var(--ok-dot)", is: flew }]
+      : [
+          { name: t("arrived without a touch"), color: "var(--ok-dot)", is: (b: Blown) => flew(b) && !b.flight.hit },
+          { name: t("touched and went on"), color: "var(--warn-dot)", is: (b: Blown) => flew(b) && b.flight.hit },
+        ]),
     { name: t("missed the goal"), color: "var(--ink-3)", is: (b) => !flew(b) && b.flight.broken === null },
     { name: t("crashed"), color: "var(--bad-dot)", is: (b) => b.flight.broken !== null },
   ];

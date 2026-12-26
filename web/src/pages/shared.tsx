@@ -1,9 +1,9 @@
 // Settings that are made on the Plan page and count for every trial: their names, and what differs from the start.
-import { RotateCcw } from "lucide-react";
-import type { Map, Run, Settings } from "../engine/types";
+import { ArrowUpRight, RotateCcw, X } from "lucide-react";
+import type { Flight, Map, Obstacle, Run, Settings } from "../engine/types";
 import { reveal } from "../parts/Columns";
-import { alike, apart, changing, fresh, late, map, mode, moment, plan, planners, repeat, settings, state, use } from "../store";
-import { far, int, ms, num, per, t, told as fault } from "../words";
+import { alike, apart, changing, fresh, late, map, mode, moment, plan, planners, repeat, settings, state, use, wind } from "../store";
+import { far, fixed, int, ms, num, per, t, told as fault } from "../words";
 
 // Why no planner can find a path on the map as it is now; empty if nothing is known against one. Asked by every page.
 export function useHurdle(): string {
@@ -28,14 +28,101 @@ export function headOf(was: Map | null, now: Map): string {
 
 // Makes a run of a comparison again on the Plan page, where its search can be played and its path flown: with all the
 // settings that it had, and alone, however many the button "Plan" makes otherwise.
-export function openRun(r: Run) {
-  settings.set({ ...r.settings, prove: false, threads: 0 });
+export function openRun(s: Settings, w = wind.get()) {
+  settings.set({ ...s, prove: false, threads: 0 });
+  wind.set(w);
   repeat.set(1);
   mode.set("plan");
   reveal("map");
   moment.set(Infinity);
   void plan();
 }
+
+// The run that the map shows, under the rows of a trial. In a narrow window the map has no room beside this pane, and the
+// Plan page has it.
+export function Held({
+  name,
+  seed,
+  said,
+  tone,
+  onOpen,
+  onClose,
+}: {
+  name: string;
+  seed: number;
+  said: string;
+  tone?: string;
+  onOpen?: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="mt-2 flex min-h-[30px] items-center gap-2 text-xs">
+      {/* In a narrow window what the run has come to stands under its name. */}
+      <span className="flex min-w-0 flex-1 flex-wrap gap-x-1.5">
+        <span className="font-semibold">{name}</span>
+        <span className="text-ink-3">{`#${seed}`}</span>
+        <span className={tone ?? "mono"}>{said}</span>
+      </span>
+      {onOpen && (
+        <button
+          type="button"
+          className="btn btn-quiet !h-[26px] !px-2"
+          aria-label={t("Open on the Plan page")}
+          data-tip={t("Open on the Plan page")}
+          onClick={onOpen}
+        >
+          <ArrowUpRight />
+          <span className="@max-[440px]:hidden">{t("Open on the Plan page")}</span>
+        </button>
+      )}
+      <button
+        type="button"
+        className="btn btn-quiet btn-icon !h-[26px] !w-[26px]"
+        aria-label={t("Choose nothing")}
+        data-tip={t("Choose nothing")}
+        onClick={onClose}
+      >
+        <X className="!size-3.5" />
+      </button>
+    </div>
+  );
+}
+
+// What a map may call its obstacles without giving them names.
+const bodies: Record<string, string> = {
+  building: "Building {0}",
+  drone: "Drone {0}",
+  airship: "Airship {0}",
+  car: "Car {0}",
+  trunk: "Trunk {0}",
+  crown: "Crown {0}",
+};
+export const title = (o: Obstacle, i: number) => o.name || t(bodies[o.kind ?? ""] ?? "Obstacle {0}", i + 1);
+
+// Whether a vehicle has a size that something can touch. A point has none, so nothing is said of touching.
+export const solid = (m: Map) => m.vehicle.radius > 0;
+
+// How a flight ended, and how good that is.
+export function ended(m: Map, f: Flight): { said: string; tone: "good" | "fair" | "bad" } {
+  if (f.broken !== null) {
+    // The hardest of the contacts at that moment.
+    const c = f.contacts.filter((x) => x.t === f.broken).sort((a, b) => b.speed - a.speed)[0];
+    const [when, fast] = [fixed(f.broken, 2), `${num(c?.speed ?? 0, 2)} ${per(m)}`];
+    const what = c && c.obstacle !== null ? m.obstacles[c.obstacle] : undefined;
+    const said = !c
+      ? t("It crashes after {0} s", when)
+      : what
+        ? t("It hits {0} after {1} s, at {2}", title(what, c.obstacle!), when, fast)
+        : t("It hits the ground after {0} s, at {1}", when, fast);
+    return { said, tone: "bad" };
+  }
+  if (!f.arrived) return { said: t("It does not reach the goal in time"), tone: "fair" };
+  if (!solid(m)) return { said: t("It arrives"), tone: "good" };
+  return f.hit
+    ? { said: t("It touches an obstacle after {0} s", fixed(f.closest_at, 2)), tone: "bad" }
+    : { said: t("It arrives without a touch"), tone: "good" };
+}
+export const tones = { good: "text-ok", fair: "text-[var(--warn)]", bad: "text-bad" };
 
 export const posts: { value: Settings["post"]; label: string; hint?: string }[] = [
   { value: "none", label: "Leave it as it is" },

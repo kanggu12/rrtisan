@@ -10,7 +10,7 @@ import { dressed, join, swap } from "../view/join";
 import { stage } from "../view/Canvas";
 import { area, box, clean, moving, offset, plan, side, span, tidy, warp } from "../view/shape";
 import { far, meters, ms, num, per, t } from "../words";
-import { Row, useHurdle } from "./shared";
+import { Row, title, useHurdle } from "./shared";
 
 export function EditorLayer() {
   useHands();
@@ -265,17 +265,6 @@ export function MapPane() {
 }
 
 // ---- the obstacles
-
-// What a map may call its obstacles without giving them names.
-const kinds: Record<string, string> = {
-  building: "Building {0}",
-  drone: "Drone {0}",
-  airship: "Airship {0}",
-  car: "Car {0}",
-  trunk: "Trunk {0}",
-  crown: "Crown {0}",
-};
-const title = (o: Obstacle, i: number) => o.name || t(kinds[o.kind ?? ""] ?? "Obstacle {0}", i + 1);
 
 export function ObstaclePane() {
   const m = use(map);

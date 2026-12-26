@@ -82,7 +82,7 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
     await p.locator(".pane-foot").getByRole("button", { name: "Plan", exact: true }).click();
     await p.waitForTimeout(1500);
   };
-  await planner("RRT*");
+  await planner(/^RRT\*( |$)/);
   await p.getByRole("switch", { name: "No limit on steps and radius" }).click();
   is("without a limit there is no field for it", (await p.getByLabel("Step length", { exact: true }).count()) === 0);
   await p.getByRole("switch", { name: "Neighbors rewire each other" }).click();
@@ -101,7 +101,7 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
     text,
   );
   await p.getByRole("switch", { name: "No limit on steps and radius" }).click();
-  await planner("Visibility Graph");
+  await planner(/^Visibility Graph/);
   await run();
   const lines = () => p.evaluate(() => [window.stage.sights.visible, window.stage.sights.geometry.instanceCount]);
   const [on, n] = await lines();
@@ -179,6 +179,42 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await p.locator("h2").first().click();
   for (let i = 0; i < 3; i++) await p.keyboard.press("Control+z");
   is("each of them is one step back", JSON.stringify(await first()) === JSON.stringify(was));
+  await end();
+}
+
+// ---- how a flight ended
+{
+  const { p, end } = await visit();
+  const flown = p.getByText("Flight in still air").locator("..");
+  // The answer of the program with another end: into the first building, and to the ground.
+  await p.evaluate(() => {
+    const parse = JSON.parse;
+    JSON.parse = (...a) => {
+      const x = parse(...a);
+      if (x?.flight) Object.assign(x.flight, { broken: 1.54, contacts: [{ t: 1.54, at: [9, 9, 9], obstacle: window.into, speed: 2.6 }] });
+      return x;
+    };
+  });
+  for (const [into, words] of [
+    [0, "It hits Building 1 after 1.54 s, at 2.6 m/s"],
+    [null, "It hits the ground after 1.54 s, at 2.6 m/s"],
+  ]) {
+    await p.evaluate((into) => (window.into = into), into);
+    await p.getByRole("button", { name: "Plan", exact: true }).click();
+    await flown.getByText(words).waitFor();
+    is(`a crash is told with what it was into: ${words}`, true);
+  }
+  await p.reload();
+  await p.getByRole("button", { name: "Maps" }).click();
+  await p.getByRole("button", { name: "Hooked walls 2D", exact: true }).click();
+  await flown.getByText("It arrives", { exact: true }).waitFor();
+  is("nothing is said of touching for a vehicle without a size", !/touch|obstacle/.test(await flown.innerText()), await flown.innerText());
+  await p.getByRole("radiogroup", { name: "Page" }).getByRole("radio", { name: "Flight" }).click();
+  await p.getByLabel("Samples", { exact: true }).fill("20000");
+  await p.getByRole("button", { name: "Fly", exact: true }).click();
+  await p.getByRole("button", { name: "Open on the Plan page" }).click();
+  await p.getByText("Flight in wind of").waitFor();
+  is("a flight in wind opens on the Plan page, in its wind", true);
   await end();
 }
 
