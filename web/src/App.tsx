@@ -268,7 +268,7 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
               <h3 className="mt-1 border-t border-line px-[10px] pt-2 pb-1">{t("Examples")}</h3>
               {Object.entries(titles).map(([id, name]) => show(id, name))}
               <h3 className="mt-1 border-t border-line px-[10px] pt-2 pb-1">{t("Maps of the papers")}</h3>
-              {/* The ground plan of the paper, and what was built on it. */}
+              {/* The flat map of a paper, and what was built on it. */}
               {Object.entries(papers).map(([id, name]) => (
                 <div key={id} className="flex">
                   {show(id, name)}

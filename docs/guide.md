@@ -9,6 +9,7 @@ The pages one after the other, and what to try on each. `rrtisan` opens them in 
 - [Compare](#compare)
 - [Flight](#flight)
 - [Study](#study)
+- [Figures for a paper](#figures-for-a-paper)
 - [Words](#words)
 - [Keys](#keys)
 
@@ -172,8 +173,8 @@ in the row of its planner, so you see the spread as well as the median.
 - **Median** and **Average** stand over the rows. Where some runs found no path, the cost is that of the solved ones,
   and the head says so.
 - Beyond six planners the lines differ by their style as well as by their color, and the last table numbers them.
-- **Save** has all runs as CSV or JSON, a log for Planner Arena, and the table for LaTeX or Markdown. The arrow at a
-  chart saves it as SVG, with dark words and no ground of its own, for a white page.
+- **Save** has all runs as CSV or JSON, a log for Planner Arena, and the table for LaTeX or Markdown. The button at a
+  chart copies or saves [the chart as a picture](#figures-for-a-paper).
 - `rrtisan bench` writes the same files and tables. It also takes [several maps](commands.md#several-maps) at once, and
   [one planner with several settings](commands.md#one-planner-with-several-settings).
 
@@ -201,8 +202,38 @@ methods do.
 2. The charts at the right show the result, and the map the path that it is about. Point at a chart for its numbers.
 3. Press on a row of a table or on a mark in a chart to see that contact, order or path on the map.
 
-Four of them need obstacles that move, and are gray on other maps. The arrow at a chart saves it as SVG, and **Save**
-has the numbers as CSV or JSON. [Studies](studies.md) explains all eight, and `rrtisan study` prints the same.
+Four of them need obstacles that move, and are gray on other maps. The button at a chart copies or saves it as [a
+picture](#figures-for-a-paper), and **Save** has the numbers as CSV or JSON. [Studies](studies.md) explains all eight,
+and `rrtisan study` prints the same.
+
+## Figures for a paper
+
+Every chart has a button at its right, and the map has one in its bar:
+
+| In its menu | What you get |
+| :--- | :--- |
+| **Copy as a picture** | The chart on the clipboard, to paste into a document or a mail. |
+| **Save as PNG** | A picture with 300 dots per inch. Of the map it is one with 3840 pixels in width. |
+| **Save as SVG** | A drawing, whose letters and lines stay sharp at any size. |
+| **Put into a figure** | The chart as one panel of a figure, beside those that are in it already. |
+
+A saved chart is always in the light colors on white, also when the pages are dark.
+
+**Figure** is a sheet of paper with these panels. Go on to another chart, on another page or map too, and put it there
+as well.
+
+- The sheet is as wide as one column (85 mm) or a full page (175 mm), or what you write there. The letters have the size
+  and the kind of the text around the figure, and all charts get the same ones.
+- **Side by side** says how many panels a row has. Press on a panel to give it another title, more columns, another
+  height or another place, or to take it out.
+- Panels are called (a), (b), (c). With **Names at the curves** the names stand beside the curves where there is room,
+  in place of a key over the chart.
+- PDF and SVG are drawings in the true size, ready for LaTeX and Word. **PDF** opens the print window of the browser
+  with a page as large as the figure; choose to save it there. PNG has the number of dots that you set.
+
+A picture of the map can be a panel too. It shows the view that you see, without the background and the panes. In a race
+there is one for each planner. **Picture with close-ups** under **Contacts** on the page **Study** makes five: the whole
+path with its contacts by number, and the four at which it turns most, each at the moment when it touches.
 
 ## Words
 

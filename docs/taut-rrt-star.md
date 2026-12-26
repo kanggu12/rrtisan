@@ -23,8 +23,10 @@ else, like a string that is pulled tight.
 - **Taut** is what sets it apart: the path that it returns is pulled tight.
 - **RRT** is where its paths come from: random trees that grow from both ends.
 - The **star** stands for the same promise as in RRT\*: with ever more samples the cost goes to that of the best path.
-  The trees alone could not give it, since each restart forgets the one before. The [graph beside
-  them](#the-planner-around-it) forgets nothing, and it brings the promise.
+  It does not say that the trees rewire as those of RRT\* do: they are those of RRT-Connect, which could not give the
+  promise, since each restart forgets the one before. The [graph beside them](#the-planner-around-it), that of BIT\*,
+  forgets nothing and brings it. As for BIT\* itself, it is proven where the cost is the length. Where obstacles move
+  the cost is the action, and there [nobody has proven it yet](measuring.md#the-search-radius).
 
 ## The law at a contact
 
@@ -67,7 +69,7 @@ It works in rounds, and each of them has two halves.
 
 **Restarts.** Eight times RRT-Connect finds a path from nothing. Each path is contracted once, which costs little, and
 the one with the lowest cost is pulled tight. Restarts are quick, and different: each may find another way around the
-obstacles.
+obstacles. The very first path is told at once, so there is an answer as soon as RRT-Connect alone would have one.
 
 **A graph.** From the second round on, a third of the work goes into one graph that stays, that of BIT\*. It connects
 samples to ever better paths and forgets none, so it also finds a way that is short but hard to hit. Each new path that
@@ -86,9 +88,9 @@ remain. `--set batch=16` makes more of them in each round.
 
 The choice among the eight can also be made by a small network (`--set ranking=network`). It sees each corner of the
 contracted paths as eight numbers that do not depend on the place, the direction or the size of the map, and guesses how
-much each path will still lose. It gains little: the lowest cost is already the right choice in 93.8 % of the rounds of
-the test maps, and the network makes it in 93.2 %. It is off for that reason, and stays in the program as something to
-compare with.
+much each path will still lose. It gains nothing: in 902 rounds on the example maps the
+lowest cost was the right choice in 76 % and the network's in 70 %, where chance would be right in 24 %. It is off for
+that reason, and stays in the program as [something to compare with](studies.md#candidates-of-a-round).
 
 ## The proof
 
@@ -140,7 +142,17 @@ the corners lose. They work on any map.
 
 ## How good it is
 
-@@GOOD@@
+On [the example maps](measuring.md#results), with 200 ms on one thread:
+
+- **It has the lowest cost on all 28**, of all planners in the program, and ends there with nearly every seed.
+- **On 22 of them that cost is [proven](#the-proof) to be the lowest there is**: on the 12 flat maps without motion, on
+  the city, the forest and the eight lanes, and on seven of the ten maps of papers in 3D. No planner can do better
+  there. On the other six the proof was not finished in 40 s or gave up.
+- **Its first path is as quick** as that of RRT-Connect.
+
+Against [the planners of OMPL](measuring.md#against-other-programs), on the 23 maps on which nothing moves, its median
+is the shortest on every map after 30 ms, 100 ms and a second. After 100 ms the next best one, AORRTC, lies 1.8 % over
+the best length, and 92 % of the runs of Taut-RRT\* end at it.
 
 ## What it does not do
 
@@ -148,8 +160,9 @@ the corners lose. They work on any map.
   leaves room for that.
 - Obstacles move without turning. The vehicle is a ball that may move in any direction.
 - Where several edges meet almost in one point, a path can end within 0.1 % of taut and not at it. On random city maps
-  with a quarter of the obstacles moving that is one to three paths in a hundred, with half of them moving eleven, and
-  with all of them nineteen. Such a path is valid and checked, and the run does not call it taut.
+  with half of the obstacles moving that is one path in 240, and with all of them moving one in thirteen. Such a path is
+  valid and checked, and the run does not call it taut.
 - Where the best order is hard to find, more samples help, and only the proof tells whether there is a better one. On
-  the spiral in 3D its paths stay 23 % longer than those of BIT\* that were [pulled tight
-  afterwards](measuring.md#maps-of-two-papers).
+  the spiral in 3D one path in four ends at the best length after 200 ms, and most others a tenth of a percent over it.
+- No planner is the best at everything. Finding the shortest path among obstacles in space is a hard problem (NP-hard),
+  so there are maps on which this one takes long as well. Arms with many joints are not its field.

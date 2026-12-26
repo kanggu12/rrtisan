@@ -6,9 +6,9 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
-The planner that is new here has a name with RRT in it, Taut-RRT\*, and a graph beside its restarts, so that it wins on
-every example. A new page takes it apart in eight experiments, every search can be gone through one step at a time, and
-a review of the whole program has brought many repairs.
+The planner that is new here has a name with RRT in it, Taut-RRT\*, and a graph beside its restarts, with which it finds
+the lowest cost on every example. A new page takes it apart in eight experiments, every search can be gone through one
+step at a time, charts and maps become figures for a paper, and a review of the whole program has brought many repairs.
 
 ### Added
 
@@ -25,6 +25,16 @@ a review of the whole program has brought many repairs.
 - The example **Air corridor**, with 13 drones between houses.
 - [A comparison with OMPL](docs/measuring.md#against-other-programs) on 23 maps: the planners of both under the same
   collision test, with the program for it in `scripts/ompl`.
+
+**Figures for a paper**
+
+- Every chart has a menu that copies it as a picture or saves it as PNG or SVG, always in light colors on white.
+- [A figure](docs/guide.md#figures-for-a-paper) puts several charts and pictures of the map on one sheet, as wide as a
+  column or a page, in letters of the size and kind of the text around it, and gives it as PDF, SVG, PNG or on the
+  clipboard.
+- **Picture with close-ups** on the page **Study** shows a tight path with its contacts by number, and the four at which
+  it turns most from near.
+- Charts of a figure have the names of the curves beside them where there is room.
 
 **Pages**
 
@@ -71,6 +81,8 @@ a review of the whole program has brought many repairs.
 - Beside its restarts grows a graph that forgets nothing, which takes a third of the work (`--set graph=0` leaves it
   out). After 100 ms its paths on 16 maps lie 0.1 % over the best one on average, where they were 1.6 % over it, and on
   the spiral in 3D it no longer loses to BIT\*.
+- It tells its first path at once, as soon as RRT-Connect would, where it waited for the end of the first round: after
+  0.1 ms in place of 2 in the city.
 - Pulling a path tight takes half the time, and a quarter of it on the spiral in 3D. No path is given up on the way any
   more.
 - On still maps in 3D a flight takes what the rotors can give into account: 87 of 87 flights arrive where 80 did, and

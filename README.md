@@ -129,8 +129,10 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
   the search.
 - **From the shell as well.** `rrtisan run city -p taut-rrt-star` plans once, `rrtisan bench city` compares all planners
   over 50 seeds, and `rrtisan wind city` flies their paths: [every command](docs/commands.md).
-- **Results for a paper.** Charts as SVG, tables for LaTeX, all runs as CSV or JSON, and logs for OMPL's statistics and
-  Planner Arena.
+- **Results for a paper.** Every chart is copied or saved as PNG or SVG, and [a
+  figure](docs/guide.md#figures-for-a-paper) puts several together with pictures of the map, as wide as a column and in
+  its letters. Tables for LaTeX, all runs as CSV or JSON, and logs for OMPL's statistics and Planner Arena come with
+  them.
 - **An [HTTP API](docs/api.md)** on your own machine, pages in English and Korean, dark and light.
 
 ## The new planner
@@ -154,11 +156,11 @@ action](docs/planners.md#what-they-look-for) on the others, where obstacles move
 
 | | Clutter (2D) | City crossing (3D) | Low-altitude traffic (3D) | Eight lanes (2D) |
 | :--- | ---: | ---: | ---: | ---: |
-| RRT-Connect | 1,021.7 | 3,553.8 | 830.7 | 3,695.9 |
-| RRT\* | 897.0 | 2,955.8 | 552.5 | 2,532.5 |
-| Quick-RRT\*-Connect | 896.4 | 2,802.1 | 529.4 | 2,504.0 |
-| Informed RRT\* | 895.5 | 2,767.8 | 490.5 | 2,467.8 |
-| BIT\* | 895.8 | 2,757.5 | 487.3 | 2,464.8 |
+| RRT-Connect | 1,021.7 | 3,553.7 | 815.1 | 3,690.1 |
+| RRT\* | 897.1 | 2,966.4 | 553.0 | 2,535.2 |
+| Quick-RRT\*-Connect | 896.7 | 2,801.6 | 536.3 | 2,500.0 |
+| Informed RRT\* | 895.6 | 2,780.4 | 490.5 | 2,467.1 |
+| BIT\* | 895.9 | 2,766.4 | 488.5 | 2,464.7 |
 | Taut-RRT\* | **894.9** | **2,670.0** | **471.2** | **2,405.3** |
 
 Taut-RRT\* ends at the lowest cost with every one of the seeds. [Measuring](docs/measuring.md#results) has all 28 maps,

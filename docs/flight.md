@@ -94,9 +94,9 @@ path, direction and gusts, and count those that arrive:
 $ rrtisan wind city -r 20
 flights that arrive, of 20
 wind                        margin   paths      0      2      4      6      8     10     12
-Taut-RRT*                      0.8       4     20     16     15     15     12      8      6
-Quick-RRT*-Connect             0.8      20      1      2      2      3      2      2      2
-RRT-Connect                    0.8      20      1      0      0      0      0      0      0
+Taut-RRT*                      0.8       3     20     16     15     15     12      8      6
+Quick-RRT*-Connect             0.8      20      3      4      4      4      3      2      2
+RRT-Connect                    0.8      20      0      0      0      0      0      0      0
 ```
 
 Every planner uses all its samples here. `paths` counts how many different paths the seeds gave: a planner that always
@@ -113,9 +113,9 @@ moderate wind, until the longer way and its sharper turns cost as much:
 $ rrtisan wind city -r 20 -p taut-rrt-star --margins 0.8,1.2,1.6
 flights that arrive, of 20
 wind                        margin   paths      0      2      4      6      8     10     12
-Taut-RRT*                      0.8       4     20     16     15     15     12      8      6
-Taut-RRT*                      1.2       3     20     20     18     17     17     13      7
-Taut-RRT*                      1.6       4     20     20     16     15     13     10      6
+Taut-RRT*                      0.8       3     20     16     15     15     12      8      6
+Taut-RRT*                      1.2       3     20     20     19     17     17     12      9
+Taut-RRT*                      1.6       3     20     20     17     16     16     11      7
 ```
 
 ## Replanning
@@ -139,10 +139,10 @@ Ten flights on each of three maps, with the medians of the cost over that in hin
 
 | | City crossing | Low-altitude traffic | Eight lanes |
 | :--- | ---: | ---: | ---: |
-| Interval Rewiring (`taut-rrt-star`) | 0.15 %, 10 of 10 | 0.52 %, 10 of 10 | 0.28 %, 10 of 10 |
-| Taut-RRT\* (`taut-rrt-star:again`) | 0.15 %, 10 of 10 | 1.32 %, 10 of 10 | 0.87 %, 10 of 10 |
-| Without replanning (`taut-rrt-star:once`) | 0.15 %, 10 of 10 | 1.61 %, 7 of 10 | 0 of 10 |
-| RRT-Connect | 55.33 %, 10 of 10 | 147.27 %, 10 of 10 | 84.16 %, 10 of 10 |
+| Interval Rewiring (`taut-rrt-star`) | 0.15 %, 10 of 10 | 0.50 %, 10 of 10 | 0.29 %, 10 of 10 |
+| Taut-RRT\* (`taut-rrt-star:again`) | 0.15 %, 10 of 10 | 1.42 %, 10 of 10 | 0.87 %, 10 of 10 |
+| Without replanning (`taut-rrt-star:once`) | 0.15 %, 10 of 10 | 1.71 %, 6 of 10 | 0 of 10 |
+| RRT-Connect | 57.49 %, 10 of 10 | 143.14 %, 10 of 10 | 84.16 %, 10 of 10 |
 
 ```bash
 rrtisan fly lanes -r 10 --samples 3000 -p taut-rrt-star,taut-rrt-star:again,taut-rrt-star:once,rrt-connect

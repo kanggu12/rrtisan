@@ -1,11 +1,11 @@
-//! The experiments, against numbers that another program has computed for the paper.
+//! The experiments, against numbers that another program has computed.
 
 use rrtisan_engine::planner::Settings;
 use rrtisan_engine::scene::Scene;
 use rrtisan_engine::study::study;
 use serde_json::{Value, json};
 
-/// The scene of the paper has a point as its vehicle.
+/// The scene of those numbers has a point as its vehicle.
 fn scene(text: &str) -> Scene {
     let mut s = Scene::read(text).unwrap();
     s.vehicle.margin = 0.0;
@@ -50,7 +50,7 @@ fn the_law_holds_at_every_contact_of_the_optimum() {
 #[test]
 fn a_grid_of_times_loses_no_more_than_the_bound() {
     let r = ask(&town(), 60_000, json!({ "what": "steps", "most": 400 }));
-    // 705 times the square of the step, as in the paper.
+    // 705 times the square of the step.
     near(&json!(r["trace"].as_f64().unwrap() / 8.0), 705.4, 0.5);
     let rows = r["rows"].as_array().unwrap();
     assert!(rows.len() > 50);
@@ -61,7 +61,7 @@ fn a_grid_of_times_loses_no_more_than_the_bound() {
 }
 
 #[test]
-fn the_search_ends_at_the_optima_of_the_paper() {
+fn the_search_ends_at_the_known_optima() {
     let sets = json!([["hill", "tower"], ["hill", "tower", "hall"], ["hill", "tower", "hall", "ship"]]);
     let r = ask(&town(), 20_000, json!({ "what": "search", "sets": sets, "bare": true, "most": 100_000 }));
     // Edges, length of the longest order, and cost.
@@ -77,7 +77,7 @@ fn the_search_ends_at_the_optima_of_the_paper() {
 }
 
 #[test]
-fn a_changed_course_moves_the_contacts_as_in_the_paper() {
+fn a_changed_course_moves_the_contacts_as_another_program_says() {
     let s = scene(include_str!("../../../examples/air-corridor.rrtmap"));
     // A tight path that touches all thirteen drones, which is not the best one.
     let path: Value = serde_json::from_str(include_str!("corridor.json")).unwrap();

@@ -50,13 +50,13 @@ action      2673.9369
 bound       2482.3333
 clearance   0.8000
 check       passed
-time        3.936 ms, first path after 1.816 ms
-effort      5000 samples, 833 nodes, 6091 collision checks
+time        3.286 ms, first path after 0.114 ms
+effort      5000 samples, 822 nodes, 6811 collision checks
 note        2 rounds, 2 paths pulled tight
 flight      12.00 s, up to 5.5471 off the path, clearance 0.5080 at 11.07 s
             tilted by up to 80.4 degrees, 15.9 kJ
             arrived, 0 contacts
-run         e2fa29d0c9b09855
+run         e16f47c02d33271c
 ```
 
 | Line | What it says |
@@ -120,8 +120,8 @@ Runs every planner with many seeds and prints medians and quarters.
 $ rrtisan bench clutter -p rrt-star,taut-rrt-star -r 10 --time-ms 100 --all-samples --samples 1000000
 clutter, 10 seeds, 16 at a time
                             solved        cost     quarter    three q.   first ms    time ms    checks
-RRT*                         10/10     897.761     897.457     897.923      0.768    100.181     77304
-Taut-RRT*                    10/10     894.921     894.921     894.921      0.683    100.298    284141
+RRT*                         10/10     897.437     897.211     897.553      0.963    100.092    108517
+Taut-RRT*                    10/10     894.921     894.921     894.921      0.049    100.221    226412
 ```
 
 Half of the runs cost less than `cost`, a quarter of them less than `quarter` and three quarters less than `three q.`
@@ -187,11 +187,11 @@ $ rrtisan bench clutter forest city -p rrt-connect,rrt-star,taut-rrt-star -r 20 
     --time-ms 100 --all-samples --samples 20000000 --table markdown
 | Map | RRT-Connect | RRT\* | Taut-RRT\* |
 | :--- | ---: | ---: | ---: |
-| clutter | 1,021.98 | 897.55 | **894.92** |
-| forest | 181.74 | 153.56 | **148.51** |
-| city | 3,551.23 | 2,991.69 | **2,669.96** |
+| clutter | 1,021.98 | 897.43 | **894.92** |
+| forest | 179.59 | 153.38 | **148.51** |
+| city | 3,556.36 | 2,989.34 | **2,669.96** |
 | Solved | 100.0 % | 100.0 % | 100.0 % |
-| Over the best | 22.4 % | 3.4 % | 0.0 % |
+| Over the best | 20.9 % | 3.3 % | 0.0 % |
 ```
 
 ### Files and speed
@@ -250,9 +250,9 @@ Flies a map whose obstacles change their course, and plans again at every cycle.
 ```console
 $ rrtisan fly lanes -r 10 --samples 3000
 planner                        cost % over best   ms/cycle   longest ms    rewired   arrived
-Taut-RRT*                   2316.61        0.28       2.21         4.91       74 %     10/10
-Taut-RRT*:again             2338.45        0.87       0.80         2.49          -     10/10
-RRT-Connect                 4217.96       84.16       0.02         0.32          -     10/10
+Taut-RRT*                   2316.61        0.29       1.86         3.32       74 %     10/10
+Taut-RRT*:again             2338.45        0.87       0.56         2.48          -     10/10
+RRT-Connect                 4217.96       84.16       0.02         0.19          -     10/10
 ```
 
 `% over best` compares with [the best path in hindsight](flight.md#replanning). `ms/cycle` is the median time to plan in

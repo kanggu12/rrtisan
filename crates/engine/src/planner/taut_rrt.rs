@@ -12,7 +12,7 @@ use crate::exact::{certify, each};
 use crate::math::{Event, Rng};
 use crate::net::{self, Sight};
 use crate::taut::{Chain, Rewirer, chain_of, events};
-use crate::trace::{CANDIDATE, GRAPH, Trace};
+use crate::trace::{BEST, CANDIDATE, GRAPH, Trace};
 use crate::world::{Probe, TOUCH, World};
 
 /// Its name.
@@ -35,13 +35,28 @@ struct Restart {
     trace: Option<Trace>,
 }
 
+/// Hears of the path of a restart as soon as there is one, with the samples that it took.
+type Tell<'a> = &'a mut dyn FnMut(usize, &[Event]);
+
 /// Once a path is known, a single restart does not search longer than this; the next one may be luckier.
 const PATIENCE: usize = 1000;
 
 /// Grows a pair of trees with random numbers of its own and contracts the path once. Nothing here depends on
 /// other restarts of the round, so any number of threads gives the same result.
 #[allow(clippy::too_many_arguments)]
-fn restart(w: &World, set: &Settings, val: Values, seed: u64, best: f64, hints: &[Hint], limit: usize, trace: bool, clock: &Clock, go: &Go) -> Restart {
+fn restart(
+    w: &World,
+    set: &Settings,
+    val: Values,
+    seed: u64,
+    best: f64,
+    hints: &[Hint],
+    limit: usize,
+    trace: bool,
+    clock: &Clock,
+    go: &Go,
+    tell: Tell,
+) -> Restart {
     let mut c = Ctx::new(w, Settings { samples: limit, ..set.clone() }, val, seed, trace, clock, go);
     c.best_cost = best;
     // Some restarts look everywhere, others beside the edges at which a better path can bend. Which is better depends
@@ -50,6 +65,7 @@ fn restart(w: &World, set: &Settings, val: Values, seed: u64, best: f64, hints: 
         c.hints = hints.to_vec();
     }
     let path = rrt::restart(&mut c).map(|p| {
+        tell(c.samples, &p);
         let mut x = timed(&c, &p);
         Rewirer::new(&c.probe).contract(&mut x, 1, 0.0, true);
         (p, x)
@@ -154,14 +170,14 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
         let end = limit(c).map(|m| m - c.clock_ms() + clock());
         let go = |n: usize, _: f64| go(before + n, best);
         // One after the other, each restart has what the ones before it have left.
-        let one = |s: u64, most: usize| {
+        let one = |s: u64, most: usize, tell: Tell| {
             let set = Settings { time_ms: end.map(|e| e - clock()), ..set.clone() };
-            restart(w, &set, val, s, best, &hints, most.min(patience), trace, clock, &go)
+            restart(w, &set, val, s, best, &hints, most.min(patience), trace, clock, &go, tell)
         };
         let all = if threads > 1 {
             std::thread::scope(|s| {
                 let turn = beside.as_mut().map(|b| s.spawn(move || b.turn(best, due)));
-                let all = each(&seeds, threads, |&s| one(s, left));
+                let all = each(&seeds, threads, |&s| one(s, left, &mut |_, _| {}));
                 if let Some(Err(e)) = turn.map(|t| t.join()) {
                     std::panic::resume_unwind(e);
                 }
@@ -175,8 +191,20 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
                 if used >= left {
                     break;
                 }
-                let r = one(s, left - used);
+                // Before the first round is over there is an answer already: whoever waits for one has it at once.
+                let first = !best.is_finite();
+                let r = one(s, left - used, &mut |n, p| {
+                    if first && c.best.is_empty() {
+                        early(c, used + n, p.to_vec(), w.path_cost(p));
+                    }
+                });
                 used += r.samples;
+                if let (true, Some((_, x))) = (first, &r.path) {
+                    let (p, cost) = (events(x), length(c, x));
+                    if cost < c.best_cost && w.path_free(&p, -TOUCH) && p.windows(2).all(|s| w.reachable(s[0], s[1])) {
+                        early(c, used, p, cost);
+                    }
+                }
                 all.push(r);
             }
             all
@@ -201,7 +229,7 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
                 break;
             }
             if r.samples > rest {
-                r = one(s, rest);
+                r = one(s, rest, &mut |_, _| {});
             }
             c.samples += r.samples;
             c.nodes += r.nodes;
@@ -215,9 +243,14 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             if let Some(t) = &mut c.trace {
                 t.path(&p, raw, CANDIDATE);
             }
-            // The first path of a run is an answer already, however long it is.
+            // The first path of a run is an answer already, however long it is. In the record it comes after its trees.
             if c.best.is_empty() {
                 c.offer(p.clone(), raw);
+            } else if !best.is_finite() && set.is_empty() {
+                c.mark();
+                if let Some(t) = &mut c.trace {
+                    t.path(&p, raw, BEST);
+                }
             }
             let cost = length(c, &x);
             // Paths that became the same one count once.
@@ -282,6 +315,18 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
     }
 }
 
+/// Offers a path in the middle of the first round, `used` samples into it. The record of the search has its turn when the round
+/// is over.
+fn early(c: &mut Ctx, used: usize, mut p: Vec<Event>, cost: f64) {
+    let (record, samples) = (c.trace.take(), c.samples);
+    c.samples += used;
+    if !c.w.moving {
+        p.iter_mut().for_each(|e| e.t = 0.0);
+    }
+    c.offer(p, cost);
+    (c.trace, c.samples) = (record, samples);
+}
+
 /// So many states of a path are kept while its corners go.
 const FRAMES: usize = 24;
 
@@ -344,7 +389,7 @@ pub struct Tried {
 /// Makes one restart and pulls its path tight, whether it is worth it or not.
 fn follow(w: &World, set: &Settings, val: Values, seed: u64, best: f64, hints: &[Hint]) -> Option<Tried> {
     let set = Settings { informed: true, ..set.clone() };
-    let (first, mut tight) = restart(w, &set, val, seed, best, hints, set.samples, false, &|| 0.0, &|_, _| true).path?;
+    let (first, mut tight) = restart(w, &set, val, seed, best, hints, set.samples, false, &|| 0.0, &|_, _| true, &mut |_, _| {}).path?;
     let probe = Probe::new(w);
     let mut r = Rewirer::new(&probe);
     let seen = net::look(&r, &tight);

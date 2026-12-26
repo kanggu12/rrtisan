@@ -96,8 +96,8 @@ await run("Random samples");
 await menu(0, "Put into a figure");
 await sheet.waitFor();
 is("two charts are called (a) and (b)", (await names())[0].startsWith("(a) Loss by") && (await names())[1].startsWith("(b) Loss of"), await names());
-const box = (n) => panels.nth(n).boundingBox();
-const [a, b] = [await box(0), await box(1)];
+// Both at the same moment: the window may still be growing.
+const [a, b] = await panels.evaluateAll((e) => e.map((x) => x.getBoundingClientRect().toJSON()));
 is("they stand side by side and end on one line", Math.abs(a.y + a.height - b.y - b.height) < 1.5 && b.x > a.x + a.width, [a, b]);
 await panels.nth(1).click();
 await sheet.getByRole("textbox", { name: "Title", exact: true }).fill("Loss by sampling");
