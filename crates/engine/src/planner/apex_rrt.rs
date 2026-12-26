@@ -11,7 +11,7 @@ use crate::map::world::{Probe, TOUCH, World};
 use crate::math::{Event, Rng};
 use crate::record::trace::{BEST, CANDIDATE, GRAPH, Trace};
 use crate::rewire::exact::{certify, each};
-use crate::rewire::loom::Loom;
+use crate::rewire::loom::{Loom, luby};
 use crate::rewire::rails::Yarn;
 use crate::rewire::sides::LOOK;
 use crate::rewire::taut::{Chain, Rewirer, chain_of, events};
@@ -36,6 +36,11 @@ const LEAST: f64 = 300.0;
 /// The restarts of a round become one more after so many rounds, up to those that are set: a short run turns to all four things soon.
 const GROW: usize = 4;
 
+/// Every so many restarts one is made for the proof, not for speed: it grows one tree only, its length follows the sequence of Luby
+/// so that every length comes up again and again, it draws from the whole map, whatever is known already, and its path goes through
+/// the full rewiring to the end. With that each of them has the same chance of the exact optimum, which comes after a finite time.
+const LONE: usize = 8;
+
 /// Once a path is known, a single restart does not search longer than this; the next one may be luckier.
 const PATIENCE: usize = 1000;
 
@@ -46,6 +51,8 @@ struct Found {
     x: Chain,
     /// Whether every contact is in its place.
     woven: bool,
+    /// Whether it comes from a single tree.
+    lone: bool,
 }
 
 /// What one restart leaves behind.
@@ -71,24 +78,25 @@ fn restart(
     best: f64,
     hints: &[Hint],
     limit: usize,
+    lone: bool,
     trace: bool,
     clock: &Clock,
     go: &Go,
     tell: Tell,
     yarn: &Yarn,
 ) -> Restart {
-    let mut c = Ctx::new(w, Settings { samples: limit, ..set.clone() }, val, seed, trace, clock, go);
+    let mut c = Ctx::new(w, Settings { samples: limit, informed: !lone, ..set.clone() }, val, seed, trace, clock, go);
     c.best_cost = best;
     // Some restarts look everywhere, others beside the edges at which a better path can bend. Which is better depends
     // on the map.
-    if !hints.is_empty() && c.rng.unit() < set.edges {
+    if !lone && !hints.is_empty() && c.rng.unit() < set.edges {
         c.hints = hints.to_vec();
     }
-    let path = rrt::restart(&mut c).map(|p| {
+    let path = if lone { rrt::lone(&mut c) } else { rrt::restart(&mut c) }.map(|p| {
         tell(c.samples, &p);
         let x = timed(&c, &p);
         let (x, woven) = mend(&c.probe, x, yarn, &mut Rng::new(seed));
-        Found { raw: p, x, woven }
+        Found { raw: p, x, woven, lone }
     });
     Restart { path, samples: c.samples, nodes: c.nodes, checks: c.probe.checks.get(), trace: c.trace.take() }
 }
@@ -185,43 +193,87 @@ fn weave(c: &mut Ctx, loom: &mut Loom, yarn: &Yarn, due: f64) {
     }
 }
 
-/// Sends the best path that has not been there yet through the full rewiring. That can take long on a path that would not come
-/// together at once, so it gets there little by little, within a share of the work. Tells whether it became taut.
-fn finish(c: &mut Ctx, loom: &mut Loom, yarn: &Yarn, spent: &mut u64) -> bool {
-    let before = c.probe.checks.get();
-    let left = FULL * before as f64 - *spent as f64;
-    if left < LEAST {
-        return false;
+/// The full rewiring, a little at a time: on a path that would not come together at once it can take long.
+struct Finish {
+    /// Checks that it took so far.
+    spent: u64,
+    /// Checks that have to be free before it goes on. They double as long as a path does not come to its end: a part of a sweep
+    /// alone leads nowhere, so there has to be a turn that is long enough.
+    need: f64,
+    /// The path of a single tree that goes to its end, whatever it costs, and whether it has the next turn.
+    trial: Option<Chain>,
+    turn: bool,
+    /// Paths that became taut.
+    taut: usize,
+}
+
+impl Finish {
+    fn new() -> Finish {
+        Finish { spent: 0, need: LEAST, trial: None, turn: false, taut: 0 }
     }
-    let Some(at) = loom.pool.iter().position(|p| !p.tight) else { return false };
-    let woven = loom.pool[at].woven;
-    let mut x = paced(c.w, &loom.pool[at].x);
-    let probe = &c.probe;
-    let go = || ((probe.checks.get() - before) as f64) < left;
-    let mut r = Rewirer::new(probe);
-    r.go = Some(&go);
-    r.watch = c.trace.is_some();
-    let out = r.rewire(&mut x, true);
-    let seen = std::mem::take(&mut r.seen);
-    let done = go();
-    level(c.w, &mut x);
-    let mut v = Weaver::new(&r, yarn);
-    let mut good = woven || out.taut;
-    if done {
-        // It keeps its place, for the path that came out can have another cost.
-        loom.pool[at].tight = true;
-        v.place_on(&mut x);
-    } else {
-        // Now that it is tighter it may come together, and what is left of it takes the place of the old one.
-        if let Some(y) = v.follow(&x, MEND, &mut loom.rng) {
-            (x, good) = (y, true);
+
+    /// Goes on with the trial or with the best path of the pool that has not been here, within a share of the work of the run.
+    fn go_on(&mut self, c: &mut Ctx, loom: &mut Loom, yarn: &Yarn) {
+        let left = FULL * c.probe.checks.get() as f64 - self.spent as f64;
+        if left < self.need {
+            return;
         }
-        loom.pool.remove(at);
+        let best = loom.pool.iter().position(|p| !p.tight);
+        // They take turns if there are both.
+        self.turn = !self.turn;
+        if let Some(mut x) = self.trial.take_if(|_| self.turn || best.is_none()) {
+            let (done, taut, seen) = self.rewire(c, &mut x, left);
+            if !done {
+                self.trial = Some(x);
+                return;
+            }
+            level(c.w, &mut x);
+            self.end(c, loom, yarn, x, taut, seen);
+        } else if let Some(at) = best {
+            let woven = loom.pool[at].woven;
+            let mut x = paced(c.w, &loom.pool[at].x);
+            let (done, taut, seen) = self.rewire(c, &mut x, left);
+            level(c.w, &mut x);
+            if done {
+                // It keeps its place, for the path that came out can have another cost.
+                loom.pool[at].tight = true;
+                self.end(c, loom, yarn, x, woven || taut, seen);
+            } else {
+                // Now that it is tighter it may come together, and what is left of it takes the place of the old one.
+                loom.pool.remove(at);
+                let r = Rewirer::new(&c.probe);
+                let y = Weaver::new(&r, yarn).follow(&x, MEND, &mut loom.rng);
+                let good = woven || y.is_some();
+                post::steps(c, seen);
+                take(c, loom, y.unwrap_or(x), good, false);
+            }
+        }
     }
-    *spent += probe.checks.get() - before;
-    post::steps(c, seen);
-    take(c, loom, x, good, done);
-    out.taut
+
+    /// Pulls a chain tight until it is or `left` checks are used up. Tells whether it came to the end, whether it became taut, and
+    /// how it went, for the record.
+    fn rewire(&mut self, c: &Ctx, x: &mut Chain, left: f64) -> (bool, bool, Vec<Vec<Event>>) {
+        let probe = &c.probe;
+        let before = probe.checks.get();
+        let go = || ((probe.checks.get() - before) as f64) < left;
+        let mut r = Rewirer::new(probe);
+        r.go = Some(&go);
+        r.watch = c.trace.is_some();
+        let out = r.rewire(x, true);
+        let done = go();
+        self.need = if done { LEAST } else { 2.0 * self.need };
+        self.spent += probe.checks.get() - before;
+        self.taut += out.taut as usize;
+        (done, out.taut, std::mem::take(&mut r.seen))
+    }
+
+    /// Takes a path that is through into the pool.
+    fn end(&self, c: &mut Ctx, loom: &mut Loom, yarn: &Yarn, mut x: Chain, good: bool, seen: Vec<Vec<Event>>) {
+        let r = Rewirer::new(&c.probe);
+        Weaver::new(&r, yarn).place_on(&mut x);
+        post::steps(c, seen);
+        take(c, loom, x, good, true);
+    }
 }
 
 /// The graph beside the restarts, with random numbers of its own.
@@ -246,7 +298,7 @@ impl<'a> Beside<'a> {
         let val = Values::of(c.w, &set).unwrap_or(c.val);
         let mut mine = Ctx::new(c.w, set, val, seed, false, c.clock, c.go);
         (mine.born, mine.kind) = (c.born, CANDIDATE);
-        let b = Batches::new(&mut mine, GRAPH);
+        let b = Batches::new(&mut mine, GRAPH, true);
         Beside { c: mine, b, own: f64::INFINITY }
     }
 
@@ -280,7 +332,8 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
     }
     // Restarts look for ways that can still be better; nothing else is worth a sample.
     c.set.informed = true;
-    let (mut rounds, mut tight, mut spent) = (0usize, 0usize, 0u64);
+    let (mut rounds, mut started) = (0usize, 0usize);
+    let mut finish = Finish::new();
     // Threads cost about as much as a small restart, so the first round tells whether they pay.
     let mut threads = 1;
     // Per work of the restarts that of the graph, and per work of both that of weaving.
@@ -295,13 +348,17 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
     let limit = |c: &Ctx| c.set.time_ms.map(|m| if c.set.prove && !c.best.is_empty() { m / 2.0 } else { m });
     while c.samples < c.set.samples && limit(c).is_none_or(|m| c.clock_ms() < m) && c.pause() {
         weave(c, &mut loom, &yarn, woven * other);
-        tight += finish(c, &mut loom, &yarn, &mut spent) as usize;
+        finish.go_on(c, &mut loom, &yarn);
         // Whoever only wants a path has one.
         if c.set.stop_at_goal && !c.best.is_empty() {
             break;
         }
         let many = c.set.batch.max(1).min(1 + rounds / GROW);
-        let seeds: Vec<u64> = (0..many).map(|_| c.rng.bits()).collect();
+        // The seed of every restart, and the length of one that is made for the proof.
+        let seeds: Vec<(u64, Option<usize>)> = (started..started + many)
+            .map(|n| (c.rng.bits(), (n % LONE == LONE - 1).then(|| PATIENCE.saturating_mul(luby((n / LONE) as u64 + 1) as usize))))
+            .collect();
+        started += many;
         let (set, val, best, trace) = (c.set.clone(), c.val, c.best_cost, c.trace.is_some());
         let (began, start) = (c.clock_ms(), c.probe.checks.get());
         c.mark();
@@ -333,9 +390,9 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
         let end = limit(c).map(|m| m - c.clock_ms() + clock());
         let go = |n: usize, _: f64| go(before + n, best);
         // One after the other, each restart has what the ones before it have left.
-        let one = |s: u64, most: usize, tell: Tell| {
+        let one = |(s, lone): (u64, Option<usize>), most: usize, tell: Tell| {
             let set = Settings { time_ms: end.map(|e| e - clock()), ..set.clone() };
-            restart(w, &set, val, s, best, &hints, most.min(patience), trace, clock, &go, tell, &yarn)
+            restart(w, &set, val, s, best, &hints, most.min(lone.unwrap_or(patience)), lone.is_some(), trace, clock, &go, tell, &yarn)
         };
         let all = if threads > 1 {
             std::thread::scope(|s| {
@@ -436,13 +493,16 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             show(c, &f.raw.clone());
         }
         for f in all_found {
+            if f.lone && finish.trial.is_none() {
+                finish.trial = Some(timed(c, &f.raw));
+            }
             take(c, &mut loom, f.x, f.woven, false);
         }
-        tight += finish(c, &mut loom, &yarn, &mut spent) as usize;
+        finish.go_on(c, &mut loom, &yarn);
     }
     pool.extend(loom.pool.iter().map(|s| paced(w, &s.x)));
     let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
-    c.note = format!("{}, {} pulled tight", count(rounds, "round"), count(tight, "path"));
+    c.note = format!("{}, {} pulled tight", count(rounds, "round"), count(finish.taut, "path"));
     if c.set.prove && !c.best.is_empty() {
         let note = std::mem::take(&mut c.note);
         if w.dim == 2 && !w.moving {

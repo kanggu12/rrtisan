@@ -372,6 +372,25 @@ pub fn restart(c: &mut Ctx) -> Option<Vec<Event>> {
     None
 }
 
+/// One fresh tree of the start alone, which now and then grows toward the goal until it is there. Two trees are quicker. This one
+/// is simple enough for a proof that it comes near every way that leaves some room, the best one included.
+pub fn lone(c: &mut Ctx) -> Option<Vec<Event>> {
+    let kind = Kind { pair: false, star: false, up: 0 };
+    let mut t = Tree::new(c, c.w.start, false);
+    while c.another() {
+        let last = c.rng.unit() < c.set.goal_bias;
+        let to = if last { c.w.goal } else { c.sample() };
+        if let Some((new, true)) = extend(c, &mut t, kind, to)
+            && last
+        {
+            let mut p = t.trail(new);
+            p.reverse();
+            return Some(p);
+        }
+    }
+    None
+}
+
 /// ST-RRT*: the goal tree has a root for every arrival time that was tried, and its nodes hang from the earliest
 /// root they can reach. The cost of a path is its arrival, so the tree of the start needs no rewiring.
 pub fn earliest(c: &mut Ctx) {
