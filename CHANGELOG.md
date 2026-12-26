@@ -6,6 +6,20 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
+The maps of two papers are among the examples, each of them flat as it was published and in 3D as a place built on the
+same ground plan.
+
+### Added
+
+- Ten maps from the papers on the triangular RRT-Connect and on bidirectional interpolation, and ten in 3D on the same
+  ground plans: cliffs with a saddle, a hall with a barred roof, walls with windows, a dam, tanks with walkways and more.
+  The list of maps has a button for either, and the commands know them by names such as `spiral` and `spiral-3d`.
+  [Maps](docs/maps.md#maps-of-two-papers) shows all of them, with the settings of the papers.
+- [Results](docs/measuring.md#maps-of-two-papers) of the planners on these twenty maps.
+- The sources of the two kinds of midpoint interpolation in [the planners](docs/planners.md#improving-a-finished-path).
+
 ## [0.3.0] - 2026-12-26
 
 One line installs rrtisan and opens it, there is an image for containers, large maps and large comparisons are several
@@ -120,7 +134,8 @@ move.
   OMPL logs.
 - The pages in English and Korean, dark and light.
 
-[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/kanggu12/rrtisan/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/kanggu12/rrtisan/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/kanggu12/rrtisan/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kanggu12/rrtisan/releases/tag/v0.1.0

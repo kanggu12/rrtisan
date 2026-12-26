@@ -327,7 +327,10 @@ pub fn with_margin(mut s: Scene, margin: Option<f64>) -> Scene {
 
 /// What the examples are called, without the ending.
 fn examples() -> Vec<String> {
-    Examples::iter().filter_map(|f| f.strip_suffix(".rrtmap").map(str::to_string)).collect()
+    let mut names: Vec<String> = Examples::iter().filter_map(|f| f.strip_suffix(".rrtmap").map(str::to_string)).collect();
+    // The files come in the order of their whole names, in which spiral-3d is before spiral.
+    names.sort();
+    names
 }
 
 /// The example that `city` or `city.rrtmap` names.

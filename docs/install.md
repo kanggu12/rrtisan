@@ -26,7 +26,7 @@ program into `~/.local/bin`, on Windows into `%LOCALAPPDATA%\Programs\rrtisan`, 
 | `RRTISAN_NO_START` | Anything here: it is installed and not started, as also in a script, where no terminal is. |
 
 ```bash
-curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.3.0/rrtisan-0.3.0-installer.sh | RRTISAN_BIN_DIR="$HOME/bin" sh
+curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.4.0/rrtisan-0.4.0-installer.sh | RRTISAN_BIN_DIR="$HOME/bin" sh
 ```
 
 A folder that you name yourself is not added to the `PATH`.
