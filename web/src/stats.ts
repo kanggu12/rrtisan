@@ -42,13 +42,22 @@ export const apart = (lo: number, hi: number) => hi - lo > 1e-9 * Math.max(Math.
 export function ticks(lo: number, hi: number, n: number, log = false): number[] {
   if (!apart(lo, hi)) return [lo];
   if (log && lo > 0) {
-    const all: number[] = [];
-    const wide = Math.log10(hi / lo) > 2.2;
-    for (let e = Math.floor(Math.log10(lo)); 10 ** e <= hi; e++)
-      for (const k of wide ? [1] : [1, 2, 5]) if (k * 10 ** e >= lo * 0.999 && k * 10 ** e <= hi * 1.001) all.push(k * 10 ** e);
-    // At most as many as there is room for.
-    const s = Math.ceil(all.length / n);
-    if (all.length > 1) return all.filter((_, i) => i % s === 0);
+    // The finest steps that have room, each of them even: 1, 2, 5, 10, or 1, 3, 10, or every power of ten, or every so many.
+    const room = Math.log10(hi / lo) / n;
+    const few = Math.max(1, Math.ceil(room));
+    for (const [least, ks, s] of [
+      [0.3, [1, 2, 5], 1],
+      [0.47, [1, 3], 1],
+      [few, [1], few],
+      [Infinity, [1, 3], 1],
+      [Infinity, [1, 2, 5], 1],
+    ] as [number, number[], number][]) {
+      if (room > least) continue;
+      const all: number[] = [];
+      for (let e = Math.ceil(Math.floor(Math.log10(lo)) / s) * s; 10 ** e <= hi * 1.001; e += s)
+        for (const k of ks) if (k * 10 ** e >= lo * 0.999 && k * 10 ** e <= hi * 1.001) all.push(+(k * 10 ** e).toPrecision(12));
+      if (all.length > 1) return all;
+    }
     // Less than a step of such an axis: there it is as good as an even one.
   }
   for (let raw = (hi - lo) / Math.max(1, n - 1); ; raw /= 2) {

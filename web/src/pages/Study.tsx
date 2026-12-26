@@ -652,6 +652,8 @@ function Proof({ r, m }: { r: Answers["search"]; m: Map }) {
     ...curves.slice(1).map(({ key, name, color, dash }) => ({ key, name, color, dash })),
   ];
   const longest = Math.max(...curves.map((c) => c.p.at(-1)?.[0] ?? 1));
+  // Of all orders that there are the chart shows where they begin. They run out of it soon, and the ones to compare have the room.
+  const most = 60 * Math.max(...curves.slice(0, -1).flatMap((c) => c.p.map((q) => q[1])));
   const say = (q: { done: boolean; problems: number }) => `${q.done ? "" : "> "}${int(q.problems)}`;
   return (
     <>
@@ -665,7 +667,7 @@ function Proof({ r, m }: { r: Answers["search"]; m: Map }) {
           height={240}
           curves={curves}
           ax={{ label: t("contacts in the order"), whole: true, from: 0.4, to: longest + 0.6 }}
-          ay={{ label: t("orders"), log: true, from: 0.7, say: tens }}
+          ay={{ label: t("orders"), log: true, from: 0.7, to: most, say: tens }}
         />
       </Figure>
       <Grid
@@ -913,6 +915,8 @@ function Candidates({ r, m }: { r: Answers["candidates"]; m: Map }) {
   const c = r.rows[on]!;
   const show = (i: number) => (setOn(i), void put(m, r.rows[i]!.path, { many: r.rows.map((q) => q.first) }));
   const say = (i: number) => t("candidate {0}", i + 1);
+  // Both axes begin at the same share, so that a guess that is right lies on the diagonal.
+  const low = Math.max(0, Math.floor(Math.min(...r.rows.flatMap((q) => [q.expected, q.came ?? 1])) * 10) / 10);
   const [end, least] = [r.rows[r.network]!.cost, r.rows[r.right]!.cost];
   const lost = end !== null && least !== null ? `${fixed((end / least - 1) * 100, 2)} %` : "–";
   return (
@@ -922,8 +926,8 @@ function Candidates({ r, m }: { r: Answers["candidates"]; m: Map }) {
           <Scatter
             name={t("What the network expects")}
             height={240}
-            ax={{ label: t("expected"), from: 0, to: 1 }}
-            ay={{ label: t("came"), from: 0, to: 1 }}
+            ax={{ label: t("expected"), from: low, to: 1 }}
+            ay={{ label: t("came"), from: low, to: 1 }}
             held={{ key: on === r.network ? "net" : "all", say: say(on) }}
             clouds={[
               {

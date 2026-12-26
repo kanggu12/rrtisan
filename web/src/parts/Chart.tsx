@@ -292,7 +292,7 @@ export function Axes({
   b: number;
   up: { v: number[]; said: string[] };
 }) {
-  const xs = ax.whole ? wholes(x.lo, x.hi, (w - l) / 24) : ticks(x.lo, x.hi, Math.max(2, Math.floor((w - l) / 64)), ax.log);
+  const xs = ax.whole ? wholes(x.lo, x.hi, (w - l) / 24) : ticks(x.lo, x.hi, Math.max(2, ax.log ? (w - l) / 34 : Math.floor((w - l) / 64)), ax.log);
   const said = said_(ax, xs);
   return (
     <>
@@ -674,7 +674,7 @@ export function Curves({
                           <circle
                             cx={px}
                             cy={py}
-                            r={c.form === "stems" || q ? 4 : 2.6}
+                            r={c.form === "stems" || q ? 4 : c.p.length > 60 ? 1.8 : 2.6}
                             fill={color}
                             stroke="var(--panel)"
                             strokeWidth={c.form === "stems" || q ? 1.5 : 0}
