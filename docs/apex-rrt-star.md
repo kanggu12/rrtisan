@@ -220,9 +220,10 @@ the other planners of rrtisan come closest, 1.2 % over it.
 - The path bends at points, and a vehicle cannot. [Flight](flight.md) rounds the corners, and the margin of the map
   leaves room for that.
 - Obstacles move without turning. The vehicle is a ball that may move in any direction.
-- Where several edges meet almost in one point, a path can end within 0.1 % of taut and not at it. On random city maps
-  with half of the obstacles moving that is one path in 240, and with all of them moving one in thirteen. Such a path is
-  valid and checked, and the run does not call it taut.
+- The law speaks of one edge. Where an outline has an inward corner, or two obstacles overlap, the best path can bend
+  right where edges meet. The planner finds such a path as well, by way of the corridors, but the run does not call it
+  taut. On random city maps with half of the obstacles moving there was none among 132 paths, and with all of them
+  moving one in eight.
 - It does not know when it is done. That the best path comes after a finite number of samples says nothing about how
   many they are, and only the proof tells whether there is a better one.
 - No planner is the best at everything. Finding the shortest path among obstacles in space is a hard problem (NP-hard),
