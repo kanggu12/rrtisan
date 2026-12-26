@@ -131,7 +131,7 @@ const shots = {
   },
   async flat(p) {
     await p.getByRole("button", { name: /^(Maps|지도 목록)$/ }).click();
-    await p.getByRole("button", { name: /^(Clutter|장애물 밭)$/ }).click();
+    await p.getByRole("button", { name: /^(Clutter|장애물 밭) 2D$/ }).click();
     await p.waitForTimeout(1200);
     await shots.wind(p);
   },

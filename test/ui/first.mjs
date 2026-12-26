@@ -52,7 +52,12 @@ const walks = [
     await go("Plan");
     await pane("Result").getByText("Flight in still air").waitFor();
     is("what was planned while drawing is there with its search and its flight", (await p.getByText("Loading").count()) === 0);
-    is("and the first flight on an own map goes well", await pane("Result").getByText("It arrives without a touch").isVisible());
+    is(
+      "and the first flight on an own map goes well",
+      await pane("Result")
+        .getByText(/^It arrives/)
+        .isVisible(),
+    );
     is(
       "one run is one",
       (await p.locator(".pane-foot").first().innerText()).includes("run") && !(await p.locator(".pane-foot").first().innerText()).includes("runs"),

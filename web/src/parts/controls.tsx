@@ -247,8 +247,12 @@ function usePlace(open: boolean, by: RefObject<HTMLElement | null>, panel: RefOb
       p.style.left = `${Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, end ? r.right - p.offsetWidth : r.left))}px`;
       p.style.top = up ? "" : `${r.bottom + 4}px`;
       p.style.bottom = up ? `${innerHeight - r.top + 4}px` : "";
+      ends();
     };
+    // Whether something follows below what is seen of it.
+    const ends = () => panel.current?.toggleAttribute("data-more", panel.current.scrollHeight - panel.current.scrollTop - panel.current.clientHeight > 2);
     place();
+    panel.current?.addEventListener("scroll", ends);
     const away = (e: Event) => !panel.current?.contains(e.target as Node) && !by.current?.contains(e.target as Node) && close();
     const key = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -262,7 +266,9 @@ function usePlace(open: boolean, by: RefObject<HTMLElement | null>, panel: RefOb
     addEventListener("keydown", key, true);
     // The keyboard of a phone makes the window smaller, and one is about to type.
     addEventListener("resize", place);
+    const box = panel.current;
     return () => {
+      box?.removeEventListener("scroll", ends);
       removeEventListener("pointerdown", away, true);
       removeEventListener("focusin", away);
       removeEventListener("keydown", key, true);
@@ -271,14 +277,19 @@ function usePlace(open: boolean, by: RefObject<HTMLElement | null>, panel: RefOb
   });
 }
 
+// Up and down go from line to line. Left and right go to the second button of a line and back.
 const walk = (e: KeyboardEvent<HTMLElement>) => {
-  const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), input")];
-  const i = all.indexOf(document.activeElement as HTMLElement);
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled):not([data-side]), input")];
+  const now = document.activeElement as HTMLElement;
+  const [next, before] = [now.nextElementSibling, now.previousElementSibling] as (HTMLElement | null)[];
+  const i = all.indexOf(now.dataset.side ? before! : now);
   const typing = (e.target as HTMLElement).matches("input:not([type=checkbox])");
   const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-  let to: HTMLElement | undefined;
+  let to: HTMLElement | null | undefined;
   if (by) to = all[(i + by + all.length) % all.length];
   else if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  else if (e.key === "ArrowRight" && next?.dataset.side) to = next;
+  else if (e.key === "ArrowLeft" && now.dataset.side) to = before;
   else if (e.key === "Home") to = all[0];
   else if (e.key === "End") to = all.at(-1);
   // A letter goes to the next name that begins with it.

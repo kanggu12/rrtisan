@@ -541,6 +541,17 @@
     overflow-y: auto;
     scrollbar-width: thin;
   }
+  /* What goes on below fades out at the lower edge. */
+  .drop[data-more]::after {
+    content: "";
+    position: sticky;
+    bottom: 0;
+    flex: none;
+    height: 36px;
+    margin-top: -36px;
+    background: linear-gradient(transparent, var(--panel));
+    pointer-events: none;
+  }
   @keyframes drop {
     from {
       opacity: 0;
@@ -560,7 +571,8 @@
   .row[data-active] {
     background: var(--hover);
   }
-  .row[aria-selected="true"] {
+  .row[aria-selected="true"],
+  .row[aria-current="true"] {
     background: var(--accent-soft);
     font-weight: 600;
   }

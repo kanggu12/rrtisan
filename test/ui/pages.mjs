@@ -123,6 +123,21 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   };
   is("the last map of the list is within reach on a low window, flat", (await open("Maps", "Round columns 2D")) === 2);
   is("and with height", (await open("Maps", "Spiral 3D")) === 3);
+  // By keys: a letter goes to a name, to the right is the map that was built on it.
+  await p.getByRole("button", { name: "Maps" }).click();
+  const at = () => p.evaluate(() => document.activeElement.ariaLabel);
+  is("the open map is marked in the list", (await p.locator('.drop [aria-current="true"]').getAttribute("aria-label")) === "Spiral 3D");
+  is("and that the list goes on is seen at its end", (await p.locator(".drop[data-more]").count()) === 1);
+  await p.keyboard.press("b");
+  const flat = await at();
+  await p.keyboard.press("ArrowRight");
+  is("a letter and an arrow find a map of the papers", flat === "Box trap 2D" && (await at()) === "Box trap 3D", [flat, await at()]);
+  await p.keyboard.press("ArrowDown");
+  is("down goes to the next line", (await at()) === "Hooked walls 2D", await at());
+  await p.getByText("Box trap", { exact: true }).click();
+  await p.waitForFunction(() => window.stage.map.name === "Box trap" && window.stage.map.dim === 2);
+  is("a press on a name opens its flat map", true);
+  await open("Maps", "Spiral 3D");
   await p.getByRole("button", { name: "한국어" }).click();
   await p.waitForFunction(() => window.stage.map.name === "나선 3D");
   is("its name follows the language", (await saved()).name === "나선 3D");

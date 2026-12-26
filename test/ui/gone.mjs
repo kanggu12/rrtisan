@@ -27,7 +27,7 @@ it.kill();
 await ended;
 const clutter = async () => {
   await p.getByRole("button", { name: "Maps" }).click();
-  await p.getByRole("button", { name: "Clutter", exact: true }).click();
+  await p.getByRole("button", { name: "Clutter 2D", exact: true }).click();
 };
 await clutter();
 const word = p.getByText("The program does not answer. Is it still running?").first();

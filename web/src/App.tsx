@@ -1,6 +1,6 @@
 import { CircleHelp, Dices, FilePlus, FolderOpen, Moon, Save, Sun, X } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { choose, draft, example, keep, leave, openFile, papers, saveMap, speak, titles } from "./files";
+import { choose, dimOf, draft, example, keep, leave, named, openFile, papers, saveMap, speak, titles } from "./files";
 import { Compare } from "./pages/Compare";
 import { EditorLayer, MapPane, ObstaclePane, Tools } from "./pages/Editor";
 import { FlightPage } from "./pages/Flight";
@@ -201,10 +201,30 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
             <button type="button" className="row" onClick={() => (close(), f())}>
               {icon}
               <span className="flex-1">{label}</span>
-              {hint && <span className="mono text-ink-3">{hint}</span>}
+              {/* Where nothing but a finger is at hand there are no keys to name. */}
+              {hint && <span className="mono text-ink-3 pointer-coarse:hidden">{hint}</span>}
             </button>
           );
-          const show = (id: string) => async () => (close(), (await leave()) && void example(id));
+          // A map of the program. The second one of a pair is a button of its own, beside the first.
+          const show = (id: string, name: string, side = false) => {
+            const dim = dimOf(id);
+            const here = m.dim === dim && m.name === named(id.endsWith("-3d") ? `${name} 3D` : name);
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`row ${side ? "!w-9 flex-none" : "min-w-0 flex-1"}`}
+                aria-label={`${t(name)} ${dim}D`}
+                aria-current={here || undefined}
+                data-side={side || undefined}
+                onClick={async () => (close(), (await leave()) && void example(id))}
+              >
+                {!side && <span className="min-w-0 flex-1 truncate">{t(name)}</span>}
+                {/* In two columns down the whole list. */}
+                <span className={`mono text-ink-3 ${id in titles && dim === 2 ? "mr-9" : ""}`}>{`${dim}D`}</span>
+              </button>
+            );
+          };
           return (
             <div className="w-64 py-1">
               {row(<FilePlus size={15} />, t("New flat map"), () => void start(2))}
@@ -213,21 +233,13 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
               {row(<FolderOpen size={15} />, t("Open"), () => choose(), "Ctrl O")}
               {row(<Save size={15} />, t("Save"), () => void saveMap(), "Ctrl S")}
               <h3 className="mt-1 border-t border-line px-[10px] pt-2 pb-1">{t("Examples")}</h3>
-              {Object.entries(titles).map(([id, name]) => (
-                <button key={id} type="button" className="row" onClick={show(id)}>
-                  {t(name)}
-                </button>
-              ))}
+              {Object.entries(titles).map(([id, name]) => show(id, name))}
               <h3 className="mt-1 border-t border-line px-[10px] pt-2 pb-1">{t("Maps of the papers")}</h3>
+              {/* The ground plan of the paper, and what was built on it. */}
               {Object.entries(papers).map(([id, name]) => (
-                <div key={id} className="flex items-center pr-1">
-                  <span className="min-w-0 flex-1 truncate pl-[10px]">{t(name)}</span>
-                  {/* The ground plan of the paper, and what was built on it. */}
-                  {["2D", "3D"].map((d) => (
-                    <button key={d} type="button" className="row !w-auto" aria-label={`${t(name)} ${d}`} onClick={show(d === "3D" ? `${id}-3d` : id)}>
-                      <span className="mono">{d}</span>
-                    </button>
-                  ))}
+                <div key={id} className="flex">
+                  {show(id, name)}
+                  {show(`${id}-3d`, name, true)}
                 </div>
               ))}
             </div>
