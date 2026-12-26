@@ -14,6 +14,11 @@ const MAPS: &[(&str, &str)] = &[
     ("low-altitude-traffic", include_str!("../../../examples/low-altitude-traffic.rrtmap")),
     ("maze", include_str!("../../../examples/maze.rrtmap")),
     ("drifting-clutter", include_str!("../../../examples/drifting-clutter.rrtmap")),
+    // A point for a robot, as in the papers.
+    ("slit", include_str!("../../../examples/slit.rrtmap")),
+    // Bodies that taper, lean and span a gap.
+    ("rubble-3d", include_str!("../../../examples/rubble-3d.rrtmap")),
+    ("columns-3d", include_str!("../../../examples/columns-3d.rrtmap")),
 ];
 
 /// One line for each run: the map, the planner, the hash of the run and that of its flight in wind.

@@ -34,5 +34,20 @@ const ideas = [...engine.matchAll(/info!\((?:"[^"]*", ){3}"([^"]*)"/g)].map((m) 
 if (ideas.length < 16) (bad++, console.log("the ideas of the planners were not found"));
 for (const w of ideas) if (!known.has(w)) (bad++, console.log("no Korean:", w));
 for (const w of known) if (!strings.has(w) && !engine.includes(`"${w}"`)) (bad++, console.log("not used:", w));
+// Every example is in the list of the pages, under the name that its file has.
+const list = readFileSync(src + "files.ts", "utf8");
+const titled = (what) =>
+  Object.fromEntries(
+    [...list.match(new RegExp(`${what}: Record<string, string> = \\{([^}]*)\\}`))[1].matchAll(/"?([\w-]+)"?: "([^"]*)"/g)].map((m) => [m[1], m[2]]),
+  );
+const shown = titled("titles");
+for (const [id, name] of Object.entries(titled("papers"))) ((shown[id] = name), (shown[`${id}-3d`] = `${name} 3D`));
+const maps = new URL("../../examples/", import.meta.url);
+const there = readdirSync(maps).filter((f) => f.endsWith(".rrtmap"));
+for (const f of there) {
+  const name = JSON.parse(readFileSync(new URL(f, maps), "utf8")).name;
+  if (shown[f.replace(".rrtmap", "")] !== name) (bad++, console.log("not in the list of maps under its name:", f, name));
+}
+if (Object.keys(shown).length !== there.length) (bad++, console.log("the list of maps has more than there are"));
 console.log(bad ? `${bad} words are wrong` : `${known.size} words`);
 process.exit(bad ? 1 : 0);

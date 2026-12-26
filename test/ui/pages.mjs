@@ -112,6 +112,27 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await end();
 }
 
+// ---- the maps of the papers, flat and with height
+{
+  const { p, saved, end } = await visit({}, { width: 1024, height: 560 });
+  const open = async (maps, name) => {
+    await p.getByRole("button", { name: maps }).click();
+    await p.getByRole("button", { name, exact: true }).click();
+    await p.waitForFunction((n) => window.stage.map.name === n && window.stage.path.visible, name.replace(" 2D", ""));
+    return p.evaluate(() => window.stage.map.dim);
+  };
+  is("the last map of the list is within reach on a low window, flat", (await open("Maps", "Round columns 2D")) === 2);
+  is("and with height", (await open("Maps", "Spiral 3D")) === 3);
+  await p.getByRole("button", { name: "한국어" }).click();
+  await p.waitForFunction(() => window.stage.map.name === "나선 3D");
+  is("its name follows the language", (await saved()).name === "나선 3D");
+  is("the list is in that language too", (await open("지도 목록", "방 3D")) === 3);
+  await p.getByRole("button", { name: "English" }).click();
+  await p.waitForFunction(() => window.stage.map.name === "Rooms 3D");
+  is("and back", (await saved()).name === "Rooms 3D");
+  await end();
+}
+
 // ---- opening a map, numbers in the editor
 {
   const { p, go, saved, end } = await visit();

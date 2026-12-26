@@ -184,12 +184,27 @@ export const titles: Record<string, string> = {
   clutter: "Clutter",
   maze: "Maze",
 };
+// The maps of two papers, named in docs/maps.md. Every one is there twice, flat as in the paper and with height.
+export const papers: Record<string, string> = {
+  pass: "Winding pass",
+  trap: "Box trap",
+  hooks: "Hooked walls",
+  rocks: "Scattered rocks",
+  cobbles: "Cobblestones",
+  rubble: "Rubble",
+  slit: "Narrow slit",
+  spiral: "Spiral",
+  rooms: "Rooms",
+  columns: "Round columns",
+};
 // The names that the program gives to maps, in the language of the page. When that changes, they change with it.
-const given = [...Object.values(titles), "City", "Traffic"];
-export const named = (name = "") => name.replace(/^(.*?)( \d+)?$/, (_, a: string, b = "") => t(a) + b);
+const given = [...Object.values(titles), ...Object.values(papers), "City", "Traffic"];
+// What follows such a name is the same in every language: that it has height, and the number of a random map.
+const parts = /^(.*?)((?: 3D)?(?: \d+)?)$/;
+export const named = (name = "") => name.replace(parts, (_, a: string, b: string) => t(a) + b);
 export function speak(l: Lang) {
   const m = map.get();
-  const [, head, tail = ""] = /^(.*?)( \d+)?$/.exec(m.name ?? "") ?? [];
+  const [, head, tail = ""] = parts.exec(m.name ?? "") ?? [];
   const mine = given.find((x) => t(x) === head);
   setLang(l);
   if (mine) rename(t(mine) + tail);
@@ -200,7 +215,7 @@ export async function example(id: string) {
   if (!e) return;
   try {
     const { map: m } = await ask<{ map: Map }>({ op: "read", text: e.text });
-    open({ ...m, name: t(titles[id] ?? m.name ?? id) });
+    open({ ...m, name: named(m.name ?? id) });
   } catch (why) {
     say((why as Error).message, true);
   }
