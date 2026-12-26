@@ -152,12 +152,12 @@ fn hand(c: &mut Ctx, mut p: Vec<Event>) {
     c.offer(p, cost);
 }
 
-/// Hands a chain to the run and to the pool if it is free.
-fn take(c: &mut Ctx, loom: &mut Loom, x: Chain, woven: bool, tight: bool) {
-    if let Some(p) = flyable(c.w, &x) {
-        hand(c, p);
-        loom.offer(x, woven, tight);
-    }
+/// Hands a chain to the run and to the pool if it is free. Tells whether it is.
+fn take(c: &mut Ctx, loom: &mut Loom, x: Chain, woven: bool, tight: bool) -> bool {
+    let Some(p) = flyable(c.w, &x) else { return false };
+    hand(c, p);
+    loom.offer(x, woven, tight);
+    true
 }
 
 /// Weaves until `due` units are done, and hands every new best path to the run.
@@ -203,13 +203,15 @@ struct Finish {
     /// The path of a single tree that goes to its end, whatever it costs, and whether it has the next turn.
     trial: Option<Chain>,
     turn: bool,
+    /// Single trees so far. The next one waits until this path is through, so that each of them counts.
+    lone: u64,
     /// Paths that became taut.
     taut: usize,
 }
 
 impl Finish {
     fn new() -> Finish {
-        Finish { spent: 0, need: LEAST, trial: None, turn: false, taut: 0 }
+        Finish { spent: 0, need: LEAST, trial: None, turn: false, lone: 0, taut: 0 }
     }
 
     /// Goes on with the trial or with the best path of the pool that has not been here, within a share of the work of the run.
@@ -354,10 +356,13 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             break;
         }
         let many = c.set.batch.max(1).min(1 + rounds / GROW);
-        // The seed of every restart, and the length of one that is made for the proof.
-        let seeds: Vec<(u64, Option<usize>)> = (started..started + many)
-            .map(|n| (c.rng.bits(), (n % LONE == LONE - 1).then(|| PATIENCE.saturating_mul(luby((n / LONE) as u64 + 1) as usize))))
-            .collect();
+        // The seed of every restart, and the length of one that is made for the proof: one of a round at most.
+        let turn = finish.trial.is_none().then(|| (started..started + many).find(|n| n % LONE == LONE - 1)).flatten();
+        let mut seeds: Vec<(u64, Option<usize>)> = (0..many).map(|_| (c.rng.bits(), None)).collect();
+        if let Some(n) = turn {
+            finish.lone += 1;
+            seeds[n - started].1 = Some(PATIENCE.saturating_mul(luby(finish.lone) as usize));
+        }
         started += many;
         let (set, val, best, trace) = (c.set.clone(), c.val, c.best_cost, c.trace.is_some());
         let (began, start) = (c.clock_ms(), c.probe.checks.get());
@@ -480,9 +485,13 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             // It counts as it is, whatever comes of pulling it tight: with ever more samples it goes to the best path there is.
             c.offer(p.clone(), w.path_cost(&p));
             show(c, &p);
-            let x = timed(c, &p);
-            let (x, woven) = mend(&c.probe, x, &yarn, &mut c.rng);
-            take(c, &mut loom, x, woven, false);
+            let mut x = timed(c, &p);
+            let (y, woven) = mend(&c.probe, x.clone(), &yarn, &mut c.rng);
+            // Mended it may be too fast. The pool has it in any case, so that the full rewiring comes to it.
+            if !take(c, &mut loom, y, woven, false) {
+                level(w, &mut x);
+                take(c, &mut loom, x, false, false);
+            }
         }
         other = (c.probe.checks.get() - start) as f64;
         // How the best of them came out is worth showing.
@@ -493,7 +502,7 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             show(c, &f.raw.clone());
         }
         for f in all_found {
-            if f.lone && finish.trial.is_none() {
+            if f.lone {
                 finish.trial = Some(timed(c, &f.raw));
             }
             take(c, &mut loom, f.x, f.woven, false);

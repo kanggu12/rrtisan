@@ -11,7 +11,7 @@ clutter bit-star 7e6211a775a46c6a 8fe4ecf4ed62a512
 clutter visibility-graph 2f0830e606d35630 4dc920302ac2ad00
 clutter a-star f35ed643e837bbb3 24ee52374906da9d
 clutter theta-star 4cfa3279fa21da75 93c4ff3aab00c10c
-clutter apex-rrt-star 81503d0023432e21 4dc920302ac2ad00
+clutter apex-rrt-star d379045118de68e5 4dc920302ac2ad00
 forest rrt df20392457be0666 336a681adb4e382b
 forest rrt-connect c69e5708654eec98 0ba7245a6df264d8
 forest tri-rrt 39f97b62c2d5d243 4a2722cd617a633b
