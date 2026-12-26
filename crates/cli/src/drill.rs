@@ -1,11 +1,11 @@
 //! Flights in which the obstacles change their course, for one planner or several over many seeds.
 
-use crate::bench::{quantile, sorted};
-use crate::{Tune, alone, cell, changed, planner, read_map, say, seeds, told, with_margin};
+use crate::{Tune, alone, cell, planner, read_map, say, seeds, told, with_margin};
 use clap::Args;
 use rrtisan_engine::exact::each;
 use rrtisan_engine::planner::cycle::{Drill, Flown, drill};
-use rrtisan_engine::planner::threads;
+use rrtisan_engine::planner::{info, threads};
+use rrtisan_engine::table::{quantile, sorted};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -60,17 +60,22 @@ pub fn fly(a: &Fly) -> Result<bool, String> {
         None => planner(p),
     };
     let planners: Vec<String> = a.planners.iter().map(named).collect::<Result<_, _>>()?;
-    a.tune.used(&planners, s.moving())?;
+    let parts = |name: &'_ str| match name.split_once(':') {
+        Some((id, how)) => (id.to_string(), how.to_string()),
+        None => (name.to_string(), if name == "taut-rrt-star" { "cycle" } else { "again" }.to_string()),
+    };
+    let kinds: Vec<_> = planners.iter().map(|p| Ok((a.tune.settings(&parts(p).0, 1)?, s.moving()))).collect::<Result<_, String>>()?;
+    a.tune.used(&kinds)?;
     for name in &planners {
-        let (id, how) = name.split_once(':').unwrap_or((name, if name == "taut-rrt-star" { "cycle" } else { "again" }));
+        let (id, how) = parts(name);
         for (k, seed) in first.clone().enumerate() {
             let k = k as u64;
-            let mut set = a.tune.settings(id, seed)?;
+            let mut set = a.tune.settings(&id, seed)?;
             // Flights run side by side, so that each planner has one thread.
             if a.runs > 1 {
                 alone(&mut set);
             }
-            jobs.push((name.clone(), set, Drill { how: how.into(), every: a.every, change: a.change, share: a.share, seed: a.changes + k }));
+            jobs.push((name.clone(), set, Drill { how: how.clone(), every: a.every, change: a.change, share: a.share, seed: a.changes + k }));
         }
     }
     let n = if a.runs > 1 { threads().div_ceil(2) } else { 1 };
@@ -103,11 +108,12 @@ pub fn fly(a: &Fly) -> Result<bool, String> {
                 steps.len(),
                 cell(Some(middle(ms().collect())).filter(|x| x.is_finite())),
                 cell(ms().max_by(f64::total_cmp)),
-                changed(set)
+                set.told(true)
             ));
         }
         return Ok(good);
     }
+    let shown = |id: &str| info(id).map_or(id, |p| p.name).to_string();
     say(&format!("{:24} {:>10} {:>11} {:>10} {:>12} {:>10} {:>9}\n", "planner", "cost", "% over best", "ms/cycle", "longest ms", "rewired", "arrived"));
     for name in &planners {
         let r: Vec<&Flown> = jobs.iter().zip(&all).filter(|(j, _)| j.0 == *name).map(|(_, r)| r).collect();
@@ -116,7 +122,8 @@ pub fn fly(a: &Fly) -> Result<bool, String> {
         let (some, of): (usize, usize) = steps.iter().filter(|s| s.kept > 0).fold((0, 0), |x, s| (x.0 + s.rewired, x.1 + s.corners));
         say(&format!(
             "{:24} {:>10} {:>11} {:>10} {:>12.2} {:>10} {:>9}\n",
-            name,
+            // By the name that it has everywhere, with the way that was asked for.
+            name.split_once(':').map_or(shown(name), |(id, how)| format!("{}:{how}", shown(id))),
             told(middle(ok.iter().map(|r| r.cost).collect()), 2),
             told(middle(ok.iter().filter_map(|r| r.hindsight.map(|h| (r.cost / h - 1.0) * 100.0)).collect()), 2),
             told(middle(steps.iter().map(|s| s.ms).collect()), 2),

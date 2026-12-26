@@ -11,10 +11,10 @@ mod wind;
 use clap::{Args, Parser, Subcommand};
 use rrtisan_engine::math::v3;
 use rrtisan_engine::physics::Wind;
-use rrtisan_engine::planner::{PLANNERS, Settings, info, run};
+use rrtisan_engine::planner::{PLANNERS, Run, Settings, info, run};
 use rrtisan_engine::scene::{Pt, Scene};
 use rrtisan_engine::world::{MARGIN, World};
-use rrtisan_engine::{fly, image, polygon};
+use rrtisan_engine::{api, examples, image, polygon};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -25,11 +25,6 @@ use std::time::Instant;
 /// The same on every system, so that times can be compared.
 #[global_allocator]
 static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
-
-/// The example maps, which are thus there without the files as well.
-#[derive(rust_embed::RustEmbed)]
-#[folder = "../../examples"]
-struct Examples;
 
 #[derive(Parser)]
 #[command(name = "rrtisan", version, about = "Path planning simulator: RRT and its relatives in the plane, in space, and among moving obstacles")]
@@ -140,6 +135,9 @@ pub struct Tune {
     /// Improvement of the finished path: none, shortcut, midpoint, bisect or contact
     #[arg(long)]
     post: Option<String>,
+    /// Settings of one planner alone, which come after all others.
+    #[arg(skip)]
+    pub own: Vec<String>,
 }
 
 #[derive(Args)]
@@ -185,6 +183,11 @@ impl Air {
     pub fn wind(&self) -> Wind {
         Wind { speed: self.wind.unwrap_or(0.0), to: self.wind_to, gusts: self.gusts, seed: self.wind_seed }
     }
+
+    /// The wind of a flight if one was asked for, by `--fly` or by naming a wind.
+    pub fn asked(&self, fly: bool) -> Option<Wind> {
+        (fly || self.wind.is_some()).then(|| self.wind())
+    }
 }
 
 /// Seeds of `runs` runs from a first one on.
@@ -203,24 +206,6 @@ pub fn cell(x: Option<f64>) -> String {
     x.map_or(String::new(), |x| x.to_string())
 }
 
-/// What a run was told beyond the defaults, as `--set` takes it: `post=contact step=9`.
-pub fn changed(set: &Settings) -> String {
-    let all = |s: &Settings| serde_json::to_value(s).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default();
-    let usual = all(&Settings::default());
-    let mut list: Vec<String> = all(set)
-        .iter()
-        // The first two have columns of their own, and the threads change no path.
-        .filter(|(k, v)| !["planner", "seed", "threads"].contains(&k.as_str()) && !v.is_null() && usual.get(*k) != Some(v))
-        .map(|(k, v)| match (v.as_str(), v.as_f64()) {
-            (Some(w), _) => format!("{k}={w}"),
-            (_, Some(x)) => format!("{k}={x}"),
-            _ => format!("{k}={v}"),
-        })
-        .collect();
-    list.sort();
-    list.join(" ")
-}
-
 /// The planner that somebody means by `RRT*`, `bit_star` or `Taut-RRT*`, by the name that the list has for it.
 pub fn planner(name: &str) -> Result<String, String> {
     let name = name.trim();
@@ -229,14 +214,19 @@ pub fn planner(name: &str) -> Result<String, String> {
     if let Some(p) = info(&id).or_else(|| PLANNERS.iter().find(|p| p.name.eq_ignore_ascii_case(name))) {
         return Ok(p.id.into());
     }
-    if id.split_once(':').is_some_and(|(p, _)| info(p).is_some()) {
-        return Err(format!("\"{name}\" is a way of replanning, which only `rrtisan fly` knows"));
+    // What can stand behind a planner is another thing in two commands.
+    if let Some((_, more)) = name.split_once(':').filter(|(p, _)| planner(p).is_ok()) {
+        return Err(if more.contains('=') {
+            format!("only `rrtisan bench` takes settings behind a planner; here it is --set {}", more.replace('+', " --set "))
+        } else {
+            format!("\"{name}\" is a way of replanning, which only `rrtisan fly` knows")
+        });
     }
     Err(format!("there is no planner \"{name}\"; choose one of {}", PLANNERS.iter().map(|p| p.id).collect::<Vec<_>>().join(", ")))
 }
 
 /// A number with its noun: `1 obstacle`, `2 obstacles`.
-fn count(n: usize, what: &str) -> String {
+pub fn count(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
 }
 
@@ -245,99 +235,94 @@ pub fn alone(set: &mut Settings) {
     set.threads = set.threads.max(1);
 }
 
-impl Tune {
-    /// A setting that none of the planners looks at would change nothing, and nobody would notice. `moving` tells whether
-    /// obstacles move.
-    pub fn used(&self, planners: &[String], moving: bool) -> Result<(), String> {
-        let s = self.settings("taut-rrt-star", 1)?;
-        let list: Vec<_> = planners.iter().filter_map(|p| info(p.trim().split(':').next()?)).collect();
-        // A planner that does not exist is named elsewhere, and one from outside takes what it takes.
-        if list.len() < planners.len() {
-            return Ok(());
+/// Refuses a setting that would change nothing in any of these runs, since nobody would notice. Each comes with the name
+/// that it was given by, and each run with whether obstacles move.
+pub fn counts<'a>(said: impl Iterator<Item = (&'a str, &'a str)>, runs: &[(Settings, bool)]) -> Result<(), String> {
+    for (k, name) in said {
+        let idle: Vec<&str> = runs.iter().filter_map(|(s, moving)| s.idle(k, *moving)).collect();
+        if idle.len() < runs.len() {
+            continue;
         }
+        // What would help is said before who does not care.
+        return Err(match idle.iter().find(|w| !w.is_empty()) {
+            Some(what) => format!("{name} means nothing without {what}"),
+            None => {
+                let mut who: Vec<&str> = runs.iter().map(|(s, _)| info(&s.planner).map_or(s.planner.as_str(), |p| p.name)).collect();
+                who.dedup();
+                format!("{name} means nothing to {}", if who.len() > 4 { "any of these planners".into() } else { who.join(", ") })
+            }
+        });
+    }
+    Ok(())
+}
+
+/// The names in a list of `name=value`.
+pub fn names(set: &[String]) -> impl Iterator<Item = (&str, &str)> {
+    set.iter().filter_map(|s| s.split_once('=')).map(|(k, _)| (k, k))
+}
+
+impl Tune {
+    /// Refuses what was said for all of these runs and counts in none of them.
+    pub fn used(&self, runs: &[(Settings, bool)]) -> Result<(), String> {
         let flags =
             [("samples", "--samples", self.samples.is_some()), ("stop_at_goal", "--all-samples", self.all_samples), ("step", "--step", self.step.is_some())];
-        let flags = flags.into_iter().filter(|f| f.2).map(|f| (f.0, f.1));
-        for (k, said) in flags.chain(self.set.iter().filter_map(|s| s.split_once('=')).map(|(k, _)| (k, k))) {
-            let lacks = |what: &str| Err(format!("{said} means nothing without {what}"));
-            match k {
-                // Every planner has these.
-                "time_ms" | "threads" | "post" => {}
-                "post_mode" if s.post == "none" => return lacks("post"),
-                "epsilon" if !["midpoint", "bisect"].contains(&s.post.as_str()) => return lacks("post=midpoint or post=bisect"),
-                "post_mode" | "epsilon" => {}
-                _ if !list.iter().any(|p| p.uses.contains(&k)) => {
-                    let names: Vec<&str> = list.iter().map(|p| p.name).collect();
-                    return Err(format!("{said} means nothing to {}", names.join(", ")));
-                }
-                "mix" if s.ranking != "network" => return lacks("ranking=network"),
-                "pace" if !moving => return lacks("moving obstacles"),
-                _ => {}
-            }
-        }
-        Ok(())
+        counts(flags.into_iter().filter(|f| f.2).map(|f| (f.0, f.1)).chain(names(&self.set)), runs)
     }
 
     pub fn settings(&self, planner: &str, seed: u64) -> Result<Settings, String> {
-        let usual = serde_json::to_value(Settings { planner: planner.into(), seed, ..Default::default() }).map_err(|e| e.to_string())?;
-        let mut v = usual.clone();
-        for s in &self.set {
-            let (k, x) = s.split_once('=').ok_or_else(|| format!("\"{s}\" is not of the form name=value"))?;
-            // These name the runs. Here they would only change what a row stands for.
-            if k == "planner" || k == "seed" {
-                return Err(format!("{k} is not for --set; use --{k}{}", if k == "planner" { " or --planners" } else { "" }));
-            }
-            // Numbers and true or false are themselves; everything else is a word.
-            v[k] = serde_json::from_str(x).unwrap_or_else(|_| serde_json::Value::String(x.into()));
-            // Each on its own, so that the message can name the one that is wrong. Those without a default are numbers.
-            let mut one = usual.clone();
-            one[k] = v[k].clone();
-            if let Err(e) = serde_json::from_value::<Settings>(one) {
-                let want = match usual.get(k) {
-                    _ if e.to_string().contains("unknown field") => {
-                        // Each planner names what it looks at; the others are for all of them.
-                        let mut all: Vec<&str> =
-                            PLANNERS.iter().flat_map(|p| p.uses).copied().chain(["time_ms", "threads", "post", "post_mode", "epsilon"]).collect();
-                        all.sort_unstable();
-                        all.dedup();
-                        all.retain(|&x| x != "seed");
-                        return Err(format!("there is no setting \"{k}\"; choose one of {}", all.join(", ")));
-                    }
-                    Some(d) if d.is_boolean() => "true or false",
-                    Some(d) if d.is_string() => "a word",
-                    Some(d) if d.is_u64() => "a whole number from 0 on",
-                    _ => "a number",
-                };
-                return Err(format!("{k} is \"{x}\", but must be {want}"));
-            }
-        }
-        let mut s: Settings = serde_json::from_value(v).map_err(|e| e.to_string())?;
+        let mut s = put(Settings { planner: planner.into(), seed, ..Default::default() }, &self.set)?;
         s.samples = self.samples.unwrap_or(s.samples);
         s.time_ms = self.time_ms.or(s.time_ms);
         s.step = self.step.or(s.step);
         s.stop_at_goal &= !self.all_samples;
         s.post = self.post.clone().unwrap_or(s.post);
-        Ok(s)
+        put(s, &self.own)
     }
+}
+
+/// Settings with others in place of some, each given as `name=value`.
+fn put(s: Settings, list: &[String]) -> Result<Settings, String> {
+    if list.is_empty() {
+        return Ok(s);
+    }
+    let json = |s: &Settings| serde_json::to_value(s).map_err(|e| e.to_string());
+    let (mut v, usual) = (json(&s)?, json(&Settings::default())?);
+    for s in list {
+        let (k, x) = s.split_once('=').ok_or_else(|| format!("\"{s}\" is not of the form name=value"))?;
+        // These name the runs. Here they would only change what a row stands for.
+        if k == "planner" || k == "seed" {
+            return Err(format!("{k} is not for --set; use --{k}{}", if k == "planner" { " or --planners" } else { "" }));
+        }
+        // Numbers and true or false are themselves; everything else is a word.
+        v[k] = serde_json::from_str(x).unwrap_or_else(|_| serde_json::Value::String(x.into()));
+        // Each on its own, so that the message can name the one that is wrong. Those without a default are numbers.
+        let mut one = usual.clone();
+        one[k] = v[k].clone();
+        if let Err(e) = serde_json::from_value::<Settings>(one) {
+            let want = match usual.get(k) {
+                _ if e.to_string().contains("unknown field") => {
+                    // Each planner names what it looks at; the others are for all of them.
+                    let mut all: Vec<&str> =
+                        PLANNERS.iter().flat_map(|p| p.uses).copied().chain(["time_ms", "threads", "post", "post_mode", "epsilon"]).collect();
+                    all.sort_unstable();
+                    all.dedup();
+                    all.retain(|&x| x != "seed");
+                    return Err(format!("there is no setting \"{k}\"; choose one of {}", all.join(", ")));
+                }
+                Some(d) if d.is_boolean() => "true or false",
+                Some(d) if d.is_string() => "a word",
+                Some(d) if d.is_u64() => "a whole number from 0 on",
+                _ => "a number",
+            };
+            return Err(format!("{k} is \"{x}\", but must be {want}"));
+        }
+    }
+    serde_json::from_value(v).map_err(|e| e.to_string())
 }
 
 pub fn with_margin(mut s: Scene, margin: Option<f64>) -> Scene {
     s.vehicle.margin = margin.unwrap_or(s.vehicle.margin);
     s
-}
-
-/// What the examples are called, without the ending.
-fn examples() -> Vec<String> {
-    let mut names: Vec<String> = Examples::iter().filter_map(|f| f.strip_suffix(".rrtmap").map(str::to_string)).collect();
-    // The files come in the order of their whole names, in which spiral-3d is before spiral.
-    names.sort();
-    names
-}
-
-/// The example that `city` or `city.rrtmap` names.
-fn example(p: &Path) -> Option<Vec<u8>> {
-    let name = p.to_str()?;
-    Examples::get(&format!("{}.rrtmap", name.strip_suffix(".rrtmap").unwrap_or(name))).map(|f| f.data.into_owned())
 }
 
 /// All of a file, or of the standard input if it is called -.
@@ -356,10 +341,17 @@ pub fn read_map(p: &Path) -> Result<Scene, String> {
     } else {
         match std::fs::read(p) {
             // A file goes before an example of the same name.
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound || p.is_dir() => example(p).ok_or_else(|| {
-                let not = if p.is_dir() { format!("{} is a folder", p.display()) } else { format!("there is no file {}", p.display()) };
-                format!("{not}, and no example has that name; those are {}", examples().join(", "))
-            })?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound || p.is_dir() => {
+                let name = p.to_str().unwrap_or_default();
+                let text = examples::text(name).ok_or_else(|| {
+                    if examples::group(name).is_some() {
+                        return format!("{name} stands for several maps, which only `rrtisan bench` takes");
+                    }
+                    let not = if p.is_dir() { format!("{} is a folder", p.display()) } else { format!("there is no file {}", p.display()) };
+                    format!("{not}, and no example has that name; those are {}", examples::names().join(", "))
+                })?;
+                text.into_bytes()
+            }
             b => b.map_err(|e| format!("{}: {e}", p.display()))?,
         }
     };
@@ -442,7 +434,13 @@ fn planners(json: bool) -> Result<bool, String> {
         return Ok(true);
     }
     for p in PLANNERS {
-        let maps = [(p.flat, "2D"), (p.space, "3D"), (p.moving, "moving")].iter().filter(|m| m.0).map(|m| m.1).collect::<Vec<_>>().join(" ");
+        // Some need obstacles that move, and refuse a map without them.
+        let maps = [(p.flat, "2D"), (p.space, "3D"), (p.moving, if p.still { "moving" } else { "only moving" })]
+            .iter()
+            .filter(|m| m.0)
+            .map(|m| m.1)
+            .collect::<Vec<_>>()
+            .join(" ");
         say(&format!("{:24}{:18}{}\n", p.id, maps, p.idea));
         if !p.uses.is_empty() {
             say(&format!("{:42}{}\n", "", p.uses.join(" ")));
@@ -454,22 +452,27 @@ fn planners(json: bool) -> Result<bool, String> {
 fn plan(a: &RunArgs) -> Result<bool, String> {
     let id = planner(&a.planner)?;
     let s = with_margin(read_map(&a.map)?, a.tune.margin);
-    a.tune.used(std::slice::from_ref(&id), s.moving())?;
     let set = a.tune.settings(&id, seeds(a.seed, 1)?.start)?;
+    a.tune.used(&[(set.clone(), s.moving())])?;
     a.air.wind().check()?;
     let w = World::new(&s)?;
     let t = Instant::now();
     let (r, _) = run(&s, &w, &set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_, _| true)?;
-    let flight = if a.fly || a.air.wind.is_some() { fly::fly(&s, &r.path, a.air.wind())? } else { None };
-    if a.json {
+    report(&s, &w, &r, a.air.asked(a.fly), a.json)
+}
+
+/// Prints a run, with the flight of its path if there is wind for one.
+pub fn report(s: &Scene, w: &World, r: &Run, wind: Option<Wind>, json: bool) -> Result<bool, String> {
+    // Without a path there is nothing to fly.
+    let flight = wind.filter(|_| !r.path.is_empty()).map_or(Ok(None), |wind| api::flight(s, &r.path, wind))?;
+    if json {
         let v = serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "run": r, "flight": flight });
         say(&format!("{}\n", serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?));
         return Ok(r.verdict.ok);
     }
-    let name = info(&id).map_or("", |p| p.name);
     let mut out = String::new();
     let mut line = |k: &str, v: String| out.push_str(&format!("{k:12}{v}\n"));
-    line("planner", name.into());
+    line("planner", info(&r.settings.planner).map_or(r.settings.planner.clone(), |p| p.name.into()));
     match r.cost {
         Some(_) => {
             line("length", format!("{:.4}", r.verdict.length));
@@ -482,11 +485,14 @@ fn plan(a: &RunArgs) -> Result<bool, String> {
         None => line("length", "no path".into()),
     }
     line("check", if r.verdict.ok { "passed".into() } else { format!("failed: {}", r.verdict.fault) });
-    line(
-        "time",
-        format!("{:.3} ms, first path after {}", r.counts.plan_ms + r.counts.post_ms, r.counts.first_ms.map_or("never".into(), |t| format!("{t:.3} ms"))),
-    );
-    line("effort", format!("{} samples, {} nodes, {} collision checks", r.counts.samples, r.counts.nodes, r.counts.checks));
+    // A path from a file may have no search behind it, or one of which nothing is known.
+    let took = r.counts.plan_ms + r.counts.post_ms;
+    if took > 0.0 {
+        line("time", format!("{took:.3} ms, first path after {}", r.counts.first_ms.map_or("never".into(), |t| format!("{t:.3} ms"))));
+    }
+    if r.counts.checks > 0 {
+        line("effort", format!("{} samples, {} nodes, {} collision checks", r.counts.samples, r.counts.nodes, r.counts.checks));
+    }
     if !r.note.is_empty() {
         line("note", r.note.clone());
     }
@@ -543,10 +549,13 @@ fn map(w: &MapWhat) -> Result<bool, String> {
             Ok(blocked.is_empty() && far.is_none())
         }
         MapWhat::Examples => {
-            for name in examples() {
+            for name in examples::names() {
                 let s = read_map(Path::new(&name))?;
                 let moving = if s.moving() { ", moving" } else { "" };
                 say(&format!("{:24}{} ({}D, {}{moving})\n", name, s.name, s.dim, count(s.obstacles.len(), "obstacle")));
+            }
+            for (name, what) in [("papers", "the ten flat maps of two papers, for bench"), ("papers-3d", "the ten in 3D")] {
+                say(&format!("{name:24}{what}\n"));
             }
             Ok(true)
         }
