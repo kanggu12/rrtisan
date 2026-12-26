@@ -466,7 +466,10 @@ export function Dialog({
     return () => (removeEventListener("keydown", key), old?.focus?.());
   }, [onClose]);
   return createPortal(
-    <div className="veil fixed inset-0 z-50 grid grid-rows-[minmax(0,1fr)] place-items-center p-4" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className="veil fixed inset-0 z-50 grid grid-rows-[minmax(0,1fr)] place-items-center p-4"
+      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
+    >
       <div
         ref={box}
         role="dialog"

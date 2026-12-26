@@ -69,8 +69,15 @@ export function Sheet() {
     }
   };
   const one = all.find((q) => q.id === on);
+  // The settings of a panel are the first ones. Where they stand below the sheet, they come into view.
+  const side = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (on === null || !side.current) return;
+    side.current.scrollTop = 0;
+    side.current.firstElementChild?.scrollIntoView({ block: "nearest" });
+  }, [on]);
   const out = (icon: ReactNode, label: string, f: () => Promise<unknown>, main = false) => (
-    <button type="button" className={`btn ${main ? "btn-main" : ""}`} disabled={busy || !all.length} onClick={run(f)}>
+    <button type="button" className={`btn max-[560px]:px-2 ${main ? "btn-main" : ""}`} disabled={busy || !all.length} onClick={run(f)}>
       {icon}
       {label}
     </button>
@@ -81,8 +88,8 @@ export function Sheet() {
       width={1240}
       onClose={close}
       foot={
-        <div className="flex flex-1 flex-wrap justify-end gap-2">
-          {out(<Copy />, t("Copy as a picture"), () =>
+        <div className="grid flex-1 grid-cols-4 gap-2 min-[560px]:flex min-[560px]:justify-end">
+          {out(<Copy />, t("Copy"), () =>
             copyPicture(
               draw().then((svg) => dots(svg, p.dpi)),
               file,
@@ -130,7 +137,11 @@ export function Sheet() {
             </div>
           </div>
         </div>
-        <div className="grid content-start gap-3">
+        {/* It stays where it is while the sheet is scrolled, so that what is pressed there has its settings beside it. */}
+        <div
+          ref={side}
+          className="grid content-start gap-3 self-start min-[860px]:sticky min-[860px]:top-0 min-[860px]:max-h-[calc(100dvh-9.5rem)] min-[860px]:overflow-y-auto min-[860px]:pr-1"
+        >
           {one && <Chosen of={one} natural={one.shot && heightOf(one, p)} columns={p.columns} first={all[0] === one} last={all.at(-1) === one} />}
           <div className={`grid grid-cols-2 gap-3 ${one ? "border-t border-line pt-3" : ""}`}>
             <NumberField label={t("Width on paper")} value={p.mm} onChange={(mm) => set({ mm: mm! })} min={30} max={420} step={5} unit="mm" />

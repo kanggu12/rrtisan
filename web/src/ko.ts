@@ -245,6 +245,7 @@ export const ko: Record<string, string> = {
   "Press on a run to see it on the map.": "점을 누르면 그 실행을 지도에 표시합니다.",
   run: "실행",
   "Save this chart": "이 차트 저장",
+  Copy: "복사",
   "Copy as a picture": "그림으로 복사",
   "Save as PNG": "PNG로 저장",
   "Save as SVG": "SVG로 저장",

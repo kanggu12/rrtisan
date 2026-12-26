@@ -88,6 +88,8 @@ export function StudyPage() {
   const what = labOf(m);
   // The map shows what the open study is about.
   useEffect(() => void stage_(what), [what]);
+  // Where one part of the page has room at a time, it begins with the questions until there is an answer.
+  useEffect(() => void (found.get()[labOf(map.get())] || reveal("left")), []);
   return (
     <Columns
       names={[t("Study"), t("Result")]}
