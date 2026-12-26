@@ -23,12 +23,13 @@ pub mod map {
     pub mod world;
 }
 
-/// Contact rewiring: a path pulled tight, the proof that none is better, and the ranking of what to pull.
+/// Contact rewiring: a path pulled tight or woven from contacts alone, and the proof that none is better.
 pub mod rewire {
     pub mod exact;
-    pub mod net;
-    pub mod taut;
+    pub mod loom;
+    pub mod rails;
     pub mod sides;
+    pub mod taut;
     pub mod weave;
 }
 

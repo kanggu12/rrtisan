@@ -6,8 +6,10 @@
 //! The weights come from `research/sides/sides.py`. Only sums, products and `libm` are used, so that a run is the same on every
 //! machine.
 
-use super::weave::LOOK;
 use std::sync::OnceLock;
+
+/// Numbers of a way.
+pub const LOOK: usize = 12;
 
 /// Width of the network, and its heads.
 const D: usize = 16;
@@ -93,52 +95,71 @@ fn parse(b: &[u8]) -> Option<Net> {
 /// So many ways at most.
 pub const MOST: usize = 24;
 
-/// A number for each way; `out` gets as many as there are ways.
-pub fn weigh(sees: &[[f32; LOOK]], out: &mut [f32]) -> bool {
-    let Some(n) = net() else { return false };
-    let m = sees.len();
-    if m > MOST {
-        return false;
-    }
+/// Width of one head.
+const S: usize = D / H;
+
+/// Gives a number for each way. Only their differences mean something: a way is chosen with the chance `exp` of its number, divided by
+/// the sum of all.
+pub fn weigh(sees: &[[f32; LOOK]], out: &mut [f32]) {
+    let m = sees.len().min(MOST);
+    let Some(n) = net() else { return };
     let mut x = [[0.0f32; D]; MOST];
     let mut qkv = [[0.0f32; 3 * D]; MOST];
-    for k in 0..m {
-        x[k] = n.inp.of(&sees[k]);
-        qkv[k] = n.qkv.of(&n.n1.of(&x[k]));
+    for ((x, qkv), sees) in x.iter_mut().zip(&mut qkv).zip(&sees[..m]) {
+        *x = n.inp.of(sees);
+        *qkv = n.qkv.of(&n.n1.of(x));
     }
-    const S: usize = D / H;
     let scale = 1.0 / (S as f32).sqrt();
     for k in 0..m {
+        // What this way takes over from all of them, itself included.
         let mut mixed = [0.0f32; D];
         for h in 0..H {
-            let q = &qkv[k][h * S..(h + 1) * S];
+            let at = h * S..(h + 1) * S;
+            let q = &qkv[k][at.clone()];
             let mut a = [0.0f32; MOST];
-            for j in 0..m {
-                let key = &qkv[j][D + h * S..D + (h + 1) * S];
-                a[j] = q.iter().zip(key).map(|(a, b)| a * b).sum::<f32>() * scale;
+            for (a, other) in a.iter_mut().zip(&qkv[..m]) {
+                *a = q.iter().zip(&other[D..][at.clone()]).map(|(a, b)| a * b).sum::<f32>() * scale;
             }
+            // Attention: the greatest becomes one, so that nothing overflows.
             let top = a[..m].iter().copied().fold(f32::NEG_INFINITY, f32::max);
-            let mut sum = 0.0;
-            for a in &mut a[..m] {
-                *a = libm::expf(*a - top);
-                sum += *a;
-            }
-            for j in 0..m {
-                let v = &qkv[j][2 * D + h * S..2 * D + (h + 1) * S];
-                let w = a[j] / sum;
-                for (y, v) in mixed[h * S..(h + 1) * S].iter_mut().zip(v) {
-                    *y += w * v;
+            a[..m].iter_mut().for_each(|a| *a = libm::expf(*a - top));
+            let sum: f32 = a[..m].iter().sum();
+            for (a, other) in a.iter().zip(&qkv[..m]) {
+                for (y, v) in mixed[at.clone()].iter_mut().zip(&other[2 * D..][at.clone()]) {
+                    *y += a / sum * v;
                 }
             }
         }
-        let o = n.out.of(&mixed);
+        let add = |y: &mut Row, o: Row| y.iter_mut().zip(&o).for_each(|(y, o)| *y += o);
         let mut y = x[k];
-        y.iter_mut().zip(&o).for_each(|(y, o)| *y += o);
+        add(&mut y, n.out.of(&mixed));
+        // Two layers for each way by itself, with a kink at zero between them.
         let mut u = n.up.of(&n.n2.of(&y));
         u.iter_mut().for_each(|v| *v = v.max(0.0));
-        let o = n.down.of(&u);
-        y.iter_mut().zip(&o).for_each(|(y, o)| *y += o);
+        add(&mut y, n.down.of(&u));
         out[k] = n.ans.of(&n.last.of(&y))[0];
     }
-    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{D, H, LOOK, weigh};
+
+    #[test]
+    fn the_file_has_exactly_the_weights() {
+        let lin = |i: usize, o: usize| i * o + o;
+        let all = lin(LOOK, D) + 4 * D + lin(D, 3 * D) + lin(D, D) + lin(D, 2 * D) + lin(2 * D, D) + 2 * D + lin(D, 1);
+        assert_eq!((include_bytes!("sides.bin").len(), D % H), (4 * all, 0));
+    }
+
+    #[test]
+    fn the_order_of_the_ways_does_not_matter() {
+        let sees: Vec<[f32; LOOK]> = (0..4).map(|k| std::array::from_fn(|i| ((k * 7 + i * 3) % 5) as f32 / 5.0 - 0.3)).collect();
+        let turned: Vec<_> = sees.iter().rev().copied().collect();
+        let (mut a, mut b) = ([0.0; 4], [0.0; 4]);
+        weigh(&sees, &mut a);
+        weigh(&turned, &mut b);
+        b.reverse();
+        assert!(a.iter().zip(&b).all(|(a, b)| (a - b).abs() < 1e-4), "{a:?} {b:?}");
+    }
 }

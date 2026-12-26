@@ -53,7 +53,7 @@ enum What {
     Wind(wind::Wind),
     /// Look into how a path becomes tight, how good it is, and what other methods lose
     Study(study::Lab),
-    /// Write what the ranking network learns from (see research/ranking/rank.py)
+    /// Write what the network of ApexRRT* learns from (see research/sides/sides.py)
     #[command(hide = true)]
     Lessons(lessons::Lessons),
     /// List the planners

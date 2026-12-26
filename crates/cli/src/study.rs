@@ -92,13 +92,10 @@ enum What {
         #[arg(long, default_value_t = 1000)]
         most: usize,
     },
-    /// The paths of one round, and what the network expects of them
-    Candidates {
+    /// How the path is woven from the straight way, and which way around every obstacle the network takes
+    Ways {
         #[command(flatten)]
         all: Common,
-        /// Restarts of the round
-        #[arg(long, default_value_t = 8)]
-        count: usize,
     },
 }
 
@@ -109,8 +106,8 @@ struct Common {
     /// The planner whose best path is looked at; for `rules` the one that makes the first paths
     #[arg(short, long, default_value = "apex-rrt-star")]
     planner: String,
-    /// File with a path to look at in place of that one, in any form that `rrtisan path` reads. Not for `rules`, `search` and
-    /// `candidates`, which make their own
+    /// File with a path to look at in place of that one, in any form that `rrtisan path` reads. Not for `rules` and
+    /// `search`, which make their own
     #[arg(long)]
     path: Option<PathBuf>,
     /// The first seed
@@ -219,7 +216,7 @@ pub fn lab(l: &Lab) -> Result<bool, String> {
         }
         What::Samples { all, contact, most, repeats } => (all, Study::Samples { path: points(all)?, contact: *contact, most: *most, repeats: *repeats }),
         What::Steps { all, most } => (all, Study::Steps { path: points(all)?, most: *most }),
-        What::Candidates { all, count } => (all, Study::Candidates { count: *count }),
+        What::Ways { all } => (all, Study::Ways { path: points(all)? }),
     };
     let s = with_margin(read_map(&a.map)?, a.tune.margin);
     let mut set = a.tune.settings(&planner(&a.planner)?, a.seed)?;
@@ -417,29 +414,42 @@ fn show(s: &Scene, ask: &Study, r: &Value, csv: bool) {
             let every = if csv { 1 } else { rows.len().div_ceil(12).max(1) };
             head(&["steps", "loss", "bound"], rows.iter().step_by(every).map(|x| vec![x["steps"].to_string(), fine(&x["loss"]), fine(&x["bound"])]).collect());
         }
-        Study::Candidates { .. } => {
+        Study::Ways { .. } => {
+            let rows = list("rows");
+            // The first of the ways with the least cost, and the one that the network finds most likely.
+            let first = |x: &Value, key: &str, sign: f64| {
+                let all: Vec<f64> = x["ways"].as_array().map_or(vec![], |w| w.iter().map(|w| sign * w[key].as_f64().unwrap_or(f64::INFINITY)).collect());
+                (0..all.len()).min_by(|&a, &b| all[a].total_cmp(&all[b])).unwrap_or(0) as u64
+            };
+            let right = |key: &str, sign: f64| rows.iter().filter(|x| x["right"].as_u64() == Some(first(x, key, sign))).count();
             above(format!(
-                "the network takes path {}, the lowest cost path {}, and path {} ends as the best",
-                r["network"].as_u64().map_or(0, |k| k + 1),
-                r["least"].as_u64().map_or(0, |k| k + 1),
-                r["right"].as_u64().map_or(0, |k| k + 1)
+                "cost {}; at {} obstacles the cheapest way is the right one {} times, and that of the network {} times",
+                num(&r["cost"], 6),
+                rows.len(),
+                right("cost", 1.0),
+                right("share", -1.0)
             ));
-            let rows = list("rows")
+            let rows = rows
                 .iter()
                 .enumerate()
                 .map(|(k, x)| {
+                    let n = x["right"].as_u64().unwrap_or(0) as usize;
+                    let w = &x["ways"][n];
+                    let count = x["ways"].as_array().map_or(0, Vec::len);
                     vec![
                         (k + 1).to_string(),
-                        num(&x["raw"], 3),
-                        num(&x["contracted"], 3),
-                        x["tokens"].as_array().map_or(0, Vec::len).to_string(),
-                        num(&x["expected"], 3),
-                        num(&x["came"], 3),
                         num(&x["cost"], 3),
+                        name(s, &x["obstacle"]),
+                        count.to_string(),
+                        num(&w["cost"], 3),
+                        (1 + first(x, "cost", 1.0)).to_string(),
+                        (1 + first(x, "share", -1.0)).to_string(),
+                        (n + 1).to_string(),
+                        num(&w["share"], 3),
                     ]
                 })
                 .collect();
-            head(&["path", "first", "contracted", "corners", "expected", "came", "tight"], rows);
+            head(&["draft", "cost", "obstacle", "ways", "right way", "cheapest", "network", "right", "share"], rows);
         }
     }
 }

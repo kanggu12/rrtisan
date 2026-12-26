@@ -7,13 +7,19 @@
 use crate::map::scene::{Motion, Obstacle, Pt, Scene};
 use crate::map::world::{Probe, TOUCH, World};
 use crate::math::{Event, Rng, V3, action, ev, v3};
-use crate::planner::apex_rrt::{self, Tried};
+use crate::planner::apex_rrt;
 use crate::planner::{Clock, Go, Settings, round, run, threads};
 use crate::rewire::exact::{each, tally};
-use crate::rewire::net;
+use crate::rewire::rails::Yarn;
+use crate::rewire::sides::{self, MOST};
 use crate::rewire::taut::{Chain, Contact, Rewirer, chain_of, events};
+use crate::rewire::weave::{Node, Style, Weaver, cost};
 use serde::Deserialize;
 use serde_json::{Value, json};
+
+/// Styles that are tried until weaving leads to a path, and the drafts of each.
+const STYLES: usize = 100;
+const DRAFTS: usize = 3000;
 
 /// Points as they come in a request.
 type Points = Vec<Vec<f64>>;
@@ -86,10 +92,11 @@ pub enum Study {
         #[serde(default = "Study::finest")]
         most: usize,
     },
-    /// The paths of one round, what the network sees of them, what it expects, and what comes of them.
-    Candidates {
-        #[serde(default = "Study::few")]
-        count: usize,
+    /// How weaving makes the path from the straight way: every draft, the ways around what is in its way, and which of them the
+    /// network takes and which the path.
+    Ways {
+        #[serde(default)]
+        path: Option<Points>,
     },
 }
 
@@ -111,9 +118,6 @@ impl Study {
     }
     fn finest() -> usize {
         1000
-    }
-    fn few() -> usize {
-        8
     }
 }
 
@@ -138,7 +142,7 @@ pub fn study(s: &Scene, set: &Settings, what: &Study, clock: &Clock, go: &Go) ->
         Study::Change { path, contact, by, from } => lab.change(path, *contact, by.map(|b| b.0), *from),
         Study::Samples { path, contact, most, repeats } => lab.samples(path, *contact, *most, *repeats),
         Study::Steps { path, most } => lab.steps(path, *most),
-        Study::Candidates { count } => lab.candidates(*count),
+        Study::Ways { path } => lab.ways(path),
     }
 }
 
@@ -780,42 +784,65 @@ impl Lab<'_> {
         Ok(json!({ "what": "steps", "contacts": k, "cost": least, "trace": trace, "rows": rows, "path": self.flat(&events(&x)) }))
     }
 
-    fn candidates(&self, count: usize) -> Result<Value, String> {
-        between("count", count, 2, 32)?;
-        let set = Settings { planner: apex_rrt::ID.into(), ..self.set.clone() };
-        let all: Vec<Tried> = apex_rrt::candidates(&self.w, &set, count)?;
-        if all.len() < 2 {
-            return Err("fewer than two paths were found".into());
-        }
-        let seen: Vec<_> = all.iter().map(|c| c.seen.clone()).collect();
-        let guess = net::guess(&seen).ok_or("the network is not there")?;
-        let pick = net::choose(&seen);
-        let floor = self.w.floor();
-        let cost = |x: &Chain| self.w.path_cost(&events(x));
-        let least = (0..all.len()).min_by(|&a, &b| seen[a].excess.total_cmp(&seen[b].excess));
-        let rows: Vec<Value> = all
-            .iter()
-            .zip(&guess)
-            .map(|(c, g)| {
-                let end = c.free.then(|| cost(&c.tight));
-                json!({
-                    "first": self.flat(&c.first),
-                    "path": self.flat(&events(&c.tight)),
-                    "tokens": c.seen.tokens,
-                    "raw": self.w.path_cost(&c.first),
-                    "contracted": floor + c.seen.excess,
-                    // The share of the excess that stays, as the network expects it and as it came.
-                    "expected": g,
-                    "came": end.map(|e| (e - floor) / c.seen.excess.max(1e-12)),
-                    "cost": end,
+    fn ways(&self, path: &Option<Points>) -> Result<Value, String> {
+        let mut best = self.subject(path)?;
+        apex_rrt::level(&self.w, &mut best);
+        let probe = Probe::new(&self.w);
+        let r = Rewirer::new(&probe);
+        let yarn = Yarn::new(&self.w);
+        let mut v = Weaver::new(&r, &yarn);
+        v.watch = true;
+        let straight = vec![best[0], best[best.len() - 1]];
+        let price = |x: &Chain| self.w.path_cost(&events(x));
+        let mut rng = Rng::new(self.set.seed);
+        // The usual style leads there on most maps. Where it does not, others may.
+        for k in 0..STYLES {
+            if !(self.go)(0, f64::INFINITY) {
+                break;
+            }
+            v.style = Style { wise: true, noise: 0.0, ..if k == 0 { Style::default() } else { Style::draw(&mut rng, 0.0) } };
+            let before = v.steps;
+            // Nothing that costs more than the path is of interest.
+            let (found, _) = v.explore(&straight, cost(&best) * (1.0 + 1e-6), DRAFTS, &mut rng);
+            if found.is_none() {
+                continue;
+            }
+            let rows: Vec<Value> = v
+                .descent()
+                .iter()
+                .map(|(draft, ways, right)| {
+                    let one = |(w, s): (&&Node, f64)| json!({ "cost": price(&w.x), "share": s, "path": self.flat(&events(&w.x)) });
+                    json!({
+                        "draft": self.flat(&events(&draft.x)),
+                        "cost": price(&draft.x),
+                        "obstacle": draft.body.map(|b| self.w.bodies[b].obstacle),
+                        "ways": ways.iter().zip(likely(ways)).map(one).collect::<Vec<_>>(),
+                        "right": right,
+                    })
                 })
-            })
-            .collect();
-        // The one that is taken by its cost alone, and the one that would have been right.
-        let end = |c: &Tried| if c.free { cost(&c.tight) } else { f64::INFINITY };
-        let right = (0..all.len()).min_by(|&a, &b| end(&all[a]).total_cmp(&end(&all[b])));
-        Ok(json!({ "what": "candidates", "floor": floor, "network": pick, "least": least, "right": right, "rows": rows }))
+                .collect();
+            return Ok(json!({
+                "what": "ways",
+                "floor": self.w.floor(),
+                "cost": price(&best),
+                "path": self.flat(&events(&best)),
+                "drafts": v.steps - before,
+                "rows": rows,
+            }));
+        }
+        Err("weaving does not lead from the straight way to this path".into())
     }
+}
+
+/// How likely the network finds each of some ways to be the right one.
+fn likely(ways: &[&Node]) -> Vec<f64> {
+    let sees: Vec<_> = ways.iter().take(MOST).map(|d| d.sees).collect();
+    let mut say = vec![0.0; sees.len()];
+    sides::weigh(&sees, &mut say);
+    let top = say.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let e: Vec<f64> = say.iter().map(|s| libm::exp((s - top) as f64)).collect();
+    let sum: f64 = e.iter().sum();
+    e.iter().map(|e| e / sum).collect()
 }
 
 /// The obstacle with another velocity from a moment on, as a plan sees it that knows only the present course.

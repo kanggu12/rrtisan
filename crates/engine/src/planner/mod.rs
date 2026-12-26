@@ -76,10 +76,10 @@ pub struct Settings {
     pub per_batch: usize,
     /// Threads for one run; 0 takes all. The result does not depend on it, the time does.
     pub threads: usize,
-    /// How ApexRRT* picks the candidate to rewire: `network`, `cost` or `random`.
-    pub ranking: String,
-    /// How often `network` is overruled by a random choice.
-    pub mix: f64,
+    /// Share of the work of ApexRRT* that goes into weaving paths from contacts alone.
+    pub weave: f64,
+    /// Share of the tries at weaving in which a network says which way around an obstacle comes first.
+    pub guess: f64,
     /// Share of the restarts of ApexRRT* that sample beside the edges at which a better path can bend.
     pub edges: f64,
     /// Share of the work of ApexRRT* that goes into a graph beside the restarts.
@@ -113,8 +113,8 @@ impl Default for Settings {
             batch: 8,
             per_batch: 100,
             threads: 0,
-            ranking: "cost".into(),
-            mix: 0.1,
+            weave: 0.5,
+            guess: 0.5,
             edges: 0.5,
             graph: 0.33,
         }
@@ -131,7 +131,7 @@ impl Settings {
             "post_mode" => (self.post == "none").then_some("post"),
             "epsilon" => (!["midpoint", "bisect"].contains(&self.post.as_str())).then_some("post=midpoint or post=bisect"),
             _ if !uses(&self.planner).contains(&name) => Some(""),
-            "mix" => (self.ranking != "network").then_some("ranking=network"),
+            "guess" => (self.weave == 0.0).then_some("weave"),
             "pace" => (!moving).then_some("moving obstacles"),
             _ => None,
         }
@@ -162,13 +162,16 @@ impl Settings {
         whole("samples", self.samples, 20_000_000)?;
         whole("batch", self.batch, 4096)?;
         whole("per_batch", self.per_batch, 1_000_000)?;
-        for (name, x) in [("mix", self.mix), ("edges", self.edges), ("goal_bias", self.goal_bias)] {
+        for (name, x) in [("guess", self.guess), ("edges", self.edges), ("goal_bias", self.goal_bias)] {
             if !(0.0..=1.0).contains(&x) {
                 return Err(format!("{name} must lie between 0 and 1"));
             }
         }
-        if !(0.0..=0.9).contains(&self.graph) {
-            return Err("graph must lie between 0 and 0.9".into());
+        for (name, x) in [("graph", self.graph), ("weave", self.weave)] {
+            // The restarts always have something left.
+            if !(0.0..=0.9).contains(&x) {
+                return Err(format!("{name} must lie between 0 and 0.9"));
+            }
         }
         if self.time_ms.is_some_and(|m| m.is_nan() || m < 0.0) {
             return Err("time_ms must not be negative".into());
@@ -176,7 +179,6 @@ impl Settings {
         for (name, x, all) in [
             ("post", &self.post, &["none", "shortcut", "midpoint", "bisect", "contact"][..]),
             ("post_mode", &self.post_mode, &["once", "repeat", "fine"]),
-            ("ranking", &self.ranking, &["network", "cost", "random"]),
         ] {
             if !all.contains(&x.as_str()) {
                 return Err(format!("{name} is \"{x}\", but must be one of {}", all.join(", ")));
@@ -303,7 +305,7 @@ pub const PLANNERS: &[Info] = &[
     info!("theta-star", "Theta*", "Nash et al. 2007", "A* whose nodes hang from any ancestor in sight.", 1 1 1 0, &["cell"]),
     info!("st-rrt-star", "ST-RRT*", "Grothe et al. 2022", "Two trees in space-time that look for the earliest arrival.", 1 1 0 1, &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "unlimited", "pace"]),
     info!("sipp", "SIPP", "Phillips and Likhachev 2011", "A* over the periods in which the cells of a grid stay free.", 1 1 0 1, &["cell", "speed"]),
-    info!("apex-rrt-star", "ApexRRT*", "Kang 2026", "Pulls the paths of RRT-Connect and of a growing graph tight until they bend exactly where they touch.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "ranking", "mix", "edges", "graph", "pace", "prove"]),
+    info!("apex-rrt-star", "ApexRRT*", "Kang 2026", "Weaves paths that bend exactly where they touch, and pulls those of RRT-Connect and of a growing graph tight.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "weave", "guess", "edges", "graph", "pace", "prove"]),
 ];
 
 /// The planner with this name. Until 0.4.0 ApexRRT* was `contact`, and what was saved then still counts.
