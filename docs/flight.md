@@ -128,7 +128,7 @@ planners get the same changes.
 
 | Way | On the page | What it does |
 | :--- | :--- | :--- |
-| `apex-rrt-star` | Interval Rewiring | Keeps its paths from cycle to cycle, and rewires what a change has reached. |
+| `apex-rrt-star` | Interval Rewiring | Keeps its paths from cycle to cycle, rewires what a change has reached, and begins the next search with them. |
 | `apex-rrt-star:again` | ApexRRT\* | Plans from nothing at every cycle, as all other planners do. |
 | `apex-rrt-star:once` | Without replanning | Flies the first path to the end. |
 
@@ -139,20 +139,21 @@ ApexRRT\* and of the flight itself. The cost of a flight is compared with that. 
 an obstacle turned toward the vehicle and left it less room than the margin, which no path in hindsight takes. Here the
 vehicle is a point that can change its velocity at once; its mass comes in when the finished way is flown.
 
-Ten flights on each of three maps, with the medians of the cost over that in hindsight and the flights that arrive:
+Sixty flights on each of three maps, with the medians of the cost over that in hindsight and the flights that arrive:
 
 | | City crossing | Low-altitude traffic | Eight lanes |
 | :--- | ---: | ---: | ---: |
-| Interval Rewiring (`apex-rrt-star`) | 0.15 %, 10 of 10 | 0.50 %, 10 of 10 | 0.29 %, 10 of 10 |
-| ApexRRT\* (`apex-rrt-star:again`) | 0.15 %, 10 of 10 | 1.42 %, 10 of 10 | 0.87 %, 10 of 10 |
-| Without replanning (`apex-rrt-star:once`) | 0.15 %, 10 of 10 | 1.71 %, 6 of 10 | 0 of 10 |
-| RRT-Connect | 57.49 %, 10 of 10 | 143.14 %, 10 of 10 | 84.16 %, 10 of 10 |
+| Interval Rewiring (`apex-rrt-star`) | 0.00 %, 60 of 60 | 0.80 %, 60 of 60 | 0.15 %, 60 of 60 |
+| ApexRRT\* (`apex-rrt-star:again`) | 0.00 %, 60 of 60 | 2.20 %, 60 of 60 | 0.84 %, 60 of 60 |
+| Without replanning (`apex-rrt-star:once`) | 0.00 %, 60 of 60 | 2.06 %, 42 of 60 | 4.18 %, 5 of 60 |
+| RRT-Connect | 53.79 %, 60 of 60 | 140.44 %, 60 of 60 | 87.08 %, 60 of 60 |
 
 ```bash
-rrtisan fly lanes -r 10 --samples 3000 -p apex-rrt-star,apex-rrt-star:again,apex-rrt-star:once,rrt-connect
+rrtisan fly lanes -r 60 --samples 3000 -p apex-rrt-star,apex-rrt-star:again,apex-rrt-star:once,rrt-connect
 ```
 
-In the city the best way bends at buildings only, so no change reaches it.
+In the city the best way bends at buildings only, so no change reaches it. ApexRRT\* needs about half a
+millisecond for a cycle, with its old paths and without them.
 
 ## Limits
 

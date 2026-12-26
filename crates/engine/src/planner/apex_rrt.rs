@@ -368,7 +368,7 @@ pub fn plan(c: &mut Ctx) {
     search(c, &mut Vec::new());
 }
 
-/// Fills `pool` with the paths that it has at the end, the best first.
+/// Begins with the paths of `pool`, those of an earlier cycle, and leaves there what it has at the end, the best first.
 pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
     let w = c.w;
     if !c.probe.hits(w.start, w.goal, -1e-9) && w.reachable(w.start, w.goal) {
@@ -390,7 +390,14 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
     let mut loom = Loom::new(chain_of(&[w.start, Event { q: w.goal.q, t: span(w) }]), c.rng.bits());
     // What the last round of restarts and graph took, in checks.
     let mut other = FIRST / woven.max(1e-9);
-    let mut first = open(c);
+    let old = std::mem::take(pool);
+    for mut x in old {
+        level(w, &mut x);
+        // They touch where they should already, but only where something has changed they were pulled tight again.
+        take(c, &mut loom, x, true, false);
+    }
+    // Whoever has a path needs none to begin with.
+    let mut first = if loom.pool.is_empty() { open(c) } else { None };
     // A proof needs its part of the time, once there is a path to prove something about.
     let limit = |c: &Ctx| c.set.time_ms.map(|m| if c.set.prove && !c.best.is_empty() { m / 2.0 } else { m });
     while c.samples < c.set.samples && limit(c).is_none_or(|m| c.clock_ms() < m) && c.pause() {

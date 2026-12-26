@@ -2,7 +2,7 @@
 //! the rest of its way again, from where it is.
 //!
 //! Three ways to do that are compared. `cycle` keeps the paths of the last cycle, moves their contacts with the edges
-//! that they touch, rewires only the interval that a change has reached, and lets a few new restarts compete.
+//! that they touch, rewires only the interval that a change has reached, and begins the next search with them.
 //! `again` starts a planner from nothing. `once` flies the first path to the end.
 
 use super::{Clock, Ctx, Go, Settings, Values, apex_rrt, info, post, refuses, start};
@@ -185,7 +185,8 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
                 c.offer(events(&b.1), b.0);
             }
             if open {
-                let mut more = Vec::new();
+                // The kept paths take part in the search: most of what a change asks for is another way around one obstacle.
+                let mut more: Vec<Chain> = chains.iter().map(|x| x.1.clone()).collect();
                 apex_rrt::search(&mut c, &mut more);
                 chains.extend(more.into_iter().map(|x| (w.path_cost(&events(&x)), x, false)));
             }

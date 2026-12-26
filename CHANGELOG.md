@@ -28,6 +28,7 @@ seeds. It reaches the best one after a finite number of samples, also where obst
 - The graph of ApexRRT\* always finds the best path that it contains, and its radius no longer depends on a constant
   that has to be large enough.
 - The first restart of ApexRRT\* is a short one, and its path is told before it is mended.
+- When it plans again, ApexRRT\* begins the search with the paths of the last cycle. A cycle takes a third less time.
 - ApexRRT\* gives different paths for the same seed than 0.5.0 does.
 
 ### Removed

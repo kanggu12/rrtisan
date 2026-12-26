@@ -187,8 +187,8 @@ this length. The planner draws its samples from the balls, and the button **Radi
 
 When an obstacle changes its course, most of a path is still good. The contacts on that obstacle move with their edges,
 and only the part between the first and the last contact that the change has reached is pulled tight again. The planner
-keeps up to eight tight paths from cycle to cycle, and a few restarts compete with them. [Flight](flight.md#replanning)
-explains how this is compared.
+keeps up to eight tight paths from cycle to cycle and begins the next search with them: weaving replaces stretches of
+them, and restarts compete with them. [Flight](flight.md#replanning) explains how this is compared.
 
 ## Watching it work
 
