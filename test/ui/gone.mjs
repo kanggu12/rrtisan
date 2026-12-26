@@ -38,6 +38,13 @@ await p.getByLabel("Step length").fill("20");
 await p.waitForTimeout(1200);
 is("nothing can be planned meanwhile", await plan.isDisabled());
 await p.screenshot({ path: process.argv[2] ?? "/dev/null" }).catch(() => {});
+// Nor compared, and a comparison without a single run leaves no result.
+await p.getByRole("radio", { name: "Compare" }).click();
+const compare = p.locator("button.btn-main", { hasText: "Compare" });
+if (await compare.isEnabled()) await compare.click();
+await p.waitForTimeout(800);
+is("there is no comparison of nothing", (await p.getByRole("region", { name: "Result" }).count()) === 0);
+await p.getByRole("radio", { name: "Plan" }).click();
 
 [it] = await start(port);
 for (let i = 0; i < 60 && (await plan.isDisabled()); i++) await p.waitForTimeout(200);

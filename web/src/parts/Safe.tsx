@@ -13,7 +13,7 @@ export class Safe extends Component<{ children: ReactNode; page?: boolean }, { w
     if (this.state.why === null) return this.props.children;
     const fault = (
       <section className="pane pointer-events-auto m-auto max-w-96" role="alert">
-        <div className="pane-body grid gap-3">
+        <div className="pane-body !py-4 grid gap-3">
           <p className="font-semibold">{t("This part of the page could not be drawn.")}</p>
           <p className="mono text-xs text-ink-3">{this.state.why}</p>
           <button type="button" className="btn" onClick={() => this.setState({ why: null })}>

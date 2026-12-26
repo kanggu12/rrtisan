@@ -735,7 +735,8 @@ export function Handles() {
                         textAnchor="middle"
                         paintOrder="stroke"
                         stroke="var(--desk)"
-                        strokeWidth="3"
+                        strokeWidth="5"
+                        strokeLinejoin="round"
                       >
                         {words}
                       </text>
@@ -789,7 +790,8 @@ export function Handles() {
                 className="fill-[var(--ink)] font-mono text-[11px]"
                 paintOrder="stroke"
                 stroke="var(--desk)"
-                strokeWidth="3"
+                strokeWidth="5"
+                strokeLinejoin="round"
               >{`${num(k.t, 3)} s`}</text>
             </g>
           );
@@ -852,7 +854,8 @@ const Tag = ({ p, text, middle }: { p: P2; text: string; middle?: boolean }) => 
     className="fill-[var(--ink)] font-mono text-[11px]"
     paintOrder="stroke"
     stroke="var(--desk)"
-    strokeWidth="3"
+    strokeWidth="5"
+    strokeLinejoin="round"
   >
     {text}
   </text>

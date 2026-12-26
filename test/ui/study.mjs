@@ -49,7 +49,7 @@ is("the full stop goes one step on", (await now()) === first + 1, await now());
 await p.keyboard.press(",");
 is("the comma goes one back", (await now()) === first, await now());
 await button("Next new beginning").click();
-is("a planner that starts over says so", /Attempt\s+2 of \d+/.test(await step.innerText()), await step.innerText());
+is("a planner that starts over says so", /Attempt\s+number 2 of \d+/.test(await step.innerText()), await step.innerText());
 is("the tree of the attempt before is gone", /Removed\s+\d+/.test(await step.innerText()), await step.innerText());
 
 // ---- the experiments
@@ -115,6 +115,25 @@ is(
   "the file has the name of the map and of the study",
   file.suggestedFilename() === "Low-altitude traffic, rules of improvement.csv",
   file.suggestedFilename(),
+);
+
+// Another map: what the last one had is not shown on it, and the choices made in the old answers do not go over into the new ones.
+await radio("How a path is woven").click();
+await result.locator("tbody tr").last().click();
+await radio("Size of the proof").click();
+await result.locator("tbody tr").last().click();
+await map(/^City crossing/);
+await p.waitForTimeout(600);
+is("the contacts of the old map are gone", (await tour.count()) === 0);
+for (const what of ["Size of the proof", "How a path is woven", "Cost of a contact", "Change of course"]) {
+  const text = await run(what);
+  is(`${what} works on the first map as well`, !/could not be drawn/.test(text) && (await result.locator("svg[data-chart]").count()) > 0, text.slice(0, 200));
+}
+// The best place lies inside of its picture.
+await radio("Cost of a contact").click();
+is(
+  "the time of the picture runs forward",
+  !/NaN/.test(await result.locator("svg[data-chart]").first().innerHTML()) && (await result.getByText("best place").count()) > 0,
 );
 
 // Where nothing moves some of them cannot be done.

@@ -104,8 +104,10 @@ export async function openFile(f: File) {
       bar.set("flight");
       return await adopt(way.path, way.name ?? name, way.ms);
     }
+    // What cannot be opened is said before anybody is asked about the map that is there.
+    const { map: m } = await ask<{ map: Map }>({ op: "read", text });
     if (!(await leave())) return;
-    await openText(text, name);
+    open(m.name || !name ? m : { ...m, name });
   } catch (e) {
     const why = (e as Error).message;
     // What a parser expected helps the one who writes a map by hand, and nobody who picked the wrong file.

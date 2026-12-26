@@ -712,7 +712,8 @@ export async function compare(same: (a: Run, b: Run) => boolean) {
   const draw = () => {
     // Removed, or another comparison has begun.
     if (halt !== mine) return;
-    tables.set(beside(rows.map((r) => ({ ...r, runs: [...r.runs].sort((a, b) => a.settings.seed - b.settings.seed) }))));
+    // Until all of them are there, a row counts the runs that it has.
+    tables.set(beside(rows.map((r) => ({ ...r, of: r.runs.length || r.of, runs: [...r.runs].sort((a, b) => a.settings.seed - b.settings.seed) }))));
     comparing.set({ done, of: total });
   };
   const soon = paced(draw);
@@ -735,8 +736,9 @@ export async function compare(same: (a: Run, b: Run) => boolean) {
     await Promise.all(Array.from({ length: lanes }, lane));
   } catch (e) {
     jobs.length = 0;
-    // What was stopped counts the runs that were made.
+    // What was stopped counts the runs that were made. Of none at all there is nothing to show.
     rows.forEach((r) => (r.of = r.runs.length));
+    if (!done) rows.length = 0;
     if ((e as Error).name !== "AbortError") say((e as Error).message, true);
   } finally {
     draw();
@@ -774,7 +776,8 @@ export const drills = kept<{
     seeds: 20,
     samples: 1000,
     first: 1,
-    slots: { "apex-rrt-star": 1, "apex-rrt-star:again": 2, "quick-rrt-star-connect": 3, "rrt-connect": 5 },
+    // Planned from nothing it is the ApexRRT* of the other pages, and has its color.
+    slots: { "apex-rrt-star": 2, "apex-rrt-star:again": 1, "quick-rrt-star-connect": 3, "rrt-connect": 5 },
   },
   { numbers: ["change"] },
 );
@@ -815,7 +818,7 @@ export async function flyAll() {
   let done = 0;
   const draw = () => {
     if (land !== mine) return;
-    sorties.set(rows.map((r) => ({ way: r.way, of: r.of, runs: [...r.runs].sort((a, b) => a.seed - b.seed) })));
+    sorties.set(rows.map((r) => ({ way: r.way, of: r.runs.length || r.of, runs: [...r.runs].sort((a, b) => a.seed - b.seed) })));
     flying.set({ done, of: total });
   };
   const soon = paced(draw);
@@ -846,8 +849,9 @@ export async function flyAll() {
     await Promise.all(Array.from({ length: lanes }, lane));
   } catch (e) {
     jobs.length = 0;
-    // What was stopped counts the flights that took place.
+    // What was stopped counts the flights that took place. Of none at all there is nothing to show.
     rows.forEach((r) => (r.of = r.runs.length));
+    if (!done) rows.length = 0;
     if ((e as Error).name !== "AbortError") say((e as Error).message, true);
   } finally {
     draw();
@@ -974,6 +978,8 @@ export async function blow() {
     if ((e as Error).name !== "AbortError") say((e as Error).message, true);
   } finally {
     draw();
+    // Without a single flight there is nothing to show.
+    if (!done && calm === mine) gale.set(null);
     if (calm === mine) {
       // That one may have no path, and the first planner none at all.
       const runs = rows.find((r) => r.runs.length)?.runs;
@@ -1036,8 +1042,10 @@ export async function stand(d: Done, flights: number) {
 
 // ---- short messages
 
-export type Note = { id: number; text: string; bad: boolean };
+export type Note = { id: number; text: string; bad: boolean; at: number };
 export const notes = cell<Note[]>([]);
+// On another page they say nothing any more, apart from what was said on the way there.
+mode.on(() => notes.set(notes.get().filter((n) => performance.now() - n.at < 500)));
 export const forget = (id: number) => notes.set(notes.get().filter((n) => n.id !== id));
 // `of` is what it is about, such as the name of a file.
 export function say(what: string, bad = false, of = "") {
@@ -1045,6 +1053,6 @@ export function say(what: string, bad = false, of = "") {
   const text = `${of && `${of}: `}${bad ? told(what) : t(what)}`;
   // The same thing twice is one message.
   const others = notes.get().filter((n) => n.text !== text);
-  notes.set([...others.slice(-2), { id, text, bad }]);
+  notes.set([...others.slice(-2), { id, text, bad, at: performance.now() }]);
   setTimeout(() => forget(id), bad ? 9000 : 3500);
 }

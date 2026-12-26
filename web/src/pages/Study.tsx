@@ -67,7 +67,7 @@ const studies: { id: What; icon: LucideIcon; name: string; tip: string }[] = [
     id: "rules",
     icon: Scissors,
     name: "Rules of improvement",
-    tip: "The first paths of many seeds, improved by four rules, and what each rule leaves to gain.",
+    tip: "The first paths of many seeds, improved by three rules, and what each rule leaves to gain.",
   },
   { id: "search", icon: ShieldCheck, name: "Size of the proof", tip: "How many orders of contacts the proof opens as obstacles are added." },
   { id: "action", icon: Mountain, name: "Cost of a contact", tip: "The cost over the place of one contact on its edge and its time." },
@@ -92,15 +92,18 @@ export function StudyPage() {
   const all = use(found);
   use(lab);
   const what = labOf(m);
-  // The map shows what the open study is about.
-  useEffect(() => void stage_(what), [what]);
+  // The map shows what the open study is about, and nothing of it once another map is open.
+  const got = all[what];
+  const here = !!got && alike(got.of, m);
+  useEffect(() => void stage_(what), [what, got, here]);
   // Where one part of the page has room at a time, it begins with the questions until there is an answer.
   useEffect(() => void (found.get()[labOf(map.get())] || reveal("left")), []);
   return (
     <Columns
       names={[t("Study"), t("Result")]}
       left={<Setup what={what} />}
-      right={all[what] && <Report key={what} what={what} />}
+      // Every answer starts with its own choice of rows: those of the last one may not be there any more.
+      right={got && <Report key={`${what} ${got.n}`} what={what} />}
       width="w-[clamp(400px,40vw,680px)] flex-none"
       cover={1200}
       tools={
@@ -140,7 +143,8 @@ export function Tour() {
         onClick={() => visit(k === null ? 0 : null)}
       >
         <span className="mono">{k === null ? t("{0} contacts", n) : `${k + 1} / ${n}`}</span>
-        {c && <span className="max-w-32 truncate font-normal text-ink-2">{title(s!.map.obstacles[c.obstacle]!, c.obstacle)}</span>}
+        {/* On this page the table says so, and the tools have no room for more. */}
+        {c && mode.get() !== "study" && <span className="max-w-32 truncate font-normal text-ink-2">{title(s!.map.obstacles[c.obstacle]!, c.obstacle)}</span>}
       </button>
       <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Next contact")} data-tip={t("Next contact")} onClick={() => go(1)}>
         <ChevronRight />
@@ -209,7 +213,7 @@ function Setup({ what }: { what: What }) {
             label={t("Search without the rule as well")}
             on={c.bare}
             onChange={(bare) => set({ bare })}
-            tip={t("The rule: two contacts in a row that are open at the same time have to be worth each other.")}
+            tip={t("The rule: seen from the contact before it and from the one after it, a contact has to lie on a corner of its obstacle.")}
           />
         </div>
       </>
@@ -287,7 +291,11 @@ function Setup({ what }: { what: What }) {
             </button>
           ))}
         </div>
-        {own[what] && <div className="part grid grid-cols-2 gap-3">{own[what]}</div>}
+        <div className="part grid grid-cols-2 gap-3">
+          {/* Under the pointer every row says this of itself. Here it stands for the chosen one, where fingers find it as well. */}
+          <p className="col-span-2 text-xs text-ink-2">{t(studies.find((s) => s.id === what)!.tip)}</p>
+          {own[what]}
+        </div>
         <div className="part grid grid-cols-2 gap-3">
           {own_ && (
             <div className="col-span-2">
@@ -325,7 +333,7 @@ function Setup({ what }: { what: What }) {
         </div>
         <Shared ids={["apex-rrt-star"]} improve={false} />
       </div>
-      <div className="pane-foot flex-col !gap-2">
+      <div className="pane-foot flex-col">
         {!now && <Hurdle />}
         {now ? (
           <button type="button" className="btn btn-stop w-full" onClick={stopStudy}>
@@ -412,7 +420,7 @@ function Grid({
         <thead>
           <tr className="text-xs text-ink-3">
             {head.map((h, i) => (
-              <th key={h} className={`pb-1 align-bottom font-normal ${i ? "pl-2 text-right" : "pl-4 text-left"} ${i === head.length - 1 ? "pr-4" : ""}`}>
+              <th key={h} className={`pb-1 align-bottom font-normal ${i ? "pl-3 text-right" : "pl-4 text-left"} ${i === head.length - 1 ? "pr-4" : ""}`}>
                 {h}
               </th>
             ))}
@@ -435,7 +443,7 @@ function Grid({
                 )}
               </td>
               {r.map((v, k) => (
-                <td key={k} className={`mono h-[26px] whitespace-nowrap pl-2 text-right ${k === r.length - 1 ? "pr-4" : ""}`}>
+                <td key={k} className={`mono h-[26px] whitespace-nowrap pl-3 text-right ${k === r.length - 1 ? "pr-4" : ""}`}>
                   {v}
                 </td>
               ))}
@@ -734,7 +742,7 @@ function Action({ r, m }: { r: Answers["action"]; m: Map }) {
       <Facts
         of={[
           [t("Touches"), who(m, r.obstacle)],
-          [t("Contact"), t("{0} of {1}", r.contact, r.contacts)],
+          [t("Contact"), t("number {0} of {1}", r.contact, r.contacts)],
           ...(flat ? [] : [[t("Length of the edge"), long(m, r.length)] as [string, string]]),
           [t("Cost of the two lines"), num(r.least, 6)],
         ]}
@@ -833,7 +841,9 @@ function Change({ r }: { r: Answers["change"] }) {
 
 function Samples({ r, m }: { r: Answers["samples"]; m: Map }) {
   const rows = r.rows;
-  const last = rows[rows.length - 1]!;
+  // Those that have a place in the chart.
+  const good = rows.flatMap((q) => (q.low === null || q.middle === null || q.high === null ? [] : [{ ...q, low: q.low, middle: q.middle, high: q.high }]));
+  const last = good[good.length - 1] ?? { samples: rows[rows.length - 1]!.samples, middle: 1 };
   const law = rows.map((q): [number, number] => [q.samples, last.middle * (q.samples / last.samples) ** r.slope]);
   const slope = r.slope < -0.4 ? "−1/2" : "−1/3";
   const curves: Curve[] = [
@@ -843,8 +853,8 @@ function Samples({ r, m }: { r: Answers["samples"]; m: Map }) {
       name: t("median"),
       color: "var(--data)",
       form: "dots",
-      p: rows.map((q): [number, number] => [q.samples, q.middle]),
-      band: rows.map((q): [number, number, number] => [q.samples, q.low, q.high]),
+      p: good.map((q): [number, number] => [q.samples, q.middle]),
+      band: good.map((q): [number, number, number] => [q.samples, q.low, q.high]),
     },
   ];
   return (
@@ -865,12 +875,16 @@ function Samples({ r, m }: { r: Answers["samples"]; m: Map }) {
       <Grid
         head={[t("Random points"), t("Median loss"), t("Middle half")]}
         first={(i) => <span className="mono">{int(rows[i]!.samples)}</span>}
-        rows={rows.map((q) => [full(q.middle, 4), `${full(q.low, 4)} – ${full(q.high, 4)}`])}
+        // With few points there may be none from which both lines are free, and then there is nothing to say.
+        rows={rows.map((q) => [
+          q.middle === null ? "–" : full(q.middle, 4),
+          q.low === null || q.high === null ? "–" : `${full(q.low, 4)} – ${full(q.high, 4)}`,
+        ])}
       />
       <Facts
         of={[
           [t("Touches"), who(m, r.obstacle)],
-          [t("Contact"), t("{0} of {1}", r.contact, r.contacts)],
+          [t("Contact"), t("number {0} of {1}", r.contact, r.contacts)],
         ]}
       />
     </>
@@ -919,7 +933,9 @@ function Ways({ r, m }: { r: Answers["ways"]; m: Map }) {
   const [at, setAt] = useState(r.turns.length - 1);
   const [on, setOn] = useState<number | null>(null);
   const turn = r.turns[at]!;
-  const over = (c: number) => Math.max(0, (c / r.cost - 1) * 100);
+  // What is left of rounding is none.
+  const over = (c: number) => (c / r.cost - 1 < 1e-8 ? 0 : (c / r.cost - 1) * 100);
+  const most = Math.max(...r.turns.map((q) => over(q.cost)));
   // Where there is one way only, nobody has to choose.
   const all = r.turns.flatMap((q) => q.rows.filter((c) => c.ways.length > 1));
   const hits = (rows: Choice[], rule: (q: Choice) => number) => t("{0} of {1}", rows.filter((q) => rule(q) === q.right).length, rows.length);
@@ -957,7 +973,7 @@ function Ways({ r, m }: { r: Answers["ways"]; m: Map }) {
               },
             ]}
             ax={far ? { label: t("tries"), log: true } : { label: t("tries"), from: 0, whole: true }}
-            ay={{ label: t("over the best"), unit: "%", from: 0 }}
+            ay={{ label: t("over the best"), unit: "%", from: 0, to: most < 0.1 ? 0.1 : undefined }}
             at={turn.tries}
             onPick={(x) => open(r.turns.reduce((b, q, i) => (Math.abs(q.tries - x) < Math.abs(r.turns[b]!.tries - x) ? i : b), 0))}
           />
@@ -983,8 +999,8 @@ function Ways({ r, m }: { r: Answers["ways"]; m: Map }) {
         of={[
           [t("Tries"), int(r.tries)],
           [t("Drafts"), int(r.drafts), t("Paths that were looked at on the way, each with one obstacle more.")],
-          [t("Cheapest way was right"), hits(all, cheapest)],
-          [t("Network was right"), hits(all, likeliest)],
+          [t("Cheapest way was right"), hits(all, cheapest), t("Of the choices that have more than one way.")],
+          [t("Network was right"), hits(all, likeliest), t("Of the choices that have more than one way.")],
         ]}
       />
       <Grid

@@ -185,7 +185,7 @@ export function Settings() {
               min={1}
               max={256}
               whole
-              tip={t("At most so many trees of a round start from nothing. They grow side by side.")}
+              tip={t("The most restarts in one round. Each looks for a new path from nothing with RRT-Connect.")}
             />
           )}
           {has("weave") && (
@@ -305,9 +305,9 @@ export function Settings() {
           </div>
         )}
       </div>
-      <div className="pane-foot flex-col !gap-2">
+      <div className="pane-foot flex-col">
         {hurdle ? <Hurdle /> : why && <p className="text-xs text-bad">{told(why)}</p>}
-        <div className="flex gap-2">
+        <div className="flex gap-3">
           {/* A long run needs the room, and until it is over there is nothing to choose. */}
           {has("seed") && !long && (
             <>

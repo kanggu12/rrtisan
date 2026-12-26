@@ -314,11 +314,18 @@ export function Axes({
   b: number;
   up: { v: number[]; said: string[] };
 }) {
-  const xs = ax.on
+  const all = ax.on
     ? roomy(ax.on, x)
     : ax.whole
       ? wholes(x.lo, x.hi, (w - l) / 24)
       : ticks(x.lo, x.hi, Math.max(2, ax.log ? (w - l) / 44 : Math.floor((w - l) / 64)), ax.log);
+  // The numbers of a scale in powers do not stand equally far apart: where two would touch, only the first one stays.
+  const xs = ax.log
+    ? all.reduce<number[]>((v, a) => {
+        const half = (q: number) => 3.3 * said_(ax, [q])[0]!.length;
+        return v.length && x(a) - x(v.at(-1)!) < half(a) + half(v.at(-1)!) + 5 ? v : [...v, a];
+      }, [])
+    : all;
   const said = said_(ax, xs);
   return (
     <>
@@ -493,7 +500,8 @@ export function Curves({
   curves: Curve[];
   ax: Axis;
   ay: Axis;
-  lines?: { y: number; label: string }[];
+  // `name` is for a sheet on which the curves have their names beside them, and nothing else says what the line is.
+  lines?: { y: number; label: string; name?: string }[];
   // A part of the axis below that the chart is about, with its name.
   span?: { from: number; to: number; label: string };
   height?: number;
@@ -510,7 +518,7 @@ export function Curves({
   const height = useTall(low, !!grow);
   const paper = useContext(Paper);
   const [at, on] = paper ? [undefined, null] : [now, lit];
-  const [b, top] = [32, 16];
+  const [b, top] = [32, 20];
   const [xs, ys] = useMemo(() => {
     const all = curves.flatMap((c) => c.p);
     const band = curves.flatMap((c) => (c.band ?? []).flatMap((q) => [q[1], q[2]]));
@@ -603,6 +611,7 @@ export function Curves({
     [tell, curves, w, height, xs, ys],
   );
   useLayoutEffect(() => tell?.(!!called), [tell, called]);
+  const across = lines.map((q) => (q.label || !called ? q : { ...q, label: q.name ?? "" }));
   // Where the name of a line across the chart runs into no curve: at its right or left end, over or under it.
   const spot = (q: { y: number; label: string }) => {
     const long = q.label.length * 6.4 + 8;
@@ -728,7 +737,7 @@ export function Curves({
                 {c.dots && c.p.map(([a, v]) => Number.isFinite(v) && <circle key={a} cx={x(a)} cy={y(v)} r="3.2" fill={c.color} />)}
               </g>
             ))}
-            {lines.map((q) => (
+            {across.map((q) => (
               <path key={q.label} d={`M${l} ${y(q.y)}H${w}`} className="stroke-[var(--ink-2)]" strokeWidth="1.5" strokeDasharray="6 4" />
             ))}
           </g>
@@ -753,7 +762,7 @@ export function Curves({
               </text>
             </g>
           ))}
-          {lines
+          {across
             .filter((q) => q.label)
             .map((q) => (
               <text
@@ -828,7 +837,7 @@ export function Scatter({
   const height = useTall(low);
   const paper = useContext(Paper);
   const on = paper ? null : lit;
-  const [b, top] = [32, 16];
+  const [b, top] = [32, 20];
   const all = clouds.flatMap((c) => c.p);
   const xs = domain(
     all.map((p) => p.x),
@@ -987,7 +996,7 @@ export function Histogram({
   const [box, w] = useWidth();
   const [over, setOver] = useState<number | null>(null);
   const height = useTall(low, false);
-  const [b, top] = [32, 16];
+  const [b, top] = [32, 20];
   const lo = least(values);
   const hi = apart(lo, most(values)) ? most(values) : lo;
   // Bins of a round width, about as many as Freedman and Diaconis propose.

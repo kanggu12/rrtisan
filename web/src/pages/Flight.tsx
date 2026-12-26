@@ -1,6 +1,6 @@
 // Flights in which the obstacles change their course: how each way of replanning copes with it.
 import { Play, Square, X } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Map } from "../engine/types";
 import { save } from "../state/files";
 import { Curves, Figure, useTall, type Curve } from "../parts/Chart";
@@ -37,7 +37,7 @@ import {
 import { fixed, full, lang, meters, ms, num, per, t, told as fault } from "../words/words";
 import { Saves } from "./Compare";
 import { Playback } from "./Playback";
-import { Held, Hurdle, Shared, headOf, told, tones, useHurdle } from "./shared";
+import { Halt, Held, Hurdle, Shared, headOf, told, tones, useHurdle } from "./shared";
 import { View } from "./View";
 import { Trials, WindReport, WindSetup } from "./Wind";
 
@@ -81,7 +81,7 @@ const measuresOf = (m: Map): Measure<Sortie>[] => [
     say: ms,
   },
   { id: "worst", label: () => t("Longest cycle"), unit: "ms", of: (s) => worst(s) || null, log: true, say: ms },
-  { id: "near", label: () => t("Clearance"), unit: meters(m), of: (s) => s.flown.verdict.clearance, more: true, say: (x) => full(x, 3) },
+  { id: "near", label: () => t("Clearance"), unit: meters(m), of: (s) => s.flown.verdict.clearance, more: true, say: (x) => fixed(x, 3) },
 ];
 
 export function FlightPage() {
@@ -90,6 +90,8 @@ export function FlightPage() {
   use(trial);
   const again = trialOf(m) === "again";
   const has = again ? rows.length > 0 : !!winds;
+  // Where one part of the page has room at a time, it begins with what can be asked until there is an answer.
+  useEffect(() => void (has || reveal("left")), []);
   return (
     <Columns
       names={[t("Trial"), t("Result")]}
@@ -178,7 +180,7 @@ function Setup() {
         </div>
         <Shared ids={ways.filter((w) => c.list.includes(w.id) && !refused[w.planner]).map((w) => w.planner)} improve={false} />
       </div>
-      <div className="pane-foot flex-col !gap-2">
+      <div className="pane-foot flex-col">
         {!now && <Hurdle />}
         {now ? (
           <button type="button" className="btn relative w-full overflow-hidden" onClick={endFlights}>
@@ -256,6 +258,7 @@ function Report() {
       <section className="pane" aria-label={t("Result")}>
         <div className="pane-head">
           <h2 className="flex-1 truncate">{headOf(was, now)}</h2>
+          <Halt of={flying} stop={endFlights} />
           <Saves
             items={[
               [t("All flights as CSV"), () => save(`${file}.csv`, csv(rows.flatMap((r) => r.runs)), "text/csv")],
@@ -312,7 +315,7 @@ function Report() {
               <Figure
                 title={t("Cost of the whole way, flight {0}", one!.seed)}
                 note={t("What has been flown and what is planned from there on. A step up is a change that made the way longer, a step down a better path.")}
-                keys={[...plans, ...(least ? [{ key: "least", name: t("in hindsight {0}", num(least, 5)), color: "var(--ink-2)", dash: true }] : [])]}
+                keys={[...plans, ...(least ? [{ key: "least", name: t("in hindsight {0}", num(least, 6)), color: "var(--ink-2)", dash: true }] : [])]}
                 on={on}
                 onKey={setKey}
               >
@@ -326,7 +329,7 @@ function Report() {
                   on={on}
                   at={at}
                   onPick={(x) => clock.set(x)}
-                  lines={least ? [{ y: least, label: "" }] : []}
+                  lines={least ? [{ y: least, label: "", name: t("in hindsight {0}", num(least, 6)) }] : []}
                 />
               </Figure>
             )}
@@ -355,7 +358,7 @@ function Report() {
                 note={t("By {0}, of all corners that the rest of the path had at a cycle.", name("apex-rrt-star"))}
                 keys={[
                   { key: "r", name: t("rewired"), color: "var(--data)", box: true },
-                  { key: "k", name: t("kept"), color: "var(--track)", box: true },
+                  { key: "k", name: t("kept"), color: "var(--data-rest)", box: true },
                 ]}
               >
                 <Bars of={mended.q} end={end} at={at} />
@@ -442,7 +445,7 @@ function Bars({ of, end, at }: { of: Sortie; end: number; at: number }) {
   const steps = of.flown.steps.slice(1);
   const most = Math.max(1, ...steps.map((s) => s.corners));
   const h = useTall(190);
-  const [l, b, top] = [46, 32, 16];
+  const [l, b, top] = [46, 32, 20];
   const x = (v: number) => l + (v / end) * (w - l - 1);
   const y = (v: number) => h - b - (v / most) * (h - b - top);
   const each = Math.max(2, Math.min(26, ((w - l) / Math.max(1, of.flown.steps.length)) * 0.7));
@@ -468,7 +471,7 @@ function Bars({ of, end, at }: { of: Sortie; end: number; at: number }) {
               onClick={() => clock.set(s.t)}
             >
               <rect x={x(s.t) - each / 2 - 1} y={top} width={each + 2} height={h - b - top} fill="transparent" />
-              <rect x={x(s.t) - each / 2} y={y(s.corners)} width={each} height={y(0) - y(s.corners)} fill="var(--track)" />
+              <rect x={x(s.t) - each / 2} y={y(s.corners)} width={each} height={y(0) - y(s.corners)} fill="var(--data-rest)" />
               <rect x={x(s.t) - each / 2} y={y(s.rewired)} width={each} height={y(0) - y(s.rewired)} fill="var(--data)" />
             </g>
           ))}

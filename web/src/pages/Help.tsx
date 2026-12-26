@@ -35,7 +35,7 @@ const keys: [string, [string[], string][]][] = [
       [["Enter"], "Finish a polygon"],
       [["Backspace"], "Take back its last corner"],
       [["Ctrl", "Z"], "Undo"],
-      [["Ctrl", "Y"], "Redo"],
+      [["Ctrl", "Shift", "Z"], "Redo"],
     ],
   ],
   [

@@ -883,6 +883,9 @@ export class Stage {
   around(p: Way, smooth = true, close = false) {
     const m = this.map;
     if (!m || p.length < 2) return this.fit(smooth);
+    // Where the path goes through most of the map, the whole of it is hardly smaller, and its scales are in sight.
+    const reach = (k: 0 | 1, v = p.map((q) => q[k])) => Math.max(...v) - Math.min(...v);
+    if (!close && Math.max(reach(0), reach(1)) > 0.7 * Math.max(m.area[1][0]! - m.area[0][0]!, m.area[1][1]! - m.area[0][1]!)) return this.fit(smooth);
     this.setChase(false);
     this.all = false;
     this.framed = p;

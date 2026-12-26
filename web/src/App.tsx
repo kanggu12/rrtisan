@@ -29,19 +29,23 @@ import {
   empty,
   flying,
   forget,
+  gale,
   map,
   mode,
+  type Mode,
   notes,
   open,
   opened,
   picked,
   plan,
   planners,
+  racers,
   shown,
+  sorties,
+  tables,
   theme,
   use,
   work,
-  type Mode,
 } from "./state/store";
 import { Canvas, stage } from "./view/Canvas";
 import type { Stage } from "./view/stage";
@@ -317,8 +321,9 @@ function Heard() {
         !d || d === had
           ? ""
           : `${planners.get().find((p) => p.id === d.run.settings.planner)?.name}, ${d.run.cost === null ? t("no path") : costOf(d.of, d.run.cost)}`,
-      compare: () => (contest.get().what === "race" ? t("The race is done") : t("The comparison is done")),
-      fly: () => t("The flights are done"),
+      compare: () =>
+        contest.get().what === "race" ? (racers.get().length ? t("The race is done") : "") : tables.get().length ? t("The comparison is done") : "",
+      fly: () => (sorties.get().length || gale.get() ? t("The flights are done") : ""),
     }[now ? "" : ended];
     setText(said?.() ?? "");
   }, [now]);
@@ -329,10 +334,11 @@ function Heard() {
   );
 }
 
+// Over a dialog, and under an open menu: that is what somebody has just asked for.
 function Notes() {
   const list = use(notes);
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[var(--below)] z-[70] grid justify-items-center gap-2" role="status">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[var(--below)] z-[55] grid justify-items-center gap-2" role="status">
       {list.map((n) => (
         <div key={n.id} className="sheet pointer-events-auto flex max-w-[min(560px,calc(100vw-24px))] items-center gap-2 py-1.5 pr-1.5 pl-3">
           <span className={`size-2 flex-none rounded-full ${n.bad ? "bg-[var(--bad-dot)]" : "bg-[var(--ok-dot)]"}`} />

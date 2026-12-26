@@ -40,18 +40,18 @@ import {
 } from "../state/store";
 import { version } from "../version";
 import { singled } from "../view/Canvas";
-import { full, int, meters, ms, num, t } from "../words/words";
+import { fixed, full, int, meters, ms, num, t } from "../words/words";
 import { Race } from "./Race";
 import { no } from "./Settings";
-import { Held, Hurdle, Row, Shared, apartBy, csv, headOf, madeAll, openRun, told, useHurdle } from "./shared";
+import { Halt, Held, Hurdle, Row, Shared, apartBy, csv, headOf, madeAll, openRun, told, useHurdle } from "./shared";
 import { View } from "./View";
 
-const n5 = (x: number) => full(x, 5);
+const n6 = (x: number) => full(x, 6);
 // What can be read off a run on this map.
 const measuresOf = (m: Map): Measure<Run>[] => [
   // On still maps the cost is the length.
-  { id: "cost", label: () => t("Cost"), unit: changing(m) ? undefined : meters(m), of: (r) => r.cost, say: n5 },
-  { id: "length", label: () => t("Length"), unit: meters(m), of: (r) => (r.cost === null ? null : r.verdict.length), say: n5 },
+  { id: "cost", label: () => t("Cost"), unit: changing(m) ? undefined : meters(m), of: (r) => r.cost, say: n6 },
+  { id: "length", label: () => t("Length"), unit: meters(m), of: (r) => (r.cost === null ? null : r.verdict.length), say: n6 },
   { id: "arrival", label: () => t("Arrival"), unit: "s", of: (r) => (r.cost === null ? null : r.verdict.duration || null), say: (x) => `${full(x, 4)} s` },
   { id: "time", label: () => t("Planning time"), unit: "ms", of: (r) => r.counts.plan_ms + r.counts.post_ms, log: true, say: ms },
   { id: "first", label: () => t("Time to the first path"), unit: "ms", of: (r) => r.counts.first_ms, log: true, say: ms },
@@ -64,7 +64,7 @@ const measuresOf = (m: Map): Measure<Run>[] => [
     unit: meters(m),
     of: (r) => (r.cost === null ? null : r.verdict.clearance === null ? null : Math.max(0, r.verdict.clearance)),
     more: true,
-    say: (x) => full(x, 3),
+    say: (x) => fixed(x, 3),
   },
 ];
 
@@ -72,6 +72,8 @@ export function Compare() {
   const rows = use(tables);
   const racing = use(contest).what === "race";
   useEffect(() => () => singled.set(null), []);
+  // Where one part of the page has room at a time, it begins with what can be asked until there is an answer.
+  useEffect(() => void (tables.get().length || reveal("left")), []);
   const setup = <Setup />;
   if (racing) return <Race setup={setup} />;
   return (
@@ -151,7 +153,7 @@ function Setup() {
         </div>
         <Shared ids={all.filter((p) => c.list.includes(p.id) && !refused[p.id]).map((p) => p.id)} />
       </div>
-      <div className="pane-foot flex-col !gap-2">
+      <div className="pane-foot flex-col">
         {!now && <Hurdle />}
         {now ? (
           <button type="button" className="btn relative w-full overflow-hidden" onClick={endCompare}>
@@ -285,12 +287,12 @@ function Report({ rows }: { rows: Table[] }) {
       <section className="pane" aria-label={t("Result")}>
         <div className="pane-head">
           <h2 className="flex-1 truncate">{headOf(was, now)}</h2>
-          {!stale && (
+          <Halt of={comparing} stop={endCompare} />
+          {!stale && !busy && (
             <button
               type="button"
               className="btn"
               aria-pressed={keep}
-              disabled={busy}
               data-tip={t("Leaves these rows beside the next comparison")}
               onClick={() => tables.set(rows.map((r) => ({ ...r, kept: !keep })))}
             >
@@ -357,7 +359,7 @@ function Report({ rows }: { rows: Table[] }) {
               <Figure
                 title={`${x === "ms" ? t("Cost over time") : t("Cost over samples")}${all ? "" : `, ${t("all runs")}`}`}
                 note={t("Median of all runs, with the middle half as a band. It begins where half of the runs have a path.")}
-                keys={[...keys, ...(line ? [{ key: "best", name: t("best of all {0}", n5(line)), color: "var(--ink-2)", dash: true }] : [])]}
+                keys={[...keys, ...(line ? [{ key: "best", name: t("best of all {0}", n6(line)), color: "var(--ink-2)", dash: true }] : [])]}
                 on={on}
                 onKey={setOn}
                 tools={over}
@@ -370,7 +372,7 @@ function Report({ rows }: { rows: Table[] }) {
                   ax={axis}
                   ay={cost}
                   on={on}
-                  lines={line ? [{ y: line, label: "" }] : []}
+                  lines={line ? [{ y: line, label: "", name: t("best of all {0}", n6(line)) }] : []}
                 />
               </Figure>
             )}

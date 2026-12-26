@@ -39,9 +39,9 @@ import {
   trialOf,
   use,
 } from "../state/store";
-import { full, int, meters, num, t } from "../words/words";
+import { fixed, full, int, meters, num, t } from "../words/words";
 import { Saves } from "./Compare";
-import { Held, Hurdle, Shared, ended, headOf, openRun, solid, told, tones, useHurdle } from "./shared";
+import { Halt, Held, Hurdle, Shared, ended, headOf, openRun, solid, told, tones, useHurdle } from "./shared";
 
 // Which of the two trials the page is about; without moving obstacles there is only one.
 export function Trials() {
@@ -138,7 +138,7 @@ export function WindSetup() {
         </div>
         <Shared ids={can.filter((id) => on.includes(id))} />
       </div>
-      <div className="pane-foot flex-col !gap-2">
+      <div className="pane-foot flex-col">
         {!now && <Hurdle />}
         {now ? (
           <button type="button" className="btn relative w-full overflow-hidden" onClick={endGale}>
@@ -164,8 +164,8 @@ export function WindSetup() {
 
 const flew = (b: Blown) => b.flight.arrived;
 const measuresOf = (m: Map): Measure<Blown>[] => [
-  { id: "near", label: () => t("Closest to an obstacle"), unit: meters(m), of: (b) => b.flight.clearance, more: true, say: (x) => full(x, 3) },
-  { id: "off", label: () => t("Farthest off the path"), unit: meters(m), of: (b) => (flew(b) ? b.flight.off : null), say: (x) => full(x, 3) },
+  { id: "near", label: () => t("Closest to an obstacle"), unit: meters(m), of: (b) => b.flight.clearance, more: true, say: (x) => fixed(x, 3) },
+  { id: "off", label: () => t("Farthest off the path"), unit: meters(m), of: (b) => (flew(b) ? b.flight.off : null), say: (x) => fixed(x, 3) },
   { id: "tilt", label: () => t("Greatest tilt"), unit: "°", of: (b) => (flew(b) ? b.flight.top_tilt : null), say: (x) => `${full(x, 3)}°` },
   {
     id: "energy",
@@ -252,6 +252,7 @@ export function WindReport() {
       <section className="pane" aria-label={t("Result")}>
         <div className="pane-head">
           <h2 className="flex-1 truncate">{headOf(g.of, m)}</h2>
+          <Halt of={blowing} stop={endGale} />
           <Saves
             items={[
               [t("All flights as CSV"), () => save(`${file}.csv`, csv(g), "text/csv")],

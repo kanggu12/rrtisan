@@ -76,13 +76,14 @@ export type Answers = {
     obstacle: number;
     extra: number;
     slope: number;
-    rows: { samples: number; low: number; middle: number; high: number }[];
+    rows: { samples: number; low: number | null; middle: number | null; high: number | null }[];
     path: P4[];
   };
   steps: { contacts: number; cost: number; trace: number; rows: { steps: number; loss: number; bound: number; free: boolean }[]; path: P4[] };
   ways: { floor: number; cost: number; path: P4[]; tries: number; drafts: number; turns: Turn[] };
 };
-export type Found = { [W in What]?: { of: Map; got: Answers[W]; ms: number } };
+// Every answer has a number of its own.
+export type Found = { [W in What]?: { of: Map; got: Answers[W]; ms: number; n: number } };
 
 export const lab = kept<{ what: What }>("study", { what: "contacts" });
 // The settings of all experiments. Where a contact, a course or a time is missing, the engine takes one that shows something.
@@ -113,7 +114,9 @@ export const labs = kept<{
 export const timed: ReadonlySet<What> = new Set(["action", "change", "samples", "steps"]);
 // These take a path that is given, so one from a file too.
 export const taking: ReadonlySet<What> = new Set(["contacts", "action", "change", "samples", "steps", "ways"]);
-export const labOf = (m: Map): What => (timed.has(lab.get().what) && !changing(m) ? "contacts" : lab.get().what);
+const known: ReadonlySet<string> = new Set<What>(["contacts", "rules", "search", "action", "change", "samples", "steps", "ways"]);
+// A browser may still keep the name of a study that is not there any more.
+export const labOf = (m: Map): What => ((timed.has(lab.get().what) && !changing(m)) || !known.has(lab.get().what) ? "contacts" : lab.get().what);
 
 // The path that is open on the Plan page, if it is one of this map.
 export const mine = (m: Map): P4[] | null => {
@@ -175,6 +178,7 @@ function request(what: What, m: Map) {
   }
 }
 
+let answers = 0;
 let halt: AbortController | null = null;
 export const stopStudy = () => halt?.abort();
 export const dropStudy = (what: What) => {
@@ -196,8 +200,7 @@ export async function study(what: What) {
     const own_ = own();
     const set = what === "rules" ? { ...own_, planner: "rrt-connect", samples: Math.max(own_.samples, 5000), stop_at_goal: true } : own_;
     const r = await ask<{ study: Answers[typeof what] }>({ op: "study", map: g, settings: set, study: request(what, m) }, { signal: halt.signal });
-    found.set({ ...found.get(), [what]: { of: m, got: r.study, ms: performance.now() - began } });
-    await stage_(what);
+    found.set({ ...found.get(), [what]: { of: m, got: r.study, ms: performance.now() - began, n: ++answers } });
   } catch (e) {
     if (!halt.signal.aborted) say(e instanceof Gone ? e.message : (e as Error).message, true);
   } finally {

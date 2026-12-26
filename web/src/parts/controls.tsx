@@ -89,7 +89,7 @@ export function NumberField({
         spellCheck={false}
         style={unit ? { paddingRight: 12 + unit.length * 8 } : undefined}
         value={text ?? (value === undefined ? "" : plain(value))}
-        placeholder={auto === undefined ? undefined : plain(auto)}
+        placeholder={auto === undefined ? (free ? t("auto") : undefined) : plain(auto)}
         aria-invalid={bad || undefined}
         aria-label={name}
         onChange={(e) => set(e.target.value)}
@@ -539,16 +539,25 @@ export function Tips() {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let timer = 0;
+    // What was pressed says no more until the pointer has left its place: its words would lie on what the press has opened. The
+    // place counts and not the element, for a button may give way to another one there, such as "Plan" to "Stop".
+    let pressed: DOMRect | undefined;
     const over = (e: Event) => {
       const el = (e.target as HTMLElement).closest?.<HTMLElement>("[data-tip]");
       clearTimeout(timer);
       const text = el?.dataset.tip;
-      if (!text) return setTip(null);
+      const { clientX: x, clientY: y } = e as PointerEvent;
+      if (pressed && (x < pressed.left || x > pressed.right || y < pressed.top || y > pressed.bottom)) pressed = undefined;
+      if (!text || pressed) return setTip(null);
       // Fingers have no pointer that rests.
       if (e.type === "pointerover" && (e as PointerEvent).pointerType !== "mouse") return;
       timer = window.setTimeout(() => el.isConnected && setTip({ text, r: el.getBoundingClientRect() }), 450);
     };
-    const off = () => (clearTimeout(timer), setTip(null));
+    const off = (e: Event) => {
+      clearTimeout(timer);
+      if (e.type === "pointerdown") pressed = (e.target as HTMLElement).closest?.("[data-tip]")?.getBoundingClientRect();
+      setTip(null);
+    };
     addEventListener("pointerover", over);
     addEventListener("pointerdown", off, true);
     addEventListener("keydown", off, true);

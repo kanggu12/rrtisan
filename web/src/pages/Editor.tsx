@@ -154,7 +154,7 @@ export function MapPane() {
   const point = (e: "start" | "goal", label: string) => (
     <div>
       <div className="label">{label}</div>
-      <div className={`grid gap-2 ${three ? "grid-cols-3" : "grid-cols-2"}`} onBlur={seal}>
+      <div className={`grid gap-3 ${three ? "grid-cols-3" : "grid-cols-2"}`} onBlur={seal}>
         {m[e].map((v, i) => (
           <NumberField key={i} name={`${label} ${"xyz"[i]}`} value={v} onChange={(x) => put(e, i, x!)} min={lo[i]} max={hi[i]} unit={"xyz"[i]} />
         ))}
@@ -167,7 +167,7 @@ export function MapPane() {
         <h2>{t("Map")}</h2>
       </div>
       <div className="pane-body grid gap-3" onBlur={seal}>
-        <div className="grid gap-1.5">
+        <div className="grid gap-3">
           <TextField label={t("Name")} value={m.name ?? ""} onChange={(v) => edit((n) => ({ ...n, name: v }), "name")} />
           <TextField long label={t("Note")} value={m.note ?? ""} onChange={(v) => edit((n) => ({ ...n, note: v || undefined }), "note")} />
         </div>
@@ -330,7 +330,7 @@ export function ObstaclePane() {
       <div className="pane-body">
         {on.length > 0 && (
           // Only what can be done with what is chosen.
-          <div className="mb-4 grid grid-cols-2 gap-2">
+          <div className="mb-4 grid grid-cols-2 gap-3">
             {act(<Copy />, t("Duplicate"), "Ctrl D", copy)}
             {one?.outline && act(<Pentagon />, t("Edit corners"), t("Double click"), () => inside.set(deep === null ? on[0]! : null), false, deep !== null)}
             {flat &&
@@ -439,7 +439,7 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
           {mo && "velocity" in mo && (
             <div>
               <div className="label">{t("Velocity")}</div>
-              <div className={`grid gap-2 ${three ? "grid-cols-3" : "grid-cols-2"}`}>
+              <div className={`grid gap-3 ${three ? "grid-cols-3" : "grid-cols-2"}`}>
                 {mo.velocity.map((v, i) => (
                   <NumberField
                     key={i}
@@ -453,15 +453,15 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
             </div>
           )}
           {keys.length > 0 && (
-            <div className="grid gap-2">
-              <div className={`grid gap-2 text-xs text-ink-3 ${three ? "grid-cols-[1fr_1fr_1fr_1fr_26px]" : "grid-cols-[1fr_1fr_1fr_26px]"}`}>
+            <div className="grid gap-2.5">
+              <div className={`grid gap-2.5 text-xs text-ink-3 ${three ? "grid-cols-[1fr_1fr_1fr_1fr_26px]" : "grid-cols-[1fr_1fr_1fr_26px]"}`}>
                 <span>{`${t("time")} (s)`}</span>
                 {["Δx", "Δy", "Δz"].slice(0, m.dim).map((x) => (
                   <span key={x}>{x}</span>
                 ))}
               </div>
               {keys.map((k, i) => (
-                <div key={i} className={`grid gap-2 ${three ? "grid-cols-[1fr_1fr_1fr_1fr_26px]" : "grid-cols-[1fr_1fr_1fr_26px]"}`}>
+                <div key={i} className={`grid gap-2.5 ${three ? "grid-cols-[1fr_1fr_1fr_1fr_26px]" : "grid-cols-[1fr_1fr_1fr_26px]"}`}>
                   <NumberField
                     tight
                     name={`${t("Waypoint")} ${i + 1}, ${t("time")}`}
@@ -517,7 +517,7 @@ function One({ o, i, m }: { o: Obstacle; i: number; m: Map }) {
       <p className="text-xs text-ink-3">
         {o.points
           ? t("A body from {0} points", o.points.length)
-          : `${t("{0} corners", o.outline!.length)}, ${t("area {0}", num(Math.abs(area(o.outline!)) - (o.holes ?? []).reduce((s, h) => s + Math.abs(area(h)), 0), 5))}`}
+          : `${t("{0} corners", o.outline!.length)}, ${t("area {0}", num(Math.abs(area(o.outline!)) - (o.holes ?? []).reduce((s, h) => s + Math.abs(area(h)), 0), 5))}${three ? " m²" : ""}`}
         {o.holes?.length ? `, ${t("{0} holes", o.holes.length)}` : ""}
       </p>
     </div>

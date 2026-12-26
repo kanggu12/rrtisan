@@ -150,8 +150,8 @@ export function Playback() {
     <Bar>
       {(w) => (
         <>
-          {/* In a narrow window the scale and its numbers get a row of their own. */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+          {/* In a narrow window the scale and its numbers get a row of their own, over the keys: those stay where they are. */}
+          <div className="flex flex-wrap-reverse items-center gap-x-3 gap-y-2 px-3 py-2">
             {plan && (
               <div className="w-40 flex-none">
                 <Segments
@@ -352,7 +352,7 @@ function Happened({ s, at, attempts }: { s: Step; at: number; attempts: [number,
           ? [t("Candidate"), num(s.candidate, 6)]
           : [t("Best path"), ""];
   const cells: [string, string, string?][] = [
-    ...(attempts ? [[t("Attempt"), t("{0} of {1}", int(attempts[0] + 1), int(attempts[1] + 1))] as [string, string]] : []),
+    ...(attempts ? [[t("Attempt"), t("number {0} of {1}", int(attempts[0] + 1), int(attempts[1] + 1))] as [string, string]] : []),
     [s.samples > 1 ? t("Samples") : t("Sample"), s.samples > 1 ? int(s.samples) : place],
     [t("Lines tested"), s.tested ? int(s.tested) : ""],
     [t("Lines blocked"), s.blocked ? int(s.blocked) : ""],

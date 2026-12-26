@@ -76,8 +76,10 @@
   --p6: #3a9015;
   /* A chart about one thing has the color of the program, and a field of numbers goes from the faint one to the full one. */
   --data: #1f84b5;
-  --data-lo: oklch(0.92 0.03 232);
-  --data-hi: oklch(0.47 0.105 238);
+  --data-lo: oklch(0.93 0.03 232);
+  --data-hi: oklch(0.44 0.105 238);
+  /* The rest of a count, of which --data is the part that matters. */
+  --data-rest: rgb(0 0 0 / 0.24);
   --shadow: 0 0 0 1px rgb(0 0 0 / 0.05), 0 2px 6px -2px rgb(0 0 0 / 0.08), 0 20px 44px -18px rgb(0 0 0 / 0.3);
   --scrim: rgb(226 227 229 / 0.36);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -131,6 +133,7 @@
   --p5: #d4608f;
   --p6: #8bcd63;
   --data: #62c8f6;
+  --data-rest: rgb(255 255 255 / 0.3);
   --data-lo: oklch(0.31 0.035 236);
   --data-hi: oklch(0.83 0.11 228);
   --shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 2px 6px -2px rgb(0 0 0 / 0.4), 0 24px 48px -20px rgb(0 0 0 / 0.85);
@@ -237,7 +240,7 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     height: 44px;
     padding: 0 8px 0 16px;
   }
@@ -250,7 +253,8 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 0 16px 16px;
+    /* The edges of a control up here keep their distance from those of the keys in the head. */
+    padding: 4px 16px 16px;
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, var(--ink) 26%, transparent) transparent;
   }
@@ -289,7 +293,7 @@
   .pane-foot {
     display: flex;
     flex: none;
-    gap: 8px;
+    gap: 12px;
     padding: 12px 16px;
     border-top: 1px solid var(--line);
   }
@@ -577,6 +581,10 @@
     gap: 10px;
     padding: 0 10px;
     text-align: left;
+  }
+  /* Lists cut off what stands out at their sides. */
+  .row:focus-visible {
+    outline-offset: -2px;
   }
   .row:hover:not(:disabled),
   .row[data-active] {

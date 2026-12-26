@@ -1,7 +1,8 @@
 // Settings that are made on the Plan page and count for every trial: their names, and what differs from the start.
-import { ArrowUpRight, RotateCcw, X } from "lucide-react";
+import { ArrowUpRight, RotateCcw, Square, X } from "lucide-react";
 import type { Flight, Map, Obstacle, Run, Settings } from "../engine/types";
 import { reveal } from "../parts/Columns";
+import type { Cell } from "../state/cell";
 import { alike, apart, changing, fresh, late, map, mode, moment, plan, planners, repeat, settings, state, use, usual, wind } from "../state/store";
 import { far, fixed, int, ms, num, per, t, told as fault } from "../words/words";
 
@@ -22,6 +23,19 @@ export function Hurdle() {
 
 // A cost with its unit or, without one, under its name: it is a length only where nothing moves.
 export const costOf = (m: Map, x: number) => (changing(m) ? `${t("action")} ${num(x, 6)}` : m.dim === 3 ? far(m, num(x, 6)) : `${t("length")} ${num(x, 6)}`);
+
+// Ends what is still coming in, from the head of its result: in a narrow window the pane that began it is not there.
+export function Halt({ of, stop }: { of: Cell<{ done: number; of: number } | null>; stop: () => void }) {
+  const now = use(of);
+  if (!now) return null;
+  return (
+    <button type="button" className="btn" data-tip={t("Stop ({0} of {1})", now.done, now.of)} onClick={stop}>
+      <Square />
+      <span className="mono">{`${Math.floor((now.done / now.of) * 100)} %`}</span>
+      <span className="sr-only">{t("Stop")}</span>
+    </button>
+  );
+}
 
 // The head of a result: that of the map as it is, of an earlier state of it, or of another one, which is named.
 export function headOf(was: Map | null, now: Map): string {

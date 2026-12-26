@@ -46,11 +46,12 @@ export const paperOf = kept<{
   dpi: number;
 }>("figure", { mm: 175, columns: 2, tone: "light", letters: "sans", pt: 8, marks: true, titles: "below", named: true, dpi: 600 });
 
-// Panels are equally high at first, so that a row of them is even.
+// Charts are equally high at first, so that a row of them is even. A picture of the map keeps its form: cut at two sides it would lose
+// its start or its goal.
 const HIGH = 52;
 let last = 0;
 export function add(...all: (Pick<Panel, "title" | "about"> & Partial<Panel>)[]) {
-  panels.set([...panels.get(), ...all.map((p) => ({ span: 1, tall: HIGH, ...p, id: ++last }))]);
+  panels.set([...panels.get(), ...all.map((p) => ({ span: 1, tall: p.shot ? undefined : HIGH, ...p, id: ++last }))]);
   chosenPanel.set(null);
   composing.set(true);
 }

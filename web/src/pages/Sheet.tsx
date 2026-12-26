@@ -28,7 +28,13 @@ function heightOf(q: Panel, p: { mm: number; columns: number; pt: number }, pad:
 
 export function Sheet() {
   const all = use(panels);
-  const p = use(paperOf);
+  const asked = use(paperOf);
+  // No more columns than the pictures fill: beside one that is alone nothing stays empty.
+  const filled = Math.max(
+    1,
+    all.reduce((n, q) => n + q.span, 0),
+  );
+  const p = { ...asked, columns: Math.min(asked.columns, filled) };
   const on = use(chosenPanel);
   const tone = p.tone;
   const root = useRef<HTMLDivElement>(null);
@@ -178,15 +184,17 @@ export function Sheet() {
               { value: "serif", label: <span style={{ fontFamily: '"STIX Two Text", serif' }}>{t("Serif")}</span> },
             ]}
           />
-          <div>
-            <p className="label">{t("Side by side")}</p>
-            <Segments
-              label={t("Side by side")}
-              value={String(p.columns)}
-              onChange={(v) => set({ columns: +v })}
-              options={["1", "2", "3", "4"].map((v) => ({ value: v, label: v }))}
-            />
-          </div>
+          {filled > 1 && (
+            <div>
+              <p className="label">{t("Side by side")}</p>
+              <Segments
+                label={t("Side by side")}
+                value={String(p.columns)}
+                onChange={(v) => set({ columns: +v })}
+                options={["1", "2", "3", "4"].slice(0, filled).map((v) => ({ value: v, label: v }))}
+              />
+            </div>
+          )}
           <div>
             <p className="label">{t("Titles")}</p>
             <Segments

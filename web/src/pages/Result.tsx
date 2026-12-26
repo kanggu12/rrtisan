@@ -10,7 +10,7 @@ import { Strip } from "../parts/Strip";
 import { far, fixed, int, meters, ms, num, per, t, told } from "../words/words";
 import { copyText, save } from "../state/files";
 import { side } from "../view/shape";
-import { Row, allOf, csv, ended, extremes, madeWith, report, solid, tones, unproven } from "./shared";
+import { Row, allOf, apartBy, csv, ended, extremes, madeWith, report, solid, tones, unproven } from "./shared";
 
 // A large number as an instrument shows it: what comes after the point is smaller.
 function Figure({ x }: { x: string }) {
@@ -35,6 +35,20 @@ export function Result() {
     for (const r of all) g.set(r.group, [...(g.get(r.group) ?? []), r]);
     return [...g.values()].reverse();
   }, [all]);
+  // Two of one planner with the same seed look alike: what was set in another way tells them from each other.
+  const differ = useMemo(() => {
+    const said = new Map<number, string>();
+    for (const id of new Set(groups.map((g) => g[0]!.run.settings.planner))) {
+      const of = groups.filter((g) => g[0]!.run.settings.planner === id && !g[0]!.file);
+      const words = apartBy(
+        of.map((g) => g[0]!.run),
+        list.find((p) => p.id === id)?.uses ?? [],
+        m,
+      );
+      of.forEach((g, i) => said.set(g[0]!.group, words[i]!));
+    }
+    return said;
+  }, [groups, list, m]);
   // One scale for all runs of the map, from the best to the worst.
   const costs = all.flatMap((r) => (r.run.cost === null ? [] : [r.run.cost]));
   const range: [number, number] = [Math.min(...costs), Math.max(...costs)];
@@ -96,7 +110,7 @@ export function Result() {
             </button>
           </div>
           {groups.map((g) => (
-            <Group key={g[0]!.group} g={g} on={d} name={name(g[0]!.run.settings.planner)} range={range} />
+            <Group key={g[0]!.group} g={g} on={d} name={name(g[0]!.run.settings.planner)} apart={differ.get(g[0]!.group) ?? ""} range={range} />
           ))}
         </div>
         {!d.file && uses.length > 0 && (
@@ -114,7 +128,7 @@ export function Result() {
   );
 }
 
-function Group({ g, on, name, range }: { g: Done[]; on: Done; name: string; range: [number, number] }) {
+function Group({ g, on, name, apart, range }: { g: Done[]; on: Done; name: string; apart: string; range: [number, number] }) {
   const here = g.some((r) => r.id === on.id);
   const costs = g.flatMap((r) => (r.run.cost === null ? [] : [r.run.cost])).sort((a, b) => a - b);
   const best = g.reduce((a, b) => ((b.run.cost ?? Infinity) < (a.run.cost ?? Infinity) ? b : a));
@@ -123,7 +137,10 @@ function Group({ g, on, name, range }: { g: Done[]; on: Done; name: string; rang
   return (
     <div className={here ? "bg-[var(--accent-soft)]" : ""}>
       <button type="button" className="row !min-h-7 !gap-2 !px-4" onClick={() => void show(best)}>
-        <span className="min-w-0 flex-1 truncate">{name}</span>
+        <span className="min-w-0 flex-1 py-1">
+          <span className="block truncate">{name}</span>
+          {apart && <span className="block truncate text-xs text-ink-3">{apart}</span>}
+        </span>
         {g.length > 1 ? (
           <span className="mono text-xs text-ink-3">
             {costs.length < g.length ? t("{0} of {1} solved", costs.length, g.length) : `#${Math.min(...seeds)}–${Math.max(...seeds)}`}
@@ -131,7 +148,7 @@ function Group({ g, on, name, range }: { g: Done[]; on: Done; name: string; rang
         ) : (
           <span className="mono text-xs text-ink-3">{g[0]!.file ? t("file") : usesSeed(g[0]!.run.settings.planner) ? `#${g[0]!.run.settings.seed}` : ""}</span>
         )}
-        <span className="mono w-16 text-right">{num(costs[0], 5)}</span>
+        <span className="mono w-18 text-right">{num(costs[0], 6)}</span>
       </button>
       {g.length > 1 && costs.length > 1 && (
         <div className="px-4 pb-2">

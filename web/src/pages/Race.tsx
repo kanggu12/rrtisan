@@ -128,7 +128,11 @@ function Lane({ of, cost, over, least }: { of: Racer; cost: number | null; over:
   const has = (
     <>
       <span className="mono">
-        {cost === null ? <span className={over ? "text-bad" : "text-ink-3"}>{over ? t("no path") : t("no path yet")}</span> : num(cost, 6)}
+        {cost === null ? (
+          <span className={over ? "text-bad" : "text-ink-3"}>{over ? t("no path") : t("no path yet")}</span>
+        ) : (
+          fixed(cost, Math.max(0, 5 - Math.max(0, Math.floor(Math.log10(least)))))
+        )}
       </span>
       {more !== null && (
         <span className={`mono w-[62px] text-right ${more < 1e-4 ? "font-semibold" : "text-ink-3"}`}>
