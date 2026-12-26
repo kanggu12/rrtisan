@@ -814,7 +814,7 @@ impl Lab<'_> {
                 .descent()
                 .iter()
                 .map(|(draft, ways, right)| {
-                    let one = |(w, s): (&&Node, f64)| json!({ "cost": price(&w.x), "share": s, "path": self.flat(&events(&w.x)) });
+                    let one = |(w, s): (&&Node, f64)| json!({ "cost": price(&w.x), "share": s, "sees": w.sees, "path": self.flat(&events(&w.x)) });
                     json!({
                         "draft": self.flat(&events(&draft.x)),
                         "cost": price(&draft.x),
