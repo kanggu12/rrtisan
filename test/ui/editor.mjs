@@ -346,6 +346,25 @@ await p.keyboard.press("Control+v");
 m = await saved();
 is("on a flat map it goes neither up nor down", m.obstacles[0]?.motion?.velocity?.length === 2 && !(await sound(m)), m.obstacles[0]);
 
+// On another map it lies where it was taken, and the next one beside it.
+await load(lofty("still", []));
+await p.keyboard.press("Control+v");
+is("that it lost its motion is said", (await p.getByRole("status").allInnerTexts()).join().includes("Without motion"));
+await p.keyboard.press("Control+v");
+m = await saved();
+is("a copy lies in its old place on another map", String(m.obstacles.map((o) => o.outline[0])) === String([[20, 20], [22, 18]]), m.obstacles); // prettier-ignore
+
+// The next body gets its heights in the unit of the map, as the pane of a body has them.
+await tool("Rectangle");
+await p.getByRole("button", { name: "Next obstacle", exact: true }).click();
+await p.getByLabel("Lower end", { exact: true }).fill("10");
+await p.getByLabel("Upper end", { exact: true }).fill("20");
+is("the height of the next body is in meters", (await p.getByRole("button", { name: "Next obstacle", exact: true }).innerText()) === "Height 10–20 m");
+await p.getByLabel("Lower end", { exact: true }).fill("0");
+await p.getByLabel("Upper end", { exact: true }).fill("25");
+await p.keyboard.press("Escape");
+await tool("Select and move");
+
 // Where a map comes from stands under its name and goes into its file, on as many lines as it needs.
 const said = p.getByLabel("Note", { exact: true });
 const line = (await said.boundingBox()).height;
@@ -361,14 +380,6 @@ await p.waitForTimeout(500);
 m = await saved();
 const ends = m.obstacles.map((o) => `${o.name ?? ""} ${o.z}`).sort();
 is("a cut with height makes a window", String(ends) === String([" 40,50", "Wall 0,30", "Wall 0,30", "Wall 0,8", "Wall 16,30"]), ends);
-
-// On another map it lies where it was taken, and the next one beside it.
-await load(lofty("still", []));
-await p.keyboard.press("Control+v");
-is("that it lost its motion is said", (await p.getByRole("status").allInnerTexts()).join().includes("Without motion"));
-await p.keyboard.press("Control+v");
-m = await saved();
-is("a copy lies in its old place on another map", String(m.obstacles.map((o) => o.outline[0])) === String([[20, 20], [22, 18]]), m.obstacles); // prettier-ignore
 
 // One that is in the way of the box of another, over what is joined, and touches neither.
 const bay = { outline: [[20, 20], [60, 20], [60, 30], [30, 30], [30, 60], [20, 60]], z: [0, 50] }; // prettier-ignore

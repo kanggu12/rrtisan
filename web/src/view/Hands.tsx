@@ -179,7 +179,7 @@ function snapped(p: P2, free: boolean, extra: P2[] = [p]): P2 {
   return r;
 }
 
-const heights = (m: Map): { z?: P2 } => {
+export const heights = (m: Map): { z?: P2 } => {
   if (m.dim === 2) return {};
   const [lo, hi] = [m.area[0][2]!, m.area[1][2]!];
   const k = tall.get();

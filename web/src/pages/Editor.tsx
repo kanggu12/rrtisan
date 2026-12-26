@@ -5,7 +5,7 @@ import { ask } from "../engine/client";
 import type { Key, Map, Obstacle, P2 } from "../engine/types";
 import { Drop, NumberField, Segments, Switch, TextField } from "../parts/controls";
 import { back, clock, edit, follow, live, map, picked, planners, running, say, seal, settings, shown, state, undo, use } from "../store";
-import { change, copy, corners, Handles, inside, magnet, raise, remove, shift, tall, tool, useHands, type Tool } from "../view/Hands";
+import { change, copy, corners, Handles, heights, inside, magnet, raise, remove, shift, tall, tool, useHands, type Tool } from "../view/Hands";
 import { dressed, join, swap } from "../view/join";
 import { stage } from "../view/Canvas";
 import { area, box, clean, moving, offset, plan, side, span, tidy, warp } from "../view/shape";
@@ -26,6 +26,10 @@ export function Tools() {
   const n = use(corners);
   const h = use(tall);
   const m = use(map);
+  const [low, high] = heights(m).z ?? [0, 0];
+  // It is kept as a share of the height of the map, so that it suits the next map as well.
+  const share = (z: number) => (z - m.area[0][2]!) / (m.area[1][2]! - m.area[0][2]!);
+  const least = (m.area[1][2]! - m.area[0][2]!) * 1e-3;
   const one = (id: Tool, icon: ReactNode, label: string, key: number) => (
     <button
       key={id}
@@ -87,7 +91,7 @@ export function Tools() {
             label={t("Next obstacle")}
             className="btn btn-quiet !px-2"
             tip={m.dim === 3 ? t("Shape and height of the next obstacle") : t("Corners of the next obstacle")}
-            button={now === "round" ? t("{0} corners", n) : t("Height {0} %", `${num(h.lo * 100, 3)}–${num(h.hi * 100, 3)}`)}
+            button={now === "round" ? t("{0} corners", n) : t("Height {0}", far(m, `${num(low, 4)}–${num(high, 4)}`))}
           >
             {() => (
               <div className="grid w-56 grid-cols-2 gap-3 p-3">
@@ -95,22 +99,20 @@ export function Tools() {
                 {m.dim === 3 && (
                   <>
                     <NumberField
-                      label={t("From")}
-                      value={+(h.lo * 100).toFixed(3)}
-                      onChange={(x) => tall.set({ ...h, lo: x! / 100 })}
-                      min={0}
-                      max={+(h.hi * 100 - 0.1).toFixed(3)}
-                      step={5}
-                      unit="%"
+                      label={t("Lower end")}
+                      value={low}
+                      onChange={(x) => tall.set({ ...h, lo: share(x!) })}
+                      min={m.area[0][2]!}
+                      max={high - least}
+                      unit={meters(m)}
                     />
                     <NumberField
-                      label={t("To height")}
-                      value={+(h.hi * 100).toFixed(3)}
-                      onChange={(x) => tall.set({ ...h, hi: x! / 100 })}
-                      min={+(h.lo * 100 + 0.1).toFixed(3)}
-                      max={100}
-                      step={5}
-                      unit="%"
+                      label={t("Upper end")}
+                      value={high}
+                      onChange={(x) => tall.set({ ...h, hi: share(x!) })}
+                      min={low + least}
+                      max={m.area[1][2]!}
+                      unit={meters(m)}
                     />
                   </>
                 )}
@@ -257,7 +259,8 @@ export function MapPane() {
             (on && d
               ? d.run.cost === null
                 ? t("{0}: no path", name)
-                : `${name}: ${num(d.run.cost, 6)}, ${ms(d.run.counts.plan_ms + d.run.counts.post_ms)}`
+                : // With its unit or, without one, by its name: a cost is a length only where nothing moves.
+                  `${name}: ${moving(m) ? `${t("action")} ` : three ? "" : `${t("length")} `}${moving(m) ? num(d.run.cost, 6) : far(m, num(d.run.cost, 6))}, ${ms(d.run.counts.plan_ms + d.run.counts.post_ms)}`
               : busy
                 ? t("Planning")
                 : "")}
