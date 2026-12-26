@@ -53,6 +53,20 @@ export function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   return [box, w];
 }
 
+// The height of a chart in a result. In a tall window it takes more of it, up to twice as much; a file has always the same.
+export function useTall(height: number, grow = true): number {
+  const paper = useContext(Paper);
+  const [k, set] = useState(1);
+  useLayoutEffect(() => {
+    if (!grow || paper) return;
+    const f = () => set(Math.min(2, Math.max(1, innerHeight / 1100)));
+    f();
+    addEventListener("resize", f);
+    return () => removeEventListener("resize", f);
+  }, [grow, paper]);
+  return Math.round(height * k);
+}
+
 // ---- around a chart
 
 // The copy of a figure that becomes a file. The widths in it are measured after it has been laid out for the first
@@ -115,9 +129,10 @@ export function Figure(p: Framed) {
       {paper ? (
         <figcaption className="mb-1.5 text-[14px] font-semibold">{title}</figcaption>
       ) : (
-        <figcaption className="mb-1 flex min-h-[30px] items-center gap-2">
+        <figcaption className={`mb-1 flex min-h-[30px] items-center gap-2 ${head ? "flex-wrap justify-end" : ""}`}>
           {head ? (
-            <div className="min-w-0 flex-1">
+            // On a phone the tools stand in a line of their own below it.
+            <div className="min-w-0 flex-1 basis-[180px]">
               <div className="max-w-[190px]">{head}</div>
             </div>
           ) : (
@@ -264,7 +279,8 @@ export function Curves({
   ax,
   ay,
   lines = [],
-  height = 150,
+  height: low = 150,
+  grow,
   at: now,
   onPick,
   on: lit,
@@ -275,6 +291,7 @@ export function Curves({
   ay: Axis;
   lines?: { y: number; label: string }[];
   height?: number;
+  grow?: boolean;
   // The moment that the map shows. A press into the chart asks for another one.
   at?: number;
   onPick?: (x: number) => void;
@@ -284,6 +301,7 @@ export function Curves({
   const [box, w] = useWidth();
   const clip = useId();
   const [over, setOver] = useState<number | null>(null);
+  const height = useTall(low, !!grow);
   const paper = useContext(Paper);
   const [at, on] = paper ? [undefined, null] : [now, lit];
   const [b, top] = [32, 16];
@@ -320,6 +338,15 @@ export function Curves({
     const v = Math.min(xs[1], Math.max(xs[0], x.back(e.clientX - e.currentTarget.getBoundingClientRect().left)));
     setOver(v);
     if (e.buttons) onPick?.(v);
+  };
+  // A curve on which later ones lie for most of its way is wider, so that it is seen at both sides of them.
+  const wide = (c: Curve, i: number) => {
+    const [a, z] = [c.p[0]?.[0] ?? 0, c.p[c.p.length - 1]?.[0] ?? 0];
+    const at = Array.from({ length: 13 }, (_, k) => x.back(x(a) + ((x(z) - x(a)) * k) / 12)).flatMap((v) =>
+      value(c, v) === null ? [] : [[v, y(value(c, v)!)] as const],
+    );
+    const lies = (d: Curve) => at.filter(([v, h]) => value(d, v) !== null && Math.abs(y(value(d, v)!) - h) < 1.5).length > 0.8 * at.length;
+    return 2 + 3 * curves.slice(i + 1).filter(lies).length;
   };
   const seen = over ?? null;
   // Where the name of a line across the chart runs into no curve: at its right or left end, over or under it.
@@ -365,10 +392,7 @@ export function Curves({
           </clipPath>
           <Axes x={x} y={y} ax={ax} ay={ay} w={w} h={height} l={l} b={b} up={up} />
           <g clipPath={`url(#${clip})`}>
-            {lines.map((q) => (
-              <path key={q.label} d={`M${l} ${y(q.y)}H${w}`} className="stroke-[var(--ink-2)]" strokeWidth="1.5" strokeDasharray="6 4" />
-            ))}
-            {curves.map((c) => (
+            {curves.map((c, i) => (
               <g key={c.key} style={{ opacity: on && on !== c.key ? 0.18 : 1 }} className="transition-opacity">
                 {c.band && c.band.length > 1 && (
                   <path
@@ -385,12 +409,15 @@ export function Curves({
                   d={`${path(c)}${c.step && c.p.length ? `H${x(Math.min(xs[1], Math.max(c.p[c.p.length - 1]![0], ax.to ?? xs[1])))}` : ""}`}
                   fill="none"
                   stroke={c.color}
-                  strokeWidth={c.width ?? 2}
+                  strokeWidth={c.width ?? wide(c, i)}
                   strokeLinejoin="round"
                   strokeDasharray={c.dash ? "5 4" : dashes[c.style ?? 0]}
                 />
                 {c.dots && c.p.map(([a, v]) => Number.isFinite(v) && <circle key={a} cx={x(a)} cy={y(v)} r="3.2" fill={c.color} />)}
               </g>
+            ))}
+            {lines.map((q) => (
+              <path key={q.label} d={`M${l} ${y(q.y)}H${w}`} className="stroke-[var(--ink-2)]" strokeWidth="1.5" strokeDasharray="6 4" />
             ))}
           </g>
           {lines
@@ -447,7 +474,7 @@ export function Scatter({
   clouds,
   ax,
   ay,
-  height = 230,
+  height: low = 230,
   on: lit,
   onKey,
   held,
@@ -465,6 +492,7 @@ export function Scatter({
 }) {
   const [box, w] = useWidth();
   const [over, setOver] = useState<{ c: Cloud; i: number } | null>(null);
+  const height = useTall(low);
   const paper = useContext(Paper);
   const on = paper ? null : lit;
   const [b, top] = [32, 16];

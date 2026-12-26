@@ -10,7 +10,7 @@ use crate::math::{Event, ev, v3};
 use crate::physics::Wind;
 use crate::planner::cycle::{Drill, drill};
 use crate::planner::{Clock, Effort, Gain, Go, PLANNERS, Settings, Values, adopt, graph, refuses, run};
-use crate::polygon::{Region, minus, union, untangle};
+use crate::polygon::{Region, split, union, untangle};
 use crate::scene::{Obstacle, Scene};
 use crate::world::{Probe, World};
 use crate::{examples, hull, image, random, table, taut};
@@ -57,6 +57,9 @@ enum Ask {
         maps: Vec<table::Field>,
         #[serde(default = "markdown")]
         form: table::Form,
+        /// Averages in place of medians.
+        #[serde(default)]
+        mean: bool,
     },
     /// Mistakes of a map, the settings that suit it, and why some planners cannot take it.
     Inspect {
@@ -137,7 +140,7 @@ enum Ask {
     Untangle {
         obstacles: Vec<Obstacle>,
     },
-    /// The first obstacles without the area of the others.
+    /// The first obstacles without the area of the others, and the area that they have in common with them.
     Subtract {
         from: Vec<Obstacle>,
         cut: Vec<Obstacle>,
@@ -269,9 +272,9 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
             plain(json!({ "text": map.write() }))
         }
         Ask::OmplLog(l) => plain(json!({ "text": crate::log::log(&l) })),
-        Ask::Table { maps, form } => {
+        Ask::Table { maps, form, mean } => {
             let rows = |f: &table::Field| json!({ "map": f.0, "rows": f.1.iter().map(|p| table::Row::of(&p.1)).collect::<Vec<_>>(), "duels": table::duels(f) });
-            plain(json!({ "text": table::text(&maps, form), "maps": maps.iter().map(rows).collect::<Vec<_>>(), "over": table::over(&maps) }))
+            plain(json!({ "text": table::text(&maps, form, mean), "maps": maps.iter().map(rows).collect::<Vec<_>>(), "over": table::over(&maps, mean) }))
         }
         Ask::Random { kind, seed, count, moving } => plain(json!({ "map": random::random(&kind, seed, count, moving)? })),
         Ask::Inspect { map, settings } => {
@@ -366,7 +369,10 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
             }
             plain(json!({ "obstacles": shapes(all) }))
         }
-        Ask::Subtract { from, cut } => plain(json!({ "obstacles": shapes(minus(&regions(&from)?, &regions(&cut)?)) })),
+        Ask::Subtract { from, cut } => {
+            let [left, common] = split(&regions(&from)?, &regions(&cut)?);
+            plain(json!({ "obstacles": shapes(left), "common": shapes(common) }))
+        }
         Ask::Hull { points } => {
             let h = hull::hull(&points.iter().map(|p| v3(p[0], p[1], p[2])).collect::<Vec<_>>()).ok_or("the points enclose no volume")?;
             plain(json!({ "corners": h.verts, "faces": h.faces }))

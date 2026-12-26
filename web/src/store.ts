@@ -533,18 +533,23 @@ export const tint = (id: string) => face(id).color;
 export function choose(id: string, on: boolean) {
   const c = chosen.get();
   const list = on ? [...c.list, id] : c.list.filter((x) => x !== id);
-  slots.set(tints(list, slots.get()));
+  slots.set(
+    tints(
+      list,
+      slots.get(),
+      tables.get().flatMap((r) => r.slot ?? []),
+    ),
+  );
   chosen.set({ ...c, list });
 }
-function tints(list: string[], had: Record<string, number>): Record<string, number> {
+function free(taken: number[]): number {
+  let n = 1;
+  while (taken.includes(n)) n++;
+  return n;
+}
+function tints(list: string[], had: Record<string, number>, others: number[] = []): Record<string, number> {
   const s = Object.fromEntries(Object.entries(had).filter(([k]) => list.includes(k)));
-  for (const x of list) {
-    if (s[x]) continue;
-    const taken = new Set(Object.values(s));
-    let n = 1;
-    while (taken.has(n)) n++;
-    s[x] = n;
-  }
+  for (const x of list) s[x] ||= free([...others, ...Object.values(s)]);
   return s;
 }
 
@@ -622,7 +627,10 @@ export async function race() {
 
 // ---- many runs of each planner
 
-export type Table = { planner: string; runs: Run[]; of: number };
+// A row that is kept stays there beside the next comparison. From then on it has a key that is no planner, and a place of
+// its own among the colors, for that of its planner goes to the new row.
+export type Table = { key: string; planner: string; runs: Run[]; of: number; kept?: boolean; slot?: number };
+export const lookOf = (r: Table) => (r.slot ? looks(r.slot) : face(r.planner));
 export const chosen = kept<{ list: string[]; seeds: number; first: number }>("compare", {
   list: ["rrt-connect", "tri-rrt-connect", "quick-rrt-star-connect", "informed-rrt-star", "taut-rrt-star"],
   seeds: 30,
@@ -631,7 +639,7 @@ export const chosen = kept<{ list: string[]; seeds: number; first: number }>("co
 export const tables = cell<Table[]>([]);
 export const compared = cell<Map | null>(null);
 // The run that was pressed on: it stays on the map until another one is.
-export const pinned = cell<{ planner: string; seed: number } | null>(null);
+export const pinned = cell<{ key: string; seed: number } | null>(null);
 // Draws a table while its runs come in, for no more than a fifth of the time: with thousands of them a picture takes
 // long, and the answers wait for it.
 function paced(draw: () => void) {
@@ -660,15 +668,35 @@ export const dropCompare = () => {
   tables.set([]);
 };
 
-export async function compare() {
+// The rows that were kept, with keys and colors that the next ones of these planners do not have.
+function rest(): Table[] {
+  const old: Table[] = [];
+  for (const r of tables.get().filter((r) => r.kept)) {
+    const had = r.slot ?? slots.get()[r.planner];
+    const taken = [...chosen.get().list.map((id) => slots.get()[id]!), ...old.map((q) => q.slot!)];
+    let n = 1;
+    while ([...tables.get(), ...old].some((q) => q.key === `${r.planner}#${n}`)) n++;
+    old.push({ ...r, key: r.slot ? r.key : `${r.planner}#${n}`, slot: had && !taken.includes(had) ? had : free(taken) });
+  }
+  return old;
+}
+
+// `same` tells whether two runs were made with the same settings: then the new row takes the place of the one that was kept.
+export async function compare(same: (a: Run, b: Run) => boolean) {
   halt?.abort();
   const mine = (halt = new AbortController());
   const of = map.get();
+  const old = alike(compared.get(), of) ? rest() : [];
   const c = chosen.get();
   const s = state.get();
   const refused = s?.ok ? s.is.refused : {};
   const list = order.flatMap((id) => planners.get().filter((p) => p.id === id && c.list.includes(id) && !refused[id]));
-  const rows = list.map((p) => ({ planner: p.id, runs: [] as Run[], of: p.uses.includes("seed") ? c.seeds : 1 }));
+  const rows = list.map((p) => ({ key: p.id, planner: p.id, runs: [] as Run[], of: p.uses.includes("seed") ? c.seeds : 1 }));
+  // Those of one planner stand together, the kept ones first.
+  const beside = (now: Table[]) =>
+    [...old.filter((r) => !now.some((q) => q.planner === r.planner && q.runs[0] && same(q.runs[0], r.runs[0]!))), ...now].sort(
+      (a, b) => order.indexOf(a.planner) - order.indexOf(b.planner),
+    );
   const jobs = rows.flatMap((r) => Array.from({ length: r.of }, (_, i) => ({ r, seed: c.first + i })));
   // Seeds first, then planners: the picture of all of them grows at the same time.
   jobs.sort((a, b) => a.seed - b.seed);
@@ -678,12 +706,12 @@ export async function compare() {
   let done = 0;
   compared.set(of);
   pinned.set(null);
-  tables.set(rows.map((r) => ({ ...r })));
+  tables.set(beside(rows.map((r) => ({ ...r }))));
   comparing.set({ done, of: total });
   const draw = () => {
     // Removed, or another comparison has begun.
     if (halt !== mine) return;
-    tables.set(rows.map((r) => ({ ...r, runs: [...r.runs].sort((a, b) => a.settings.seed - b.settings.seed) })));
+    tables.set(beside(rows.map((r) => ({ ...r, runs: [...r.runs].sort((a, b) => a.settings.seed - b.settings.seed) }))));
     comparing.set({ done, of: total });
   };
   const soon = paced(draw);

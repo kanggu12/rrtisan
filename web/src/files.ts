@@ -187,6 +187,7 @@ export const titles: Record<string, string> = {
   forest: "Forest",
   lanes: "Eight lanes",
   "drifting-clutter": "Drifting clutter",
+  "air-corridor": "Air corridor",
   clutter: "Clutter",
   maze: "Maze",
 };

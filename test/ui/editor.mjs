@@ -346,6 +346,51 @@ await p.keyboard.press("Control+v");
 m = await saved();
 is("on a flat map it goes neither up nor down", m.obstacles[0]?.motion?.velocity?.length === 2 && !(await sound(m)), m.obstacles[0]);
 
+// On another map it lies where it was taken, and the next one beside it.
+await load(lofty("still", []));
+await p.keyboard.press("Control+v");
+is("that it lost its motion is said", (await p.getByRole("status").allInnerTexts()).join().includes("Without motion"));
+await p.keyboard.press("Control+v");
+m = await saved();
+is("a copy lies in its old place on another map", String(m.obstacles.map((o) => o.outline[0])) === String([[20, 20], [22, 18]]), m.obstacles); // prettier-ignore
+
+// The size of a chosen body stands where nothing else is written: here the start and its name are right under it.
+await load({ ...lofty("words", [block(40, 40, 20)]), dim: 2, area: [[0, 0], [100, 100]], start: [56, 36], goal: [98, 98] }); // prettier-ignore
+const bar = await p.getByRole("toolbar", { name: "Tools" }).boundingBox();
+is("the last number of the scale is not under the tools", (await at(0, 100))[1] - 7 >= bar.y + bar.height, [await at(0, 100), bar]);
+await press(50, 50);
+const words = await p.getByText("20 × 20", { exact: true }).boundingBox();
+is("the size of a body lies on no other words", words.y + words.height < (await at(50, 60))[1], words);
+await p.keyboard.press("Escape");
+await load(lofty("still", []));
+
+// The next body gets its heights in the unit of the map, as the pane of a body has them.
+await tool("Rectangle");
+await p.getByRole("button", { name: "Next obstacle", exact: true }).click();
+await p.getByLabel("Lower end", { exact: true }).fill("10");
+await p.getByLabel("Upper end", { exact: true }).fill("20");
+is("the height of the next body is in meters", (await p.getByRole("button", { name: "Next obstacle", exact: true }).innerText()) === "Height 10–20 m");
+await p.getByLabel("Lower end", { exact: true }).fill("0");
+await p.getByLabel("Upper end", { exact: true }).fill("25");
+await p.keyboard.press("Escape");
+await tool("Select and move");
+
+// Where a map comes from stands under its name and goes into its file, on as many lines as it needs.
+const said = p.getByLabel("Note", { exact: true });
+const line = (await said.boundingBox()).height;
+await said.fill("The ground plan is map 8 of Kang et al. 2021, Sensors 21(2), 333, at 0.2 m a pixel.");
+is("a note is saved with the map, and all of it is seen", (await saved()).note.startsWith("The ground plan") && (await said.boundingBox()).height > line + 10);
+
+// With height a window: what is beside it stays whole, there is something under and over it, and a beam high above is left alone.
+const gap = { outline: [[16, 30], [24, 30], [24, 70], [16, 70]], z: [8, 16] }; // prettier-ignore
+await load(lofty("window", [block(10, 40, 20, { z: [0, 30], name: "Wall" }), block(10, 40, 20, { z: [40, 50] }), gap]));
+await p.keyboard.press("Control+a");
+await p.getByRole("button", { name: "Cut out", exact: true }).click();
+await p.waitForTimeout(500);
+m = await saved();
+const ends = m.obstacles.map((o) => `${o.name ?? ""} ${o.z}`).sort();
+is("a cut with height makes a window", String(ends) === String([" 40,50", "Wall 0,30", "Wall 0,30", "Wall 0,8", "Wall 16,30"]), ends);
+
 // One that is in the way of the box of another, over what is joined, and touches neither.
 const bay = { outline: [[20, 20], [60, 20], [60, 30], [30, 30], [30, 60], [20, 60]], z: [0, 50] }; // prettier-ignore
 await load(lofty("heights", [block(10, 40, 12, { z: [0, 10] }), bay, block(40, 40, 10, { z: [20, 30] })]));

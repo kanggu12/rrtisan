@@ -113,8 +113,40 @@ export function NumberField({
   );
 }
 
-export function TextField({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+// With `long` it has no label, only its name in it while it is empty, and as many lines as its text needs.
+export function TextField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  long,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  long?: boolean;
+}) {
   const id = useId();
+  if (long)
+    return (
+      <div className="grid text-xs leading-4 *:[grid-area:1/1]">
+        {/* The same text below it gives the height: no browser has to be asked how far a field scrolls. */}
+        <div aria-hidden="true" className="invisible border border-transparent px-[9px] py-[6px] break-words whitespace-pre-wrap">
+          {`${value} `}
+        </div>
+        <textarea
+          className="field overflow-hidden text-ink-2"
+          rows={1}
+          aria-label={label}
+          value={value}
+          placeholder={label}
+          spellCheck={false}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && e.currentTarget.blur()}
+        />
+      </div>
+    );
   return (
     <div>
       <label className="label" htmlFor={id}>

@@ -2,15 +2,15 @@
 import { Circle, Combine, Copy, Flag, Magnet, MapPin, MousePointer2, Pentagon, Plus, Redo2, Scissors, Square, Trash2, Undo2, X } from "lucide-react";
 import { useMemo, useRef, type ReactNode } from "react";
 import { ask } from "../engine/client";
-import type { Key, Map, Obstacle } from "../engine/types";
+import type { Key, Map, Obstacle, P2 } from "../engine/types";
 import { Drop, NumberField, Segments, Switch, TextField } from "../parts/controls";
 import { back, clock, edit, follow, live, map, picked, planners, running, say, seal, settings, shown, state, undo, use } from "../store";
-import { change, copy, corners, Handles, inside, magnet, raise, remove, shift, tall, tool, useHands, type Tool } from "../view/Hands";
+import { change, copy, corners, Handles, heights, inside, magnet, raise, remove, shift, tall, tool, useHands, type Tool } from "../view/Hands";
 import { dressed, join, swap } from "../view/join";
 import { stage } from "../view/Canvas";
 import { area, box, clean, moving, offset, plan, side, span, tidy, warp } from "../view/shape";
 import { far, meters, ms, num, per, t } from "../words";
-import { Row, title, useHurdle } from "./shared";
+import { Row, costOf, title, useHurdle } from "./shared";
 
 export function EditorLayer() {
   useHands();
@@ -26,6 +26,10 @@ export function Tools() {
   const n = use(corners);
   const h = use(tall);
   const m = use(map);
+  const [low, high] = heights(m).z ?? [0, 0];
+  // It is kept as a share of the height of the map, so that it suits the next map as well.
+  const share = (z: number) => (z - m.area[0][2]!) / (m.area[1][2]! - m.area[0][2]!);
+  const least = (m.area[1][2]! - m.area[0][2]!) * 1e-3;
   const one = (id: Tool, icon: ReactNode, label: string, key: number) => (
     <button
       key={id}
@@ -87,7 +91,7 @@ export function Tools() {
             label={t("Next obstacle")}
             className="btn btn-quiet !px-2"
             tip={m.dim === 3 ? t("Shape and height of the next obstacle") : t("Corners of the next obstacle")}
-            button={now === "round" ? t("{0} corners", n) : t("Height {0} %", `${num(h.lo * 100, 3)}–${num(h.hi * 100, 3)}`)}
+            button={now === "round" ? t("{0} corners", n) : t("Height {0}", far(m, `${num(low, 4)}–${num(high, 4)}`))}
           >
             {() => (
               <div className="grid w-56 grid-cols-2 gap-3 p-3">
@@ -95,22 +99,20 @@ export function Tools() {
                 {m.dim === 3 && (
                   <>
                     <NumberField
-                      label={t("From")}
-                      value={+(h.lo * 100).toFixed(3)}
-                      onChange={(x) => tall.set({ ...h, lo: x! / 100 })}
-                      min={0}
-                      max={+(h.hi * 100 - 0.1).toFixed(3)}
-                      step={5}
-                      unit="%"
+                      label={t("Lower end")}
+                      value={low}
+                      onChange={(x) => tall.set({ ...h, lo: share(x!) })}
+                      min={m.area[0][2]!}
+                      max={high - least}
+                      unit={meters(m)}
                     />
                     <NumberField
-                      label={t("To height")}
-                      value={+(h.hi * 100).toFixed(3)}
-                      onChange={(x) => tall.set({ ...h, hi: x! / 100 })}
-                      min={+(h.lo * 100 + 0.1).toFixed(3)}
-                      max={100}
-                      step={5}
-                      unit="%"
+                      label={t("Upper end")}
+                      value={high}
+                      onChange={(x) => tall.set({ ...h, hi: share(x!) })}
+                      min={low + least}
+                      max={m.area[1][2]!}
+                      unit={meters(m)}
                     />
                   </>
                 )}
@@ -165,7 +167,10 @@ export function MapPane() {
         <h2>{t("Map")}</h2>
       </div>
       <div className="pane-body grid gap-3" onBlur={seal}>
-        <TextField label={t("Name")} value={m.name ?? ""} onChange={(v) => edit((n) => ({ ...n, name: v }), "name")} />
+        <div className="grid gap-1.5">
+          <TextField label={t("Name")} value={m.name ?? ""} onChange={(v) => edit((n) => ({ ...n, name: v }), "name")} />
+          <TextField long label={t("Note")} value={m.note ?? ""} onChange={(v) => edit((n) => ({ ...n, note: v || undefined }), "note")} />
+        </div>
         <div className={`grid gap-3 ${three ? "grid-cols-3" : "grid-cols-2"}`}>
           <NumberField label={t("Width")} unit={meters(m)} value={hi[0]! - lo[0]!} onChange={(x) => size(0, x!)} min={1e-6} max={1e7} />
           <NumberField label={t("Depth")} unit={meters(m)} value={hi[1]! - lo[1]!} onChange={(x) => size(1, x!)} min={1e-6} max={1e7} />
@@ -254,7 +259,7 @@ export function MapPane() {
             (on && d
               ? d.run.cost === null
                 ? t("{0}: no path", name)
-                : `${name}: ${num(d.run.cost, 6)}, ${ms(d.run.counts.plan_ms + d.run.counts.post_ms)}`
+                : `${name}: ${costOf(m, d.run.cost)}, ${ms(d.run.counts.plan_ms + d.run.counts.post_ms)}`
               : busy
                 ? t("Planning")
                 : "")}
@@ -273,17 +278,27 @@ export function ObstaclePane() {
   const one = on.length === 1 ? m.obstacles[on[0]!] : undefined;
   const all = on.map((i) => m.obstacles[i]!).filter(Boolean);
   const flat = all.length > 0 && all.every((o) => o.outline);
-  // The last one is cut out of each of the others, through its whole height. What it does not meet stays as it is.
+  const three = m.dim === 3;
+  // The last one is cut out of each of the others. On a map with height what is under it and over it stays, as bodies of
+  // their own: that is how a wall gets a window. What it does not meet stays as it is.
   const cut = async () => {
     const last = on[on.length - 1]!;
-    const size = (x: Obstacle) => Math.abs(area(x.outline!)) - (x.holes ?? []).reduce((s, h) => s + Math.abs(area(h)), 0);
+    const [c, d] = span(m, m.obstacles[last]!);
     const [gone, fresh]: [number[], Obstacle[]] = [[last], []];
     for (const i of on.slice(0, -1)) {
       const o = m.obstacles[i]!;
-      const { obstacles } = await ask<{ obstacles: Obstacle[] }>({ op: "subtract", from: [o], cut: [m.obstacles[last]!] });
-      if (obstacles.length === 1 && Math.abs(size(obstacles[0]!) - size(o)) <= 1e-9 * size(o)) continue;
+      const [a, b] = span(m, o);
+      const { obstacles, common } = await ask<{ obstacles: Obstacle[]; common: Obstacle[] }>({ op: "subtract", from: [o], cut: [m.obstacles[last]!] });
+      if (!common.length || (three && (c >= b || d <= a))) continue;
       gone.push(i);
-      fresh.push(...obstacles.map((x) => dressed(m, x, o, span(m, o))));
+      const ends: P2[] = [
+        [a, c],
+        [d, b],
+      ];
+      fresh.push(
+        ...obstacles.map((x) => dressed(m, x, o, [a, b])),
+        ...(three ? ends.filter(([lo, hi]) => lo < hi).flatMap((z) => common.map((x) => dressed(m, x, o, z))) : []),
+      );
     }
     // Two presses in a row ask twice, and the second answer is about a map that is no more.
     if (map.get() === m) swap(gone, fresh);
@@ -320,7 +335,14 @@ export function ObstaclePane() {
             {one?.outline && act(<Pentagon />, t("Edit corners"), t("Double click"), () => inside.set(deep === null ? on[0]! : null), false, deep !== null)}
             {flat &&
               act(<Combine />, t("Join"), on.length > 1 ? t("Join into one (Ctrl J)") : t("Join with everything that it touches (Ctrl J)"), () => merge(join))}
-            {flat && on.length > 1 && act(<Scissors />, t("Cut out"), t("Cut the last one out of the others, through their whole height"), () => merge(cut))}
+            {flat &&
+              on.length > 1 &&
+              act(
+                <Scissors />,
+                t("Cut out"),
+                three ? t("Cut the last one out of the others, between its lower and its upper end") : t("Cut the last one out of the others"),
+                () => merge(cut),
+              )}
             {act(<Trash2 />, t("Remove"), "Delete", remove, true)}
           </div>
         )}

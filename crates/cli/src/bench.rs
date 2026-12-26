@@ -37,8 +37,8 @@ pub struct Bench {
     /// Runs at the same time; more than the machine has cores spoil the times [default: half of the logical processors]
     #[arg(short, long, value_parser = clap::value_parser!(u64).range(1..=1024))]
     jobs: Option<u64>,
-    /// Print the least, average and greatest cost, samples and time in place of the middle ones
-    #[arg(long, conflicts_with_all = ["csv", "json", "table"])]
+    /// Print the least, average and greatest cost, samples and time in place of the middle ones, also with `--table`
+    #[arg(long, conflicts_with_all = ["csv", "json"])]
     spread: bool,
     /// Also print who beats whom: the share of seeds on which one planner finds the better path
     #[arg(long, conflicts_with_all = ["csv", "json", "table"])]
@@ -312,7 +312,7 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
                 row["name"] = label.as_str().into();
                 row["all"] = serde_json::to_value(runs).map_err(|e| e.to_string())?;
                 tables.push(row);
-            } else if b.spread {
+            } else if plain && b.spread {
                 // As many digits as the middle values below have.
                 let three = |v: &Spread, digits: usize, wide: usize| [v.min, v.mean, v.max].map(|x| format!("{:>wide$}", told(x, digits))).concat();
                 say(&format!("{label:wide$}{solved:>8}{}{}{}{wrong}\n", three(&r.cost, 3, 12), three(&r.samples, 0, 10), three(&r.time_ms, 3, 10)));
@@ -346,9 +346,9 @@ pub fn bench(b: &Bench) -> Result<bool, String> {
         seen.push(lines);
     }
     if let Some(form) = b.table {
-        say(&text(&seen, if matches!(form, Paper::Latex) { Form::Latex } else { Form::Markdown }));
+        say(&text(&seen, if matches!(form, Paper::Latex) { Form::Latex } else { Form::Markdown }, b.spread));
     }
-    let all = over(&seen);
+    let all = over(&seen, b.spread);
     if plain && seen.len() > 1 {
         say(&format!("all {} maps\n{:wide$}{:>8}{:>12}{:>12}\n", seen.len(), "", "maps", "solved", "% over best"));
         for o in &all {

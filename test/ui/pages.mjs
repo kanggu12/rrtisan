@@ -76,16 +76,13 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await p.waitForTimeout(600);
   const planner = async (name) => {
     await p.getByLabel("Planner", { exact: true }).last().click();
-    // From its beginning on: Taut-RRT* has RRT* in its name.
-    await p
-      .getByRole("option", { name: new RegExp(`^${name.replace("*", "\\*")}`) })
-      .first()
-      .click();
+    await p.getByRole("option", { name }).first().click();
   };
   const run = async () => {
     await p.locator(".pane-foot").getByRole("button", { name: "Plan", exact: true }).click();
     await p.waitForTimeout(1500);
   };
+  // From its beginning on: Taut-RRT* has RRT* in its name.
   await planner(/^RRT\*( |$)/);
   await p.getByRole("switch", { name: "No limit on steps and radius" }).click();
   is("without a limit there is no field for it", (await p.getByLabel("Step length", { exact: true }).count()) === 0);
@@ -237,6 +234,22 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await end();
 }
 
+// ---- replanning, where two ways of it cost the same
+{
+  const { p, go, end } = await visit({ drills: JSON.stringify({ list: ["taut-rrt-star", "taut-rrt-star:again"], seeds: 2 }) });
+  await go("Flight");
+  await p.getByRole("button", { name: "Fly", exact: true }).click();
+  const chart = p.getByRole("img", { name: /^Cost of the whole way/ });
+  await p.waitForFunction(() => document.querySelectorAll('[aria-label^="Cost of the whole way"] path[stroke^="var(--p"]').length === 2);
+  const wide = await chart.evaluate((c) => [...c.querySelectorAll('path[stroke^="var(--p"]')].map((x) => +x.getAttribute("stroke-width")));
+  is("a curve under another one is seen at both sides of it", wide[0] > wide[1], wide);
+  const low = (await chart.boundingBox()).height;
+  await p.setViewportSize({ width: 3840, height: 2160 });
+  await p.waitForTimeout(300);
+  is("a tall window has taller charts", (await chart.boundingBox()).height > 1.7 * low, (await chart.boundingBox()).height);
+  await end();
+}
+
 // ---- keys, and messages
 {
   const { p, go, end } = await visit();
@@ -261,7 +274,7 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
     d.items.add(new File(["shopping list"], "list.txt", { type: "text/plain" }));
     window.dispatchEvent(new DragEvent("drop", { dataTransfer: d, bubbles: true, cancelable: true }));
   });
-  const note = p.getByRole("status");
+  const note = p.getByRole("status").first();
   await note.getByText("neither a map nor a path").waitFor();
   is("a file that is no map is named as such", true);
   await note.getByRole("button", { name: "Close" }).click();
@@ -332,6 +345,78 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await p.getByLabel("Step length", { exact: true }).fill("30");
   await go("Compare");
   is("and does not change with the Plan page afterwards", (await p.locator('[role="option"]').count()) >= 6);
+  await end();
+}
+
+// ---- a comparison in which not every run has a path, and one of first paths
+{
+  const compare = JSON.stringify({ list: ["rrt-connect", "tri-rrt-connect"], seeds: 20, first: 1 });
+  const { p, go, end } = await visit({ compare });
+  await p.getByLabel("Samples", { exact: true }).fill("1200");
+  await go("Compare");
+  await p.getByRole("button", { name: "Maps" }).click();
+  await p.getByRole("button", { name: "Rooms 3D", exact: true }).click();
+  await p.waitForFunction(() => window.stage.map.name === "Rooms 3D");
+  const run = async () => {
+    await p.getByRole("button", { name: "Compare", exact: true }).click();
+    await p.waitForFunction(() => document.querySelector(".pane .btn-main") && document.querySelector('[role="option"]'));
+    await p.waitForTimeout(400);
+  };
+  await run();
+  const result = p.getByRole("region", { name: "Result" });
+  const has = (words) => result.getByText(words, { exact: true }).isVisible();
+  is("two medians of other runs have other names", (await has("median, solved only")) && (await has("Cost over time, all runs")), await result.innerText());
+  const mid = () => result.getByRole("listbox").first().getAttribute("aria-label");
+  const was = await mid();
+  await p.getByRole("radio", { name: "Average", exact: true }).click();
+  is("an average is another number under its own name", (await has("average, solved only")) && (await mid()) !== was, [was, await mid()]);
+  await p.getByRole("switch", { name: "Stop at the first path" }).click();
+  await run();
+  is(
+    "nothing falls over time with first paths only",
+    !(await result.innerText()).includes("Cost over time") &&
+      (await has("Share of runs with a path")) &&
+      (await p.getByRole("radiogroup", { name: "Over" }).isVisible()),
+  );
+  await end();
+}
+
+// ---- one planner with two settings, side by side
+{
+  const { p, go, file, end } = await visit({ compare: JSON.stringify({ list: ["rrt-star", "rrt-connect"], seeds: 5, first: 1 }) });
+  const result = p.getByRole("region", { name: "Result" });
+  const lists = () => result.getByRole("listbox").evaluateAll((all) => all.map((x) => x.getAttribute("aria-label").replace(/:.*/, "")));
+  const run = async (step) => {
+    await go("Plan");
+    await p.getByLabel("Step length", { exact: true }).fill(String(step));
+    await p.keyboard.press("Tab");
+    await go("Compare");
+    await p.getByRole("button", { name: "Compare", exact: true }).click();
+    await p.waitForFunction(() => [...document.querySelectorAll('[role="listbox"]')].every((x) => x.querySelectorAll('[role="option"]').length === 5));
+    await p.getByRole("button", { name: "Compare", exact: true }).waitFor();
+  };
+  const keep = p.getByRole("button", { name: "Keep", exact: true });
+  await p.getByRole("button", { name: "Maps" }).click();
+  await p.getByRole("button", { name: "Clutter 2D", exact: true }).click();
+  await p.waitForFunction(() => window.stage.map.name === "Clutter");
+  await run(10);
+  await keep.click();
+  await result.getByRole("button", { name: "Remove RRT-Connect" }).click();
+  await run(30);
+  const two = ["RRT-Connect", "RRT*, step length 10", "RRT*, step length 30"];
+  is("a kept row stands beside the next one, each under its setting", String(await lists()) === String(two), await lists());
+  const tints = await result.locator(".pane-body").evaluate((x) => [...x.querySelectorAll('[role="option"] path')].map((y) => y.getAttribute("stroke")));
+  is("and each has a color of its own", new Set(tints).size === 3, [...new Set(tints)]);
+  await p.getByRole("button", { name: "Save", exact: true }).click();
+  const [, table] = await file(() => p.getByRole("button", { name: "All runs as CSV" }).click());
+  is(
+    "a file has the runs of both",
+    (table.match(/rrt-star,.*step=10\b/g) ?? []).length === 5 && (table.match(/rrt-star,.*step=30\b/g) ?? []).length === 5,
+    table,
+  );
+  await keep.click();
+  await run(30);
+  is("the same once more takes the place of its row", String(await lists()) === String(two), await lists());
   await end();
 }
 

@@ -28,6 +28,10 @@ await field("Samples").fill("2500");
 await field("Samples").press("Enter");
 await p.waitForFunction(() => document.body.innerText.includes("2,500"));
 is("Enter in a field plans with its number", (await row("Samples")) === "2,500", await row("Samples"));
+// What a reader of the screen is told when it is done.
+const heard = p.getByRole("status").last();
+await heard.filter({ hasText: /./ }).waitFor({ state: "attached" });
+is("the end of a run is told, with its cost", /^Taut-RRT\*, length 8\d\d\.\d+$/.test(await heard.innerText()), await heard.innerText());
 
 // RRT* has a step length.
 await p.getByRole("button", { name: "Planner" }).click();
@@ -66,7 +70,8 @@ is("Stop keeps the path that was found", made > 0 && made < 5e6 && !!cost, [made
 
 // Changes of the map are taken back where the map is changed, and nowhere else.
 await page("Map");
-await p.waitForFunction(() => window.stage && !window.stage.goal);
+// Without a graphics card each picture of the tree that was just made takes seconds.
+await p.waitForFunction(() => window.stage && !window.stage.goal, null, { timeout: 30000 });
 const count = () => p.evaluate(() => window.stage.map.obstacles.length);
 const all = await count();
 await p.keyboard.press("Control+a");
@@ -97,6 +102,7 @@ await p.getByRole("button", { name: "Compare", exact: true }).waitFor({ timeout:
 const took = (Date.now() - from) / 1000;
 const done = await result.innerText();
 is(`${seeds} seeds are all there`, done.includes(`${seeds}/${seeds}`), done.slice(0, 200));
+is("the end of a comparison is told", (await heard.innerText()) === "The comparison is done", await heard.innerText());
 console.log(`     ${took.toFixed(1)} s`);
 is("and the page did not hold them up", took < 60, took);
 const strip = result.getByRole("listbox").first();

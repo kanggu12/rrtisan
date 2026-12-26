@@ -326,10 +326,11 @@ pub fn untangle(r: &Region) -> Vec<Region> {
     apart(combine(std::slice::from_ref(&r.outer), &r.holes, OverlayRule::Difference, FillRule::EvenOdd))
 }
 
-/// What is left of `a` when `b` is taken away.
-pub fn minus(a: &[Region], b: &[Region]) -> Vec<Region> {
+/// What is left of `a` when `b` is taken away, and what both have in common.
+pub fn split(a: &[Region], b: &[Region]) -> [Vec<Region>; 2] {
     let rings = |v: &[Region]| v.iter().flat_map(|r| r.rings().cloned()).collect::<Vec<_>>();
-    apart(combine(&rings(a), &rings(b), OverlayRule::Difference, FillRule::Positive))
+    let (a, b) = (rings(a), rings(b));
+    [OverlayRule::Difference, OverlayRule::Intersect].map(|how| apart(combine(&a, &b, how, FillRule::Positive)))
 }
 
 /// The same regions, open where an outline touches itself or a hole in a single point. The solid has no width there, and
@@ -721,7 +722,8 @@ mod tests {
         assert_eq!((u.len(), u[0].holes.len()), (1, 1));
         assert!(!u[0].contains([5.0, 5.0]) && u[0].contains([1.0, 5.0]));
         agree(&u[0], 3);
-        let cut = minus(&[bar(0., 0., 10., 10.)], &[bar(4., -1., 2., 12.)]);
+        let [cut, common] = split(&[bar(0., 0., 10., 10.)], &[bar(4., -1., 2., 12.)]);
+        assert!(common.len() == 1 && (area(&common[0].outer) - 20.0).abs() < 1e-9);
         assert_eq!(cut.len(), 2);
     }
 

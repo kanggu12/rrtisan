@@ -1,8 +1,11 @@
 // Tables of runs as pictures: every row a planner, every mark a run.
+import { X } from "lucide-react";
 import { useContext, useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { duel, labels, least, most, quantile, ticks, type Seen } from "../stats";
+import { kept, use } from "../cell";
+import { average, duel, labels, least, most, quantile, ticks, type Seen } from "../stats";
 import { fixed, t } from "../words";
 import { Figure, useWidth } from "./Chart";
+import { Segments } from "./controls";
 import { Paper, useInk } from "./paper";
 import { Swatch } from "./Swatch";
 
@@ -16,9 +19,19 @@ export type Measure<T> = {
   more?: boolean;
   say: (x: number) => string;
 };
-export type Line<T> = { key: string; name: string; color: string; style?: number; runs: T[]; of: number };
+// `sub` stands small below the name, and `drop` takes the line away.
+export type Line<T> = { key: string; name: string; sub?: string; color: string; style?: number; runs: T[]; of: number; drop?: () => void };
 
 export const spread = <T,>(rows: T[], m: Measure<T>) => rows.flatMap((r) => (m.of(r) === null ? [] : [m.of(r)!])).sort((a, b) => a - b);
+
+// The number that stands for all runs of a line: papers print either.
+export const middle = kept<"median" | "average">("middle", "median");
+export const middleOf = (v: number[]) => (middle.get() === "average" ? average(v) : quantile(v, 0.5));
+// What it is called, and of which runs it is if some of them have no such value: a run without a path has no cost.
+export const middleName = (some: boolean, solved = t("solved")) => {
+  const name = middle.get() === "average" ? t("average") : t("median");
+  return some ? t("{0}, {1} only", name, solved) : name;
+};
 
 // Each planner as a line of runs on one axis: where they lie, their middle half and their median. A press on a run
 // holds it, and the map shows it from then on. The arrow keys go from run to run.
@@ -48,8 +61,25 @@ export function Rows<T>({
   head: ReactNode;
   solved?: string;
 }) {
+  const now = use(middle);
   return (
-    <Figure title={by.label()} head={head}>
+    <Figure
+      title={by.label()}
+      head={head}
+      tools={
+        <div className="w-36 flex-none">
+          <Segments
+            label={t("What stands for all runs")}
+            value={now}
+            onChange={(v) => middle.set(v)}
+            options={[
+              { value: "median", label: t("Median") },
+              { value: "average", label: t("Average") },
+            ]}
+          />
+        </div>
+      }
+    >
       <Body {...{ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, solved }} />
     </Figure>
   );
@@ -59,13 +89,14 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
   const [box, w] = useWidth();
   const paper = useContext(Paper);
   const on = paper ? null : lit;
+  use(middle);
   const all = rows.map((r) => ({ r, v: spread(r.runs, by) }));
   const flat = all.flatMap((a) => a.v).filter((x) => !by.log || x > 0);
   const [lo, hi] = flat.length ? [least(flat), most(flat)] : [0, 1];
   const f = by.log ? (x: number) => Math.log10(Math.max(x, 1e-9)) : (x: number) => x;
   const at = (x: number) => 6 + (hi > lo ? (f(x) - f(lo)) / (f(hi) - f(lo)) : 0.5) * Math.max(1, w - 12);
-  // The best median stands out. A planner that hardly ever arrives has only its lucky runs to show, and does not count.
-  const some = all.filter((a) => a.v.length && a.r.runs.filter(good).length * 2 >= a.r.runs.length).map((a) => quantile(a.v, 0.5));
+  // The best one stands out. A planner that hardly ever arrives has only its lucky runs to show, and does not count.
+  const some = all.filter((a) => a.v.length && a.r.runs.filter(good).length * 2 >= a.r.runs.length).map((a) => middleOf(a.v));
   const top = some.length ? by.say(by.more ? most(some) : least(some)) : null;
   // Runs in the order of their values, for the keys.
   const step = (r: Line<T>, e: KeyboardEvent) => {
@@ -86,11 +117,17 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
     <>
       <div className={`${cols} mb-1 text-xs text-ink-3`}>
         <span className="@[440px]:col-span-2" />
-        <span className="text-right">{t("median")}</span>
+        {/* The name may be longer than its column, and grows to the left. */}
+        <span className="justify-self-end whitespace-nowrap">
+          {middleName(
+            all.some((a) => a.v.length && a.v.length < a.r.runs.length),
+            solved,
+          )}
+        </span>
         <span className="text-right">{solved ?? t("solved")}</span>
       </div>
       {all.map(({ r, v }, i) => {
-        const [a, m, b] = v.length ? [0.25, 0.5, 0.75].map((p) => quantile(v, p)) : [NaN, NaN, NaN];
+        const [a, m, b] = v.length ? [quantile(v, 0.25), middleOf(v), quantile(v, 0.75)] : [NaN, NaN, NaN];
         const ok = r.runs.filter((q) => good(q)).length;
         const best = v.length > 0 && by.say(m!) === top && some.includes(m!);
         const one = held?.key === r.key ? r.runs.find((q) => seed(q) === held.seed) : undefined;
@@ -104,7 +141,24 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
           >
             <span className="flex min-w-0 items-center gap-2">
               <Swatch color={r.color} style={r.style} />
-              <span className="truncate">{r.name}</span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className={`truncate ${r.sub ? "leading-4" : ""}`}>{r.name}</span>
+                {r.sub && (
+                  <span className="truncate text-[11px] leading-3 text-ink-3" data-tip={r.sub}>
+                    {r.sub}
+                  </span>
+                )}
+              </span>
+              {r.drop && !paper && (
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-icon !size-6 flex-none"
+                  aria-label={t("Remove {0}", [r.name, r.sub].filter(Boolean).join(", "))}
+                  onClick={r.drop}
+                >
+                  <X className="!size-3" />
+                </button>
+              )}
             </span>
             <div ref={i ? undefined : box} className={`h-[30px] ${strip}`}>
               <svg
@@ -112,7 +166,7 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
                 height="30"
                 className="block"
                 role="listbox"
-                aria-label={v.length ? `${r.name}: ${by.say(m!)}` : r.name}
+                aria-label={[r.name, r.sub].filter(Boolean).join(", ") + (v.length ? `: ${by.say(m!)}` : "")}
                 tabIndex={paper || !v.length ? undefined : 0}
                 onKeyDown={(e) => step(r, e)}
               >
@@ -234,10 +288,7 @@ function Crowd<T>({
 type Side = { key: string; name: string; color: string; style?: number; once: boolean; seen: Seen[] };
 export function Duels({ rows, on }: { rows: Side[]; on: string | null }) {
   return (
-    <Figure
-      title={t("Who beats whom")}
-      note={t("Share of seeds on which the planner of the row finds the better path than the one of the column. A draw counts half.")}
-    >
+    <Figure title={t("Who beats whom")} note={t("Of the seeds on which at least one of the two has a path. A path is better than none.")}>
       <Field rows={rows} on={on} />
     </Figure>
   );
@@ -246,13 +297,19 @@ export function Duels({ rows, on }: { rows: Side[]; on: string | null }) {
 function Field({ rows, on: lit }: { rows: Side[]; on: string | null }) {
   const on = useContext(Paper) ? null : lit;
   const ink = useInk();
+  const [box, w] = useWidth();
   const many = rows.length > 9;
+  // The names have the room that they need, and the cells share what is left. Where that is too little for three digits, the
+  // names give way, and at last the color alone tells.
+  const wide = (names: number) => (w - names) / rows.length - 2;
+  const names = wide(many ? 150 : 176) < 22 ? 84 : many ? 150 : 176;
+  const digits = wide(names) >= 20;
   return (
     <>
       <div
-        className={`grid gap-[2px] ${many ? "text-[11px]" : "text-xs"}`}
-        // The names have the room that they need, and the cells share what is left.
-        style={{ gridTemplateColumns: `minmax(${many ? 150 : 176}px,1fr) repeat(${rows.length}, minmax(0,40px))` }}
+        ref={box}
+        className={`grid gap-[2px] ${many || names < 150 ? "text-[11px]" : "text-xs"}`}
+        style={{ gridTemplateColumns: `minmax(${names}px,1fr) repeat(${rows.length}, minmax(0,40px))` }}
       >
         <span />
         {/* Names have no room over the columns. The numbers are those of the rows. */}
@@ -267,7 +324,9 @@ function Field({ rows, on: lit }: { rows: Side[]; on: string | null }) {
             <span className="flex h-7 min-w-0 items-center gap-1.5 pr-2" style={{ opacity: on && on !== a.key ? 0.45 : 1 }}>
               <span className={`${rows.length > 9 ? "w-3.5" : "w-2"} flex-none text-right text-ink-3 tabular-nums`}>{i + 1}</span>
               <Swatch color={a.color} style={a.style} />
-              <span className="truncate">{a.name}</span>
+              <span className="truncate" data-tip={names < 150 ? a.name : undefined}>
+                {a.name}
+              </span>
             </span>
             {rows.map((b) => {
               const v = a === b ? null : duel(a.seen, b.seen, { a: a.once, b: b.once });
@@ -285,14 +344,14 @@ function Field({ rows, on: lit }: { rows: Side[]; on: string | null }) {
                   }}
                   data-tip={v === null ? undefined : t("{0} beats {1} on {2} % of the seeds", a.name, b.name, fixed(v * 100, 0))}
                 >
-                  {v === null ? "" : fixed(v * 100, 0)}
+                  {v === null ? (a === b ? "" : "–") : digits && fixed(v * 100, 0)}
                 </span>
               );
             })}
           </div>
         ))}
       </div>
-      <p className="mt-1.5 text-xs text-ink-3">{t("percent of the seeds on which the row is better than the column")}</p>
+      <p className="mt-1.5 text-xs text-ink-3">{t("percent of the seeds on which the row is better than the column, a draw as half a seed")}</p>
     </>
   );
 }

@@ -153,7 +153,8 @@ RRT* mutual=true             50/50     899.162     898.393     899.750      0.12
 ```
 
 `--duels` adds the lower part: on how many of the same seeds the planner of the row finds a better path than the one
-with the number of the column. A seed on which both cost the same counts half for each.
+with the number of the column. A seed on which both cost the same counts half for each, and one on which neither has a
+path is left out.
 
 ### Several maps
 
@@ -172,12 +173,14 @@ Triangular RRT-Connect          10     500/500        6.18
 ```
 
 For `% over best` the median cost of a planner on a map is compared with the best run that anyone had there, and the
-median of that over the maps is printed. `maps` counts those that the planner could take.
+median of that over the maps is printed. With `--spread` it is the average cost. `maps` counts those that the planner
+could take.
 
 ### Tables for a paper
 
 `--table latex` or `--table markdown` prints a table in place of the text: of the planners if there is one map, and of
-maps and planners if there are several. The best cost of each map is bold. The LaTeX needs the package `booktabs`.
+maps and planners if there are several. The best cost of each map is bold. With `--spread` it has averages in place of
+medians, and on one map the least and the greatest in place of the quartiles. The LaTeX needs the package `booktabs`.
 
 ```console
 $ rrtisan bench clutter forest city -p rrt-connect,rrt-star,taut-rrt-star -r 20 -j 8 \

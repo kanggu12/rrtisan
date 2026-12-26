@@ -60,7 +60,9 @@ export function Columns({
       // Messages stand over the time bar.
       document.documentElement.style.setProperty("--below", `${under}px`);
       if (!s) return;
-      s.insets({ l: w(a) + 12, r: w(b) + 12, t: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--top")), b: under });
+      // The room that a map leaves for its scales is as high as the tools; the last number has to come out under them whole.
+      const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--top")) + 8;
+      s.insets({ l: w(a) + 12, r: w(b) + 12, t: top, b: under });
       s.show(!(one || two) || now === "map");
     };
     const o = new ResizeObserver(fit);

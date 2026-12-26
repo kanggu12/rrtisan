@@ -274,6 +274,7 @@ export function WindReport() {
           >
             <Curves
               name={t("Flights that arrive")}
+              grow
               height={210}
               curves={share}
               ax={axis}
@@ -339,6 +340,7 @@ export function WindReport() {
               >
                 <Curves
                   name={t("Closest to an obstacle")}
+                  grow
                   height={190}
                   curves={near}
                   ax={axis}
@@ -359,6 +361,7 @@ export function WindReport() {
             >
               <Curves
                 name={t("Farthest off the path")}
+                grow
                 height={190}
                 curves={off}
                 ax={axis}
@@ -376,7 +379,17 @@ export function WindReport() {
                 on={on}
                 onKey={(k) => lone.set(k)}
               >
-                <Curves name={t("Energy of the rotors")} height={190} curves={energy} ax={axis} ay={{ label: "", unit: "kJ" }} on={on} at={at} onPick={pick} />
+                <Curves
+                  name={t("Energy of the rotors")}
+                  grow
+                  height={190}
+                  curves={energy}
+                  ax={axis}
+                  ay={{ label: "", unit: "kJ" }}
+                  on={on}
+                  at={at}
+                  onPick={pick}
+                />
               </Figure>
             )}
           </div>

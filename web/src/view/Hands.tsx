@@ -5,6 +5,7 @@ import { cell, clock, drop, edit, kept, map, opened, picked, say, seal, use } fr
 import { num } from "../words";
 import { stage } from "./Canvas";
 import { join, plainly, swap, tangled } from "./join";
+import { clear } from "./scales";
 import { box, clean, moving, offset, plan, side, span, tidy, warp } from "./shape";
 
 export type Tool = "select" | "polygon" | "box" | "round" | "start" | "goal";
@@ -66,17 +67,23 @@ export function copy() {
 // be put in there.
 let board: Obstacle[] = [];
 let lofty = false;
+// The map in which they were taken or last put in, and how many copies there have been since.
+let [where, times] = [0, 0];
 // The same way without going up or down.
 const flatly = (w: Motion): Motion => ("velocity" in w ? { velocity: w.velocity.slice(0, 2) } : { path: w.path.map((k) => ({ ...k, by: k.by.slice(0, 2) })) });
 export function take(cut: boolean) {
   const m = map.get();
   board = picked.get().map((i) => m.obstacles[i]!);
   lofty = m.dim === 3;
+  // What was cut out goes back to its place, and a copy lies beside what it was made from.
+  [where, times] = [opened.get(), cut ? 0 : 1];
   if (cut) remove();
 }
 export function paste() {
   const m = map.get();
-  const d = side(m) * 0.02;
+  // On another map the first one lies where it was: many maps have the same ground plan.
+  if (where !== opened.get()) [where, times] = [opened.get(), 0];
+  const d = side(m) * 0.02 * times;
   // A flat map has no heights and no bodies from points, and a map without a time has nothing that moves.
   const fit = board.flatMap((o) => {
     const { z, motion, ...rest } = o;
@@ -87,8 +94,10 @@ export function paste() {
     return [clean(m, shift({ ...rest, ...way, ...ends }, d, -d))];
   });
   // The next copy goes a little farther.
-  board = board.map((o) => shift(o, d, -d));
+  times++;
   if (fit.length) swap([], fit);
+  if (fit.length < board.length) say("A flat map takes no bodies made of points.");
+  else if (!moving(m) && board.some((o) => o.motion)) say("Without motion: this map has no time.");
 }
 
 // Moves what is chosen until it lies against an edge of the map.
@@ -171,7 +180,7 @@ function snapped(p: P2, free: boolean, extra: P2[] = [p]): P2 {
   return r;
 }
 
-const heights = (m: Map): { z?: P2 } => {
+export const heights = (m: Map): { z?: P2 } => {
   if (m.dim === 2) return {};
   const [lo, hi] = [m.area[0][2]!, m.area[1][2]!];
   const k = tall.get();
@@ -708,19 +717,30 @@ export function Handles() {
                     <rect className="fill-transparent" x="-11" y="-34" width="22" height="20" />
                   </g>
                 )}
-                {size && (
-                  <text
-                    className="fill-[var(--ink)] font-mono text-[11px]"
-                    x={lows!.reduce((sum, p) => sum + p[0], 0) / lows!.length}
-                    y={low! + 20}
-                    textAnchor="middle"
-                    paintOrder="stroke"
-                    stroke="var(--desk)"
-                    strokeWidth="3"
-                  >
-                    {`${num(size[0], 4)} × ${num(size[1], 4)}`}
-                  </text>
-                )}
+                {size &&
+                  (() => {
+                    const words = `${num(size[0], 4)} × ${num(size[1], 4)}`;
+                    // Below the body, or over its round handle where the name of an end or a number of the scale stands there.
+                    const half = words.length * 3.4 + 2;
+                    const spots: P2[] = [
+                      [lows!.reduce((sum, p) => sum + p[0], 0) / lows!.length, low! + 20],
+                      [q[0], q[1] - 40],
+                    ];
+                    const [x, y] = spots.find(([x, y]) => clear([x - half, y - 11, x + half, y + 3])) ?? spots[0]!;
+                    return (
+                      <text
+                        className="fill-[var(--ink)] font-mono text-[11px]"
+                        x={x}
+                        y={y}
+                        textAnchor="middle"
+                        paintOrder="stroke"
+                        stroke="var(--desk)"
+                        strokeWidth="3"
+                      >
+                        {words}
+                      </text>
+                    );
+                  })()}
               </>
             );
           })()}

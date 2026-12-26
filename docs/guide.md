@@ -145,7 +145,7 @@ one the page offers to save it.
 | draw freely | A polygon may cross itself: it is put in as the plain shapes that it encloses, with their holes. |
 | put one flush against the edge | Hold Alt and press W, A, S or D for the upper, left, lower or right edge of the map. |
 | take obstacles to another map | Ctrl C or Ctrl X, open the other map, Ctrl V. |
-| cut one out of others | Choose it last, then cut. The cut goes through their whole height. |
+| cut one out of others | Choose it last, then cut. On a map with height what lies under and over it stays: a wall gets a window. |
 | see what the map asks for | **Blocked** and **Free line of sight** at the left, as in [the table of the examples](maps.md#the-examples). |
 
 Lines snap to the raster on the ground and to other obstacles; Alt switches that off for a moment, and the magnet for
@@ -167,9 +167,13 @@ in the row of its planner, so you see the spread as well as the median.
 | Who beats whom | On how many of the same seeds one is better than the other |
 
 - Press on a run to see it on the map. A trial that was stopped keeps what is done and says how much that is.
+- **Keep** leaves the rows where they are, beside the next comparison on the same map. Change a setting on the page
+  **Plan** in between, and a planner stands there with both, each row under what it was set to.
+- **Median** and **Average** stand over the rows. Where some runs found no path, the cost is that of the solved ones,
+  and the head says so.
 - Beyond six planners the lines differ by their style as well as by their color, and the last table numbers them.
 - **Save** has all runs as CSV or JSON, a log for Planner Arena, and the table for LaTeX or Markdown. The arrow at a
-  chart saves it as SVG, on white and without the glass.
+  chart saves it as SVG, with dark words and no ground of its own, for a white page.
 - `rrtisan bench` writes the same files and tables. It also takes [several maps](commands.md#several-maps) at once, and
   [one planner with several settings](commands.md#one-planner-with-several-settings).
 

@@ -14,18 +14,21 @@ export function quantile(v: number[], p: number): number {
   return s[k]! + (s[Math.min(k + 1, s.length - 1)]! - s[k]!) * (i - k);
 }
 
+export const average = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+
 // The share of points that `a` takes from `b` over the seeds both have run. A run with a path beats a run without one,
-// and a draw gives half a point to each.
+// and a draw gives half a point to each. A seed on which neither has a path says nothing about them.
 export function duel(a: Seen[], b: Seen[], once: { a: boolean; b: boolean } = { a: false, b: false }): number | null {
   const other = new Map(b.map((r) => [r.seed, r.cost]));
   // A planner without a seed has one run, which meets every run of the other.
-  const pairs: [number | null, number | null][] = once.a
+  const all: [number | null, number | null][] = once.a
     ? b.map((r) => [a[0]?.cost ?? null, r.cost])
     : a.filter((r) => once.b || other.has(r.seed)).map((r) => [r.cost, once.b ? (b[0]?.cost ?? null) : other.get(r.seed)!]);
+  const pairs = all.filter(([x, y]) => x !== null || y !== null);
   if (!pairs.length) return null;
   let points = 0;
   for (const [x, y] of pairs) {
-    if (x === null || y === null) points += x === y ? 0.5 : y === null ? 1 : 0;
+    if (x === null || y === null) points += y === null ? 1 : 0;
     // Equal up to a millionth is a draw.
     else points += Math.abs(x - y) <= 1e-6 * Math.max(Math.abs(x), Math.abs(y)) ? 0.5 : x < y ? 1 : 0;
   }

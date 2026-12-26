@@ -1,5 +1,5 @@
 import { CircleHelp, Dices, FilePlus, FolderOpen, Moon, Save, Sun, X } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { choose, dimOf, draft, example, keep, leave, named, openFile, papers, saveMap, speak, titles } from "./files";
 import { Compare } from "./pages/Compare";
 import { EditorLayer, MapPane, ObstaclePane, Tools } from "./pages/Editor";
@@ -10,13 +10,37 @@ import { Playback } from "./pages/Playback";
 import { Random } from "./pages/Random";
 import { Result } from "./pages/Result";
 import { Settings } from "./pages/Settings";
+import { costOf } from "./pages/shared";
 import { View, whole } from "./pages/View";
 import { Columns } from "./parts/Columns";
 import { Drop, Questions, Segments, Tips } from "./parts/controls";
 import { free } from "./parts/keys";
 import { Mark, Name } from "./parts/Logo";
 import { Safe } from "./parts/Safe";
-import { back, charts, dirty, empty, forget, map, mode, notes, open, opened, picked, plan, shown, theme, use, type Mode } from "./store";
+import {
+  back,
+  blowing,
+  charts,
+  comparing,
+  contest,
+  dirty,
+  empty,
+  flying,
+  forget,
+  map,
+  mode,
+  notes,
+  open,
+  opened,
+  picked,
+  plan,
+  planners,
+  shown,
+  theme,
+  use,
+  work,
+  type Mode,
+} from "./store";
 import { Canvas, stage } from "./view/Canvas";
 import type { Stage } from "./view/stage";
 import { lang, t } from "./words";
@@ -109,6 +133,7 @@ export function App() {
         </div>
       )}
       <Notes />
+      <Heard />
       <Questions />
       <Tips />
     </>
@@ -273,6 +298,34 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
 }
 
 // Short messages at the lower edge, over the time bar: there they lie on no heading.
+// What a finished search has come to, for those who do not see it.
+function Heard() {
+  const [plans, compares, flies, blows] = [use(work), use(comparing), use(flying), use(blowing)];
+  const now = plans ? "plan" : compares ? "compare" : flies || blows ? "fly" : "";
+  const was = useRef<{ now: string; had: unknown }>({ now: "", had: null });
+  const [text, setText] = useState("");
+  useEffect(() => {
+    const { now: ended, had } = was.current;
+    was.current = { now, had: shown.get() };
+    const d = shown.get();
+    const said = {
+      // One that was stopped before it had anything left the result of the one before it.
+      plan: () =>
+        !d || d === had
+          ? ""
+          : `${planners.get().find((p) => p.id === d.run.settings.planner)?.name}, ${d.run.cost === null ? t("no path") : costOf(d.of, d.run.cost)}`,
+      compare: () => (contest.get().what === "race" ? t("The race is done") : t("The comparison is done")),
+      fly: () => t("The flights are done"),
+    }[now ? "" : ended];
+    setText(said?.() ?? "");
+  }, [now]);
+  return (
+    <p className="sr-only" role="status">
+      {text}
+    </p>
+  );
+}
+
 function Notes() {
   const list = use(notes);
   return (
