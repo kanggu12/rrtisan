@@ -10,7 +10,7 @@ import { Strip } from "../parts/Strip";
 import { far, fixed, int, meters, ms, num, per, t, told } from "../words";
 import { copyText, save } from "../files";
 import { side } from "../view/shape";
-import { Row, allOf, csv, extremes, madeWith, report } from "./shared";
+import { Row, allOf, csv, ended, extremes, madeWith, report, solid, tones, unproven } from "./shared";
 
 // A large number as an instrument shows it: what comes after the point is smaller.
 function Figure({ x }: { x: string }) {
@@ -203,6 +203,8 @@ function RunHead({ d }: { d: Done }) {
             : told(r.note.startsWith("the grid would") ? r.note : r.verdict.fault)}
         </p>
       )}
+      {/* Under the words of the check, which are the same as without a proof. */}
+      {unproven(r) && <p className="mt-0.5 pl-5 text-xs text-ink-3">{unproven(r)}</p>}
     </>
   );
 }
@@ -271,25 +273,17 @@ function Extremes({ runs }: { runs: Done["run"][] }) {
 // What became of the path when the vehicle flew it.
 function Flown({ d, f }: { d: Done; f: Flight }) {
   const m = use(map);
-  const good = f.arrived && !f.hit;
-  const said =
-    f.broken !== null
-      ? t("It crashes after {0} s", fixed(f.broken, 2))
-      : !f.arrived
-        ? t("It does not reach the goal in time")
-        : f.hit
-          ? t("It touches an obstacle after {0} s", fixed(f.closest_at, 2))
-          : t("It arrives without a touch");
+  const { said, tone } = ended(m, f);
   return (
     <div className="part">
       <h3>{f.wind.speed > 0 ? t("Flight in wind of {0}", `${num(f.wind.speed, 3)} ${per(m)}`) : t("Flight in still air")}</h3>
-      <p className={`mt-1 flex items-start gap-1.5 text-xs ${good ? "text-ok" : f.broken !== null || f.hit ? "text-bad" : "text-[var(--warn)]"}`}>
-        {good ? <Check size={14} className="mt-px flex-none" /> : <TriangleAlert size={14} className="mt-px flex-none" />}
+      <p className={`mt-1 flex items-start gap-1.5 text-xs ${tones[tone]}`}>
+        {tone === "good" ? <Check size={14} className="mt-px flex-none" /> : <TriangleAlert size={14} className="mt-px flex-none" />}
         {said}
       </p>
       <dl className="mt-2 grid gap-1">
         {f.arrived && f.broken === null && <Row k={t("Flight time")} v={`${fixed(f.seconds, 2)} s`} />}
-        {f.clearance !== null && (
+        {f.clearance !== null && solid(m) && (
           <Row k={t("Closest to an obstacle")} v={far(m, num(f.clearance, 3))} tip={t("From the surface of the vehicle; negative inside.")} />
         )}
         <Row
@@ -300,7 +294,7 @@ function Flown({ d, f }: { d: Done; f: Flight }) {
         {f.top_tilt !== null && <Row k={t("Greatest tilt")} v={`${fixed(f.top_tilt, 0)}°`} />}
         {f.energy !== null && <Row k={t("Energy of the rotors")} v={`${num(f.energy / 1000, 3)} kJ`} />}
       </dl>
-      {(f.hit || f.broken !== null) && (
+      {tone === "bad" && (
         <button
           type="button"
           className="btn mt-2 w-full"

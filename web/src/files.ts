@@ -180,6 +180,7 @@ async function trace(f: File) {
 // In the page itself: they are small, and choosing one works without asking for a file.
 const files = import.meta.glob<string>("../../examples/*.rrtmap", { query: "?raw", import: "default", eager: true });
 export const examples = Object.keys(files).map((path) => ({ id: path.replace(/^.*\/|\.rrtmap$/g, ""), text: files[path]! }));
+export const dimOf = (id: string) => Number(/"dim":\s*(\d)/.exec(examples.find((e) => e.id === id)?.text ?? "")?.[1]);
 export const titles: Record<string, string> = {
   city: "City crossing",
   "low-altitude-traffic": "Low-altitude traffic",

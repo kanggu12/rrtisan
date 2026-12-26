@@ -17,7 +17,7 @@ await p.goto(process.env.URL ?? "http://localhost:8797");
 await p.waitForTimeout(1500);
 for (const name of (process.env.MAPS ?? "City crossing,Forest,Eight lanes,Clutter,Maze").split(",")) {
   await p.getByRole("button", { name: "Maps" }).click();
-  await p.getByRole("button", { name, exact: true }).last().click();
+  await p.getByRole("button", { name: new RegExp(`^${name} .D$`) }).click();
   await p.waitForTimeout(400);
   await p.getByRole("button", { name: "Plan", exact: true }).click();
   await p.waitForTimeout(1200);

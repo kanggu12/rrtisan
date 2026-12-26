@@ -247,8 +247,12 @@ function usePlace(open: boolean, by: RefObject<HTMLElement | null>, panel: RefOb
       p.style.left = `${Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, end ? r.right - p.offsetWidth : r.left))}px`;
       p.style.top = up ? "" : `${r.bottom + 4}px`;
       p.style.bottom = up ? `${innerHeight - r.top + 4}px` : "";
+      ends();
     };
+    // Whether something follows below what is seen of it.
+    const ends = () => panel.current?.toggleAttribute("data-more", panel.current.scrollHeight - panel.current.scrollTop - panel.current.clientHeight > 2);
     place();
+    panel.current?.addEventListener("scroll", ends);
     const away = (e: Event) => !panel.current?.contains(e.target as Node) && !by.current?.contains(e.target as Node) && close();
     const key = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -262,7 +266,9 @@ function usePlace(open: boolean, by: RefObject<HTMLElement | null>, panel: RefOb
     addEventListener("keydown", key, true);
     // The keyboard of a phone makes the window smaller, and one is about to type.
     addEventListener("resize", place);
+    const box = panel.current;
     return () => {
+      box?.removeEventListener("scroll", ends);
       removeEventListener("pointerdown", away, true);
       removeEventListener("focusin", away);
       removeEventListener("keydown", key, true);
@@ -271,14 +277,19 @@ function usePlace(open: boolean, by: RefObject<HTMLElement | null>, panel: RefOb
   });
 }
 
+// Up and down go from line to line. Left and right go to the second button of a line and back.
 const walk = (e: KeyboardEvent<HTMLElement>) => {
-  const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), input")];
-  const i = all.indexOf(document.activeElement as HTMLElement);
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled):not([data-side]), input")];
+  const now = document.activeElement as HTMLElement;
+  const [next, before] = [now.nextElementSibling, now.previousElementSibling] as (HTMLElement | null)[];
+  const i = all.indexOf(now.dataset.side ? before! : now);
   const typing = (e.target as HTMLElement).matches("input:not([type=checkbox])");
   const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-  let to: HTMLElement | undefined;
+  let to: HTMLElement | null | undefined;
   if (by) to = all[(i + by + all.length) % all.length];
   else if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  else if (e.key === "ArrowRight" && next?.dataset.side) to = next;
+  else if (e.key === "ArrowLeft" && now.dataset.side) to = before;
   else if (e.key === "Home") to = all[0];
   else if (e.key === "End") to = all.at(-1);
   // A letter goes to the next name that begins with it.
@@ -563,6 +574,42 @@ export function Tick({
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {hint && <span className="text-xs">{hint}</span>}
     </button>
+  );
+}
+
+// A value on a line between two others: pulled along it, or moved with the arrow keys.
+export function Slider(p: { label: string; value: number; min: number; max: number; text: string; onChange: (v: number) => void }) {
+  // A hundredth of the greatest round number in the range is fine enough for a hand, and ten of them for a key.
+  const fine = 10 ** Math.floor(Math.log10(p.max - p.min)) / 100;
+  const set = (x: number) => p.onChange(Math.min(p.max, Math.max(p.min, +(Math.round(x / fine) * fine).toPrecision(10))));
+  const pull = (e: Pointing<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    set(p.min + ((e.clientX - r.left) / r.width) * (p.max - p.min));
+  };
+  const at = `${((p.value - p.min) / (p.max - p.min)) * 100}%`;
+  return (
+    <div
+      role="slider"
+      tabIndex={0}
+      aria-label={p.label}
+      aria-valuemin={p.min}
+      aria-valuemax={p.max}
+      aria-valuenow={p.value}
+      aria-valuetext={p.text}
+      className="relative h-8 min-w-16 flex-1 cursor-ew-resize touch-none"
+      onPointerDown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), pull(e))}
+      onPointerMove={(e) => e.buttons && pull(e)}
+      onKeyDown={(e) => {
+        const by = { ArrowLeft: -10, ArrowDown: -10, ArrowRight: 10, ArrowUp: 10, Home: -1e9, End: 1e9 }[e.key];
+        if (!by) return;
+        e.preventDefault();
+        set(p.value + by * fine);
+      }}
+    >
+      <div className="absolute inset-x-0 top-[15px] h-[2px] bg-[var(--track)]" />
+      <div className="absolute top-[15px] left-0 h-[2px] bg-[var(--ink)]" style={{ width: at }} />
+      <div className="absolute top-[9px] h-3.5 w-[7px] -translate-x-1/2 bg-[var(--ink)]" style={{ left: at }} />
+    </div>
   );
 }
 

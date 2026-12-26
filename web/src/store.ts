@@ -123,6 +123,7 @@ export function open(m: Map) {
   undo.set({ past: [], future: [] });
   step = "";
   picked.set([]);
+  cut.set(undefined);
   map.set(m);
   mark(true);
   opened.set(opened.get() + 1);
@@ -246,6 +247,8 @@ export const moment = cell(Infinity);
 // Seconds on the way.
 export const clock = cell(0);
 export const layers = kept<Layers>("layers", { tree: true, samples: false, checks: false, tries: false, motion: true, sights: true, scales: true });
+// The height above which the bodies of a map in space are cut off, so that one sees what is under a roof.
+export const cut = cell<number | undefined>(undefined);
 export const radii = kept<Radii>("radii", { room: true, step: true, search: false, region: false, all: false });
 
 // Charts of the shown run instead of its numbers.
@@ -566,7 +569,7 @@ export async function race() {
   try {
     // One after the other: a planner that shares the machine is not timed fairly.
     for (const planner of list) {
-      const set = { ...shared, planner, seed: c.first, samples: c.samples, stop_at_goal: !c.all, prove: false, threads: 1 };
+      const set = { ...shared, planner, seed: c.first, prove: false, threads: 1 };
       const took = (r: Run) => r.counts.plan_ms + r.counts.post_ms;
       // Short runs are timed many times: the first ones pay for memory and caches, and the clock of a browser moves
       // in steps of a tenth of a millisecond, which only a mean can see between.
@@ -611,11 +614,9 @@ export async function race() {
 // ---- many runs of each planner
 
 export type Table = { planner: string; runs: Run[]; of: number };
-export const chosen = kept<{ list: string[]; seeds: number; samples: number; all: boolean; first: number }>("compare", {
+export const chosen = kept<{ list: string[]; seeds: number; first: number }>("compare", {
   list: ["rrt-connect", "tri-rrt-connect", "quick-rrt-star-connect", "informed-rrt-star", "taut-rrt-star"],
   seeds: 30,
-  samples: 2000,
-  all: true,
   first: 1,
 });
 export const tables = cell<Table[]>([]);
@@ -683,7 +684,7 @@ export async function compare() {
         {
           op: "run",
           map: of,
-          settings: { ...shared, planner: j.r.planner, seed: j.seed, samples: c.samples, stop_at_goal: !c.all, prove: false, threads: 1 },
+          settings: { ...shared, planner: j.r.planner, seed: j.seed, prove: false, threads: 1 },
         },
         { signal: mine.signal },
       );

@@ -1,6 +1,6 @@
 import { CircleHelp, Dices, FilePlus, FolderOpen, Moon, Save, Sun, X } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { choose, draft, example, keep, leave, openFile, papers, saveMap, speak, titles } from "./files";
+import { choose, dimOf, draft, example, keep, leave, named, openFile, papers, saveMap, speak, titles } from "./files";
 import { Compare } from "./pages/Compare";
 import { EditorLayer, MapPane, ObstaclePane, Tools } from "./pages/Editor";
 import { FlightPage } from "./pages/Flight";
@@ -9,16 +9,32 @@ import { Playback } from "./pages/Playback";
 import { Random } from "./pages/Random";
 import { Result } from "./pages/Result";
 import { Settings } from "./pages/Settings";
-import { View } from "./pages/View";
+import { View, whole } from "./pages/View";
 import { Columns } from "./parts/Columns";
 import { Drop, Questions, Segments, Tips } from "./parts/controls";
 import { free } from "./parts/keys";
 import { Mark, Name } from "./parts/Logo";
 import { Safe } from "./parts/Safe";
-import { back, charts, dirty, empty, forget, map, mode, notes, open, plan, shown, theme, use, type Mode } from "./store";
-import { Canvas } from "./view/Canvas";
+import { back, charts, dirty, empty, forget, map, mode, notes, open, opened, picked, plan, shown, theme, use, type Mode } from "./store";
+import { Canvas, stage } from "./view/Canvas";
+import type { Stage } from "./view/stage";
 import { lang, t } from "./words";
 import { version } from "./version";
+
+// The keys that change from where the map is seen. On the Map page the arrows move what is chosen, and over a pane they
+// scroll it.
+const look: Record<string, (s: Stage) => void> = {
+  "+": (s) => s.zoom(0.8),
+  "=": (s) => s.zoom(0.8),
+  "-": (s) => s.zoom(1.25),
+  "0": whole,
+  ...Object.fromEntries(
+    Object.entries({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as const).map(([k, [x, y]]) => [
+      k,
+      (s: Stage) => (mode.get() === "map" && picked.get().length) || document.querySelector(".pane:hover") || s.step(x, y),
+    ]),
+  ),
+};
 
 // The button that starts what the page is for.
 const main = () => document.querySelector<HTMLButtonElement>(".pane .btn-main:not(:disabled)");
@@ -47,6 +63,8 @@ export function App() {
       else if (e.key === "Enter" && mode.get() !== "map" && !cmd && (typing ? typing.closest(".pane")?.contains(main()) : free(e))) main()?.click();
       // While a plan goes on its button only stops it. One that began with the numbers from before gives way to the new ones.
       else if (e.key === "Enter" && !cmd && typing?.closest(".pane")?.querySelector(".btn-stop")) void plan();
+      // A slider that has the keyboard has taken its arrows already.
+      else if (!cmd && !e.altKey && !e.defaultPrevented && look[e.key] && free(e)) return void (stage.get() && look[e.key]!(stage.get()!));
       else return;
       e.preventDefault();
     };
@@ -98,11 +116,13 @@ export function App() {
 function Desk({ page }: { page: "plan" | "map" }) {
   const d = use(shown);
   const wide = use(charts);
+  const at = use(opened);
   const draw = page === "map";
   return (
     <Columns
       names={draw ? [t("Map"), t("Obstacles")] : [t("Planner"), t("Result")]}
-      left={draw ? <MapPane /> : <Settings />}
+      // What the pane remembers, such as the time of a map whose obstacles were made to stand still, is of one map.
+      left={draw ? <MapPane key={at} /> : <Settings />}
       right={
         draw ? (
           <ObstaclePane />
@@ -181,10 +201,30 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
             <button type="button" className="row" onClick={() => (close(), f())}>
               {icon}
               <span className="flex-1">{label}</span>
-              {hint && <span className="mono text-ink-3">{hint}</span>}
+              {/* Where nothing but a finger is at hand there are no keys to name. */}
+              {hint && <span className="mono text-ink-3 pointer-coarse:hidden">{hint}</span>}
             </button>
           );
-          const show = (id: string) => async () => (close(), (await leave()) && void example(id));
+          // A map of the program. The second one of a pair is a button of its own, beside the first.
+          const show = (id: string, name: string, side = false) => {
+            const dim = dimOf(id);
+            const here = m.dim === dim && m.name === named(id.endsWith("-3d") ? `${name} 3D` : name);
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`row ${side ? "!w-9 flex-none" : "min-w-0 flex-1"}`}
+                aria-label={`${t(name)} ${dim}D`}
+                aria-current={here || undefined}
+                data-side={side || undefined}
+                onClick={async () => (close(), (await leave()) && void example(id))}
+              >
+                {!side && <span className="min-w-0 flex-1 truncate">{t(name)}</span>}
+                {/* In two columns down the whole list. */}
+                <span className={`mono text-ink-3 ${id in titles && dim === 2 ? "mr-9" : ""}`}>{`${dim}D`}</span>
+              </button>
+            );
+          };
           return (
             <div className="w-64 py-1">
               {row(<FilePlus size={15} />, t("New flat map"), () => void start(2))}
@@ -193,21 +233,13 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
               {row(<FolderOpen size={15} />, t("Open"), () => choose(), "Ctrl O")}
               {row(<Save size={15} />, t("Save"), () => void saveMap(), "Ctrl S")}
               <h3 className="mt-1 border-t border-line px-[10px] pt-2 pb-1">{t("Examples")}</h3>
-              {Object.entries(titles).map(([id, name]) => (
-                <button key={id} type="button" className="row" onClick={show(id)}>
-                  {t(name)}
-                </button>
-              ))}
+              {Object.entries(titles).map(([id, name]) => show(id, name))}
               <h3 className="mt-1 border-t border-line px-[10px] pt-2 pb-1">{t("Maps of the papers")}</h3>
+              {/* The ground plan of the paper, and what was built on it. */}
               {Object.entries(papers).map(([id, name]) => (
-                <div key={id} className="flex items-center pr-1">
-                  <span className="min-w-0 flex-1 truncate pl-[10px]">{t(name)}</span>
-                  {/* The ground plan of the paper, and what was built on it. */}
-                  {["2D", "3D"].map((d) => (
-                    <button key={d} type="button" className="row !w-auto" aria-label={`${t(name)} ${d}`} onClick={show(d === "3D" ? `${id}-3d` : id)}>
-                      <span className="mono">{d}</span>
-                    </button>
-                  ))}
+                <div key={id} className="flex">
+                  {show(id, name)}
+                  {show(`${id}-3d`, name, true)}
                 </div>
               ))}
             </div>

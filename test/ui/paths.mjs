@@ -11,7 +11,7 @@ p.setDefaultNavigationTimeout(60000);
 await p.goto(url);
 await p.waitForTimeout(1500);
 await p.getByRole("button", { name: "Maps" }).click();
-await p.getByRole("button", { name: "Clutter", exact: true }).click();
+await p.getByRole("button", { name: "Clutter 2D", exact: true }).click();
 await p.waitForTimeout(800);
 
 const open = async (name, text) => {

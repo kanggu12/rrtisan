@@ -15,6 +15,8 @@ export const shared = {
   // The box of the map; boxed lines end at it.
   low: { value: new THREE.Vector3(-1e30, -1e30, -1e30) },
   high: { value: new THREE.Vector3(1e30, 1e30, 1e30) },
+  // The height at which bodies are cut off. Of what is above it only a trace of the edges stays.
+  cut: { value: Infinity },
 };
 
 // The moment from which marks of a passing kind are kept; the others stay from the beginning.
@@ -59,7 +61,7 @@ void main() {
 const LINE_F = /* glsl */ `
 precision highp float;
 uniform vec3 color, bright;
-uniform float dpr, width, alpha, clock, fade, dash, passed, least, boxed, relief;
+uniform float dpr, width, alpha, clock, fade, dash, passed, least, boxed, relief, cut, whole;
 uniform vec3 low, high;
 varying float along, across, len, glow, when, face;
 varying vec3 place;
@@ -73,6 +75,7 @@ void main() {
   // The part of the way that lies behind the vehicle.
   if (passed > 0. && when < clock) o *= 1. - passed;
   o = mix(o, min(1., o * 2.4), glow);
+  if (relief > whole && place.z > cut) o *= .16;
   if (o < .004) discard;
   // An edge that faces the light shines, and one that lies away from it is nearly gone.
   float shine = mix(1., mix(.3, 1.7, face), relief);
@@ -132,6 +135,8 @@ export class Lines extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shade
         boxed: { value: look.boxed ? 1 : 0 },
         // Whether the third number of each line says how much of the light it gets.
         relief: { value: look.relief ? 1 : 0 },
+        // Whether an edge stays as it is above the cut.
+        whole: { value: 0 },
       },
     });
     super(g, m);
@@ -175,7 +180,7 @@ export class Lines extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shade
   }
 
   set(k: "color" | "bright", v: string): void;
-  set(k: "width" | "alpha" | "fresh" | "passed" | "boxed", v: number): void;
+  set(k: "width" | "alpha" | "fresh" | "passed" | "boxed" | "whole", v: number): void;
   set(k: string, v: string | number) {
     const u = this.material.uniforms[k]!;
     if (typeof v === "string") u.value.set(v);

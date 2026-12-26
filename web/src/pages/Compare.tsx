@@ -1,5 +1,5 @@
 // Several planners over the same seeds: how good, how fast, how reliable, and who beats whom.
-import { ArrowUpRight, Download, Play, Square, X } from "lucide-react";
+import { Download, Play, Square, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ask } from "../engine/client";
 import type { Map, Run } from "../engine/types";
@@ -29,6 +29,7 @@ import {
   planners,
   race,
   say,
+  settings,
   slots,
   state,
   type Table,
@@ -41,7 +42,7 @@ import { singled } from "../view/Canvas";
 import { full, int, meters, ms, num, t } from "../words";
 import { Race } from "./Race";
 import { no } from "./Settings";
-import { Hurdle, Shared, csv, headOf, openRun, useHurdle } from "./shared";
+import { Held, Hurdle, Row, Shared, csv, headOf, madeAll, openRun, useHurdle } from "./shared";
 import { View } from "./View";
 
 const n5 = (x: number) => full(x, 5);
@@ -95,6 +96,9 @@ function Setup() {
   use(slots);
   const refused = st?.ok ? st.is.refused : {};
   const set = (x: Partial<typeof c>) => chosen.set({ ...chosen.get(), ...x });
+  // The same two as on the Plan page: what is set there counts here, and the other way round.
+  const s = use(settings);
+  const both = (x: Partial<typeof s>) => settings.set({ ...settings.get(), ...x });
   const some = list.some((p) => c.list.includes(p.id) && !refused[p.id]);
   const all = order.flatMap((id) => list.filter((p) => p.id === id));
   return (
@@ -138,10 +142,10 @@ function Setup() {
           ) : (
             <NumberField label={t("Seeds")} value={c.seeds} onChange={(x) => set({ seeds: x! })} min={1} max={1000} whole step={10} />
           )}
-          <NumberField label={t("Samples")} value={c.samples} onChange={(x) => set({ samples: x! })} min={1} max={5_000_000} whole step={500} />
+          <NumberField label={t("Samples")} value={s.samples} onChange={(x) => both({ samples: x! })} min={1} max={5_000_000} whole step={500} />
         </div>
         <div className="mt-2">
-          <Switch label={t("Use all samples")} on={c.all} onChange={(all) => set({ all })} tip={t("Otherwise every planner stops at its first path.")} />
+          <Switch label={t("Stop at the first path")} on={s.stop_at_goal} onChange={(x) => both({ stop_at_goal: x })} />
         </div>
         <Shared ids={all.filter((p) => c.list.includes(p.id) && !refused[p.id]).map((p) => p.id)} />
       </div>
@@ -221,13 +225,21 @@ function Report({ rows }: { rows: Table[] }) {
   const share = useMemo(() => some.map((r) => solved(r, name(r.planner), x)), [rows, list, x]);
   const axis: Axis = x === "ms" ? { label: t("planning time"), unit: "ms", log: true } : { label: t("samples"), log: true };
   const keys = some.map((r) => ({ key: r.planner, name: name(r.planner), ...face(r.planner) }));
+  const seeds = some.flatMap((r) => (usesSeed(r.planner) ? r.runs.map((q) => q.settings.seed) : []));
+  const made: [string, string][] = [
+    ...(seeds.length ? [[t("Seed"), least(seeds) < most(seeds) ? `${least(seeds)}–${most(seeds)}` : String(seeds[0])] as [string, string]] : []),
+    ...madeAll(
+      some.map((r) => ({ name: name(r.planner), run: r.runs[0]!, uses: list.find((p) => p.id === r.planner)?.uses ?? [] })),
+      m,
+    ),
+  ];
   const table: Line<Run>[] = rows.map((r) => ({ key: r.planner, name: name(r.planner), ...face(r.planner), runs: r.runs, of: r.of }));
   return (
     <About value={m.name || ""}>
       <section className="pane" aria-label={t("Result")}>
         <div className="pane-head">
           <h2 className="flex-1 truncate">{headOf(was, now)}</h2>
-          <Exports rows={some} name={name} file={m.name || "comparison"} />
+          <Exports rows={some} name={name} file={m.name || "comparison"} made={made.map(([k, v]) => `${k}: ${v}`).join("; ")} />
           <button type="button" className="btn btn-quiet btn-icon" aria-label={t("Remove the result")} data-tip={t("Remove the result")} onClick={dropCompare}>
             <X />
           </button>
@@ -254,27 +266,14 @@ function Report({ rows }: { rows: Table[] }) {
               />
             }
           />
-          {/* What the map shows. In a narrow window the map has no room beside this pane, and the Plan page has it. */}
           {run && (
-            <div className="mt-2 flex min-h-[30px] items-center gap-2 text-xs">
-              <span className="min-w-0 flex-1 truncate">
-                <span className="font-semibold">{name(run.settings.planner)}</span> <span className="text-ink-3">{`#${run.settings.seed}`}</span>{" "}
-                <span className="mono">{run.cost === null ? t("no path") : num(run.cost, 6)}</span>
-              </span>
-              <button type="button" className="btn btn-quiet !h-[26px] !px-2" disabled={stale} onClick={() => openRun(run)}>
-                <ArrowUpRight />
-                {t("Open on the Plan page")}
-              </button>
-              <button
-                type="button"
-                className="btn btn-quiet btn-icon !h-[26px] !w-[26px]"
-                aria-label={t("Choose nothing")}
-                data-tip={t("Choose nothing")}
-                onClick={() => pinned.set(null)}
-              >
-                <X className="!size-3.5" />
-              </button>
-            </div>
+            <Held
+              name={name(run.settings.planner)}
+              seed={run.settings.seed}
+              said={run.cost === null ? t("no path") : num(run.cost, 6)}
+              onOpen={stale ? undefined : () => openRun(run.settings)}
+              onClose={() => pinned.set(null)}
+            />
           )}
           <div className="mt-6 grid gap-x-7 gap-y-6 @[640px]:grid-cols-2">
             {/* The dots are named where they are, so this one has no key. Its height is that of the next with its key. */}
@@ -344,6 +343,14 @@ function Report({ rows }: { rows: Table[] }) {
                 />
               </div>
             )}
+          </div>
+          <div className="part">
+            <h3 className="mb-1.5">{t("Settings")}</h3>
+            <dl className="grid gap-x-7 gap-y-1 @[640px]:grid-cols-2">
+              {made.map(([k, v]) => (
+                <Row key={k} k={k} v={v} />
+              ))}
+            </dl>
           </div>
         </div>
       </section>
@@ -422,14 +429,15 @@ async function omplLog(rows: Table[], name: (id: string) => string, file: string
   save(`${file}.log`, text, "text/plain");
 }
 
-function Exports({ rows, name, file }: { rows: Table[]; name: (id: string) => string; file: string }) {
+function Exports({ rows, name, file, made }: { rows: Table[]; name: (id: string) => string; file: string; made: string }) {
   const of = use(compared)!;
   // What the runs have in common, and a table of it, as `rrtisan bench` counts and writes them.
   type Counted = { text: string; maps: { rows: object[]; duels: (number | null)[][] }[] };
   const table = (form: "latex" | "markdown") => ask<Counted>({ op: "table", form, maps: [[of.name ?? "", lines(rows, name)]] });
   const copy = (form: "latex" | "markdown") =>
     copyText(
-      table(form).then((r) => r.text),
+      // Under the table, what it was made with.
+      table(form).then((r) => `${r.text.trimEnd()}\n${form === "latex" ? `% ${made}` : `\n${made.replace(/\*/g, "\\*")}`}\n`),
       file,
     );
   // In the form of `rrtisan bench --json`.

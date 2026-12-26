@@ -145,7 +145,7 @@ function Lane({ of, cost, over, least }: { of: Racer; cost: number | null; over:
           className="btn btn-quiet btn-icon !h-7 !w-7"
           aria-label={t("Open on the Plan page")}
           data-tip={t("Open on the Plan page")}
-          onClick={() => openRun(of.run)}
+          onClick={() => openRun(of.run.settings)}
         >
           <ArrowUpRight />
         </button>

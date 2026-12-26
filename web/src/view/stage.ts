@@ -34,6 +34,8 @@ const themes = {
     ground: "#5a5c63",
     sun: 2.4,
     fill: 1.15,
+    // The face of a body that is cut open.
+    section: "#adb0b7",
     // The brightest and the darkest place of the light on the map, and the foot of a wall.
     lamp: [1.3, 0.55, 0.5],
     // How dark a shadow is.
@@ -65,6 +67,7 @@ const themes = {
     ground: "#c9cbd1",
     sun: 1.9,
     fill: 1.9,
+    section: "#5b5f68",
     lamp: [1.04, 0.86, 0.78],
     dusk: 0.5,
     lantern: 1.4,
@@ -123,18 +126,28 @@ const raster = { cell: { value: 1 }, clear: { value: 0 }, color: { value: new TH
 // A wall has a line at every floor, for the scale of a building seen from near. From far away, where the lines would run
 // into each other, they fade.
 const storey = { value: 4 };
+// The face at which a body is cut. It is the far side of its walls, seen through the opening, in one even color.
+const section = { value: new THREE.Color() };
 function coat(kind: "ground" | "body" | "storeys") {
   // Without the dithering a soft light on a dark floor falls into bands.
   const k = new THREE.MeshLambertMaterial({ dithering: true });
   k.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { lampAt: lamp.at, lampFar: lamp.far, lampLeast: lamp.least, lampMost: lamp.most });
     Object.assign(s.uniforms, { cell: raster.cell, clear: raster.clear, line: raster.color, deck: raster.deck });
-    Object.assign(s.uniforms, { storey, footFloor: foot.floor, footHigh: foot.high, footDark: foot.dark });
+    Object.assign(s.uniforms, { storey, footFloor: foot.floor, footHigh: foot.high, footDark: foot.dark, section });
     s.vertexShader = s.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vPlace;\nvarying float vUp, vWall;")
       .replace(
         "#include <begin_vertex>",
         "#include <begin_vertex>\nvUp = position.z;\nvWall = 1. - abs(normal.z);\nvPlace = (modelMatrix * vec4(position, 1.)).xyz;",
+      )
+      // Where another body begins at the far wall of one that is cut open, both lie at the same depth, and the wall is seen.
+      .replace(
+        "#include <project_vertex>",
+        `#include <project_vertex>
+#ifdef DOUBLE_SIDED
+      if (dot(normalMatrix * normal, isOrthographic ? vec3(0., 0., 1.) : -mvPosition.xyz) < 0.) gl_Position.z -= 2e-6 * gl_Position.w;
+#endif`,
       );
     const walls = `
       // Little light comes to the foot of a wall.
@@ -159,8 +172,9 @@ function coat(kind: "ground" | "body" | "storeys") {
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying vec3 vPlace;\nvarying float vUp, vWall;\nuniform vec2 lampAt;\nuniform float storey, lampFar, lampLeast, lampMost, footFloor, footHigh, footDark, cell, clear, deck;\nuniform vec3 line;",
+        "#include <common>\nvarying vec3 vPlace;\nvarying float vUp, vWall;\nuniform vec2 lampAt;\nuniform float storey, lampFar, lampLeast, lampMost, footFloor, footHigh, footDark, cell, clear, deck;\nuniform vec3 line, section;",
       )
+      .replace("#include <opaque_fragment>", `#include <opaque_fragment>${kind === "ground" ? "" : "\nif (!gl_FrontFacing) gl_FragColor.rgb = section;"}`)
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
@@ -173,6 +187,9 @@ function coat(kind: "ground" | "body" | "storeys") {
 
 // How much the camera sees from top to bottom, in degrees.
 const LENS = 32;
+// From where a map with height is seen at first, as turn and tilt, and the tilt of an eye that is nearly on the ground.
+const CORNER = [-0.62, 0.72] as const;
+const LEVEL = 1.5;
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
@@ -241,12 +258,11 @@ export class Stage {
   private into: Box | null = null;
 
   private map: Plan | null = null;
-  private edgeOf = {
-    w: new THREE.Plane(new THREE.Vector3(1, 0, 0)),
-    e: new THREE.Plane(new THREE.Vector3(-1, 0, 0)),
-    s: new THREE.Plane(new THREE.Vector3(0, 1, 0)),
-    n: new THREE.Plane(new THREE.Vector3(0, -1, 0)),
-  };
+  // The sides of a flat map, from the west to the north, and the height at which a map in space is cut.
+  private border = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0)].map(
+    (n) => new THREE.Plane(n),
+  );
+  private lid = [new THREE.Plane(new THREE.Vector3(0, 0, -1))];
   private solids: (THREE.Mesh | null)[] = [];
   // Those of a large map that stand still, in one.
   // The obstacles whose ways are drawn.
@@ -289,6 +305,8 @@ export class Stage {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.radius = 2.4;
     this.ground.material.side = THREE.DoubleSide;
+    // The lower side of a body that is cut open lies on the ground, and is seen.
+    Object.assign(this.ground.material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     this.ground.receiveShadow = true;
     // Gold lies over everything else, and what comes later over what came before.
     const order = [
@@ -352,6 +370,7 @@ export class Stage {
     [lamp.most.value, lamp.least.value, foot.dark.value] = c.lamp;
     this.sun.shadow.intensity = c.dusk;
     raster.color.value.set(c.rim);
+    section.value.set(c.section);
     this.lanterns.forEach((l) => l.color.set(c.gold));
     this.hang();
     this.frame.set("color", c.rim);
@@ -439,7 +458,7 @@ export class Stage {
     for (const b of this.bodies.children.slice() as THREE.Mesh[])
       if (!used.has(b)) {
         b.geometry.dispose();
-        (b.children[0] as Lines | undefined)?.geometry.dispose();
+        for (const l of b.children as Lines[]) l.geometry.dispose();
         this.bodies.remove(b);
       }
     this.solids.forEach((b, i) => {
@@ -472,15 +491,8 @@ export class Stage {
     const e = side(m) * 1e-6;
     shared.low.value.set(p[0]! - e, p[1]! - e, z - side(m));
     shared.high.value.set(p[2]! + e, p[3]! + e, (m.dim === 3 ? hi[2]! : 0) + side(m));
-    [this.edgeOf.w, this.edgeOf.e, this.edgeOf.s, this.edgeOf.n].forEach(
-      (q, i) => (q.constant = i === 0 ? -p[0]! : i === 1 ? p[2]! : i === 2 ? -p[1]! : p[3]!),
-    );
-    for (const b of this.solids) {
-      if (!b) continue;
-      const k = b.material as THREE.MeshLambertMaterial;
-      if (!!k.clippingPlanes?.length !== (m.dim === 2)) ((k.clippingPlanes = m.dim === 2 ? Object.values(this.edgeOf) : null), (k.needsUpdate = true));
-    }
-    this.mass.clip(m.dim === 2 ? Object.values(this.edgeOf) : null);
+    [-p[0]!, p[2]!, -p[1]!, p[3]!].forEach((c, i) => (this.border[i]!.constant = c));
+    this.trim();
 
     const mid = this.ground.position;
     const r = Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, m.dim === 3 ? hi[2]! - z : 0) / 2;
@@ -536,6 +548,33 @@ export class Stage {
     if (!old || old.dim !== m.dim) this.view.free = m.dim === 3;
     if (!old) this.fit(false);
     this.draw();
+  }
+
+  // Cuts the bodies of a map in space off above a height, or nowhere.
+  setCut(z = Infinity) {
+    shared.cut.value = z;
+    // A roof that ends at this height is still whole.
+    this.lid[0]!.constant = z + (this.map ? side(this.map) * 1e-6 : 0);
+    this.trim();
+    this.renderer.shadowMap.needsUpdate = true;
+    this.draw();
+  }
+
+  // Where bodies end: at the border of a flat map, or at the height of the cut.
+  private trim() {
+    if (!this.map) return;
+    const open = this.map.dim === 3 && shared.cut.value < Infinity;
+    const planes = this.map.dim === 2 ? this.border : open ? this.lid : null;
+    this.mass.line.set("boxed", this.map.dim === 2 ? 1 : 0);
+    for (const b of [...this.solids, ...this.mass.meshes]) {
+      const k = b?.material as THREE.MeshLambertMaterial | undefined;
+      if (!k || k.clippingPlanes === planes) continue;
+      // Through the opening one sees the far walls from within. The shadow is that of what is left.
+      Object.assign(k, { clippingPlanes: planes, clipShadows: open, side: open ? THREE.DoubleSide : THREE.FrontSide, shadowSide: THREE.BackSide });
+      // Without it the border of the cut is a staircase.
+      k.alphaToCoverage = open;
+      k.needsUpdate = true;
+    }
   }
 
   // The raster of a map that is edited, or none.
@@ -779,7 +818,8 @@ export class Stage {
     this.draw();
   }
 
-  fit(smooth = true) {
+  // The whole map: in space from the usual corner, or from where `from` says, as turn and tilt.
+  fit(smooth = true, from: readonly [number, number] = CORNER) {
     const m = this.map;
     if (!m) return;
     this.all = true;
@@ -790,7 +830,7 @@ export class Stage {
     // What stays free around the map, on both sides together: room for the scales.
     const edge = this.into ? 20 : 80;
     if (v.free) {
-      if (m.dim === 3) ((v.turn = -0.62), (v.tilt = 0.72));
+      if (m.dim === 3) [v.turn, v.tilt] = from;
       // The camera as near as all corners of the map allow: each of them, seen from the middle in the directions of the
       // camera, says how far to the side and how far back it has to be.
       const [ct, st, cs, ss] = [Math.cos(v.turn), Math.sin(v.turn), Math.cos(v.tilt), Math.sin(v.tilt)];
@@ -808,10 +848,12 @@ export class Stage {
         return { far: (a - b) / (2 * wide), at: (a + b) / 2 };
       }) as [{ far: number; at: number }, { far: number; at: number }];
       const off = right.map((r, k) => r * i.at + up[k]! * j.at);
-      // The camera turns about a point on the floor: the one it looks at, along its own line.
-      const s = -off[2]! / back[2]!;
+      // The camera turns about a point on the floor: the one it looks at, along its own line. From the side that would be
+      // far behind the map, and it turns about the middle of what it sees.
+      const s = back[2]! > 0.1 ? -off[2]! / back[2]! : 0;
       v.x += off[0]! + back[0]! * s;
       v.y += off[1]! + back[1]! * s;
+      v.z += off[2]! + back[2]! * s;
       v.far = Math.max(i.far, j.far) - s;
     } else {
       // far is the number of units over the height of the window.
@@ -826,6 +868,16 @@ export class Stage {
     this.view.free = free;
     this.view.tilt = 0.8;
     this.fit(false);
+  }
+
+  // The whole map in perspective, from the ground at one of its sides or from the usual corner.
+  face(turn?: number) {
+    // Going with the vehicle ends, and with it the lens and the place of its camera.
+    this.setChase(false);
+    // Between a plan and a view in perspective there is no way that the camera could go.
+    const smooth = this.view.free;
+    this.view.free = true;
+    this.fit(smooth, turn === undefined ? CORNER : [turn, LEVEL]);
   }
 
   get free() {
@@ -889,13 +941,53 @@ export class Stage {
 
   zoom(by: number, x = this.room.x + this.room.w / 2, y = this.room.y + this.room.h / 2) {
     const v = this.goal ?? this.view;
-    if (this.chase) return this.go({ ...v, far: Math.max(this.map!.vehicle.radius * 6, side(this.map!) * 0.01, v.far * by) }, false);
+    const m = this.map!;
+    if (this.chase) return this.go({ ...v, far: Math.max(m.vehicle.radius * 6, side(m) * 0.01, v.far * by) }, false);
     this.all = false;
-    const a = this.onGround(x, y);
-    const far = Math.min(1e7, Math.max(side(this.map!) * 1e-3, v.far * by));
+    // What is under the pointer stays there: a place on a roof, or one on the ground.
+    const a = this.struck(x, y)?.point ?? new THREE.Vector3(...this.onGround(x, y, floor(m)), floor(m));
+    let far = Math.min(1e7, Math.max(side(m) * 1e-3, v.far * by));
     const k = 1 - far / v.far;
-    // What is under the pointer stays there.
-    this.go({ ...v, far, x: v.x + (a[0] - v.x) * k, y: v.y + (a[1] - v.y) * k }, false);
+    const at = new THREE.Vector3(v.x, v.y, v.z).lerp(a, k);
+    // The view turns about this point. Where it would lie over or under the map it moves along the line of the view.
+    const back = this.back(v);
+    const off = at.z - Math.min(m.dim === 3 ? m.area[1][2]! : 0, Math.max(floor(m), at.z));
+    if (v.free && back.z > 0.1) {
+      at.addScaledVector(back, -off / back.z);
+      far += off / back.z;
+    }
+    this.go({ ...v, far, x: at.x, y: at.y, z: at.z }, false);
+  }
+
+  // From what is looked at toward the eye.
+  private back({ turn, tilt }: View) {
+    const s = Math.sin(tilt);
+    return new THREE.Vector3(s * Math.sin(turn), -s * Math.cos(turn), Math.cos(tilt));
+  }
+
+  // Moves what is seen by so many pixels.
+  private pan(dx: number, dy: number) {
+    // What is followed stays in the middle.
+    if (this.chase) return this.turn(dx, dy);
+    this.all = false;
+    const v = this.goal ?? this.view;
+    const [x, y] = [this.room.x + this.room.w / 2, this.room.y + this.room.h / 2];
+    // At the height of what is looked at. In a flat map that is the ground.
+    const [a, b] = [this.onGround(x, y, v.z), this.onGround(x + dx, y + dy, v.z)];
+    this.go({ ...v, x: v.x + a[0] - b[0], y: v.y + a[1] - b[1] }, false);
+  }
+
+  private turn(dx: number, dy: number) {
+    const v = this.goal ?? this.view;
+    this.all = false;
+    if (this.chase) this.chase.turn -= dx * 0.006;
+    this.go({ ...v, turn: v.turn - dx * 0.006, tilt: Math.min(LEVEL, Math.max(0.02, v.tilt - dy * 0.006)) }, false);
+  }
+
+  // One step of the arrow keys: the eye goes to that side, around the map or, seen from above, over it.
+  step(x: number, y: number) {
+    if (this.view.free) this.turn(x * -24, y * 24);
+    else this.pan(x * -60, y * 60);
   }
 
   // Whether the view is the one that `fit` has made, and no hand has changed it since.
@@ -946,7 +1038,14 @@ export class Stage {
   }
 
   bodyAt(x: number, y: number): number | null {
-    const all = this.ray(x, y).intersectObjects(this.bodies.children, false);
+    return (this.struck(x, y)?.object.userData.at as number | undefined) ?? null;
+  }
+
+  // The place on a body that is seen at a point of the window.
+  private struck(x: number, y: number): THREE.Intersection | null {
+    const all = this.ray(x, y)
+      .intersectObjects(this.bodies.children, false)
+      .filter((h) => h.point.z <= shared.cut.value);
     // Where one lies within another at the same height, the smaller one is meant: the larger can be taken beside it.
     const size = (o: THREE.Object3D) => {
       const g = (o as THREE.Mesh).geometry;
@@ -955,8 +1054,7 @@ export class Stage {
       return (max.x - min.x) * (max.y - min.y);
     };
     const level = all.filter((h) => h.distance - all[0]!.distance < 1e-5 * all[0]!.distance);
-    const h = level.reduce<THREE.Intersection | null>((a, b) => (a && size(a.object) <= size(b.object) ? a : b), null);
-    return h ? (h.object.userData.at as number) : null;
+    return level.reduce<THREE.Intersection | null>((a, b) => (a && size(a.object) <= size(b.object) ? a : b), null);
   }
 
   // For every moment of a flight (t, x, y, z): the top of what stands under the vehicle, and the underside of what
@@ -1017,7 +1115,7 @@ export class Stage {
   }
 
   private aim() {
-    const { x, y, z, far, turn, tilt, free } = this.view;
+    const { x, y, z, far, turn, free } = this.view;
     const b = this.room;
     const [dx, dy] = [this.w / 2 - b.x - b.w / 2, this.h / 2 - b.y - b.h / 2];
     if (free) {
@@ -1027,8 +1125,7 @@ export class Stage {
       c.aspect = this.w / this.h;
       c.near = far * 0.02;
       c.far = Math.max(far * 6, this.map ? side(this.map) * 2 : 0) + 1;
-      const s = Math.sin(tilt);
-      const back = new THREE.Vector3(s * Math.sin(turn), -s * Math.cos(turn), Math.cos(tilt));
+      const back = this.back(this.view);
       let d = far;
       if (this.chase) {
         // A wall between the camera and the vehicle: the camera comes closer at once, and goes back slowly.
@@ -1153,17 +1250,23 @@ export class Stage {
       l.set("color", on ? c.ice : moves ? c.moved : c.edge);
       l.set("width", on ? 2.4 : 1);
       l.set("alpha", on || this.over === i ? 1 : 0.6);
+      l.set("whole", on ? 1 : 0);
+      // What is chosen is seen through what stands before it.
+      if (on) this.rim(b, true).set("color", c.ice);
+      if (b.children[1]) b.children[1].visible = on;
     });
   }
 
-  // The edges of a body, which are made when it is drawn on its own for the first time.
-  private rim(b: THREE.Mesh): Lines {
-    let l = b.children[0] as Lines | undefined;
+  // The edges of a body, and those of them that lie behind others. They are made when they are drawn for the first time.
+  private rim(b: THREE.Mesh, behind = false): Lines {
+    let l = b.children[behind ? 1 : 0] as Lines | undefined;
     if (!l) {
-      l = new Lines({ color: "#888", width: 1, cap: true, lift: 1e-5, relief: true, boxed: this.map!.dim === 2 });
+      const like = behind ? { width: 1.4, alpha: 0.4, behind } : { width: 1, lift: 1e-5 };
+      l = new Lines({ color: "#888", cap: true, relief: true, boxed: this.map!.dim === 2, ...like });
       l.renderOrder = 5;
       const e = b.userData.edges as Edges;
       l.fill(e.ends, e.life);
+      if (behind) l.set("whole", 1);
       b.add(l);
     }
     return l;
@@ -1289,21 +1392,6 @@ export class Stage {
   private listen(c: HTMLCanvasElement) {
     let [px, py] = [0, 0];
     let spread = 0;
-    const pan = (dx: number, dy: number) => {
-      // What is followed stays in the middle.
-      if (this.chase) return turn(dx, dy);
-      this.all = false;
-      const v = this.goal ?? this.view;
-      const [x, y] = [this.room.x + this.room.w / 2, this.room.y + this.room.h / 2];
-      const [a, b] = [this.onGround(x, y), this.onGround(x + dx, y + dy)];
-      this.go({ ...v, x: v.x + a[0] - b[0], y: v.y + a[1] - b[1] }, false);
-    };
-    const turn = (dx: number, dy: number) => {
-      const v = this.goal ?? this.view;
-      this.all = false;
-      if (this.chase) this.chase.turn -= dx * 0.006;
-      this.go({ ...v, turn: v.turn - dx * 0.006, tilt: Math.min(1.5, Math.max(0.02, v.tilt - dy * 0.006)) }, false);
-    };
     c.addEventListener("pointerdown", (e) => {
       (document.activeElement as HTMLElement | null)?.blur?.();
       c.setPointerCapture(e.pointerId);
@@ -1316,8 +1404,9 @@ export class Stage {
       }
       const h = this.hit(e);
       if (e.button === 0 && this.hands.down?.(h)) this.busy = "tool";
-      // With the main button the free view turns and the plan moves; the other buttons do the other.
-      else this.busy = this.view.free && (e.button === 0 ? !e.shiftKey : e.button === 2) ? "turn" : "pan";
+      // One button turns a view in perspective, and with Shift moves it; for the other one of the two it is the other way
+      // round. The main button turns, unless it is a tool here: then the right one does. The middle one always moves.
+      else this.busy = this.view.free && e.button !== 1 && (e.button === (this.hands.down ? 2 : 0)) !== e.shiftKey ? "turn" : "pan";
       c.style.cursor = this.busy === "tool" ? (this.hands.cursor ?? "") : "grabbing";
     });
     c.addEventListener("pointermove", (e) => {
@@ -1338,14 +1427,14 @@ export class Stage {
         const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
         const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
         if (spread) {
-          pan(mx - px, my - py);
+          this.pan(mx - px, my - py);
           this.zoom(spread / d, mx, my);
         }
         [spread, px, py] = [d, mx, my];
         return;
       }
       if (this.busy === "tool") this.hands.move?.(this.hit(e));
-      else (this.busy === "pan" ? pan : turn)(e.clientX - px, e.clientY - py);
+      else this[this.busy](e.clientX - px, e.clientY - py);
       [px, py] = [e.clientX, e.clientY];
     });
     // What happens over a handle and is meant for the map.

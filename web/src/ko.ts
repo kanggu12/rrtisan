@@ -138,6 +138,12 @@ export const ko: Record<string, string> = {
   Stop: "중지",
   "Stop ({0} %)": "중지 ({0} %)",
   "Stop ({0} %, best {1})": "중지 ({0} %, 최선 {1})",
+  "Stop (proving, best {0})": "중지 (증명 중, 최선 {0})",
+  Proof: "증명",
+  "The proof gave up after {0} cases: one was too close to call, or too many were open.":
+    "경우 {0}개를 확인한 뒤 증명을 포기했습니다. 차이가 너무 작아 가릴 수 없는 경우가 있거나, 남은 경우가 너무 많았습니다.",
+  "The proof was not finished after {0} cases.": "경우 {0}개를 확인했고, 증명은 끝나지 않았습니다.",
+  "The proof was not finished.": "증명이 끝나지 않았습니다.",
   "Stop ({0} of {1})": "중지 ({0}/{1})",
   "This part of the page could not be drawn.": "화면의 이 부분을 그리지 못했습니다.",
   "Try again": "다시 그리기",
@@ -401,9 +407,9 @@ export const ko: Record<string, string> = {
   "All after the same number of samples, whatever each one costs.": "샘플 수가 같은 때끼리 견줍니다. 샘플 하나에 드는 시간은 따지지 않습니다.",
   "Whole race in": "전체 재생 시간",
   "{0}, first path {1}": "{0}, 첫 경로 {1}",
+  Settings: "설정",
   Seeds: "시드 수",
-  "Use all samples": "샘플 모두 사용",
-  "Otherwise every planner stops at its first path.": "끄면 모든 알고리즘이 첫 경로에서 멈춥니다.",
+
   "Result for an earlier state of the map": "지도를 바꾸기 전의 결과",
   "Remove the result": "결과 지우기",
   Measure: "비교할 값",
@@ -448,7 +454,15 @@ export const ko: Record<string, string> = {
   Wheel: "휠",
   "Closer or farther": "확대, 축소",
   "Right button": "오른쪽 버튼",
-  "Move the view, or turn it": "화면 이동, 회전",
+  "Left button": "왼쪽 버튼",
+  "Turn the view": "화면 회전",
+  "Move the view": "화면 이동",
+  "Turn or move the view": "화면 회전 또는 이동",
+  "Cut at": "단면 높이",
+  "Seen from": "보는 방향",
+  "From a corner": "모서리에서",
+  "From the front": "정면에서",
+  "From the side": "옆에서",
   "Do not snap": "맞춤 끄기",
   "Right angles and equal sides": "직각과 같은 길이로 그리기",
   Move: "이동",
@@ -458,7 +472,7 @@ export const ko: Record<string, string> = {
   "Larger or smaller": "전체 늘리기, 줄이기",
   "To the edge of the map": "지도 끝에 붙이기",
   "Join with what it touches": "맞닿은 것과 합치기",
-  "Copy, cut out, put in": "복사, 잘라내기, 붙여넣기",
+  "Copy, cut, paste": "복사, 잘라내기, 붙여넣기",
   "Twenty steps at once": "스무 칸씩",
   Duplicate: "복제",
   "Choose all": "모두 선택",
@@ -541,6 +555,9 @@ export const ko: Record<string, string> = {
   "Strength of the turbulence; 100 % is usual for the speed.": "난류의 세기입니다. 100 %가 그 풍속에서 보통입니다.",
   "Go with the vehicle": "기체 따라가기",
   "It crashes after {0} s": "{0}초 뒤에 충돌해 추락합니다",
+  "It hits {0} after {1} s, at {2}": "{1}초 뒤에 {2}의 속도로 {0}에 부딪힙니다",
+  "It hits the ground after {0} s, at {1}": "{0}초 뒤에 {1}의 속도로 지면에 부딪힙니다",
+  "It arrives": "도착합니다",
   "It does not reach the goal in time": "제시간에 목표점에 닿지 못합니다",
   "It touches an obstacle after {0} s": "{0}초 뒤에 장애물에 닿습니다",
   "It arrives without a touch": "닿지 않고 도착합니다",
@@ -644,3 +661,15 @@ export const faults: [RegExp, string][] = [
   [/^the strength of the gusts must .*$/, "돌풍의 세기는 0~100이어야 합니다."],
   [/^no free place for start and goal$/, "시작점과 목표점을 놓을 빈 자리가 없습니다."],
 ];
+
+// Korean particles depend on how the word before them ends when it is spoken: 은(는), 이(가), 을(를), (으)로.
+export function joined(s: string): string {
+  return s.replace(/(\d ?m|.)(은\(는\)|이\(가\)|을\(를\)|\(으\)로)/g, (_, c: string, p: string) => {
+    const k = c.charCodeAt(0) - 0xac00;
+    // The final sound: 0 for none, 8 for ㄹ, which counts as none before 로. An m behind a number is read as 미터.
+    let end = k >= 0 && k < 11172 ? k % 28 : c.length > 1 ? 0 : /[013678]/.test(c) ? (/[178]/.test(c) ? 8 : 1) : /l/i.test(c) ? 8 : /[mng]/i.test(c) ? 1 : 0;
+    if (p === "(으)로") return c + (end && end !== 8 ? "으로" : "로");
+    end = end ? 0 : 1;
+    return c + (p === "은(는)" ? "은는" : p === "이(가)" ? "이가" : "을를")[end];
+  });
+}

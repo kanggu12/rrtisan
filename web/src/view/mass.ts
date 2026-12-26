@@ -49,13 +49,7 @@ export class Mass {
     this.line.set("color", edge);
   }
 
-  // The border at which bodies of a flat map end.
-  clip(planes: THREE.Plane[] | null) {
-    for (const { material: k } of this.meshes) if (!!k.clippingPlanes?.length !== !!planes) ((k.clippingPlanes = planes), (k.needsUpdate = true));
-    this.line.set("boxed", planes ? 1 : 0);
-  }
-
-  private get meshes() {
+  get meshes() {
     return Object.values(this.walls);
   }
 

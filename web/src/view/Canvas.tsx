@@ -5,6 +5,7 @@ import {
   alike,
   clock,
   compared,
+  cut,
   layers,
   map,
   mode,
@@ -256,6 +257,7 @@ export function Canvas() {
       s.setFlight(bar.get() === "flight" && mode.get() === "plan" ? (d?.flight ?? null) : null);
     };
     s.theme(theme.get());
+    s.setCut(cut.get());
     scales.show(layers.get().scales);
     drawRun();
     drawRadii();
@@ -286,6 +288,7 @@ export function Canvas() {
       moment.on(drawMoment),
       bar.on(drawFlight),
       clock.on(() => (s.setClock(clock.get()), drawCycle(false))),
+      cut.on(() => s.setCut(cut.get())),
       picked.on(() => s.pick(mode.get() === "map" ? picked.get() : [])),
       mode.on(() => s.pick(mode.get() === "map" ? picked.get() : [])),
     ];

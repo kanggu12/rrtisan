@@ -10,7 +10,7 @@ import { dressed, join, swap } from "../view/join";
 import { stage } from "../view/Canvas";
 import { area, box, clean, moving, offset, plan, side, span, tidy, warp } from "../view/shape";
 import { far, meters, ms, num, per, t } from "../words";
-import { Row, useHurdle } from "./shared";
+import { Row, title, useHurdle } from "./shared";
 
 export function EditorLayer() {
   useHands();
@@ -142,9 +142,10 @@ export function MapPane() {
   const three = m.dim === 3;
   const size = (i: number, x: number) => edit((n) => ({ ...n, area: [n.area[0], n.area[1].map((v, k) => (k === i ? n.area[0][k]! + x : v))] }), `size${i}`);
   const put = (e: "start" | "goal", i: number, x: number) => edit((n) => ({ ...n, [e]: n[e].map((v, k) => (k === i ? x : v)) }), `${e}${i}`);
-  // Enough for a detour at an easy speed.
+  // Enough for a detour at an easy speed: for the one that the path takes, if there is a path.
   const enough = () => {
-    const x = (1.6 * Math.hypot(...m.start.map((v, i) => v - m.goal[i]!))) / m.vehicle.speed;
+    const way = d?.run.verdict.ok ? d.run.verdict.length : 0;
+    const x = Math.max(1.6 * Math.hypot(...m.start.map((v, i) => v - m.goal[i]!)), 1.3 * way) / m.vehicle.speed;
     return x > 10 && x < 1e5 ? Math.ceil(+x.toPrecision(3)) : 10;
   };
   const car = (k: "radius" | "margin" | "speed" | "accel", x: number) => edit((n) => ({ ...n, vehicle: { ...n.vehicle, [k]: x } }), k);
@@ -264,17 +265,6 @@ export function MapPane() {
 }
 
 // ---- the obstacles
-
-// What a map may call its obstacles without giving them names.
-const kinds: Record<string, string> = {
-  building: "Building {0}",
-  drone: "Drone {0}",
-  airship: "Airship {0}",
-  car: "Car {0}",
-  trunk: "Trunk {0}",
-  crown: "Crown {0}",
-};
-const title = (o: Obstacle, i: number) => o.name || t(kinds[o.kind ?? ""] ?? "Obstacle {0}", i + 1);
 
 export function ObstaclePane() {
   const m = use(map);

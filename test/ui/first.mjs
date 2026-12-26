@@ -52,7 +52,12 @@ const walks = [
     await go("Plan");
     await pane("Result").getByText("Flight in still air").waitFor();
     is("what was planned while drawing is there with its search and its flight", (await p.getByText("Loading").count()) === 0);
-    is("and the first flight on an own map goes well", await pane("Result").getByText("It arrives without a touch").isVisible());
+    is(
+      "and the first flight on an own map goes well",
+      await pane("Result")
+        .getByText(/^It arrives/)
+        .isVisible(),
+    );
     is(
       "one run is one",
       (await p.locator(".pane-foot").first().innerText()).includes("run") && !(await p.locator(".pane-foot").first().innerText()).includes("runs"),
@@ -106,6 +111,21 @@ const walks = [
       by.every((v) => v === 0),
       by,
     );
+    await end();
+  },
+  // ---- a map with a long way round, on which obstacles are let move
+  async () => {
+    const { p, go, open, end } = await visit();
+    await go("Map");
+    await open("Spiral 2D");
+    await p.waitForFunction(() => window.stage.map.name === "Spiral" && window.stage.path.visible);
+    const time = await p.evaluate(() => {
+      const w = window.stage.way;
+      return w.reduce((sum, q, i) => sum + (i ? Math.hypot(q[0] - w[i - 1][0], q[1] - w[i - 1][1]) : 0), 0) / window.stage.map.vehicle.speed;
+    });
+    await p.getByRole("switch", { name: "Obstacles move" }).click();
+    const given = await p.evaluate(() => window.stage.map.duration);
+    is("the time that a map begins with is enough for its path", given > 1.25 * time, [given, time]);
     await end();
   },
   // ---- other maps on the Plan page, and a closer look

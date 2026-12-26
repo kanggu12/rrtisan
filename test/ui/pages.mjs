@@ -86,7 +86,7 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
     await p.locator(".pane-foot").getByRole("button", { name: "Plan", exact: true }).click();
     await p.waitForTimeout(1500);
   };
-  await planner("RRT*");
+  await planner(/^RRT\*( |$)/);
   await p.getByRole("switch", { name: "No limit on steps and radius" }).click();
   is("without a limit there is no field for it", (await p.getByLabel("Step length", { exact: true }).count()) === 0);
   await p.getByRole("switch", { name: "Neighbors rewire each other" }).click();
@@ -105,7 +105,7 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
     text,
   );
   await p.getByRole("switch", { name: "No limit on steps and radius" }).click();
-  await planner("Visibility Graph");
+  await planner(/^Visibility Graph/);
   await run();
   const lines = () => p.evaluate(() => [window.stage.sights.visible, window.stage.sights.geometry.instanceCount]);
   const [on, n] = await lines();
@@ -127,6 +127,21 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   };
   is("the last map of the list is within reach on a low window, flat", (await open("Maps", "Round columns 2D")) === 2);
   is("and with height", (await open("Maps", "Spiral 3D")) === 3);
+  // By keys: a letter goes to a name, to the right is the map that was built on it.
+  await p.getByRole("button", { name: "Maps" }).click();
+  const at = () => p.evaluate(() => document.activeElement.ariaLabel);
+  is("the open map is marked in the list", (await p.locator('.drop [aria-current="true"]').getAttribute("aria-label")) === "Spiral 3D");
+  is("and that the list goes on is seen at its end", (await p.locator(".drop[data-more]").count()) === 1);
+  await p.keyboard.press("b");
+  const flat = await at();
+  await p.keyboard.press("ArrowRight");
+  is("a letter and an arrow find a map of the papers", flat === "Box trap 2D" && (await at()) === "Box trap 3D", [flat, await at()]);
+  await p.keyboard.press("ArrowDown");
+  is("down goes to the next line", (await at()) === "Hooked walls 2D", await at());
+  await p.getByText("Box trap", { exact: true }).click();
+  await p.waitForFunction(() => window.stage.map.name === "Box trap" && window.stage.map.dim === 2);
+  is("a press on a name opens its flat map", true);
+  await open("Maps", "Spiral 3D");
   await p.getByRole("button", { name: "한국어" }).click();
   await p.waitForFunction(() => window.stage.map.name === "나선 3D");
   is("its name follows the language", (await saved()).name === "나선 3D");
@@ -186,6 +201,42 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await end();
 }
 
+// ---- how a flight ended
+{
+  const { p, end } = await visit();
+  const flown = p.getByText("Flight in still air").locator("..");
+  // The answer of the program with another end: into the first building, and to the ground.
+  await p.evaluate(() => {
+    const parse = JSON.parse;
+    JSON.parse = (...a) => {
+      const x = parse(...a);
+      if (x?.flight) Object.assign(x.flight, { broken: 1.54, contacts: [{ t: 1.54, at: [9, 9, 9], obstacle: window.into, speed: 2.6 }] });
+      return x;
+    };
+  });
+  for (const [into, words] of [
+    [0, "It hits Building 1 after 1.54 s, at 2.6 m/s"],
+    [null, "It hits the ground after 1.54 s, at 2.6 m/s"],
+  ]) {
+    await p.evaluate((into) => (window.into = into), into);
+    await p.getByRole("button", { name: "Plan", exact: true }).click();
+    await flown.getByText(words).waitFor();
+    is(`a crash is told with what it was into: ${words}`, true);
+  }
+  await p.reload();
+  await p.getByRole("button", { name: "Maps" }).click();
+  await p.getByRole("button", { name: "Hooked walls 2D", exact: true }).click();
+  await flown.getByText("It arrives", { exact: true }).waitFor();
+  is("nothing is said of touching for a vehicle without a size", !/touch|obstacle/.test(await flown.innerText()), await flown.innerText());
+  await p.getByRole("radiogroup", { name: "Page" }).getByRole("radio", { name: "Flight" }).click();
+  await p.getByLabel("Samples", { exact: true }).fill("20000");
+  await p.getByRole("button", { name: "Fly", exact: true }).click();
+  await p.getByRole("button", { name: "Open on the Plan page" }).click();
+  await p.getByText("Flight in wind of").waitFor();
+  is("a flight in wind opens on the Plan page, in its wind", true);
+  await end();
+}
+
 // ---- keys, and messages
 {
   const { p, go, end } = await visit();
@@ -223,7 +274,15 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
 {
   const { p, go, file, end } = await visit();
   await p.getByLabel("Step length", { exact: true }).fill("9");
+  await p.getByLabel("Samples", { exact: true }).fill("2000");
+  await p.getByRole("switch", { name: "Stop at the first path" }).click();
   await go("Compare");
+  const stops = p.getByRole("switch", { name: "Stop at the first path" });
+  is(
+    "the number of samples and when to stop come along from the Plan page",
+    (await p.getByLabel("Samples", { exact: true }).inputValue()) === "2000" && (await stops.getAttribute("aria-checked")) === "true",
+  );
+  await stops.click();
   await p.getByLabel("Seeds", { exact: true }).fill("6");
   is("what is set on the Plan page is named", await p.getByText("Set on the Plan page").isVisible());
   await p.getByRole("button", { name: "Compare", exact: true }).click();
@@ -259,11 +318,16 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
     one.runs === one.all.length && one.solved <= one.runs && one.cost.median > 0 && one.map === "City crossing",
     one.name,
   );
+  const made = await p.getByRole("heading", { name: "Settings", exact: true }).locator("..").innerText();
+  is("the result says what it was made with", /Seed\n+1–6\n+Samples\n+2,000\n+Step length\n+9 m/.test(made), made);
   // Without a clipboard the text comes as a file.
   await p.evaluate(() => (navigator.clipboard.write = () => Promise.reject(new Error("no"))));
   await p.getByRole("button", { name: "Save", exact: true }).click();
   const [, latex] = await file(() => p.getByRole("button", { name: "Copy the table for LaTeX" }).click());
   is("a table for a paper has the best cost in bold", latex.startsWith("\\begin{tabular}") && latex.includes("\\textbf{"), latex);
+  await p.getByRole("button", { name: "Save", exact: true }).click();
+  const [, mark] = await file(() => p.getByRole("button", { name: "Copy the table for Markdown" }).click());
+  is("and under it what it was made with", /\| 6\/6 \|[^]*Seed: 1–6; Samples: 2,000; Step length: 9 m/.test(mark), mark);
   await go("Plan");
   await p.getByLabel("Step length", { exact: true }).fill("30");
   await go("Compare");
