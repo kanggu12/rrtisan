@@ -1,5 +1,6 @@
 //! Whole runs on whole maps.
 
+use rrtisan_engine::map::random::random;
 use rrtisan_engine::map::scene::{Motion, Obstacle, Pt, Scene};
 use rrtisan_engine::map::world::World;
 use rrtisan_engine::math::v3;
@@ -209,5 +210,60 @@ fn weaving_finds_the_best_path_of_the_examples() {
             let c = go(&s, &set).cost.unwrap();
             assert!((c / best - 1.0).abs() < 1e-6, "{name} with seed {seed}: {c}");
         }
+    }
+}
+
+#[test]
+fn a_run_ends_where_there_is_nothing_to_weave() {
+    let block = |low: f64, high: f64| Obstacle { outline: vec![[40., low], [50., low], [50., high], [40., high]], ..Default::default() };
+    let mut s = Scene::empty(2, v3(100.0, 60.0, 0.0));
+    (s.start, s.goal) = (Pt(v3(5., 30., 0.)), Pt(v3(95., 30., 0.)));
+    // It reaches into the straight way by less than what counts as a touch.
+    s.obstacles = vec![block(30.0 - 1.5e-8, 50.0)];
+    let r = go(&s, &Settings { planner: "apex-rrt-star".into(), stop_at_goal: false, ..Default::default() });
+    assert!(r.verdict.ok && (r.cost.unwrap() - 90.0).abs() < 1e-6, "{:?} {:?}", r.cost, r.verdict);
+    // Not even the top speed is enough for the straight way.
+    s.obstacles = vec![Obstacle { motion: Some(Motion::Velocity(Pt(v3(0., 0.1, 0.)))), ..block(50.0, 55.0) }];
+    (s.duration, s.vehicle.speed) = (Some(2.0), 20.0);
+    for p in PLANNERS.iter().filter(|p| refuses(p, &World::new(&s).unwrap()).is_none()) {
+        let r = go(&s, &Settings { planner: p.id.into(), ..Default::default() });
+        assert!(r.cost.is_none() && r.counts.samples == 0, "{}: {:?}", p.id, r.cost);
+    }
+}
+
+#[test]
+fn searches_side_by_side_give_the_best_path_of_all() {
+    let s = town();
+    let set = Settings { planner: "apex-rrt-star".into(), samples: 1_000_000, stop_at_goal: false, time_ms: Some(150.0), ..Default::default() };
+    for seed in 1..=4 {
+        let r = go(&s, &Settings { seed, threads: 6, ..set.clone() });
+        assert!(r.verdict.ok, "{:?}", r.verdict);
+        assert!(r.note.ends_with("the best of 6 searches"), "{}", r.note);
+        // One cost after the other, each better than the last and none before it, and the last is that of the path.
+        assert!(r.gains.is_sorted_by(|a, b| a.ms <= b.ms && a.samples <= b.samples && a.cost > b.cost), "{:?}", r.gains);
+        assert_eq!(r.gains.last().unwrap().cost, r.cost.unwrap());
+        // They look for no longer than one would.
+        assert!(r.counts.plan_ms < 1500.0, "{} ms", r.counts.plan_ms);
+    }
+}
+
+#[test]
+fn a_run_that_ends_with_its_samples_does_not_ask_how_many_threads_there_are() {
+    let mazes = [301, 305].map(|seed| random("maze", seed, 120, 0.0).unwrap());
+    for s in [town()].iter().chain(&mazes) {
+        let one = |threads| go(s, &Settings { planner: "apex-rrt-star".into(), threads, stop_at_goal: false, ..Default::default() }).hash;
+        assert_eq!(one(1), one(6));
+        // Nor does it with a limit of time that it does not come to.
+        let late = |threads, stop_at_goal| {
+            let set = Settings { planner: "apex-rrt-star".into(), threads, stop_at_goal, time_ms: Some(60_000.0), ..Default::default() };
+            go(s, &set).hash
+        };
+        assert_eq!(late(1, false), late(6, false));
+        assert_eq!(late(1, true), late(6, true));
+    }
+    // In these mazes the restarts use up a small number of samples without a path, and then the graph has the rest.
+    for s in &mazes {
+        let found = (1..=10).filter(|&seed| go(s, &Settings { planner: "apex-rrt-star".into(), seed, ..Default::default() }).verdict.ok).count();
+        assert!(found >= 9, "{found} of 10");
     }
 }

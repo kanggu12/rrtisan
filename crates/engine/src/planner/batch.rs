@@ -179,6 +179,7 @@ impl Batches {
             let p = c.point(s.e[k]);
             if w.moving { s.kd.around_in_cone(&p, r, side, w.vmax / c.val.pace, near) } else { s.kd.around(&p, r, near) }
         };
+        let mut asked = 0u32;
         // Nodes of earlier batches have offered themselves to the states of their time; only the new states are left.
         // There are few of those, so they look for the nodes and not the other way round.
         for k in (0..s.e.len()).filter(|&k| s.fresh[k]) {
@@ -186,6 +187,11 @@ impl Batches {
             *seen += near.len() as u64;
             if let Some(t) = &mut c.trace {
                 t.ring(s.e[k], r);
+            }
+            // With large batches there are many of them, and the run may be over before the first line is looked at.
+            asked += 1;
+            if asked.is_multiple_of(64) && !c.pause() {
+                return;
             }
             for &i in near.iter().filter(|&&i| s.old[i as usize]) {
                 lines.extend(line(c, s, tree, i as usize, k));
@@ -208,6 +214,10 @@ impl Batches {
                 }
                 look(c, s, i, -1.0, near);
                 *seen += near.len() as u64;
+                asked += 1;
+                if asked.is_multiple_of(64) && !c.pause() {
+                    return;
+                }
                 for &k in near.iter() {
                     lines.extend(line(c, s, tree, i, k as usize));
                 }

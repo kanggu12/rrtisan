@@ -941,6 +941,8 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &Clock, go:
     if !w.moving && w.start.q == w.goal.q {
         c.offer(vec![w.start, w.goal], 0.0);
         c.note = "exact: the start is the goal".into();
+    } else if !w.reachable(w.start, w.goal) {
+        // No planner has to look for what cannot be there, and whoever shows the run says why.
     } else {
         start(&mut c, p.id);
     }

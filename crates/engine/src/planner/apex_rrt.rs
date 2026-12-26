@@ -8,8 +8,10 @@
 //!
 //! And now and then a path of the graph or of a restart is made the best one of its corridor. That is why the cost becomes that of the
 //! optimum, and does not only come near it, after a finite number of samples: see `corridor`.
+//!
+//! With a limit of time every core makes such a search of its own, and the best path of all is the result: see `together`.
 
-use super::{Clock, Ctx, Go, Hint, Settings, Values, batch::Batches, graph, post, rrt};
+use super::{Clock, Ctx, Gain, Go, Hint, Settings, Values, batch::Batches, graph, post, rrt};
 use crate::map::world::{Probe, TOUCH, World};
 use crate::math::{Event, Rng};
 use crate::record::trace::{BEST, CANDIDATE, GRAPH, Trace};
@@ -20,6 +22,8 @@ use crate::rewire::rails::Yarn;
 use crate::rewire::sides::LOOK;
 use crate::rewire::taut::{Chain, Rewirer, chain_of, events};
 use crate::rewire::weave::{Draft, Style, Weaver, cost, groups};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 /// Its name.
 pub const ID: &str = "apex-rrt-star";
@@ -33,6 +37,9 @@ const FIRST: f64 = 500.0;
 
 /// So many units of weaving take as long as one check of the others.
 const RATE: f64 = 1.5;
+
+/// Tries in a row that find nothing to do, after which weaving leaves the rest of its turn to the others.
+const IDLE: usize = 1000;
 
 /// Drafts of a path that is mended.
 const MEND: usize = 60;
@@ -55,7 +62,7 @@ const LONE: usize = 8;
 
 /// As long as there is no path, the restarts of a round search this long, and those of the next one so many times longer: a maze needs
 /// long trees, but the graph has its turn in between.
-const FRESH: usize = 20_000;
+const FRESH: usize = 3_000;
 const LONGER: usize = 4;
 
 /// Once a path is known, a single restart does not search longer than this; the next one may be luckier.
@@ -198,9 +205,15 @@ fn weave(c: &mut Ctx, loom: &mut Loom, yarn: &Yarn, due: f64) {
     let mut full = Rewirer::new(&probe);
     let mut v = Weaver::new(&r, yarn);
     v.watch = c.trace.is_some();
-    let mut tries = 0;
+    let (mut tries, mut idle, mut before) = (0, 0, 0.0);
     while v.work < due {
         tries += 1;
+        // Where nothing is in the way of any draft there is no work to count, and it would never end.
+        idle = if v.work > before { 0 } else { idle + 1 };
+        before = v.work;
+        if idle > IDLE {
+            break;
+        }
         // Asking takes longer than a small try.
         if tries % 8 == 0 && !c.keep_going() {
             break;
@@ -357,7 +370,8 @@ impl<'a> Beside<'a> {
     fn turn(&mut self, best: f64, due: f64) {
         self.c.best_cost = self.own.min(best * LOOSE);
         let had = self.c.gains.len();
-        while (self.work() as f64) < due && self.b.next(&mut self.c) {}
+        // A turn without an end is over with the first path.
+        while (self.work() as f64) < due && self.b.next(&mut self.c) && (due.is_finite() || self.c.gains.len() == had) {}
         if self.c.gains.len() > had {
             self.own = self.c.best_cost;
         }
@@ -376,6 +390,103 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
         c.note = "exact: the straight way is free".into();
         return;
     }
+    // Only a limit of time leaves it to the machine how much is searched. A run that ends with its samples or with its first path gives
+    // the same path on any number of threads, and a record is that of one search.
+    let many = if c.set.time_ms.is_some() && !c.set.stop_at_goal && c.trace.is_none() { c.threads.min(MOST) } else { 1 };
+    if many > 1 {
+        together(c, pool, many);
+    } else {
+        alone(c, pool);
+    }
+    if c.set.prove && !c.best.is_empty() {
+        proof(c);
+    }
+}
+
+/// Searches side by side, at most.
+const MOST: usize = 16;
+
+/// What one search of several has found, and what it took.
+struct Side {
+    /// Its place among them, which decides between equal paths.
+    at: usize,
+    best: Vec<Event>,
+    cost: f64,
+    gains: Vec<Gain>,
+    samples: usize,
+    nodes: usize,
+    checks: u64,
+    note: String,
+    pool: Vec<Chain>,
+}
+
+/// Searches on every thread at once and takes the best that any of them has found. How long a search takes to the best path is a matter
+/// of luck, and some take ten times as long as others: that all of them are among the slow ones is rare.
+fn together(c: &mut Ctx, pool: &mut Vec<Chain>, many: usize) {
+    let set = Settings { threads: 1, prove: false, time_ms: c.set.time_ms.map(|m| if c.set.prove { m / 2.0 } else { m }), ..c.set.clone() };
+    let (w, val, clock, go, born) = (c.w, c.val, c.clock, c.go, c.born);
+    let (had, known, old) = (&c.best, c.best_cost, std::mem::take(pool));
+    // Whoever watches the run hears of all of them as one. It is over for all when the first one has used up its samples.
+    let (least, over) = (AtomicU64::new(known.to_bits()), AtomicBool::new(false));
+    let told = |n: usize, cost: f64| {
+        // Costs are not negative, so the order of their bits is theirs.
+        let least = least.fetch_min(cost.to_bits(), Relaxed).min(cost.to_bits());
+        !over.load(Relaxed) && go(n, f64::from_bits(least))
+    };
+    let all = Mutex::new(Vec::with_capacity(many));
+    let one = |at: usize| {
+        // The first one is the search that there would be alone.
+        let mut c = Ctx::new(w, set.clone(), val, set.seed.wrapping_add((at as u64) << 32), false, clock, &told);
+        (c.born, c.best, c.best_cost) = (born, had.clone(), known);
+        let mut pool = old.clone();
+        alone(&mut c, &mut pool);
+        if at == 0 && c.samples >= set.samples {
+            over.store(true, Relaxed);
+        }
+        let checks = c.probe.checks.get();
+        all.lock().unwrap().push(Side { at, best: c.best, cost: c.best_cost, gains: c.gains, samples: c.samples, nodes: c.nodes, checks, note: c.note, pool });
+    };
+    std::thread::scope(|s| {
+        // The second one starts the others, for that takes time and the first may be done soon.
+        let one = &one;
+        s.spawn(move || {
+            (2..many).for_each(|k| drop(s.spawn(move || one(k))));
+            one(1);
+        });
+        one(0);
+    });
+    let mut all = all.into_inner().unwrap();
+    // Where the samples have ended the first one and not the time, the run is the one that a single thread makes.
+    if over.into_inner() {
+        all.retain(|a| a.at == 0);
+    }
+    let note = if all.len() > 1 { format!(", the best of {many} searches") } else { String::new() };
+    all.sort_by(|a, b| a.cost.total_cmp(&b.cost).then(a.at.cmp(&b.at)));
+    // What any of them had first, in the order of the clock.
+    let mut gains: Vec<Gain> = all.iter().flat_map(|a| &a.gains).copied().collect();
+    gains.sort_by(|a, b| a.ms.total_cmp(&b.ms));
+    for g in gains {
+        let (n, least) = c.gains.last().map_or((0, known), |l| (l.samples, l.cost));
+        if g.cost < least {
+            c.gains.push(Gain { samples: g.samples.max(n), ..g });
+        }
+    }
+    for a in &all {
+        c.samples += a.samples;
+        c.nodes += a.nodes;
+        c.probe.checks.set(c.probe.checks.get() + a.checks);
+    }
+    let first = &mut all[0];
+    (c.best, c.best_cost) = (std::mem::take(&mut first.best), first.cost);
+    c.note = format!("{}{note}", first.note);
+    pool.extend(all.into_iter().flat_map(|a| a.pool));
+}
+
+/// One search on its own.
+fn alone(c: &mut Ctx, pool: &mut Vec<Chain>) {
+    let w = c.w;
+    // Samples of restarts while there was no path. The other half of all samples is that of the graph then.
+    let mut vain = 0;
     // Restarts look for ways that can still be better; nothing else is worth a sample.
     c.set.informed = true;
     let (mut rounds, mut started) = (0usize, 0usize);
@@ -401,7 +512,9 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
     // A proof needs its part of the time, once there is a path to prove something about.
     let limit = |c: &Ctx| c.set.time_ms.map(|m| if c.set.prove && !c.best.is_empty() { m / 2.0 } else { m });
     while c.samples < c.set.samples && limit(c).is_none_or(|m| c.clock_ms() < m) && c.pause() {
-        weave(c, &mut loom, &yarn, woven * other);
+        // In a large maze weaving finds no way at all: as long as there is no path its turn gets shorter from round to round.
+        let vainly = if c.best.is_empty() { 0.5f64.powi(rounds.min(60) as i32) } else { 1.0 };
+        weave(c, &mut loom, &yarn, woven * other * vainly);
         // The path of the beginning has its turn now, once.
         if let Some(p) = first.take() {
             let x = timed(c, &p);
@@ -438,7 +551,7 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             done = b.c.probe.checks.get();
         }
         // The work of the last rounds decides, not that of this one: so both can go on at the same time.
-        let due = share * (start - done) as f64;
+        let due = if vain >= c.set.samples / 2 { f64::INFINITY } else { share * (start - done) as f64 };
         // One after the other, the restarts have what the graph has left of the samples.
         if threads < 2
             && let Some(b) = &mut beside
@@ -446,7 +559,9 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
             b.turn(best, due);
         }
         let left = c.set.samples - if threads < 2 { beside.as_ref().map_or(c.samples, |b| b.c.samples) } else { c.samples };
-        let patience = if best.is_finite() { PATIENCE } else { FRESH.saturating_mul(LONGER.saturating_pow(rounds as u32)) };
+        // Without a path one restart has no more than half of the samples of the run, for the graph may be the one that finds a way.
+        let half = c.set.samples.div_ceil(2);
+        let patience = if best.is_finite() { PATIENCE } else { FRESH.saturating_mul(LONGER.saturating_pow(rounds as u32)).min(half) };
         let hints = if best.is_finite() { Rewirer::new(&c.probe).promising(best) } else { Vec::new() };
         // What is left of the time, and what the outside says, count for the restarts too: on a map without a way
         // one of them would use up all samples.
@@ -517,6 +632,7 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
                 r = one(s, rest, &mut |_, _| {});
             }
             c.samples += r.samples;
+            vain += if best.is_finite() { 0 } else { r.samples };
             c.nodes += r.nodes;
             c.probe.checks.set(c.probe.checks.get() + r.checks);
             if let (Some(t), Some(o)) = (&mut c.trace, r.trace) {
@@ -570,27 +686,30 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
     pool.extend(loom.pool.iter().map(|s| paced(w, &s.x)));
     let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
     c.note = format!("{}, {} pulled tight", count(rounds, "round"), count(finish.taut, "path"));
-    if c.set.prove && !c.best.is_empty() {
-        let note = std::mem::take(&mut c.note);
-        if w.dim == 2 && !w.moving {
-            // In the plane the corners that see each other hold the shortest path, and searching them is quicker.
-            graph::visibility(c);
-            if c.note.is_empty() {
-                c.note = "the proof was not finished".into();
-            }
-        } else {
-            let best = c.best.clone();
-            let me = &*c;
-            let proof = certify(w, &best, me.threads, &|_| me.keep_going());
-            c.bound = proof.bound.max(c.bound);
-            if let Some(p) = proof.path {
-                let cost = w.path_cost(&p);
-                c.offer(p, cost);
-            }
-            c.note = proof.note;
+}
+
+/// Looks for a proof that the path which the run has is the best one, with all threads and what is left of the time.
+fn proof(c: &mut Ctx) {
+    let w = c.w;
+    let note = std::mem::take(&mut c.note);
+    if w.dim == 2 && !w.moving {
+        // In the plane the corners that see each other hold the shortest path, and searching them is quicker.
+        graph::visibility(c);
+        if c.note.is_empty() {
+            c.note = "the proof was not finished".into();
         }
-        c.note = format!("{note}; {}", c.note);
+    } else {
+        let best = c.best.clone();
+        let me = &*c;
+        let proof = certify(w, &best, me.threads, &|_| me.keep_going());
+        c.bound = proof.bound.max(c.bound);
+        if let Some(p) = proof.path {
+            let cost = w.path_cost(&p);
+            c.offer(p, cost);
+        }
+        c.note = proof.note;
     }
+    c.note = format!("{note}; {}", c.note);
 }
 
 /// One short restart, for a path to begin with. It goes to whoever waits for one as it is, and comes back to be mended later: the
@@ -602,10 +721,10 @@ fn open(c: &mut Ctx) -> Option<Vec<Event>> {
         return None;
     }
     c.mark();
-    // It counts on where the run stands, and has what is left of the time.
+    // It counts on where the run stands, and has what is left of the time. Half of a small number of samples is for what comes after it.
     let (clock, go, before) = (c.clock, c.go, c.samples);
     let go = |n: usize, _: f64| go(before + n, f64::INFINITY);
-    let set = Settings { samples: OPEN.min(set.samples), time_ms: set.time_ms.map(|m| m - c.clock_ms()), ..set };
+    let set = Settings { samples: OPEN.min(set.samples.div_ceil(2)), time_ms: set.time_ms.map(|m| m - c.clock_ms()), ..set };
     let mut r = Ctx::new(w, set, val, seed, trace, clock, &go);
     let path = rrt::restart(&mut r);
     let (samples, nodes, checks, record) = (r.samples, r.nodes, r.probe.checks.get(), r.trace.take());
