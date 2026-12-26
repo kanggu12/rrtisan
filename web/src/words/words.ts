@@ -41,8 +41,9 @@ const forms = new Map<number, Intl.NumberFormat>();
 export function written(x: number, most: number, least = 0): string {
   const key = most * 100 + least;
   let f = forms.get(key);
-  if (!f) forms.set(key, (f = new Intl.NumberFormat("en-US", { maximumFractionDigits: most, minimumFractionDigits: least, signDisplay: "negative" })));
-  return f.format(x);
+  if (!f) forms.set(key, (f = new Intl.NumberFormat("en-US", { maximumFractionDigits: most, minimumFractionDigits: least })));
+  // What is rounded to nothing has no sign. Firefox 115 does not know the option for it.
+  return f.format(x).replace(/^-(?=[0.]*$)/, "");
 }
 
 // Numbers as they are read: as many digits as matter. What is nothing after rounding has no sign.

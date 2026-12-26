@@ -158,6 +158,17 @@
   --text-sm--line-height: 20px;
 }
 
+/* Frosted glass over a map costs more than the map itself where no graphics card does it: there the panes are solid. */
+:root:is([data-means="soft"], [data-means="pen"]) {
+  --glass-panel: var(--panel);
+  --glass-drop: var(--panel);
+  --glass-sheet: var(--panel);
+  & * {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
 @layer base {
   html,
   body,

@@ -22,19 +22,24 @@ export const About = createContext("");
 
 // ---- colors
 
-const pot = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
 type Rgba = [number, number, number, number];
 const known = new Map<string, Rgba>();
-// Any color of CSS as red, green, blue and how much of it covers.
+// Any color of CSS as red, green, blue and how much of it covers. The browser is asked for a mix of the color with itself,
+// which it gives as plain numbers. To paint it and to read the pixel would be wrong where a browser that guards against
+// being recognized changes what a page reads from a canvas.
 function rgba(css: string): Rgba {
   let c = known.get(css);
   if (!c) {
-    pot.clearRect(0, 0, 1, 1);
-    pot.fillStyle = "#000";
-    pot.fillStyle = css;
-    pot.fillRect(0, 0, 1, 1);
-    const [r, g, b, a] = pot.getImageData(0, 0, 1, 1).data;
-    known.set(css, (c = [r!, g!, b!, a! / 255]));
+    const probe = document.createElement("i");
+    probe.style.color = `color-mix(in srgb, ${css}, ${css})`;
+    document.body.append(probe);
+    const said = getComputedStyle(probe).color;
+    probe.remove();
+    const v = (said.match(/-?[\d.]+(e-?\d+)?/g) ?? []).map(Number);
+    // "color(srgb 0.1 0.2 0.3 / 0.4)", or the older way with 255.
+    const k = said.startsWith("color") ? 255 : 1;
+    const [r, g, b] = [0, 1, 2].map((i) => Math.round(Math.min(255, Math.max(0, (v[i] ?? 0) * k))));
+    known.set(css, (c = [r!, g!, b!, v[3] ?? 1]));
   }
   return c;
 }
@@ -128,6 +133,9 @@ function drawing(svg: SVGSVGElement, font: string): SVGSVGElement {
   c.querySelectorAll('[data-live], [fill="none"]:not([stroke]), [fill="none"][stroke="none"]').forEach((e) => e.remove());
   return c;
 }
+
+// Measures letters.
+const pot = document.createElement("canvas").getContext("2d")!;
 
 // The words of an element, line by line as the browser has broken them.
 function words(n: Text, out: SVGElement, x0: number, y0: number, font: string) {

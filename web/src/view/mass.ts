@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { Lines } from "./marks";
 
 // From this many on it is worth it.
-export const MANY = 200;
+const MANY = 200;
 
 // Where the corners and the edges of a body lie in the whole.
 type Part = { in: THREE.Mesh; at: number; n: number; line: number; lines: number };
@@ -12,6 +12,7 @@ export type Edges = { ends: Float32Array; life: Float32Array };
 
 export class Mass {
   readonly group = new THREE.Group();
+  many = MANY;
   readonly line = new Lines({ color: "#888", width: 1, alpha: 0.6, cap: true, lift: 1e-5, relief: true });
   private parts = new Map<THREE.Mesh, Part>();
   // One for each kind of wall, since each kind has a shader of its own.
@@ -32,13 +33,13 @@ export class Mass {
   // Takes over the bodies that stand still. What a drag changes is drawn on its own until that is a good many: putting
   // everything together again at every move would cost more than it brings.
   set(still: THREE.Mesh[]) {
-    if (still.length < MANY) {
+    if (still.length < this.many) {
       if (this.parts.size) this.fill([]);
     } else {
       const now = new Set(still);
       const gone = [...this.parts.keys()].filter((b) => !now.has(b));
       const loose = still.length - (this.parts.size - gone.length);
-      if (gone.length + loose > MANY / 2) this.fill(still);
+      if (gone.length + loose > this.many / 2) this.fill(still);
       else gone.forEach((b) => this.drop(b));
     }
     this.group.visible = this.parts.size > 0;

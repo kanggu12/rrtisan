@@ -39,8 +39,10 @@ void main() {
   // coarse for a line of a few.
   float near = projectionMatrix[2][3] < 0. ? projectionMatrix[3][2] / (projectionMatrix[2][2] - 1.) : 1e-4;
   if (p.w < near && q.w < near) { gl_Position = vec4(2., 2., 2., 1.); return; }
-  if (p.w < near) p = mix(p, q, (near - p.w) / (q.w - p.w));
-  if (q.w < near) q = mix(q, p, (near - q.w) / (p.w - q.w));
+  // Where a line is cut its time and its place are those of the cut.
+  vec2 ends = vec2(0., 1.);
+  if (p.w < near) { ends.x = (near - p.w) / (q.w - p.w); p = mix(p, q, ends.x); }
+  if (q.w < near) { ends.y = 1. - (near - q.w) / (p.w - q.w); q = mix(p, q, ends.y); }
   vec2 half_ = size * .5;
   vec2 s = p.xy / p.w * half_, e = q.xy / q.w * half_;
   vec2 d = e - s;
@@ -54,8 +56,9 @@ void main() {
   vec4 c = position.x < .5 ? p : q;
   gl_Position = vec4(at / half_ * c.w, c.z - lift * c.w, c.w);
   glow = fresh > 0. ? clamp(1. - (now - life.x) / fresh, 0., 1.) : 0.;
-  when = mix(a.w, b.w, position.x);
-  place = (modelMatrix * vec4(mix(a.xyz, b.xyz, position.x), 1.)).xyz;
+  float at_ = mix(ends.x, ends.y, position.x);
+  when = mix(a.w, b.w, at_);
+  place = (modelMatrix * vec4(mix(a.xyz, b.xyz, at_), 1.)).xyz;
 }`;
 
 const LINE_F = /* glsl */ `
@@ -328,8 +331,10 @@ void main() {
   if (c1.w < near && c2.w < near) { gl_Position = vec4(2., 2., 2., 1.); return; }
   // Neighbors count only where they are seen as well.
   has = vec3(step(near, c0.w) * step(near, c1.w) * step(1e-12, dot(o.xyz - a.xyz, o.xyz - a.xyz)), step(near, c3.w) * step(near, c2.w) * step(1e-12, dot(p.xyz - b.xyz, p.xyz - b.xyz)), 1.);
-  if (c1.w < near) c1 = mix(c1, c2, (near - c1.w) / (c2.w - c1.w));
-  if (c2.w < near) c2 = mix(c2, c1, (near - c2.w) / (c1.w - c2.w));
+  // Where the path is cut its time and its share of the length are those of the cut.
+  vec2 ends = vec2(0., 1.);
+  if (c1.w < near) { ends.x = (near - c1.w) / (c2.w - c1.w); c1 = mix(c1, c2, ends.x); }
+  if (c2.w < near) { ends.y = 1. - (near - c2.w) / (c1.w - c2.w); c2 = mix(c1, c2, ends.y); }
   s0 = has.x > 0. ? screen(c0) : vec2(0.); s1 = screen(c1); s2 = screen(c2); s3 = has.y > 0. ? screen(c3) : vec2(0.);
   vec2 d = s2 - s1;
   float len = length(d);
@@ -343,8 +348,8 @@ void main() {
   float over = position.x * 2. - 1.;
   vec2 at = mix(s1, s2, position.x) + d * over * w + vec2(-d.y, d.x) * position.y * w;
   gl_Position = vec4((at / size * 2. - 1.) * c.w, c.z - lift * c.w, c.w);
-  when = mix(a.w, b.w, position.x);
-  share = mix(arc.x, arc.y, clamp((position.x * len + over * w) / max(len, 1e-3), 0., 1.));
+  when = mix(a.w, b.w, mix(ends.x, ends.y, position.x));
+  share = mix(arc.x, arc.y, mix(ends.x, ends.y, clamp((position.x * len + over * w) / max(len, 1e-3), 0., 1.)));
 }`;
 
 const BEAM_F = /* glsl */ `

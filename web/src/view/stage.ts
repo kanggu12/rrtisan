@@ -2,9 +2,12 @@
 // has changed.
 import * as THREE from "three";
 import type { Flight, Map as Plan, Obstacle, Trace } from "../engine/types";
+import { fileOf } from "./blob";
 import { drone } from "./drone";
 import { Beam, Dots, Hoop, Knots, Lines, Ray, shared, since } from "./marks";
 import { Mass, type Edges } from "./mass";
+import type { Means } from "./means";
+import { Sketch, type Device } from "./sketch";
 import { along, body, edges, floor, LAMP, moving, offset, pace, plan, side, span } from "./shape";
 
 const themes = {
@@ -101,6 +104,8 @@ type Box = { x: number; y: number; w: number; h: number };
 type Tile = { now: number; own: (Lines | Beam)[]; tree: Lines; twin: Lines; path: Beam[] };
 
 type View = { x: number; y: number; z: number; far: number; turn: number; tilt: number; free: boolean };
+// From where the map is seen: enough for another stage to go on from there.
+export type Pose = { map: Plan | null; view: View; all: boolean; chase: { turn: number } | null };
 
 // Two trees in two tones, tested lines by their result.
 function split(e: Float32Array, k: number, of: Float32Array, life: (i: number) => [number, number, number]) {
@@ -205,7 +210,7 @@ export type Frame = {
 };
 
 export class Stage {
-  readonly renderer: THREE.WebGLRenderer;
+  readonly renderer: Device;
   readonly drawn = new Set<() => void>();
   hands: Hands = {};
   /** Gives an event on to the map. */
@@ -309,19 +314,31 @@ export class Stage {
   private touches = new Map<number, [number, number]>();
   private busy: "pan" | "turn" | "tool" | null = null;
 
-  constructor(private host: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
-    this.renderer.localClippingEnabled = true;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.shadowMap.autoUpdate = false;
+  // Who draws: the graphics card, a program that does its work without one, or the pen of this page.
+  constructor(
+    private host: HTMLElement,
+    readonly means: Means,
+    gl: WebGL2RenderingContext | null = null,
+  ) {
+    if (means === "pen" || !gl) {
+      this.renderer = new Sketch({ lamp, raster, storey, section });
+      // Every body on its own: the pen has to know which one lies before which.
+      this.mass.many = Infinity;
+    } else {
+      const r = new THREE.WebGLRenderer({ canvas: gl.canvas, context: gl, antialias: true, alpha: true });
+      r.localClippingEnabled = true;
+      r.shadowMap.enabled = true;
+      r.shadowMap.type = THREE.PCFShadowMap;
+      r.shadowMap.autoUpdate = false;
+      this.renderer = r;
+    }
     const c = this.renderer.domElement;
     c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline:none";
     host.prepend(c);
     this.eye.up.set(0, 0, 1);
     this.flat.up.set(0, 1, 0);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.setScalar(means === "card" ? 2048 : 1024);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.radius = 2.4;
     this.ground.material.side = THREE.DoubleSide;
@@ -362,24 +379,44 @@ export class Stage {
     ];
     order.forEach((o, i) => ((o.renderOrder = 10 + i), (o.visible = false)));
     this.marks.add(...order, this.craft);
+    this.craft.name = "craft";
     this.craft.visible = false;
     this.scene.add(this.sky, this.sun, this.sun.target, ...this.lanterns, this.ground, this.frame, this.bodies, this.mass.group, this.marks);
     this.watch = new ResizeObserver(() => this.resize());
     this.watch.observe(host);
     this.resize();
     this.listen(c);
-    // A browser may take the drawing device away and give it back, such as after the computer slept.
-    c.addEventListener("webglcontextrestored", () => {
-      this.renderer.shadowMap.needsUpdate = true;
-      this.draw();
-    });
+    // A browser may take the drawing device away, such as after the computer slept. Whoever has made this stage makes
+    // another one. A plain canvas comes back by itself, and empty.
+    c.addEventListener("webglcontextlost", this.fallen);
+    c.addEventListener("contextrestored", () => this.draw());
   }
+
+  /** The drawing device is gone. */
+  onlost: () => void = () => {};
+  private fallen = () => this.onlost();
 
   end() {
     this.watch.disconnect();
     cancelAnimationFrame(this.asked);
-    this.renderer.dispose();
-    this.renderer.domElement.remove();
+    const r = this.renderer;
+    r.domElement.removeEventListener("webglcontextlost", this.fallen);
+    r.dispose();
+    // A browser keeps only a few devices, and would hold this one until its canvas is forgotten.
+    if (r instanceof THREE.WebGLRenderer) r.forceContextLoss();
+    r.domElement.remove();
+  }
+
+  // From where the map is seen. On another map it means nothing.
+  get pose(): Pose {
+    return { map: this.map, view: { ...(this.goal ?? this.view) }, all: this.all, chase: this.chase };
+  }
+  set pose(p: Pose) {
+    if (p.map !== this.map) return;
+    this.goal = null;
+    Object.assign(this, { view: { ...p.view }, all: p.all, chase: p.chase });
+    this.corridor();
+    this.draw();
   }
 
   // ---- what is shown
@@ -500,6 +537,7 @@ export class Stage {
     const z = floor(m);
     this.ground.scale.set(hi[0]! - lo[0]!, hi[1]! - lo[1]!, 1);
     this.ground.position.set((lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, z);
+    this.ground.userData = { ground: true, flat: m.dim === 2 };
     const p = [lo[0]!, lo[1]!, hi[0]!, hi[1]!];
     const ring = (h: number) => [
       [p[0]!, p[1]!, h],
@@ -1194,8 +1232,8 @@ export class Stage {
   private resize() {
     const r = this.host.getBoundingClientRect();
     [this.w, this.h] = [Math.max(1, r.width), Math.max(1, r.height)];
-    // Above two device pixels nothing gets sharper, only slower.
-    const dpr = Math.min(2, devicePixelRatio);
+    // Above two device pixels nothing gets sharper, only slower. Without a graphics card fewer have to do.
+    const dpr = Math.min({ card: 2, pen: 1.5, soft: 1 }[this.means], devicePixelRatio);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(this.w, this.h, false);
     shared.dpr.value = dpr;
@@ -1322,10 +1360,9 @@ export class Stage {
     shared.dpr.value = k;
     shared.size.value.set(w * k, h * k);
     this.shoot();
-    const b = await new Promise<Blob | null>((f) => r.domElement.toBlob(f, "image/png"));
+    const b = fileOf(r.domElement);
     this.scene.background = null;
     this.resize();
-    if (!b) throw new Error("the picture is too large for this browser");
     return b;
   }
 
@@ -1368,7 +1405,7 @@ export class Stage {
       this.scene.background = new THREE.Color(name === "dark" ? "#161617" : "#ffffff");
       this.move();
       this.shoot();
-      return new Promise<Blob | null>((f) => r.domElement.toBlob(f, "image/jpeg", 0.94));
+      return fileOf(r.domElement, "image/jpeg", 0.94);
     });
     const eye = this.camera.clone();
     const deck = this.map?.dim === 2 ? this.marks.position.z : 0;
@@ -1381,7 +1418,6 @@ export class Stage {
     this.resize();
     this.all = all;
     const [night, day] = await Promise.all(taken);
-    if (!night || !day) throw new Error("the picture is too large for this browser");
     const at = (p: ArrayLike<number>): [number, number] | null => {
       const q = new THREE.Vector3(p[0], p[1], (p[2] ?? 0) + deck).project(eye);
       return Math.abs(q.z) > 1 || Math.abs(q.x) > 1 || Math.abs(q.y) > 1 ? null : [(q.x + 1) / 2, (1 - q.y) / 2];
@@ -1392,7 +1428,7 @@ export class Stage {
       const n = Math.min(200, Math.max(4, Math.ceil(2000 / this.way.length)));
       return Array.from({ length: n }, (_, k) => at([0, 1, 2].map((d) => (a[d] ?? 0) + ((b[d] ?? 0) - (a[d] ?? 0)) * (k / n)))).filter((q) => q !== null);
     });
-    return { pictures: { dark: night, light: day }, way, at };
+    return { pictures: { dark: night!, light: day! }, way, at };
   }
 
   private paint() {

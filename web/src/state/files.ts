@@ -158,7 +158,7 @@ async function trace(f: File) {
   // More pixels than this only trace the noise of a photograph.
   const k = Math.min(1, 1600 / Math.max(b.width, b.height));
   const [w, h] = [Math.max(1, Math.round(b.width * k)), Math.max(1, Math.round(b.height * k))];
-  const c = new OffscreenCanvas(w, h).getContext("2d")!;
+  const c = Object.assign(document.createElement("canvas"), { width: w, height: h }).getContext("2d", { willReadFrequently: true })!;
   c.fillStyle = "#fff";
   c.fillRect(0, 0, w, h);
   c.drawImage(b, 0, 0, w, h);

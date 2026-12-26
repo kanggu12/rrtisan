@@ -17,6 +17,7 @@ import { composing } from "./state/figures";
 import { Columns } from "./parts/Columns";
 import { Drop, Questions, Segments, Tips } from "./parts/controls";
 import { free } from "./parts/keys";
+import { Gear } from "./parts/Gear";
 import { Mark, Name } from "./parts/Logo";
 import { Safe } from "./parts/Safe";
 import {
@@ -48,6 +49,7 @@ import {
   work,
 } from "./state/store";
 import { Canvas, stage } from "./view/Canvas";
+import { found } from "./view/means";
 import type { Stage } from "./view/stage";
 import { lang, t } from "./words/words";
 import { version } from "./version";
@@ -191,6 +193,7 @@ function Desk({ page }: { page: "plan" | "map" }) {
 function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void }) {
   const page = use(mode);
   const dark = use(theme) === "dark";
+  const card = !use(found).why;
   const korean = use(lang) === "ko";
   const m = use(map);
   const unsaved = use(dirty);
@@ -205,7 +208,8 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
     <header className="bar fixed inset-x-0 top-0 z-20 flex h-12 items-center gap-x-4 px-4 max-[719px]:h-[90px] max-[719px]:flex-wrap max-[719px]:content-center max-[719px]:gap-x-2 max-[719px]:gap-y-1.5 max-[719px]:px-3">
       <div className="flex items-center gap-2">
         <Mark className="size-[26px] max-[719px]:size-6" />
-        <Name className="h-[17px] max-[719px]:h-[15px]" />
+        {/* On a phone the word about the graphics takes its place, or the name of the map would be cut off. */}
+        <Name className={`h-[17px] max-[719px]:h-[15px] ${card ? "" : "max-[439px]:hidden"}`} />
         <span className="mono mt-0.5 text-ink-3 max-[959px]:hidden">{version}</span>
       </div>
       <div className="w-96 flex-none max-[959px]:w-[345px] max-[719px]:order-last max-[719px]:w-full">
@@ -284,6 +288,7 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
         }}
       </Drop>
       <div className="ml-auto flex flex-none items-center">
+        <Gear />
         <button type="button" className="btn btn-quiet" onClick={() => speak(korean ? "en" : "ko")}>
           {korean ? "English" : "한국어"}
         </button>

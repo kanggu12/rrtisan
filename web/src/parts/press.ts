@@ -1,5 +1,6 @@
 // From a drawing in lines and words to what a paper, a slide or a message takes: a picture of so many dots per inch, or a
 // page as large as the drawing that the browser writes as PDF.
+import { fileOf } from "../view/blob";
 import { FONTS } from "./paper";
 
 // ---- letters
@@ -137,8 +138,7 @@ export async function dots(svg: string, dpi: number): Promise<Blob> {
       g.fillRect(0, 0, wide, high);
       g.drawImage(img, 0, 0, wide, high);
     }
-    const b = await new Promise<Blob | null>((f) => c.toBlob(f, "image/png"));
-    if (!b) throw new Error("the picture is too large for this browser");
+    const b = await fileOf(c);
     return await sized(b, dpi);
   } finally {
     URL.revokeObjectURL(url);

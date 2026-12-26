@@ -1,5 +1,14 @@
 // The theme and the language before anything is drawn.
 (function () {
+  // What fails before able.js is there to say so waits for it here.
+  window.rrtisanEarly = [];
+  window.addEventListener(
+    "error",
+    function (e) {
+      if (window.rrtisanEarly) window.rrtisanEarly.push(e);
+    },
+    true,
+  );
   var get = function (k) {
     try {
       return localStorage.getItem("rrtisan." + k);

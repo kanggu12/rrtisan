@@ -1,5 +1,5 @@
 // The one picture of the map behind every page, and what it shows of the state.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   cell,
   alike,
@@ -31,6 +31,7 @@ import {
   state,
   trial,
   trialOf,
+  use,
   gust,
   changing,
   lone,
@@ -41,8 +42,8 @@ import { grips, gripped, near, scene } from "../state/study";
 import { balls, ellipse } from "./region";
 import { Scales } from "./scales";
 import { room } from "./shots";
-import { Stage, type Ring, type Way } from "./stage";
-import { t } from "../words/words";
+import { found, insist, look, lost } from "./means";
+import { Stage, type Pose, type Ring, type Way } from "./stage";
 
 export const stage = cell<Stage | null>(null);
 // Which of the two time bars is open: the search, or the way.
@@ -100,16 +101,42 @@ function way(points: Float32Array, [from, n]: [number, number, number, number, n
   return Array.from({ length: n }, (_, i) => points.subarray((from + i) * 4, (from + i) * 4 + 4));
 }
 
+// Asks the browser again for its graphics card, and draws the map anew with what there is.
+export const redraw = cell(0);
+
 export function Canvas() {
   const host = useRef<HTMLDivElement>(null);
-  const [fault, setFault] = useState("");
+  // From where the map was seen, for the stage that comes after this one.
+  const pose = useRef<Pose | null>(null);
+  // How often the device has gone.
+  const lapses = useRef(0);
+  const round = use(redraw);
+  const program = use(insist);
   useEffect(() => {
+    // A device that has just gone would be gone again: until the next round the pen draws.
+    let { gl, ...is } = lost.get() ? { by: "pen" as const, name: "", why: "lost" as const, gl: null } : look();
     let s: Stage;
     try {
-      s = new Stage(host.current!);
+      s = new Stage(host.current!, is.by, gl);
     } catch {
-      setFault(t("This browser cannot draw in 3D. WebGL 2 is switched off or missing."));
-      return;
+      // It has a device and still cannot draw with it.
+      is = { ...is, by: "pen", why: "none" };
+      s = new Stage(host.current!, "pen");
+    }
+    found.set(is);
+    // The computer slept, the driver was changed or the graphics of the browser have ended: the map stays on the page.
+    let timer = 0;
+    s.onlost = () => {
+      lost.set(true);
+      redraw.set(redraw.get() + 1);
+    };
+    if (lost.get()) {
+      // Longer from time to time, for a driver may take a while and a browser may have closed it for this page.
+      const wait = Math.min(60_000, 1500 * 3 ** Math.min(4, lapses.current++));
+      timer = window.setTimeout(() => {
+        lost.set(false);
+        redraw.set(redraw.get() + 1);
+      }, wait);
     }
     stage.set(s);
     // The flight that is looked at, on the map as it is.
@@ -294,6 +321,7 @@ export function Canvas() {
     s.setCut(cut.get());
     scales.show(layers.get().scales);
     drawRun();
+    if (pose.current) s.pose = pose.current;
     drawRadii();
     // The light runs when a plan was asked for, not at every change of a map that is being drawn.
     let last = shown.get()?.id;
@@ -335,15 +363,13 @@ export function Canvas() {
       mode.on(() => s.pick(mode.get() === "map" ? picked.get() : [])),
     ];
     return () => {
+      clearTimeout(timer);
       off.forEach((f) => f());
+      pose.current = s.pose;
       stage.set(null);
       scales.end();
       s.end();
     };
-  }, []);
-  return (
-    <div ref={host} className="absolute inset-0 overflow-hidden">
-      {fault && <p className="sheet absolute top-1/2 left-1/2 max-w-80 -translate-1/2 p-4">{fault}</p>}
-    </div>
-  );
+  }, [round, program]);
+  return <div ref={host} className="absolute inset-0 overflow-hidden" />;
 }

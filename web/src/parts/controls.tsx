@@ -342,6 +342,7 @@ export function Drop({
   className = "btn",
   end = false,
   tip,
+  begin = false,
   children,
 }: {
   button: ReactNode;
@@ -349,14 +350,19 @@ export function Drop({
   className?: string;
   end?: boolean;
   tip?: string;
+  // Whether it is open from the beginning, for what is said once.
+  begin?: boolean;
   children: (close: () => void) => ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(begin);
   const by = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   usePlace(open, by, panel, end, () => setOpen(false));
+  // What opens by itself leaves the keyboard where it is.
+  const asked = useRef(!begin);
   useEffect(() => {
-    if (open) panel.current?.querySelector<HTMLElement>("button, input")?.focus({ preventScroll: true });
+    if (open && asked.current) panel.current?.querySelector<HTMLElement>("button, input")?.focus({ preventScroll: true });
+    asked.current = true;
   }, [open]);
   return (
     <>

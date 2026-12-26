@@ -86,7 +86,8 @@ export function labels(v: number[], log = false): string[] {
 export function reading(x: number, lo: number, hi: number, log = false): string {
   const size = log ? Math.abs(x) : hi - lo;
   const d = size > 0 ? Math.min(12, Math.max(0, (log ? 3 : 2) - Math.floor(Math.log10(size)))) : 3;
-  return x.toLocaleString("en-US", { maximumFractionDigits: d, signDisplay: "negative" });
+  // Nothing has no sign.
+  return x.toLocaleString("en-US", { maximumFractionDigits: d }).replace(/^-(?=0$)/, "");
 }
 
 // More points than pixels: of each column the first, the lowest, the highest and the last, so that no peak is lost.

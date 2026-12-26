@@ -11,6 +11,34 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Says so where the page cannot be shown: by itself it would stay empty. -->
+    <script src="./able.js"></script>
+    <noscript>
+      <style>
+        .unscripted {
+          position: absolute;
+          top: 18%;
+          right: 0;
+          left: 0;
+          box-sizing: border-box;
+          max-width: 440px;
+          margin: 0 auto;
+          padding: 24px;
+          border: 1px solid #d3d5da;
+          border-radius: 2px;
+          background: #fff;
+          color: #1b1c1e;
+          font:
+            14px/1.6 system-ui,
+            sans-serif;
+          word-break: keep-all;
+        }
+      </style>
+      <div class="unscripted">
+        <p>rrtisan draws its pages with JavaScript, which is switched off in this browser.</p>
+        <p lang="ko">rrtisan의 화면은 JavaScript로 그립니다. 이 브라우저에서는 꺼져 있습니다.</p>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
