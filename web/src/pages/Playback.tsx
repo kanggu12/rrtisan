@@ -342,11 +342,12 @@ function Happened({ s, at, attempts }: { s: Step; at: number; attempts: [number,
   // As many letters as the farthest corner of the map takes.
   const ends = [...m.area[1].slice(0, m.dim), ...(changing(m) ? [m.duration!] : [])];
   const wide = ends.reduce((n, x) => n + fixed(x, 1).replace(",", "").length + 1, -1);
+  // The last step of tightening or weaving a path can be the best one so far.
   const path: [string, string] =
-    s.tight !== null
-      ? [t("Pulled tight"), num(s.tight, 6)]
-      : s.best !== null
-        ? [t("Best path"), num(s.best, 6)]
+    s.best !== null
+      ? [t("Best path"), num(s.best, 6)]
+      : s.tight !== null
+        ? [t("Pulled tight"), num(s.tight, 6)]
         : s.candidate !== null
           ? [t("Candidate"), num(s.candidate, 6)]
           : [t("Best path"), ""];

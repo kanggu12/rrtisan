@@ -125,12 +125,12 @@ await p.getByRole("button", { name: "Remove the result" }).click();
 await p.waitForTimeout(700);
 is("a result that is removed stays away", (await p.getByRole("button", { name: "Remove the result" }).count()) === 0);
 
-// All samples are used up long before the proof has looked at every way through the rooms.
+// All samples are used up long before the proof has looked at every way through the spiral.
 await page("Plan");
 await field("Samples").fill("2000");
 await p.getByRole("button", { name: "Maps" }).click();
-await p.getByRole("button", { name: "Rooms 3D", exact: true }).click();
-await p.waitForFunction(() => window.stage.map.name === "Rooms 3D" && window.stage.path.visible);
+await p.getByRole("button", { name: "Spiral 3D", exact: true }).click();
+await p.waitForFunction(() => window.stage.map.name === "Spiral 3D" && window.stage.path.visible);
 await p.getByRole("switch", { name: "Prove that no path is better" }).click();
 await p.getByRole("button", { name: "Plan", exact: true }).click();
 await p.getByRole("button", { name: /^Stop \(proving, best \d/ }).click();
