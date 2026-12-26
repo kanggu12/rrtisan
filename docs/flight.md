@@ -99,6 +99,8 @@ Quick-RRT*-Connect             0.8      20      3      4      4      4      3   
 RRT-Connect                    0.8      20      0      0      0      0      0      0      0
 ```
 
+<img alt="The page Flight, tab Wind: the share of flights that arrive for five planners over the speed of the wind, and on the map of the city the places where the others crashed." src="assets/screen-wind-dark.webp" width="100%">
+
 Every planner uses all its samples here. `paths` counts how many different paths the seeds gave: a planner that always
 finds the best one flies the same path in each of the winds.
 
@@ -129,6 +131,8 @@ planners get the same changes.
 | `apex-rrt-star` | Interval Rewiring | Keeps its paths from cycle to cycle, and rewires what a change has reached. |
 | `apex-rrt-star:again` | ApexRRT\* | Plans from nothing at every cycle, as all other planners do. |
 | `apex-rrt-star:once` | Without replanning | Flies the first path to the end. |
+
+<img alt="A flight among obstacles that change their course: the way that was flown in gold, the plan of the cycle that is shown, and at the right the flights of each planner with their costs over that in hindsight." src="assets/screen-flight-dark.webp" width="100%">
 
 **In hindsight** is the cost of the best path with all changes known from the beginning: the least of six searches by
 ApexRRT\* and of the flight itself. The cost of a flight is compared with that. It can lie a little below, when

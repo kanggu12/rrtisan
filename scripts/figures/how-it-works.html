@@ -115,20 +115,21 @@ bit-star  seed 1
     <h2 style="left: 880px">What comes out</h2>
     <section style="left: 880px; top: 76px; width: 328px; height: 196px">
       <h3>Pages in the browser</h3>
-      <p>Map, playback, comparison, flight</p>
+      <p>Map, playback, comparison, flight, study</p>
       <svg width="292" height="98" viewBox="0 0 292 98" style="margin-top: 14px">
-        <path d="M0 .5h292M0 48.5h292M0 97.5h292" stroke="var(--line)" />
+        <path d="M0 .5h292M0 48.5h292" stroke="var(--line)" stroke-dasharray="1 5" />
+        <path d="M0 97.5h292" stroke="var(--line)" />
         <path d="M6 8H26V22H52V34H90V44H140V52H286" fill="none" stroke="var(--p2)" stroke-width="2" />
         <path d="M14 14H34V40H70V62H120V72H176V78H286" fill="none" stroke="var(--p3)" stroke-width="2" />
         <path d="M40 6V80H62V90H286" fill="none" stroke="var(--p1)" stroke-width="2" />
       </svg>
     </section>
     <section style="left: 880px; top: 286px; width: 328px; height: 176px">
-      <h3>Commands <span>run bench fly wind map</span></h3>
+      <h3>Commands <span>run bench fly wind study</span></h3>
       <pre style="margin-top: 14px">
-<b>rrtisan bench city.rrtmap</b>
-RRT*                        2966.423
-Informed RRT*               2780.383
+<b>rrtisan bench city --all-samples</b>
+RRT*                        3191.363
+Informed RRT*               2961.171
 <b>ApexRRT*                    2669.960</b></pre>
     </section>
     <section style="left: 880px; top: 476px; width: 328px; height: 144px">

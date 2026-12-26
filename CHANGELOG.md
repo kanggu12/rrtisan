@@ -29,10 +29,10 @@ and maps become figures for a paper, and a review of the whole program has broug
 
 **Figures for a paper**
 
-- Every chart has a menu that copies it as a picture or saves it as PNG or SVG, always in light colors on white.
+- Every chart has a menu that copies it as a picture or saves it as PNG or SVG, in the colors of the pages.
 - [A figure](docs/guide.md#figures-for-a-paper) puts several charts and pictures of the map on one sheet, as wide as a
-  column or a page, in letters of the size and kind of the text around it, and gives it as PDF, SVG, PNG or on the
-  clipboard.
+  column or a page, on white or dark like the pages, in letters of the size and kind of the text around it, and gives it
+  as PDF, SVG, PNG or on the clipboard.
 - **Picture with close-ups** on the page **Study** shows a tight path with its contacts by number, and the four at which
   it turns most from near.
 - Charts of a figure have the names of the curves beside them where there is room.
@@ -88,6 +88,8 @@ and maps become figures for a paper, and a review of the whole program has broug
   more.
 - On still maps in 3D a flight takes what the rotors can give into account: 87 of 87 flights arrive where 80 did, and
   the vehicle stays within 0.15 m of the path on average in place of 0.74 m.
+- All charts have a new look: one ice blue for what is measured and gold for what a chart is about, dotted lines at the
+  numbers over a solid ground, and quieter columns. "Who beats whom" is one ramp of blue.
 - `--post` repeats until nothing gets shorter, as on the pages. `--set post_mode=once` does it once, as before.
 - Compare takes the number of samples and **Stop at the first path** from the page **Plan**, as it does all other
   settings; it had 2000 samples of its own and the switch the other way round, "Use all samples".

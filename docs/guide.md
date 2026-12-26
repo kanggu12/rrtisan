@@ -183,6 +183,8 @@ in the row of its planner, so you see the spread as well as the median.
 **Race** runs every planner once and plays them side by side, at the same moment or after the same number of
 samples. A press on one opens its run on the page **Plan**.
 
+<img alt="A race in the forest: five planners side by side at the same moment, each with its tree and its best path so far, and in the sixth field their costs over time." src="assets/screen-race-dark.webp" width="100%">
+
 ## Flight
 
 **Replanning** flies a map whose obstacles change their course, with a new plan at every cycle. Press on a flight to see
@@ -217,15 +219,17 @@ Every chart has a button at its right, and the map has one in its bar:
 | **Save as SVG** | A drawing, whose letters and lines stay sharp at any size. |
 | **Put into a figure** | The chart as one panel of a figure, beside those that are in it already. |
 
-A saved chart is always in the light colors on white, also when the pages are dark.
+A chart that is saved alone has the colors of the pages: dark when they are dark, and on white when they are light.
 
-<img alt="The window Figure over the page Study: a white sheet with four charts, called (a) to (d), in the letters of a journal. At the right stand its width on paper, the size of the letters, and how many charts are side by side." src="assets/figure-dark.webp" width="100%">
+<img alt="The window Figure over the page Study: a white sheet with four charts, called (a) to (d). At the right stand its width on paper, the size of the letters, its colors, the font, and how many charts are side by side." src="assets/screen-figure-dark.webp" width="100%">
 
 **Figure** is a sheet of paper with these panels. Go on to another chart, on another page or map too, and put it there
 as well.
 
 - The sheet is as wide as one column (85 mm) or a full page (175 mm), or what you write there. The letters have the size
-  and the kind of the text around the figure, and all charts get the same ones.
+  of the text around the figure, and all charts get the same ones.
+- The figure is **On white** as a journal prints it, whatever the pages look like, or **Dark** for slides and web pages.
+  Charts and pictures of the map change together. **Serif** gives it the letters of most journals.
 - **Side by side** says how many panels a row has. Press on a panel to give it another title, more columns, another
   height or another place, or to take it out.
 - Panels are called (a), (b), (c). With **Names at the curves** the names stand beside the curves where there is room,
@@ -233,7 +237,7 @@ as well.
 - PDF and SVG are drawings in the true size, ready for LaTeX and Word. **PDF** opens the print window of the browser
   with a page as large as the figure; choose to save it there. PNG has the number of dots that you set.
 
-A picture of the map can be a panel too. It shows the view that you see, without the background and the panes. In a race
+A picture of the map can be a panel too. It shows the view that you see, without the panes. In a race
 there is one for each planner. **Picture with close-ups** under **Contacts** on the page **Study** makes five: the whole
 path with its contacts by number, and the four at which it turns most, each at the moment when it touches.
 

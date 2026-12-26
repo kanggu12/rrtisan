@@ -35,6 +35,9 @@ rrtisan study contacts low-altitude-traffic --margin 0 --samples 60000
   from a file.
 - `--csv` prints the numbers for a table or a chart, and `--json` everything, with the paths.
 
+The figures are those of the page, put together and saved in its window
+[**Figure**](guide.md#figures-for-a-paper), with **Dark** as their colors.
+
 ## Contacts
 
 A tight path touches the obstacles at its corners and nowhere else. At each contact [two things stay the
@@ -56,6 +59,8 @@ uav2            4     4  2.2836     10.579155    10.579155      3.742648     3.7
 much the velocity turns there. As seen from the ground the speed is not constant: a drone that passes behind the path
 pulls it along, and the chart **Speed along the path** shows these steps.
 
+<img alt="The map with a golden path from the start to the goal, whose thirteen contacts have numbers, and a dashed line with sharp corners for the first path. Below it four pictures from near: the contacts on the hill, the airship and twice the hall, each with the edges that the path touches lit in ice blue." src="assets/study-contacts-dark.webp" width="100%">
+
 On the map the dashed line is the first path that RRT-Connect finds with the same seed, or your own path before it was
 pulled tight. With `--json` it is `first`, and its cost `first_cost`.
 
@@ -63,6 +68,8 @@ pulled tight. With `--json` it is `first`, and its cost `first_cost`.
 comes from the left and leaves to the right, and both ends lie on the circle, which is the first condition. The dashed
 line is the way straight on, and the arrow from there to the path is the change of velocity. It points into the
 obstacle.
+
+<img alt="Thirteen circles, one for each contact. In each the obstacle fills the lower part, gray if it stands still and blue if it moves. A golden path comes from the left to the middle and leaves to the right, a dashed line goes straight on, and an orange arrow from its end to the path is the change of velocity." src="assets/study-bends-dark.webp" width="100%">
 
 On a map with height **Unfolded** shows the same contacts in another way. The half-plane of the way on is turned about
 the edge into that of the way before it. A path that keeps both conditions is one straight line there, and that is why
@@ -90,6 +97,8 @@ contraction                7.72   12.82   19.42          0.0          0.4
 contact rewiring           1.68    2.96    4.13          8.0         40.1
 […]
 ```
+
+<img alt="Four rising curves: the share of paths over how far they are above the best one, in percent. First paths rise near 100, random shortcuts and contraction near 10, and contact rewiring in steps from 1 to 4, since many of its paths end in the same order." src="assets/study-rules-dark.webp" width="100%">
 
 What contact rewiring leaves is no matter of polish any more. Such a path is the best one for the order in which it
 touches the edges, and the rest is the price of that order. The table below it on the page lists the orders in which the
@@ -121,7 +130,11 @@ tower, hall, hill, ship, uav2                           68       13     16191   
 - A `>` says that the search was given up there. `--most` sets how far it may go.
 - `--only tower,hall` asks for one set of your own, and can be given several times.
 
-The chart shows how many orders stay open at each length, with the rule and without it.
+The chart shows how many orders stay open at each length, with the rule and without it. Here it is for the first five
+obstacles:
+
+<img alt="Columns for the lengths 1 to 13: up to 500 orders are open, and the column of length 8, which the best path has, is gold. An orange line for the search without the rule rises to a hundred times as many at length 4, where the search was given up, and a dashed line for all orders that fit into the time rises faster still." src="assets/study-search-dark.webp" width="100%">
+
 
 ## Cost of a contact
 
@@ -131,6 +144,8 @@ stays. The chart shows how much more each choice costs than the best one, as a m
 ```bash
 rrtisan study action low-altitude-traffic --margin 0 --samples 60000 --contact 9
 ```
+
+<img alt="The cost over the place on the edge and the time as a map with level lines: ellipses around one lowest place, which is marked in gold. A line leads there from the place after contraction." src="assets/study-action-dark.webp" width="100%">
 
 It is always one valley without a second one, since the cost is convex in both. The mark shows where the contact lies
 after contraction, and the point where rewiring takes it. Without `--contact` it is the contact at which the velocity
@@ -158,6 +173,8 @@ contacts_rewired  % recovered
                7         96.7
 […]
 ```
+
+<img alt="Left: how far each of the thirteen contacts moves, as stems on a scale of powers of ten, highest around the changed one and lower to both sides, below a dashed line for the bound. A golden area marks the part that is rewired. Right: the share of the gain by how many contacts are rewired, as columns that reach 100 percent." src="assets/study-change-dark.webp" width="100%">
 
 - `moved` is how far each contact moves, and `bound` what the theory allows at most. Both fall off to the two sides.
 - `% recovered` is what rewiring only the contacts around the changed one brings, compared with rewiring all of them.
@@ -187,6 +204,8 @@ contact 9 of 13, on ship; the loss should fall with the power -0.333
 1000000  0.0337  0.0462  0.0574
 ```
 
+<img alt="The loss over the number of random points, both in powers of ten: nine medians with their quarters fall along a dashed line of slope minus one third." src="assets/study-samples-dark.webp" width="100%">
+
 To halve the loss at one contact, eight times as many samples are needed. A contact that is computed loses nothing. The
 chart has the line of that power beside the measured one.
 
@@ -204,6 +223,8 @@ steps     loss    bound
 […]
   791   0.0200   0.0722
 ```
+
+<img alt="The loss over the number of steps, both in powers of ten: a cloud of points falls from 15 at 24 steps to below 0.01 at 1000, always under the dashed line of the bound." src="assets/study-steps-dark.webp" width="100%">
 
 The loss falls with the square of the step, so a grid is good when it is fine. Its price is the number of unknowns: a
 hundred steps have three hundred coordinates, and the thirteen contacts have twenty-six.
@@ -226,6 +247,8 @@ path     first  contracted  corners  expected   came    tight
    5  1084.578     497.239        7     0.756  0.480  458.016
 […]
 ```
+
+<img alt="Left: what came of each of the eight candidates over what the network expected, with the chosen one in gold at the upper end. Right: eight rows of cells, what the network sees of each corner of the chosen one, from its time to the angle to the edge." src="assets/study-candidates-dark.webp" width="100%">
 
 `expected` and `came` are the share of the detour that is left after the path was pulled tight, as the network guessed
 it and as it was. In this round neither choice is right, and that is common enough: it is why the planner makes many

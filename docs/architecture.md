@@ -26,7 +26,7 @@ files](#where-things-are) and [where new things go](#where-new-things-go).
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.webp">
     <source media="(prefers-color-scheme: light)" srcset="assets/architecture-light.webp">
-    <img alt="Pages and scripts post requests, commands use arguments and output, and a planner of your own talks over its standard input and output. All of them meet the program in crates/cli, and behind it the engine in crates/engine: map, world, planner, check and flight." src="assets/architecture-dark.webp" width="100%">
+    <img alt="Four ways in: the pages in the browser and scripts, which post requests to /api, the commands, and a planner of your own, which speaks JSON over its standard input and output. All lead to the program, crates/cli, which is one file with a server, comparisons over many seeds on all cores, and the pages, fonts, example maps and notices built in. It hands one request, with the map, the planner and the seed, to the engine, crates/engine, and gets one answer with the record of the search. In the engine a map becomes convex parts, these a world with exact tests in space and time, one of sixteen planners searches it, other code checks the path against the drawn shapes, and a body with rotors and drag flies it in wind." src="assets/architecture-dark.webp" width="100%">
   </picture>
 </p>
 
@@ -91,18 +91,34 @@ In `crates/engine/src`, in the order in which a map goes through them:
 | `check.rs` | The check of a finished path |
 | `physics.rs`, `fly.rs` | The vehicle with mass, and its flight along a path |
 | `trace.rs`, `log.rs` | The record of a search; the log for OMPL |
+| `study.rs` | The eight experiments of [Studies](studies.md) |
 | `table.rs` | What many runs have in common, and tables of it for a paper |
 | `examples.rs` | The example maps, which are compiled in, and the names for ten of them |
 | `random.rs`, `image.rs`, `open.rs` | Maps by chance; outlines from a picture; how open a map is |
 | `api.rs` | The one entry for requests |
 
-In `crates/cli/src`, `main.rs` has the commands, `bench.rs`, `wind.rs` and `drill.rs` those with many runs, `path.rs`
-the one for a path from a file, `plug.rs` the planners from outside, `serve.rs` what the server answers, and `http.rs`
-how it speaks. `lessons.rs` writes what the ranking of ApexRRT\* is trained on.
+In `crates/cli/src`:
 
-In `web/src`, `store.ts` holds what the pages share and starts every run, and `engine/client.ts` sends the requests.
-`pages` has the panes, and `parts` their controls and charts. `view` draws the map: `stage.ts` the scene, `marks.ts`
-lines and dots, `mass.ts` the bodies of large maps, `Hands.tsx` the handles of the editor.
+| File | What it has |
+| :--- | :--- |
+| `main.rs` | The commands, and those that look at one run or one map |
+| `bench.rs`, `wind.rs`, `drill.rs` | The commands with many runs: `bench`, `wind` and `fly` |
+| `study.rs`, `path.rs` | The tables of the experiments; a path from a file |
+| `plug.rs` | Planners from outside |
+| `serve.rs`, `http.rs` | What the server answers, and how it speaks |
+| `lessons.rs` | What the ranking of ApexRRT\* is trained on |
+
+In `web/src`:
+
+| File | What it has |
+| :--- | :--- |
+| `store.ts`, `engine/client.ts` | What the pages share, and every run that they start; the requests for it |
+| `study.ts`, `steps.ts`, `race.ts` | The experiments, what a step of a search did, and the clock of a race |
+| `figures.ts`, `files.ts` | The figure that is being put together; maps and results as files |
+| `pages` | The panes, one file for each, and `Sheet.tsx` for the window **Figure** |
+| `parts` | Their controls and charts: `Chart.tsx` the curves, columns and clouds, `Rows.tsx` a mark for each run, `Heat.tsx` fields and cells, `Bends.tsx` the law at a contact |
+| `parts/paper.ts`, `parts/press.ts` | A chart as a drawing; a drawing as PNG, PDF or on the clipboard |
+| `view` | The map: `stage.ts` the scene, `marks.ts` lines and dots, `mass.ts` the bodies of large maps, `scales.ts` the rulers, `shots.ts` pictures of it, `Hands.tsx` the handles of the editor |
 
 ## The world
 
@@ -204,6 +220,15 @@ map that stand still are one object, and only what is chosen or moves is drawn o
 
 A comparison has several runs going at once, each on one thread and without a record.
 
+**The charts** are drawings in SVG, written here and not taken from a library. All of them have one look: what is measured
+is ice blue, what the chart is about is gold, a dotted line stands at each number and a solid one only on the ground.
+Planners that are compared have six colors that also differ for those who see red and green alike, and from the seventh on
+another style of line. The colors stand at the top of `styles/app.css`, for the dark and for white.
+
+A chart that is saved is drawn once more, without what answers the pointer, and `parts/paper.ts` writes that drawing down
+with plain colors. This is why it can be on white while the pages are dark. The map is taken in both sets of colors for a
+figure, with its words as letters over the picture.
+
 The words of the pages stand in English in the code, and `web/src/ko.ts` has them in Korean.
 
 ## The flight
@@ -224,8 +249,8 @@ the model and its numbers.
 
 ## Speed
 
-- The first path in the city takes about a tenth of a millisecond with two trees, and under two with ApexRRT\*.
-- 20,000 samples of RRT\* in the city take 0.13 s, those of BIT\* 0.19 s. A node looks only at parents that are cheaper
+- The first path in the city takes about a tenth of a millisecond, with RRT-Connect as with ApexRRT\*.
+- 20,000 samples of RRT\* in the city take 0.13 s, those of BIT\* 0.2 s. A node looks only at parents that are cheaper
   than its nearest one, and only at neighbors that have something to gain from it.
 - A comparison of 1000 seeds and five planners takes 12 s in the browser with 32 threads. The page shows new results for
   at most a fifth of the time, however many come in.
@@ -264,6 +289,10 @@ names behind `papers` and `papers-3d` are in `examples.rs`. [maps.md](maps.md#th
 
 **An operation of the API** is a variant of `Ask` and an arm in `call`, both in `api.rs`, with a row in [api.md](api.md)
 and a command for people who work in the shell.
+
+**An experiment** is a variant of `Study` and its function in `study.rs` of the engine, and an arm that prints it in that
+of `crates/cli`. On the pages it stands in `studies` in `pages/Study.tsx` with its charts, and `study.ts` has its question
+and its answer. [studies.md](studies.md) explains it, with a figure.
 
 **A name in the map file** goes into `scene.rs`, with a check that says in words what is wrong, and into
 [maps.md](maps.md).

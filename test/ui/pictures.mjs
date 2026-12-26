@@ -1,4 +1,4 @@
-// The pictures of the README, taken from the running program: `node pictures.mjs <folder> [name ...]`.
+// The pictures of the README and docs, taken from the running program: `node pictures.mjs <folder> [name ...]`.
 // scripts/pictures.py starts the program, runs this and puts the pictures into their frames.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -71,8 +71,10 @@ const planner = async (p, name) => {
   );
   await press(p, p.getByRole("option", { name }).first());
 };
-const field = async (p, name, value) => {
-  await p.getByLabel(name, { exact: true }).last().fill(String(value));
+// The field may stand on the page or in a window over it.
+const field = async (at, name, value) => {
+  const p = at.page?.() ?? at;
+  await at.getByLabel(name, { exact: true }).last().fill(String(value));
   await p.keyboard.press("Enter");
   await wait(p, 200);
 };
@@ -310,6 +312,84 @@ if (!only.length || only.includes("apex")) {
   }
   await p.context().close();
   console.log("apex ok");
+}
+
+// The figures of docs/studies.md: each experiment as the program itself saves it. All are of the same path as the numbers there.
+if (!only.length || only.includes("studies")) {
+  const p = await open(1440, 900);
+  await map(p, "Low-altitude traffic");
+  await press(p, radio(p, "Study"));
+  await field(p, "Margin", 0);
+  const sheet = p.getByRole("dialog", { name: "Figure" });
+  const panels = sheet.locator("[data-sheet] > *");
+  const run = async (name, set = {}) => {
+    await press(p, p.getByRole("radio", { name: new RegExp(`^${name}`) }));
+    for (const [k, v] of Object.entries(set)) await field(p, k, v);
+    await press(p, button(p, "Run"));
+    await until(p, ([n]) => [...document.querySelectorAll("h2")].some((h) => h.textContent === n) && document.querySelector("svg[data-chart]"), [name]);
+  };
+  // Puts charts of the result side by side, each with the columns that it takes and its height in millimeters, and saves them.
+  const keep = async (file, charts, columns = charts.length) => {
+    for (const [k, [chart, span, tall]] of charts.entries()) {
+      await press(p, p.getByRole("region", { name: "Result" }).getByRole("button", { name: "Save this chart" }).nth(chart));
+      await press(p, button(p, "Put into a figure"));
+      // They stand in a document beside pictures of the dark pages.
+      await press(p, sheet.getByRole("radio", { name: "Dark", exact: true }));
+      if (!k) await press(p, sheet.getByRole("radio", { name: String(columns), exact: true }));
+      await press(p, panels.last());
+      await field(sheet, "Columns", span);
+      if (tall) await field(sheet, "Height", tall);
+      if (k + 1 < charts.length) await press(p, sheet.getByRole("button", { name: "Close" }));
+    }
+    await save(file);
+  };
+  const save = async (file) => {
+    await field(sheet, "Dots per inch of a picture", 240);
+    let d = null;
+    p.waitForEvent("download").then((x) => (d = x));
+    await sheet.getByRole("button", { name: "PNG", exact: true }).click();
+    while (!d) (await p.clock.runFor(50), await new Promise((r) => setTimeout(r, 50)));
+    await d.saveAs(`${out}/study-${file}.png`);
+    for (let n = await panels.count(); n; n--) {
+      if ((await panels.first().getAttribute("aria-pressed")) !== "true") await press(p, panels.first());
+      await press(p, sheet.getByRole("button", { name: "Take out" }));
+    }
+  };
+  await run("Contacts");
+  await press(p, button(p, "Picture with close-ups"));
+  await until(p, () => document.querySelectorAll("[data-sheet] > *").length === 5);
+  await press(p, sheet.getByRole("radio", { name: "Dark", exact: true }));
+  await save("contacts");
+  await keep("bends", [[1, 1]]);
+  await run("Rules of improvement", { "First paths": 783 });
+  await keep("rules", [[0, 1, 56]]);
+  await press(p, p.getByRole("radio", { name: /^Size of the proof/ }));
+  await p.getByRole("switch", { name: "Search without the rule as well" }).setChecked(true);
+  await run("Size of the proof");
+  await press(p, p.getByRole("region", { name: "Result" }).locator("tbody tr").nth(4));
+  await keep("search", [[0, 1, 56]]);
+  await run("Cost of a contact", { Contact: 9 });
+  await keep("action", [[0, 1, 62]]);
+  await run("Change of course", { Contact: "" });
+  await keep(
+    "change",
+    [
+      [0, 2, 54],
+      [1, 1, 54],
+    ],
+    3,
+  );
+  await run("Random samples", { Contact: 9, "Most samples": 1000000 });
+  await keep("samples", [[0, 1, 56]]);
+  await run("Steps of time");
+  await keep("steps", [[0, 1, 56]]);
+  await run("Candidates of a round");
+  await keep("candidates", [
+    [0, 1, 62],
+    [1, 1],
+  ]);
+  await p.context().close();
+  console.log("studies ok");
 }
 
 // The drawings, for pages in both themes: scripts/figures has them, each with its height.

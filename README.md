@@ -25,6 +25,7 @@
   <a href="#results">Results</a> |
   <a href="#how-it-works">How it works</a> |
   <a href="#how-it-compares">How it compares</a> |
+  <a href="#what-it-runs-on">What it runs on</a> |
   <a href="#documentation">Documentation</a> |
   <a href="#contributing">Contributing</a>
 </p>
@@ -68,48 +69,36 @@ other ways, and how to remove it.
 <table>
 <tr>
 <td width="50%" valign="top">
-<img alt="A flat map with 46 gray obstacles, the tree of RRT* over all of it, the golden path from the start to the goal, and blue circles for the radius in which its nodes looked for neighbors." src="docs/assets/readme-search-dark.webp" width="100%"><br>
+<img alt="A flat map with 46 gray obstacles, the tree of RRT* over all of it, the golden path from the start to the goal, and blue circles for the radius in which its nodes looked for neighbors." src="docs/assets/screen-search-dark.webp" width="100%"><br>
 <b>Watch the search</b><br>
 Every sample, branch and rewiring, played as slowly as you like.
 </td>
 <td width="50%" valign="top">
-<img alt="One step of a search in a forest: a line of numbers over the bar says which sample it is, how many lines were tested and blocked, and that one node was rewired." src="docs/assets/readme-steps-dark.webp" width="100%"><br>
+<img alt="One step of a search in a forest: a line of numbers over the bar says which sample it is, how many lines were tested and blocked, and that one node was rewired." src="docs/assets/screen-steps-dark.webp" width="100%"><br>
 <b>Go step by step</b><br>
 One sample forward or back, with what it changed in the tree.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img alt="The map editor with a building chosen: its corners as handles, its place and size as numbers, and the path that is planned again after each change." src="docs/assets/readme-map-dark.webp" width="100%"><br>
+<img alt="The map editor with a building chosen: its corners as handles, its place and size as numbers, and the path that is planned again after each change." src="docs/assets/screen-map-dark.webp" width="100%"><br>
 <b>Draw the map</b><br>
 Obstacles with height and motion, and the path follows while you edit.
 </td>
 <td width="50%" valign="top">
-<img alt="Statistics of several planners over many seeds: costs as one mark per run, solved runs, and the cost over time with the middle half as a band." src="docs/assets/readme-compare-dark.webp" width="100%"><br>
+<img alt="Statistics of several planners over many seeds: costs as one mark per run, solved runs, and the cost over time with the middle half as a band." src="docs/assets/screen-compare-dark.webp" width="100%"><br>
 <b>Compare planners</b><br>
 Many seeds of each, as distributions, curves and who beats whom.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img alt="Five planners side by side on the same map at the same moment, each with its tree and its cost, and a chart of their costs over time." src="docs/assets/readme-race-dark.webp" width="100%"><br>
-<b>Race them</b><br>
-Side by side, at the same moment or after the same number of samples.
-</td>
-<td width="50%" valign="top">
-<img alt="A golden path that touches an airship, with the contact circled on the map, and at the right a circle for each contact in which the path bends around the obstacle and both ends lie on the circle." src="docs/assets/readme-study-dark.webp" width="100%"><br>
+<img alt="A golden path that touches an airship, with the contact circled on the map, and at the right a circle for each contact in which the path bends around the obstacle and both ends lie on the circle." src="docs/assets/screen-study-dark.webp" width="100%"><br>
 <b>Take the method apart</b><br>
 Eight experiments show why a path is best, and what others lose.
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
-<img alt="A flight in which obstacles change their course each second: the cost of the whole way after each cycle for four ways of replanning." src="docs/assets/readme-flight-dark.webp" width="100%"><br>
-<b>Plan again in flight</b><br>
-Obstacles change their course, and the vehicle answers at every cycle.
-</td>
-<td width="50%" valign="top">
-<img alt="Flights in stronger and stronger wind: the share that arrives for five planners, and where in the city the others crashed." src="docs/assets/readme-wind-dark.webp" width="100%"><br>
+<img alt="Flights in stronger and stronger wind: the share that arrives for five planners, and where in the city the others crashed." src="docs/assets/screen-wind-dark.webp" width="100%"><br>
 <b>Fly it in wind</b><br>
 Rotors, drag, gusts and collisions show which paths a vehicle can follow.
 </td>
@@ -117,23 +106,19 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
 </table>
 
 - **Sixteen planners.** RRT, RRT-Connect, RRT\*, Quick-RRT\*, Informed RRT\*, BIT\*, ST-RRT\*, SIPP, A\*, Theta\*, the
-  visibility graph and more, [each with its source](docs/planners.md).
-- **One of them is new.** [ApexRRT\*](#the-new-planner) pulls a path tight until it bends only where it touches an
-  obstacle, and can prove that no path is better.
-- **Yours too.** Any program that reads and writes JSON [takes part in a comparison](docs/api.md#a-planner-of-your-own)
-  and is checked like the others.
+  visibility graph and more, [each with its source](docs/planners.md). A program of yours that speaks JSON [takes part
+  like them](docs/api.md#a-planner-of-your-own).
+- **A race.** The planners search side by side, at the same moment or after the same number of samples.
+- **Obstacles that move.** They can change their course in flight, and the vehicle plans again at every cycle.
 - **Maps to begin with.** A city, a forest, traffic and a maze, and [the ten maps of two
-  papers](docs/maps.md#maps-of-two-papers), each flat as it was published and in 3D on the same ground plan.
+  papers](docs/maps.md#maps-of-two-papers), flat as they were published and in 3D.
 - **Checked twice.** Separate code measures every path against the shapes as they were drawn.
 - **Runs that repeat.** The same seed gives the same path on every system, to the last bit, unless a time limit ends
   the search.
-- **From the shell as well.** `rrtisan run city -p apex-rrt-star` plans once, `rrtisan bench city` compares all planners
-  over 50 seeds, and `rrtisan wind city` flies their paths: [every command](docs/commands.md).
-- **Results for a paper.** Every chart is copied or saved as PNG or SVG, and [a
-  figure](docs/guide.md#figures-for-a-paper) puts several together with pictures of the map, as wide as a column and in
-  its letters. Tables for LaTeX, all runs as CSV or JSON, and logs for OMPL's statistics and Planner Arena come with
-  them.
-- **An [HTTP API](docs/api.md)** on your own machine, pages in English and Korean, dark and light.
+- **Results for a paper.** Every chart is saved as a picture, and [a figure](docs/guide.md#figures-for-a-paper) sets
+  several of them beside pictures of the map, dark or on white. Tables go to LaTeX, CSV and JSON.
+- **From the shell as well.** `rrtisan run city` plans once, `rrtisan bench city` compares all planners over 50 seeds:
+  [every command](docs/commands.md), and an [HTTP API](docs/api.md) on your own machine.
 
 ## The new planner
 
@@ -179,26 +164,10 @@ the other planners, the commands behind the numbers, and what the numbers do not
 Every planner gets the same map, the same collision tests and the same random numbers, and its path goes through the
 same check. The search is recorded on the way, which is what the pages play back.
 
-### Architecture
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.webp">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.webp">
-    <img alt="Four ways in: the pages in the browser and scripts, which post requests to /api, the commands, and a planner of your own, which speaks JSON over its standard input and output. All lead to the program, crates/cli, which is one file with a server, comparisons over many seeds on all cores, and the pages, fonts, example maps and notices built in. It hands one request, with the map, the planner and the seed, to the engine, crates/engine, and gets one answer with the record of the search. In the engine a map becomes convex parts, these a world with exact tests in space and time, one of sixteen planners searches it, other code checks the path against the drawn shapes, and a body with rotors and drag flies it in wind." src="docs/assets/architecture-dark.webp" width="100%">
-  </picture>
-</p>
-
-- **One engine, in Rust.** Pages, commands and API ask it the same way and get the same results. It opens no file and no
-  connection, and reads no clock of its own.
-- **Exact collisions.** A line and an obstacle are tested as a whole, also while both move, and never at points along
-  the way. There is no resolution to choose, and no wall too thin to be seen.
-- **Threads do not change a result.** Every restart has a seed of its own, and results are taken in the order of these.
-- **It stays on your machine.** The server answers this machine only, unless you [tell it
-  otherwise](docs/install.md#on-another-machine), and the program makes no connections.
-
-[Architecture](docs/architecture.md) goes deeper: how a request travels, how the world and the tests work, where the
-code is, and how to add a planner.
+A line and an obstacle are tested as a whole, also while both move, so no wall is too thin to be seen. Work is spread
+over all cores without changing a result. The server answers this machine only, unless you [tell it
+otherwise](docs/install.md#on-another-machine), and the program makes no connections. [Architecture](docs/architecture.md)
+has the parts, the way of a request, where the code is, and how to add a planner.
 
 ## How it compares
 
@@ -212,6 +181,11 @@ code is, and how to add a planner.
 | Many seeds | Statistics and races in the pages | Logs for [Planner Arena](https://plannerarena.org) | A script of yours |
 | Flight | Rotors, drag, gusts, collisions | No | In more depth, with sensors |
 
+## What it runs on
+
+Linux and macOS on x64 or arm64, Windows on x64, or a container. It is one file that needs nothing else but a browser
+with WebGL for the pages. A graphics card draws large maps faster, and no planner needs one.
+
 ## Documentation
 
 - [The first hour](docs/guide.md): the pages one after the other, and all keys
@@ -223,7 +197,7 @@ code is, and how to add a planner.
 - [Maps](docs/maps.md): the file format, imports and random maps
 - [Commands](docs/commands.md) and [API](docs/api.md): everything without the pages
 - [Installing](docs/install.md): other ways, building it, and removing it
-- [Architecture](docs/architecture.md): how it is built, and why runs repeat
+- [Architecture](docs/architecture.md): the parts and their files, how a run goes, and why runs repeat
 
 ## Citing
 
@@ -232,9 +206,10 @@ if you also give the version, the map, the settings and the seeds.
 
 ## Contributing
 
-[CONTRIBUTING.md](.github/CONTRIBUTING.md) has the setup, the tests and how a change goes in. Bugs go to
-[Issues](https://github.com/kanggu12/rrtisan/issues/new/choose), security problems as [SECURITY.md](.github/SECURITY.md)
-says. [CHANGELOG.md](CHANGELOG.md) lists what changed.
+[CONTRIBUTING.md](.github/CONTRIBUTING.md) has how the pieces fit, how to build and test, and what a change needs.
+Report a problem in [Issues](https://github.com/kanggu12/rrtisan/issues/new/choose), which asks for what helps to find
+it; see what changed in [CHANGELOG.md](CHANGELOG.md), and report security problems as [SECURITY.md](.github/SECURITY.md)
+says.
 
 ## License
 

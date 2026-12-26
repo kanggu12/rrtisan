@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Puts the pictures that test/ui/pictures.mjs took into their frames, for the README: docs/assets/*.webp.
+"""Puts the pictures that test/ui/pictures.mjs took into their frames, for the README and docs: docs/assets/*.webp.
 
     python3 scripts/pictures.py FOLDER_WITH_THE_SCREENSHOTS
 """
@@ -29,7 +29,13 @@ for name in ["search", "steps", "map", "compare", "race", "study", "flight", "wi
     page.paste("#000000", mask=shade.filter(ImageFilter.GaussianBlur(22)))
     ImageDraw.Draw(page).rectangle(box, outline="#4d4f52", width=2)
     page.paste(shot, (x, y))
-    page.save(out / f"{'' if name == 'figure' else 'readme-'}{name}-dark.webp", quality=88, method=6)
+    page.save(out / f"screen-{name}-dark.webp", quality=88, method=6)
+
+# The figures of docs/studies.md, as the program saved them.
+for f in sorted(shots.glob("study-*.png")):
+    page = Image.open(f).convert("RGB")
+    ImageDraw.Draw(page).rectangle((0, 0, page.width - 1, page.height - 1), outline="#3a3c3f")
+    page.save(out / f"{f.stem}-dark.webp", quality=90, method=6)
 
 # The drawings, on a page of either color.
 for name in ["how-it-works", "architecture", "request"]:
