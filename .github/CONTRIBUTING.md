@@ -32,14 +32,14 @@ new things go](../docs/architecture.md#where-new-things-go). In short:
 | `crates/cli` | The program: the commands and the server. |
 | `web` | The pages: React and TypeScript, three.js for the map, built with Vite. |
 | `examples` | The example maps, and a planner from outside. |
-| `train` | The training of the ranking network. The program does not need it. |
+| `research` | The comparison with OMPL and the training of the ranking network. The program does not need them. |
 | `test` | Tests of the whole: `server` asks the server what a browser never would, `ui` uses the pages in a browser. |
-| `scripts` | What the Makefile and CI call, and in `figures` the drawings of the documents. |
+| `scripts` | What the Makefile and CI call. `release` packs a release, and `docs` makes the pictures and notices. |
 
 ## Build and try it
 
-You need Rust with `rustup`, Node.js 24 and a C compiler. `rust-toolchain.toml` names the version of Rust, and `rustup`
-gets it.
+You need Rust with `rustup`, Node.js 24 and a C compiler. `cargo` is run in `crates`: `rust-toolchain.toml` there names
+the version of Rust, and `rustup` gets it.
 
 ```sh
 git clone https://github.com/kanggu12/rrtisan && cd rrtisan
@@ -70,7 +70,7 @@ test/ui && npx playwright install chromium` gets the browser.
   them again. A change that should not alter any path leaves them as they are.
 - **Numbers in the engine** come from operations that IEEE 754 fixes and from `libm`. `f64::sin` and the like differ
   between systems, and a run would no longer repeat.
-- **Words on the pages** are written as `t("…")` in English, with their Korean in `web/src/ko.ts`. A test finds what is
+- **Words on the pages** are written as `t("…")` in English, with their Korean in `web/src/words/ko.ts`. A test finds what is
   missing.
 - **A change of the pages** is looked at in both themes and in a narrow window.
 - **A new dependency** has a license of the MIT, BSD, Apache-2.0, ISC or Zlib kind. `make notices` writes
@@ -79,9 +79,9 @@ test/ui && npx playwright install chromium` gets the browser.
 ## Release
 
 1. `CHANGELOG.md` gets a section `## [X.Y.Z] - YYYY-MM-DD` that opens with a sentence on what the release is. It becomes
-   the release's notes; `sh scripts/notes.sh vX.Y.Z` shows them.
-2. The same version goes into `Cargo.toml`, `Cargo.lock` (any `cargo build` writes it) and `CITATION.cff`, whose
-   `date-released` is the day of the tag. `make badges` draws the one in the README.
+   the release's notes; `sh scripts/release/notes.sh vX.Y.Z` shows them.
+2. The same version goes into `crates/Cargo.toml`, its `Cargo.lock` (any `cargo build` writes it) and `CITATION.cff`,
+   whose `date-released` is the day of the tag. `make badges` draws the one in the README.
 3. A commit with these goes to `main`. Once CI is green, start the workflow `release` by hand on `main`: it builds and
    installs all archives, lays out the image and publishes nothing.
 4. An annotated tag `vX.Y.Z` on that commit publishes. The workflow builds the archives, the install scripts and the

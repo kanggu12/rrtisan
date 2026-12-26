@@ -2,13 +2,13 @@
 import { Play, Square, X } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Map } from "../engine/types";
-import { save } from "../files";
+import { save } from "../state/files";
 import { Curves, Figure, useTall, type Curve } from "../parts/Chart";
 import { Columns, reveal } from "../parts/Columns";
 import { NumberField, Select, Tick } from "../parts/controls";
 import { About } from "../parts/paper";
 import { Duels, Rows, type Line, type Measure } from "../parts/Rows";
-import { quantile } from "../stats";
+import { quantile } from "../state/stats";
 import {
   alike,
   chooseWay,
@@ -33,8 +33,8 @@ import {
   use,
   ways,
   type Sortie,
-} from "../store";
-import { fixed, full, lang, meters, ms, num, per, t, told as fault } from "../words";
+} from "../state/store";
+import { fixed, full, lang, meters, ms, num, per, t, told as fault } from "../words/words";
 import { Saves } from "./Compare";
 import { Playback } from "./Playback";
 import { Held, Hurdle, Shared, headOf, told, tones, useHurdle } from "./shared";

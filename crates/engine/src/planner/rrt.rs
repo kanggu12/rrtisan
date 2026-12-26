@@ -381,7 +381,7 @@ pub fn earliest(c: &mut Ctx) {
     let mut busy = 0.0f64;
     let (g0, g1) = (Event { t: 0.0, ..g }, Event { t: end, ..g });
     w.near(g0, g1, |i| {
-        if let Some((_, y)) = w.parts[i].cut(g0, g1, crate::world::MARGIN) {
+        if let Some((_, y)) = w.parts[i].cut(g0, g1, crate::map::world::MARGIN) {
             busy = busy.max(y * end);
         }
         false

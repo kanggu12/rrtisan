@@ -2,11 +2,11 @@
 // obstacles, how sharply it turns, and where the work went. The charts of the flight move the vehicle on the map.
 import { useEffect, useMemo, useState } from "react";
 import { Curves, Figure, Histogram, Scatter, Split } from "../parts/Chart";
-import { least, quantile } from "../stats";
+import { least, quantile } from "../state/stats";
 import { About } from "../parts/paper";
-import { changing, clock, type Done, endStand, map, moment, show, stand, standing, stoodOf, tint, use } from "../store";
+import { changing, clock, type Done, endStand, map, moment, show, stand, standing, stoodOf, tint, use } from "../state/store";
 import { bar, stage, stride } from "../view/Canvas";
-import { fixed, int, meters, ms, num, per, t } from "../words";
+import { fixed, int, meters, ms, num, per, t } from "../words/words";
 
 export function Analysis({ d, group }: { d: Done; group: Done[] }) {
   const m = use(map);

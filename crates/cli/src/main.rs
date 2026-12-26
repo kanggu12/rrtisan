@@ -11,14 +11,14 @@ mod study;
 mod wind;
 
 use clap::{Args, Parser, Subcommand};
+use rrtisan_engine::flight::physics::Wind;
+use rrtisan_engine::map::random::{MOVES, random};
+use rrtisan_engine::map::scene::{Pt, Scene};
+use rrtisan_engine::map::world::{MARGIN, World};
 use rrtisan_engine::math::v3;
-use rrtisan_engine::physics::Wind;
 use rrtisan_engine::planner::{PLANNERS, Run, Settings, info, run};
-use rrtisan_engine::random::{MOVES, random};
-use rrtisan_engine::scene::{Pt, Scene};
-use rrtisan_engine::trace::Trace;
-use rrtisan_engine::world::{MARGIN, World};
-use rrtisan_engine::{api, examples, image, polygon};
+use rrtisan_engine::record::trace::Trace;
+use rrtisan_engine::{api, geometry::polygon, map::examples, map::image};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -53,7 +53,7 @@ enum What {
     Wind(wind::Wind),
     /// Look into how a path becomes tight, how good it is, and what other methods lose
     Study(study::Lab),
-    /// Write what the ranking network learns from (see train/rank.py)
+    /// Write what the ranking network learns from (see research/ranking/rank.py)
     #[command(hide = true)]
     Lessons(lessons::Lessons),
     /// List the planners
@@ -575,7 +575,7 @@ fn map(w: &MapWhat) -> Result<bool, String> {
             // What keeps every planner from an answer, and what is said in vain.
             let (far, idle) = (w.too_far(), s.idle());
             let edges: usize = w.bodies.iter().map(|b| b.edges.len()).sum();
-            let open = rrtisan_engine::open::open(&w);
+            let open = rrtisan_engine::map::open::open(&w);
             if *json {
                 say(&format!(
                     "{}\n",
@@ -648,7 +648,7 @@ fn map(w: &MapWhat) -> Result<bool, String> {
             let mut s = Scene::empty(2, v3(w as f64, h as f64, 0.0));
             s.obstacles = image::trace(w, h, &gray, *level, *tolerance)
                 .into_iter()
-                .map(|polygon::Region { outer, holes }| rrtisan_engine::scene::Obstacle { outline: outer, holes, ..Default::default() })
+                .map(|polygon::Region { outer, holes }| rrtisan_engine::map::scene::Obstacle { outline: outer, holes, ..Default::default() })
                 .collect();
             if let Some((from, to)) = ends(w, h, |x, y| gray[(h - 1 - y) * w + x] >= *level) {
                 (s.start, s.goal) = (from, to);

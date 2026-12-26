@@ -1,12 +1,12 @@
 //! What the ranking network learns from: rounds of candidates on random maps, with what rewiring made of each.
 
 use clap::Args;
-use rrtisan_engine::exact::each;
-use rrtisan_engine::net::{HEAD, TOKEN, guess, heads};
+use rrtisan_engine::map::random::random;
+use rrtisan_engine::map::world::World;
 use rrtisan_engine::planner::apex_rrt::lessons;
 use rrtisan_engine::planner::{Settings, threads};
-use rrtisan_engine::random::random;
-use rrtisan_engine::world::World;
+use rrtisan_engine::rewire::exact::each;
+use rrtisan_engine::rewire::net::{HEAD, TOKEN, guess, heads};
 use std::path::PathBuf;
 
 #[derive(Args)]

@@ -1,8 +1,8 @@
 // The tools of the map editor: what the pointer and the keys do on the map, and the handles over it.
 import { useEffect, useRef, useState } from "react";
 import type { Map, Motion, Obstacle, P2 } from "../engine/types";
-import { cell, clock, drop, edit, kept, map, opened, picked, say, seal, use } from "../store";
-import { num } from "../words";
+import { cell, clock, drop, edit, kept, map, opened, picked, say, seal, use } from "../state/store";
+import { num } from "../words/words";
 import { stage } from "./Canvas";
 import { join, plainly, swap, tangled } from "./join";
 import { clear } from "./scales";
@@ -31,7 +31,7 @@ export function add(o: Obstacle) {
   edit((m) => ({ ...m, obstacles: [...m.obstacles, clean(m, o)] }), "", false, [n]);
 }
 
-// With `anew` a change with the same name as the last one takes its place, see edit() in store.ts.
+// With `anew` a change with the same name as the last one takes its place, see edit() in state/store.ts.
 export function change(f: (o: Obstacle, i: number) => Obstacle, name = "", anew = false) {
   const on = new Set(picked.get());
   edit((m) => ({ ...m, obstacles: m.obstacles.map((o, i) => (on.has(i) ? f(o, i) : o)) }), name && `${name} ${picked.get().join()}`, anew);

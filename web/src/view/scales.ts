@@ -2,7 +2,7 @@
 // of the start and the goal, the speed and the height at the vehicle, the directions of the axes and the size of the map.
 // It is drawn on a sheet of its own over the picture, so it is never in a picture that is saved.
 import type { Map } from "../engine/types";
-import { lang, num, swift, t } from "../words";
+import { lang, num, swift, t } from "../words/words";
 import type { Stage } from "./stage";
 
 type At = [number, number];

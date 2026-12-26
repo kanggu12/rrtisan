@@ -2,10 +2,10 @@
 
 use crate::{Tune, alone, cell, planner, read_map, say, seeds, told, with_margin};
 use clap::Args;
-use rrtisan_engine::exact::each;
 use rrtisan_engine::planner::cycle::{Drill, Flown, drill};
 use rrtisan_engine::planner::{info, threads};
-use rrtisan_engine::table::{quantile, sorted};
+use rrtisan_engine::record::table::{quantile, sorted};
+use rrtisan_engine::rewire::exact::each;
 use std::path::PathBuf;
 use std::time::Instant;
 

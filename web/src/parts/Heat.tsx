@@ -1,6 +1,6 @@
 // Two charts of whole fields of numbers: a landscape over two axes with its level lines, and a table of small cells.
 import { useContext, useId, useMemo, useState, type PointerEvent } from "react";
-import { most, reading, rings } from "../stats";
+import { most, reading, rings } from "../state/stats";
 import { Axes, longOf, Said, scale, upright, useTall, useWidth, type Axis } from "./Chart";
 import { Paper } from "./paper";
 

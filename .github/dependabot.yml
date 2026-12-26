@@ -6,7 +6,7 @@
 version: 2
 updates:
   - package-ecosystem: cargo
-    directory: /
+    directory: /crates
     schedule:
       interval: weekly
     cooldown:
@@ -40,7 +40,7 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: rust-toolchain
-    directory: /
+    directory: /crates
     schedule:
       interval: weekly
     cooldown:

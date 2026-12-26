@@ -93,8 +93,8 @@ gh attestation verify oci://ghcr.io/kanggu12/rrtisan:X.Y.Z --repo kanggu12/rrtis
 ## From the source
 
 You need Git, make, a C compiler, Node.js 24, and Rust with `rustup`, which gets the version and the target that
-`rust-toolchain.toml` names. On Windows, `sh scripts/web.sh` and `cargo build --release` in Git Bash do the same as
-`make build`.
+`crates/rust-toolchain.toml` names. On Windows, `sh scripts/web.sh` and then `cargo build --release` in `crates` do the
+same in Git Bash as `make build`.
 
 ```bash
 git clone https://github.com/kanggu12/rrtisan && cd rrtisan

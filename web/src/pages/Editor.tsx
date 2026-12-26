@@ -4,12 +4,12 @@ import { useMemo, useRef, type ReactNode } from "react";
 import { ask } from "../engine/client";
 import type { Key, Map, Obstacle, P2 } from "../engine/types";
 import { Drop, NumberField, Segments, Switch, TextField } from "../parts/controls";
-import { back, clock, edit, follow, live, map, picked, planners, running, say, seal, settings, shown, state, undo, use } from "../store";
+import { back, clock, edit, follow, live, map, picked, planners, running, say, seal, settings, shown, state, undo, use } from "../state/store";
 import { change, copy, corners, Handles, heights, inside, magnet, raise, remove, shift, tall, tool, useHands, type Tool } from "../view/Hands";
 import { dressed, join, swap } from "../view/join";
 import { stage } from "../view/Canvas";
 import { area, box, clean, moving, offset, plan, side, span, tidy, warp } from "../view/shape";
-import { far, meters, ms, num, per, t } from "../words";
+import { far, meters, ms, num, per, t } from "../words/words";
 import { Row, costOf, title, useHurdle } from "./shared";
 
 export function EditorLayer() {

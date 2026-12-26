@@ -63,7 +63,8 @@ await field("Samples").fill("5000000");
 await field("Samples").press("Enter");
 await stop.waitFor();
 await stop.click();
-await p.getByRole("button", { name: "Plan", exact: true }).waitFor();
+// The run ends at once. A quick machine has millions of samples by then, and drawing them without a graphics card takes seconds.
+await p.getByRole("button", { name: "Plan", exact: true }).waitFor({ timeout: 60000 });
 await result.getByText("Checked").waitFor();
 const [made, cost] = [number(await row("Samples")), (await result.innerText()).match(/8\d\d\.\d+/)?.[0]];
 is("Stop keeps the path that was found", made > 0 && made < 5e6 && !!cost, [made, cost]);

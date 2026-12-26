@@ -4,14 +4,14 @@
 //! Each of them answers with numbers that the pages draw and the command prints. All are repeatable: equal maps, settings
 //! and requests give equal answers, on any number of threads.
 
-use crate::exact::{each, tally};
+use crate::map::scene::{Motion, Obstacle, Pt, Scene};
+use crate::map::world::{Probe, TOUCH, World};
 use crate::math::{Event, Rng, V3, action, ev, v3};
-use crate::net;
 use crate::planner::apex_rrt::{self, Tried};
 use crate::planner::{Clock, Go, Settings, round, run, threads};
-use crate::scene::{Motion, Obstacle, Pt, Scene};
-use crate::taut::{Chain, Contact, Rewirer, chain_of, events};
-use crate::world::{Probe, TOUCH, World};
+use crate::rewire::exact::{each, tally};
+use crate::rewire::net;
+use crate::rewire::taut::{Chain, Contact, Rewirer, chain_of, events};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -437,7 +437,7 @@ impl Lab<'_> {
             let look = |rule: bool| tally(&w, &r.path, rule, most, threads(), &|_| (self.go)(0, r.cost.unwrap_or(f64::INFINITY)));
             let t = look(true)?;
             let path = t.path.clone().unwrap_or_else(|| r.path.clone());
-            let told = |t: &crate::exact::Tally| json!({ "problems": t.problems, "done": t.done, "open": t.open });
+            let told = |t: &crate::rewire::exact::Tally| json!({ "problems": t.problems, "done": t.done, "open": t.open });
             rows.push(json!({
                 "obstacles": ids,
                 "edges": t.edges,

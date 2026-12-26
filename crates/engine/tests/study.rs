@@ -1,7 +1,7 @@
 //! The experiments, against numbers that another program has computed.
 
+use rrtisan_engine::map::scene::Scene;
 use rrtisan_engine::planner::Settings;
-use rrtisan_engine::scene::Scene;
 use rrtisan_engine::study::study;
 use serde_json::{Value, json};
 

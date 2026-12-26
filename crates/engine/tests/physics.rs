@@ -1,11 +1,11 @@
 //! The simulated vehicle against what is known without it: weight, drag, impacts, and the size of the steps.
 
-use rrtisan_engine::fly::fly;
+use rrtisan_engine::flight::fly::fly;
+use rrtisan_engine::flight::physics::{Aim, DT, G, Sim, Wind};
+use rrtisan_engine::map::scene::{Motion, Obstacle, Pt, Scene};
+use rrtisan_engine::map::world::World;
 use rrtisan_engine::math::{V3, ev, v3};
-use rrtisan_engine::physics::{Aim, DT, G, Sim, Wind};
 use rrtisan_engine::planner::{Settings, run};
-use rrtisan_engine::scene::{Motion, Obstacle, Pt, Scene};
-use rrtisan_engine::world::World;
 
 fn space(radius: f64) -> Scene {
     let mut s = Scene::empty(3, v3(100.0, 60.0, 40.0));

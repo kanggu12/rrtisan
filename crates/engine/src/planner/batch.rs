@@ -5,7 +5,7 @@
 //! still maps and the kinetic action among moving obstacles, so the same code plans in space and in space-time.
 
 use super::{Ctx, NONE, Tree};
-use crate::kd::Kd;
+use crate::geometry::kd::Kd;
 use crate::math::Event;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;

@@ -4,11 +4,11 @@ import { useMemo } from "react";
 import { Segments } from "../parts/controls";
 import { reveal } from "../parts/Columns";
 import { Analysis } from "./Analysis";
-import { changing, charts, clear, type Done, edit, map, plan, planners, runs, seal, show, shown, use, usesSeed } from "../store";
+import { changing, charts, clear, type Done, edit, map, plan, planners, runs, seal, show, shown, use, usesSeed } from "../state/store";
 import type { Flight } from "../engine/types";
 import { Strip } from "../parts/Strip";
-import { far, fixed, int, meters, ms, num, per, t, told } from "../words";
-import { copyText, save } from "../files";
+import { far, fixed, int, meters, ms, num, per, t, told } from "../words/words";
+import { copyText, save } from "../state/files";
 import { side } from "../view/shape";
 import { Row, allOf, csv, ended, extremes, madeWith, report, solid, tones, unproven } from "./shared";
 

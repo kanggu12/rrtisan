@@ -1,7 +1,7 @@
 // Keeps a fault in one part of the page from taking the rest of it away, and the map with it.
 import { RotateCcw } from "lucide-react";
 import { Component, type ReactNode } from "react";
-import { t } from "../words";
+import { t } from "../words/words";
 
 // `page`: what it stands around has the whole window, so its place is the middle of it, below the header.
 export class Safe extends Component<{ children: ReactNode; page?: boolean }, { why: string | null }> {

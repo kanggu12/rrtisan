@@ -1,9 +1,9 @@
 // Pictures of the map for a figure on paper, with the names of what is in them as letters.
-import { add, paperOf, panels, type Note, type Panel, type Shot } from "../figures";
+import { add, paperOf, panels, type Note, type Panel, type Shot } from "../state/figures";
 import { title } from "../pages/shared";
-import { changing, clock, contest, layers, map, mode, planners, racers } from "../store";
-import { gripped, near, type Touch } from "../study";
-import { fixed, num, t } from "../words";
+import { changing, clock, contest, layers, map, mode, planners, racers } from "../state/store";
+import { gripped, near, type Touch } from "../state/study";
+import { fixed, num, t } from "../words/words";
 import { stage } from "./Canvas";
 import type { Frame } from "./stage";
 

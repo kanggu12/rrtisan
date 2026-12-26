@@ -187,7 +187,7 @@ lies above the best one that anyone has found, as the median over the maps.
   length after a second, and 67 % of those of AORRTC.
 
 ```bash
-tar c Cargo.toml Cargo.lock crates examples scripts/ompl | docker build -t rrtisan-ompl -f scripts/ompl/Dockerfile -
+tar c crates examples research/ompl | docker build -t rrtisan-ompl -f research/ompl/Dockerfile -
 docker run --rm rrtisan-ompl spiral-3d apex-rrt-star,bit-star,AORRTC,EITstar 30,100,1000 16
 ```
 

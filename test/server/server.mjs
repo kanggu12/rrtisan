@@ -101,7 +101,7 @@ is("a name that is too long is refused", (await status(post(planners, `X-Run: ${
 
 // The pages know the planners by a list of their own, which says where each of them stands.
 const all = JSON.parse((await talk(post(planners))).split("\r\n\r\n")[1]).planners.map((q) => q.id);
-const store = readFileSync(new URL("../../web/src/store.ts", import.meta.url), "utf8");
+const store = readFileSync(new URL("../../web/src/state/store.ts", import.meta.url), "utf8");
 const listed = [...store.slice(store.indexOf("export const kinds"), store.indexOf("export const order")).matchAll(/"([a-z0-9-]+)"/g)].map((m) => m[1]);
 is("every planner has its place on the pages", all.length > 10 && all.every((q) => listed.includes(q)) && listed.every((q) => all.includes(q)), [all, listed]);
 

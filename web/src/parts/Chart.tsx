@@ -1,13 +1,13 @@
 // Charts: one frame with axes, a line under the pointer and a box that says every value there. What is drawn in it
 // is chosen by the question: curves for what develops, dots for two measures of the same runs, steps for shares.
-import { apart, labels, least, most, reading, thin, ticks } from "../stats";
+import { apart, labels, least, most, reading, thin, ticks } from "../state/stats";
 import { Copy, FileImage, FilePenLine, Images, ImageDown, PanelsTopLeft } from "lucide-react";
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { copyPicture, save } from "../files";
-import { add, composing, panels } from "../figures";
-import { say, theme, use } from "../store";
-import { fixed, t } from "../words";
+import { copyPicture, save } from "../state/files";
+import { add, composing, panels } from "../state/figures";
+import { say, theme, use } from "../state/store";
+import { fixed, t } from "../words/words";
 import { Drop } from "./controls";
 import { About, Named, Paper, figure, useInk } from "./paper";
 import { dots } from "./press";

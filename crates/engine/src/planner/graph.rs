@@ -1,8 +1,8 @@
 //! Planners that search a graph: the visibility graph, and grids with A* and Theta*.
 
 use super::Ctx;
+use crate::map::world::{MARGIN, Probe, World};
 use crate::math::{Event, V3, ev, v3};
-use crate::world::{MARGIN, Probe, World};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 

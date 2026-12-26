@@ -3,12 +3,12 @@
 
 use rrtisan_engine::api::call;
 use rrtisan_engine::check::judge;
+use rrtisan_engine::map::random::random;
+use rrtisan_engine::map::scene::{Key, Motion, Obstacle, Pt, Scene};
+use rrtisan_engine::map::world::World;
 use rrtisan_engine::math::{ev, v3};
 use rrtisan_engine::planner::cycle::{Drill, drill};
 use rrtisan_engine::planner::{PLANNERS, Run, Settings, refuses, run};
-use rrtisan_engine::random::random;
-use rrtisan_engine::scene::{Key, Motion, Obstacle, Pt, Scene};
-use rrtisan_engine::world::World;
 use std::time::Instant;
 
 fn try_it(s: &Scene, set: &Settings) -> Result<Run, String> {

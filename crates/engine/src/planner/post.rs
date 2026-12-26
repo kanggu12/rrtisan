@@ -6,7 +6,7 @@
 
 use super::Ctx;
 use crate::math::Event;
-use crate::taut::Rewirer;
+use crate::rewire::taut::Rewirer;
 
 pub fn improve(c: &mut Ctx, p: &[Event]) -> Vec<Event> {
     if c.set.post == "contact" {
@@ -43,7 +43,7 @@ pub fn improve(c: &mut Ctx, p: &[Event]) -> Vec<Event> {
         let (q, dropped, added) = pass(c, &p, cut);
         if let Some(t) = &mut c.trace {
             t.now += 1;
-            t.path(&q, c.w.path_cost(&q), crate::trace::STEP);
+            t.path(&q, c.w.path_cost(&q), crate::record::trace::STEP);
         }
         p = q;
         if !(again && (dropped || (fine && added))) || c.stopped() {
@@ -63,7 +63,7 @@ pub fn steps(c: &mut Ctx, seen: Vec<Vec<Event>>) {
             }
             t.now += 1;
             let cost = w.path_cost(&p);
-            t.path(&p, cost, crate::trace::STEP);
+            t.path(&p, cost, crate::record::trace::STEP);
         }
     }
 }

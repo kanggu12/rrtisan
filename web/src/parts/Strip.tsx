@@ -1,4 +1,4 @@
-import { quantile } from "../stats";
+import { quantile } from "../state/stats";
 // Runs as ticks on a line from the best to the worst, with the middle half as a bar and the median as a gap in it.
 export function Strip({
   range,

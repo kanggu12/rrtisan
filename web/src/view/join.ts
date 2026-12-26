@@ -1,7 +1,7 @@
 // Joining obstacles into one, and outlines that cross themselves.
 import { ask } from "../engine/client";
 import type { Map, Obstacle, P2 } from "../engine/types";
-import { edit, map, picked, say } from "../store";
+import { edit, map, picked, say } from "../state/store";
 import { box, clean, plan, span, within } from "./shape";
 
 // A place inside an outline and outside its holes: the middle of the first stretch in which a line across is inside.

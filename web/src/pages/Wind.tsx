@@ -2,14 +2,14 @@
 import { Play, Square, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Map, Wind } from "../engine/types";
-import { save } from "../files";
+import { save } from "../state/files";
 import { Curves, Figure, Split, type Curve } from "../parts/Chart";
 import { reveal } from "../parts/Columns";
 import { NumberField, Segments, Select, Tick } from "../parts/controls";
 import { About } from "../parts/paper";
 import { Rows, type Line, type Measure } from "../parts/Rows";
 import { Swatch } from "../parts/Swatch";
-import { quantile } from "../stats";
+import { quantile } from "../state/stats";
 import {
   alike,
   blow,
@@ -38,8 +38,8 @@ import {
   trial,
   trialOf,
   use,
-} from "../store";
-import { full, int, meters, num, t } from "../words";
+} from "../state/store";
+import { full, int, meters, num, t } from "../words/words";
 import { Saves } from "./Compare";
 import { Held, Hurdle, Shared, ended, headOf, openRun, solid, told, tones, useHurdle } from "./shared";
 

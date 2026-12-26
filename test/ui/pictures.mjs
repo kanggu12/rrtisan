@@ -1,5 +1,5 @@
 // The pictures of the README and docs, taken from the running program: `node pictures.mjs <folder> [name ...]`.
-// scripts/pictures.py starts the program, runs this and puts the pictures into their frames.
+// scripts/docs/pictures.py starts the program, runs this and puts the pictures into their frames.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
@@ -392,7 +392,7 @@ if (!only.length || only.includes("studies")) {
   console.log("studies ok");
 }
 
-// The drawings, for pages in both themes: scripts/figures has them, each with its height.
+// The drawings, for pages in both themes: scripts/docs/figures has them, each with its height.
 for (const [name, height] of [
   ["how-it-works", 652],
   ["architecture", 744],
@@ -401,7 +401,7 @@ for (const [name, height] of [
   for (const theme of !only.length || only.includes(name) ? ["dark", "light"] : []) {
     const c = await browser.newContext({ viewport: { width: 1240, height }, deviceScaleFactor: 2 });
     const p = await c.newPage();
-    await p.goto(new URL(`../../scripts/figures/${name}.html`, import.meta.url).href);
+    await p.goto(new URL(`../../scripts/docs/figures/${name}.html`, import.meta.url).href);
     await p.evaluate((dark) => (document.documentElement.classList.toggle("dark", dark), document.fonts.ready), theme === "dark");
     await p.waitForTimeout(400);
     await p.screenshot({ path: `${out}/${name}-${theme}.png` });

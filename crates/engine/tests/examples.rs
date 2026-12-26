@@ -1,8 +1,8 @@
 //! The maps that come with rrtisan: every one can be read and flown through, and the pairs of the papers belong together.
 
+use rrtisan_engine::map::scene::Scene;
+use rrtisan_engine::map::world::World;
 use rrtisan_engine::planner::{Settings, run};
-use rrtisan_engine::scene::Scene;
-use rrtisan_engine::world::World;
 
 /// Every example by its name, from the folder, so that a new one is never left out.
 fn all() -> Vec<(String, Scene)> {

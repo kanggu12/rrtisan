@@ -1,9 +1,9 @@
 // What lies over the map on every page: a pane at each side, and between them the tools, the map and the time bar. The
 // map is centered in what they leave free. A narrow window has room for one of the three at a time.
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { cell, use, type Cell } from "../store";
+import { cell, use, type Cell } from "../state/store";
 import { stage } from "../view/Canvas";
-import { t } from "../words";
+import { t } from "../words/words";
 import { Segments } from "./controls";
 
 const known = new Map<number, Cell<boolean>>();

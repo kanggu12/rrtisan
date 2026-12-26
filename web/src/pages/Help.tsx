@@ -1,6 +1,6 @@
 // Keys, and what this program is.
 import { Dialog } from "../parts/controls";
-import { t } from "../words";
+import { t } from "../words/words";
 import { version } from "../version";
 
 const keys: [string, [string[], string][]][] = [

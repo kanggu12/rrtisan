@@ -7,10 +7,10 @@
 
 use super::{Clock, Ctx, Go, Settings, Values, apex_rrt, info, post, refuses, start};
 use crate::check::{Verdict, distance_to, judge};
+use crate::map::scene::{Key, Motion, Pt, Scene};
+use crate::map::world::{Shapes, TOUCH, World};
 use crate::math::{Event, Rng, V3, action, ev};
-use crate::scene::{Key, Motion, Pt, Scene};
-use crate::taut::{Chain, Rewirer, chain_of, events};
-use crate::world::{Shapes, TOUCH, World};
+use crate::rewire::taut::{Chain, Rewirer, chain_of, events};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -245,7 +245,7 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
         }
         path.push(e);
     }
-    let bare = Scene { vehicle: crate::scene::Vehicle { margin: 0.0, ..s.vehicle }, ..truth.clone() };
+    let bare = Scene { vehicle: crate::map::scene::Vehicle { margin: 0.0, ..s.vehicle }, ..truth.clone() };
     let verdict = judge(&bare, &path);
     let best = World::new(&truth).ok().filter(|w| w.free_at(w.goal, -1e-6)).and_then(|w| {
         // One search can end in the second best way around; several of them seldom do.

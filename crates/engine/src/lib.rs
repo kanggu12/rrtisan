@@ -2,23 +2,43 @@
 
 pub mod api;
 pub mod check;
-pub mod exact;
-pub mod examples;
-pub mod fly;
-pub mod hull;
-pub mod image;
-pub mod kd;
-pub mod log;
 pub mod math;
-pub mod net;
-pub mod open;
-pub mod physics;
 pub mod planner;
-pub mod polygon;
-pub mod random;
-pub mod scene;
 pub mod study;
-pub mod table;
-pub mod taut;
-pub mod trace;
-pub mod world;
+
+/// Shapes on their own: outlines, hulls, and the nearest of many points.
+pub mod geometry {
+    pub mod hull;
+    pub mod kd;
+    pub mod polygon;
+}
+
+/// The map: its file, where one comes from, and what it is for a planner.
+pub mod map {
+    pub mod examples;
+    pub mod image;
+    pub mod open;
+    pub mod random;
+    pub mod scene;
+    pub mod world;
+}
+
+/// Contact rewiring: a path pulled tight, the proof that none is better, and the ranking of what to pull.
+pub mod rewire {
+    pub mod exact;
+    pub mod net;
+    pub mod taut;
+}
+
+/// A finished path flown by a vehicle with mass.
+pub mod flight {
+    pub mod fly;
+    pub mod physics;
+}
+
+/// What is kept of runs: how one went, many of them in a table, and a log for other programs.
+pub mod record {
+    pub mod log;
+    pub mod table;
+    pub mod trace;
+}

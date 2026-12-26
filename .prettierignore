@@ -1,7 +1,0 @@
-target
-web/dist
-web/node_modules
-test/ui/node_modules
-examples/*.rrtmap
-**/package-lock.json
-*.md

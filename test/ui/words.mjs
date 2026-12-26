@@ -1,10 +1,10 @@
 // Every English word of the page has its Korean, and no Korean is left without its English.
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ko } from "../../web/src/ko.ts";
+import { ko } from "../../web/src/words/ko.ts";
 
 const src = fileURLToPath(new URL("../../web/src/", import.meta.url));
-const files = readdirSync(src, { recursive: true }).filter((f) => /\.tsx?$/.test(f) && f !== "ko.ts");
+const files = readdirSync(src, { recursive: true }).filter((f) => /\.tsx?$/.test(f) && !f.endsWith("ko.ts"));
 const code = files.map((f) => readFileSync(src + f, "utf8")).join("\n");
 const known = new Set(Object.keys(ko));
 
@@ -35,7 +35,7 @@ if (ideas.length < 16) (bad++, console.log("the ideas of the planners were not f
 for (const w of ideas) if (!known.has(w)) (bad++, console.log("no Korean:", w));
 for (const w of known) if (!strings.has(w) && !engine.includes(`"${w}"`)) (bad++, console.log("not used:", w));
 // Every example is in the list of the pages, under the name that its file has.
-const list = readFileSync(src + "files.ts", "utf8");
+const list = readFileSync(src + "state/files.ts", "utf8");
 const titled = (what) =>
   Object.fromEntries(
     [...list.match(new RegExp(`${what}: Record<string, string> = \\{([^}]*)\\}`))[1].matchAll(/"?([\w-]+)"?: "([^"]*)"/g)].map((m) => [m[1], m[2]]),

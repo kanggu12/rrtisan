@@ -1,10 +1,10 @@
 //! Equal settings give equal runs on every machine: every planner and its flight against hashes that are written down.
 
-use rrtisan_engine::fly::fly;
-use rrtisan_engine::physics::Wind;
+use rrtisan_engine::flight::fly::fly;
+use rrtisan_engine::flight::physics::Wind;
+use rrtisan_engine::map::scene::Scene;
+use rrtisan_engine::map::world::World;
 use rrtisan_engine::planner::{PLANNERS, Settings, hash, refuses, run};
-use rrtisan_engine::scene::Scene;
-use rrtisan_engine::world::World;
 
 const MAPS: &[(&str, &str)] = &[
     ("clutter", include_str!("../../../examples/clutter.rrtmap")),

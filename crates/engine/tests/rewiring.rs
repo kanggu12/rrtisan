@@ -1,9 +1,9 @@
 //! Contact rewiring on many random maps: its result must always be free, and tight nearly always.
 
+use rrtisan_engine::map::random::random;
+use rrtisan_engine::map::world::{Probe, TOUCH, World};
 use rrtisan_engine::planner::{self, Settings};
-use rrtisan_engine::random::random;
-use rrtisan_engine::taut::{Rewirer, chain_of, events};
-use rrtisan_engine::world::{Probe, TOUCH, World};
+use rrtisan_engine::rewire::taut::{Rewirer, chain_of, events};
 
 /// Rewires paths from RRT-Connect; returns how many there were and how many did not end tight.
 fn rewire(kind: &str, count: usize, moving: f64) -> (usize, usize) {
@@ -75,8 +75,8 @@ fn between_bodies_that_overlap() {
 /// gives.
 #[test]
 fn an_interval_is_enough() {
+    use rrtisan_engine::map::scene::{Motion, Pt};
     use rrtisan_engine::math::{Rng, V3, ev};
-    use rrtisan_engine::scene::{Motion, Pt};
     let (mut same, mut all, mut short) = (0, 0, 0);
     for seed in 1..=60u64 {
         let s = random("clutter", seed, 60, 0.6).unwrap();

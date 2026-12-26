@@ -5,15 +5,15 @@
 //! run follows as plain numbers, because it can have millions of them.
 
 use crate::check::judge;
-use crate::fly::{Flight, fly};
+use crate::flight::fly::{Flight, fly};
+use crate::flight::physics::Wind;
+use crate::geometry::polygon::{Region, split, union, untangle};
+use crate::map::scene::{Obstacle, Scene};
+use crate::map::world::{Probe, World};
 use crate::math::{Event, ev, v3};
-use crate::physics::Wind;
 use crate::planner::cycle::{Drill, drill};
 use crate::planner::{Clock, Effort, Gain, Go, PLANNERS, Settings, Values, adopt, graph, refuses, run};
-use crate::polygon::{Region, split, union, untangle};
-use crate::scene::{Obstacle, Scene};
-use crate::world::{Probe, World};
-use crate::{examples, hull, image, random, table, taut};
+use crate::{geometry::hull, map::examples, map::image, map::random, record::table, rewire::taut};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -51,7 +51,7 @@ enum Ask {
         moving: f64,
     },
     /// Results as a benchmark log of OMPL, for its statistics and Planner Arena.
-    OmplLog(crate::log::Log),
+    OmplLog(crate::record::log::Log),
     /// What the runs of several planners have in common, on one map or many, and a table of it for a paper.
     Table {
         maps: Vec<table::Field>,
@@ -271,7 +271,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
             map.check()?;
             plain(json!({ "text": map.write() }))
         }
-        Ask::OmplLog(l) => plain(json!({ "text": crate::log::log(&l) })),
+        Ask::OmplLog(l) => plain(json!({ "text": crate::record::log::log(&l) })),
         Ask::Table { maps, form, mean } => {
             let rows = |f: &table::Field| json!({ "map": f.0, "rows": f.1.iter().map(|p| table::Row::of(&p.1)).collect::<Vec<_>>(), "duels": table::duels(f) });
             plain(json!({ "text": table::text(&maps, form, mean), "maps": maps.iter().map(rows).collect::<Vec<_>>(), "over": table::over(&maps, mean) }))
@@ -280,7 +280,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
         Ask::Inspect { map, settings } => {
             let w = World::new(&map)?;
             let ends = [("start", w.start), ("goal", w.goal)];
-            let blocked: Vec<&str> = ends.iter().filter(|e| !w.free_at(e.1, crate::world::MARGIN)).map(|e| e.0).collect();
+            let blocked: Vec<&str> = ends.iter().filter(|e| !w.free_at(e.1, crate::map::world::MARGIN)).map(|e| e.0).collect();
             let refused: serde_json::Map<String, Value> = PLANNERS.iter().filter_map(|p| refuses(p, &w).map(|r| (p.id.to_string(), json!(r)))).collect();
             plain(json!({
                 "values": Values::of(&w, &settings)?,
@@ -292,7 +292,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
                 "parts": w.parts.len(),
                 "edges": w.bodies.iter().map(|b| b.edges.len()).sum::<usize>(),
                 "floor": w.floor(),
-                "open": crate::open::open(&w),
+                "open": crate::map::open::open(&w),
             }))
         }
         Ask::Run { map, settings, trace } => {
@@ -334,7 +334,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
             let w = World::new(&map)?;
             let p = points(&map, &p)?;
             whole(&map, &p)?;
-            if !w.path_free(&p, -crate::world::TOUCH) {
+            if !w.path_free(&p, -crate::map::world::TOUCH) {
                 return Err("the path is not free, so it cannot be pulled tight".into());
             }
             let probe = Probe::new(&w);

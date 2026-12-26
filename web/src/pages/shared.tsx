@@ -2,8 +2,8 @@
 import { ArrowUpRight, RotateCcw, X } from "lucide-react";
 import type { Flight, Map, Obstacle, Run, Settings } from "../engine/types";
 import { reveal } from "../parts/Columns";
-import { alike, apart, changing, fresh, late, map, mode, moment, plan, planners, repeat, settings, state, use, usual, wind } from "../store";
-import { far, fixed, int, ms, num, per, t, told as fault } from "../words";
+import { alike, apart, changing, fresh, late, map, mode, moment, plan, planners, repeat, settings, state, use, usual, wind } from "../state/store";
+import { far, fixed, int, ms, num, per, t, told as fault } from "../words/words";
 
 // Why no planner can find a path on the map as it is now; empty if nothing is known against one. Asked by every page.
 export function useHurdle(): string {

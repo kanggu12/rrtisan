@@ -35,14 +35,14 @@ import {
   changing,
   lone,
   type Done,
-} from "../store";
-import { lapOf, latest, reached, timed } from "../race";
-import { grips, gripped, near, scene } from "../study";
+} from "../state/store";
+import { lapOf, latest, reached, timed } from "../state/race";
+import { grips, gripped, near, scene } from "../state/study";
 import { balls, ellipse } from "./region";
 import { Scales } from "./scales";
 import { room } from "./shots";
 import { Stage, type Ring, type Way } from "./stage";
-import { t } from "../words";
+import { t } from "../words/words";
 
 export const stage = cell<Stage | null>(null);
 // Which of the two time bars is open: the search, or the way.

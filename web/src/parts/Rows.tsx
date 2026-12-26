@@ -1,9 +1,9 @@
 // Tables of runs as pictures: every row a planner, every mark a run.
 import { X } from "lucide-react";
 import { useContext, useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { kept, use } from "../cell";
-import { average, duel, labels, least, most, quantile, ticks, type Seen } from "../stats";
-import { fixed, t } from "../words";
+import { kept, use } from "../state/cell";
+import { average, duel, labels, least, most, quantile, ticks, type Seen } from "../state/stats";
+import { fixed, t } from "../words/words";
 import { Figure, useWidth } from "./Chart";
 import { Segments } from "./controls";
 import { Paper, useInk } from "./paper";

@@ -43,7 +43,7 @@ jobs:
           path: |
             ~/.cargo/registry
             target
-          key: check-${{ matrix.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          key: check-${{ matrix.os }}-${{ hashFiles('crates/Cargo.lock', 'crates/rust-toolchain.toml') }}
       # Runs and flights have the hashes of crates/engine/tests/hashes.txt on every system.
       - name: scripts/check.sh
         shell: bash
@@ -89,12 +89,12 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: shellcheck scripts/*.sh
-      - run: node scripts/links.mjs
+      - run: shellcheck scripts/*.sh scripts/*/*.sh
+      - run: node scripts/docs/links.mjs
       - name: the notices name what is built in now
         run: |
           (cd web && npm ci --no-audit --no-fund)
-          node scripts/notices.mjs
+          node scripts/docs/notices.mjs
           git diff --exit-code docs/THIRD_PARTY_NOTICES.md
       - name: no known vulnerability in what the pages carry
         run: cd web && npm audit --omit=dev --audit-level=high

@@ -19,15 +19,15 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Map } from "../engine/types";
-import { save } from "../files";
+import { save } from "../state/files";
 import { Bends, Unfolded, type Bend } from "../parts/Bends";
 import { Curves, Figure, Scatter, type Curve, type Key } from "../parts/Chart";
 import { Columns, reveal } from "../parts/Columns";
 import { NumberField, Segments, Switch } from "../parts/controls";
 import { Cells, Land } from "../parts/Heat";
 import { About } from "../parts/paper";
-import { quantile } from "../stats";
-import { alike, changing, clock, map, mode, moment, say, shown, state, use } from "../store";
+import { quantile } from "../state/stats";
+import { alike, changing, clock, map, mode, moment, say, shown, state, use } from "../state/store";
 import {
   asking,
   dropStudy,
@@ -51,8 +51,8 @@ import {
   visit,
   type Answers,
   type What,
-} from "../study";
-import { fixed, full, int, lang, meters, ms, num, per, t } from "../words";
+} from "../state/study";
+import { fixed, full, int, lang, meters, ms, num, per, t } from "../words/words";
 import { version } from "../version";
 import { addContacts } from "../view/shots";
 import { Saves } from "./Compare";

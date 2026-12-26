@@ -1,6 +1,6 @@
 import { CircleHelp, Dices, FilePlus, FolderOpen, Moon, Save, Sun, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { choose, dimOf, draft, example, keep, leave, named, openFile, papers, saveMap, speak, titles } from "./files";
+import { choose, dimOf, draft, example, keep, leave, named, openFile, papers, saveMap, speak, titles } from "./state/files";
 import { Compare } from "./pages/Compare";
 import { EditorLayer, MapPane, ObstaclePane, Tools } from "./pages/Editor";
 import { StudyPage, Tour } from "./pages/Study";
@@ -13,7 +13,7 @@ import { Settings } from "./pages/Settings";
 import { costOf } from "./pages/shared";
 import { Sheet } from "./pages/Sheet";
 import { View, whole } from "./pages/View";
-import { composing } from "./figures";
+import { composing } from "./state/figures";
 import { Columns } from "./parts/Columns";
 import { Drop, Questions, Segments, Tips } from "./parts/controls";
 import { free } from "./parts/keys";
@@ -42,10 +42,10 @@ import {
   use,
   work,
   type Mode,
-} from "./store";
+} from "./state/store";
 import { Canvas, stage } from "./view/Canvas";
 import type { Stage } from "./view/stage";
-import { lang, t } from "./words";
+import { lang, t } from "./words/words";
 import { version } from "./version";
 
 // The keys that change from where the map is seen. On the Map page the arrows move what is chosen, and over a pane they

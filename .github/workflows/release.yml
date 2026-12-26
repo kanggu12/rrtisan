@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - if: github.ref_type == 'tag'
-        run: sh scripts/notes.sh "$GITHUB_REF_NAME"
+        run: sh scripts/release/notes.sh "$GITHUB_REF_NAME"
 
   # Once for all systems, so that every program carries the same pages.
   web:
@@ -72,8 +72,9 @@ jobs:
       # The allocator is written in C, and is built against musl as well.
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - run: rustup target add ${{ matrix.target }}
-      - run: sh scripts/package.sh ${{ matrix.system }}
+      # In crates, where the version of Rust is named.
+      - run: cd crates && rustup target add ${{ matrix.target }}
+      - run: sh scripts/release/package.sh ${{ matrix.system }}
       - name: what is in the archive runs, and gives the run that every system gives
         run: |
           mkdir try && cd try
@@ -82,10 +83,10 @@ jobs:
           ./rrtisan run city -p apex-rrt-star --samples 4000 --all-samples | tee run.txt
           grep -q "^run *$(awk '$1 == "city" && $2 == "apex-rrt-star" { print $3 }' ../../crates/engine/tests/hashes.txt)$" <(tr -d '\r' < run.txt)
       # Before anybody can use them, the install scripts put this archive onto this system.
-      - run: sh scripts/tryinstall.sh
+      - run: sh scripts/release/tryinstall.sh
         timeout-minutes: 8
       - if: runner.os == 'Linux'
-        run: sh scripts/image.sh
+        run: sh scripts/release/image.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: archive-${{ matrix.system }}
@@ -118,7 +119,7 @@ jobs:
         run: |
           set -- dist/*
           test $# = 5
-      - run: sh scripts/package.sh finish
+      - run: sh scripts/release/package.sh finish
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*
@@ -126,7 +127,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sh scripts/notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          sh scripts/release/notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" dist/*
 
   # The same programs as in the archives, in one image for both processors.
@@ -150,7 +151,7 @@ jobs:
           merge-multiple: true
       - id: names
         run: |
-          sh scripts/image.sh lay
+          sh scripts/release/image.sh lay
           test -x target/image/amd64/rrtisan && test -x target/image/arm64/rrtisan
           {
             echo "image=ghcr.io/${GITHUB_REPOSITORY,,}"

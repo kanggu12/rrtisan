@@ -2,13 +2,13 @@
 import { ChevronDown, Layers as Sheets, Maximize, Minus, Plus, Radius } from "lucide-react";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { CheckRow, Drop, NumberField, Segments, Slider } from "../parts/controls";
-import { cut, layers, map, mode, planners, radii, say, settings, shown, state, theme, use } from "../store";
-import { copyPicture, save } from "../files";
+import { cut, layers, map, mode, planners, radii, say, settings, shown, state, theme, use } from "../state/store";
+import { copyPicture, save } from "../state/files";
 import { Take, type Out } from "../parts/Chart";
 import { stage } from "../view/Canvas";
 import { addMap } from "../view/shots";
 import type { Layers, Radii as Kinds, Stage } from "../view/stage";
-import { far, meters, num, t } from "../words";
+import { far, meters, num, t } from "../words/words";
 
 // The whole map again, also for a camera that goes with the vehicle.
 export const whole = (s: Stage) => (s.chasing ? s.setChase(false) : s.fit());

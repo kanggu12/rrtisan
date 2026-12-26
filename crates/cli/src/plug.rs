@@ -7,9 +7,9 @@
 //! life of the program counts. `"samples"`, `"nodes"`, `"checks"` and `"gains"` may tell what else is known of it.
 
 use rrtisan_engine::api::points;
+use rrtisan_engine::map::scene::Scene;
+use rrtisan_engine::map::world::World;
 use rrtisan_engine::planner::{Effort, Gain, Run, Settings, adopt, info};
-use rrtisan_engine::scene::Scene;
-use rrtisan_engine::world::World;
 use serde::Deserialize;
 use std::io::{Read, Write};
 use std::process::{Child, Command, Stdio};

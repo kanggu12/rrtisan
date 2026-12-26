@@ -4,14 +4,14 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Keyboa
 import { Dial, Drop, NumberField, Segments } from "../parts/controls";
 import { useWidth } from "../parts/Chart";
 import { free } from "../parts/keys";
-import { alike, changing, clock, type Done, gale, held, map, mode, moment, seen, shown, sortiesOf, trial, trialOf, use, wind } from "../store";
+import { alike, changing, clock, type Done, gale, held, map, mode, moment, seen, shown, sortiesOf, trial, trialOf, use, wind } from "../state/store";
 import type { Flight } from "../engine/types";
 import { bar, known, stage, stride } from "../view/Canvas";
 import { step as graduation } from "../view/scales";
-import { least, most } from "../stats";
-import { type Events, type Step, stepsOf } from "../steps";
+import { least, most } from "../state/stats";
+import { type Events, type Step, stepsOf } from "../state/steps";
 import { pace } from "../view/shape";
-import { fixed, int, num, swift, t } from "../words";
+import { fixed, int, num, swift, t } from "../words/words";
 
 // A bar over a span of time. What stands behind it is drawn by the caller in a box of 100 by 36.
 export function Scrub({

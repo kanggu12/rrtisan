@@ -75,27 +75,38 @@ and to end one whose client has gone. It looks at the connection at most every 2
 
 ## Where things are
 
+| Folder | What it has |
+| :--- | :--- |
+| `crates` | The program in Rust, as a workspace with its settings beside it: `engine` is the library, `cli` the commands and the server |
+| `web` | The pages, with their settings |
+| `examples` | The example maps, and a planner from outside |
+| `docs` | What you are reading, with its pictures in `assets` |
+| `test` | Tests of the whole: `server` and `ui`. Those of the parts are beside the parts |
+| `scripts` | What `make` and CI call: at the top what a change needs, in `release` the archives, installers and the image, in `docs` the pictures, links and notices |
+| `research` | What the program does not need: the comparison with OMPL, and the training of the ranking network |
+
+`cargo` is run in `crates`, where `rust-toolchain.toml` names the version of Rust. What it builds lies in `target` at the
+top.
+
 In `crates/engine/src`, in the order in which a map goes through them:
 
 | File | What it has |
 | :--- | :--- |
-| `scene.rs` | The map file, its limits, what is wrong with one, and the reader for `.jgk` |
-| `polygon.rs`, `hull.rs` | Outlines that are joined, cut and made larger; convex hulls |
-| `world.rs` | The map prepared for one vehicle, with its tree of boxes and the exact tests |
+| `api.rs` | The one entry for requests |
+| `map/scene.rs` | The map file, its limits, what is wrong with one, and the reader for `.jgk` |
+| `map/world.rs` | The map prepared for one vehicle, with its tree of boxes and the exact tests |
+| `map/examples.rs`, `map/random.rs`, `map/image.rs`, `map/open.rs` | The example maps, which are compiled in, and the names for ten of them; maps by chance; outlines from a picture; how open a map is |
+| `geometry/polygon.rs`, `geometry/hull.rs`, `geometry/kd.rs` | Outlines that are joined, cut and made larger; convex hulls; the nearest of many points |
 | `planner/mod.rs` | `PLANNERS`, `Settings`, `Values`, and `Ctx`, which all planners share: samples, tests, the best path |
 | `planner/rrt.rs` | The planners with one or two trees, and ST-RRT\* |
 | `planner/batch.rs`, `planner/graph.rs` | BIT\*; the visibility graph, A\*, Theta\* and SIPP |
-| `planner/apex_rrt.rs` | ApexRRT\*, with the graph of `planner/batch.rs`, `taut.rs` (pulling tight), `exact.rs` (the proof) and `net.rs` (the ranking) |
+| `planner/apex_rrt.rs` | ApexRRT\*, with the graph of `planner/batch.rs` and what is in `rewire` |
 | `planner/cycle.rs`, `planner/post.rs` | Planning again in flight; improving a finished path |
-| `kd.rs` | The nearest nodes |
+| `rewire/taut.rs`, `rewire/exact.rs`, `rewire/net.rs` | A path pulled tight; the proof that none is better; the ranking of what to pull |
 | `check.rs` | The check of a finished path |
-| `physics.rs`, `fly.rs` | The vehicle with mass, and its flight along a path |
-| `trace.rs`, `log.rs` | The record of a search; the log for OMPL |
+| `flight/physics.rs`, `flight/fly.rs` | The vehicle with mass, and its flight along a path |
+| `record/trace.rs`, `record/table.rs`, `record/log.rs` | The record of a search; what many runs have in common, and tables of it for a paper; the log for OMPL |
 | `study.rs` | The eight experiments of [Studies](studies.md) |
-| `table.rs` | What many runs have in common, and tables of it for a paper |
-| `examples.rs` | The example maps, which are compiled in, and the names for ten of them |
-| `random.rs`, `image.rs`, `open.rs` | Maps by chance; outlines from a picture; how open a map is |
-| `api.rs` | The one entry for requests |
 
 In `crates/cli/src`:
 
@@ -112,9 +123,10 @@ In `web/src`:
 
 | File | What it has |
 | :--- | :--- |
-| `store.ts`, `engine/client.ts` | What the pages share, and every run that they start; the requests for it |
-| `study.ts`, `steps.ts`, `race.ts` | The experiments, what a step of a search did, and the clock of a race |
-| `figures.ts`, `files.ts` | The figure that is being put together; maps and results as files |
+| `state/store.ts`, `engine/client.ts` | What the pages share, and every run that they start; the requests for it |
+| `state/study.ts`, `state/steps.ts`, `state/race.ts`, `state/stats.ts` | The experiments, what a step of a search did, the clock of a race, and quarters and duels of many runs |
+| `state/figures.ts`, `state/files.ts` | The figure that is being put together; maps and results as files |
+| `words` | What the pages say, in English in the code and in Korean in `ko.ts` |
 | `pages` | The panes, one file for each, and `Sheet.tsx` for the window **Figure** |
 | `parts` | Their controls and charts: `Chart.tsx` the curves, columns and clouds, `Rows.tsx` a mark for each run, `Heat.tsx` fields and cells, `Bends.tsx` the law at a contact |
 | `parts/paper.ts`, `parts/press.ts` | A chart as a drawing; a drawing as PNG, PDF or on the clipboard |
@@ -229,7 +241,7 @@ A chart that is saved is drawn once more, without what answers the pointer, and 
 with plain colors. This is why it can be on white while the pages are dark. The map is taken in both sets of colors for a
 figure, with its words as letters over the picture.
 
-The words of the pages stand in English in the code, and `web/src/ko.ts` has them in Korean.
+The words of the pages stand in English in the code, and `web/src/words/ko.ts` has them in Korean.
 
 ## The flight
 
@@ -267,7 +279,8 @@ It also needs:
 1. A line in `PLANNERS` in `mod.rs`: its name, source and idea, the maps that it can take, and the settings that it
    uses. The commands, the API and the tests go by this list.
 2. An arm in `start`, below the list, that calls it.
-3. Its place in `kinds` in `web/src/store.ts`, from which the pages make their lists, and its idea in `web/src/ko.ts`.
+3. Its place in `kinds` in `web/src/state/store.ts`, from which the pages make their lists, and its idea in
+   `web/src/words/ko.ts`.
    One that needs obstacles that move also stands in `early` there.
 4. Its row in [planners.md](planners.md), the number of planners in the README, and `make hashes` for its fixed runs.
 
@@ -284,8 +297,8 @@ that look at it. `--set` then takes it, and tables name it. It also needs:
 3. Its row in the table of planners.md.
 
 **An example** is a file in `examples`. The commands, the API and the pages find it there when the program is built. Its
-name goes into `titles` in `web/src/files.ts`, or into `papers` for a pair of maps from a paper, and into `ko.ts`; the
-names behind `papers` and `papers-3d` are in `examples.rs`. [maps.md](maps.md#the-examples) has its row.
+name goes into `titles` in `web/src/state/files.ts`, or into `papers` for a pair of maps from a paper, and into `ko.ts`;
+the names behind `papers` and `papers-3d` are in `examples.rs`. [maps.md](maps.md#the-examples) has its row.
 
 **An operation of the API** is a variant of `Ask` and an arm in `call`, both in `api.rs`, with a row in [api.md](api.md)
 and a command for people who work in the shell.

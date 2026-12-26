@@ -2,14 +2,14 @@
 // the size that the text around it has. What is seen here is what the file holds.
 import { ArrowLeft, ArrowRight, Copy, FileImage, FilePenLine, FileText, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { copyPicture, save } from "../files";
-import { alter, chosenPanel, composing, panels, paperOf, shift, take, type Panel, type Shot, type Tone } from "../figures";
+import { copyPicture, save } from "../state/files";
+import { alter, chosenPanel, composing, panels, paperOf, shift, take, type Panel, type Shot, type Tone } from "../state/figures";
 import { longOf, useWidth } from "../parts/Chart";
 import { Dialog, NumberField, Segments, Switch, TextField } from "../parts/controls";
 import { FONTS, Paper, figure } from "../parts/paper";
 import { carried, dots, print } from "../parts/press";
-import { say, use } from "../store";
-import { t } from "../words";
+import { say, use } from "../state/store";
+import { t } from "../words/words";
 
 // The letters of charts are 11 pixels high. A sheet is laid out so wide that they come to the size that was asked for.
 const LETTER = 11;

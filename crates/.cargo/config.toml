@@ -1,0 +1,7 @@
+# What is built lies at the top of the repository, beside what is packed for a release.
+[build]
+target-dir = "../target"
+
+# The program for Windows brings the C runtime along: not every Windows has it.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

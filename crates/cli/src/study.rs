@@ -2,9 +2,9 @@
 
 use crate::{Tune, bytes, planner, read_map, say, told, with_margin};
 use clap::{Args, Subcommand};
-use rrtisan_engine::scene::{Pt, Scene};
+use rrtisan_engine::map::scene::{Pt, Scene};
+use rrtisan_engine::record::table::{quantile, sorted};
 use rrtisan_engine::study::{Study, study};
-use rrtisan_engine::table::{quantile, sorted};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::Instant;

@@ -2,9 +2,9 @@
 import { Check, ChevronDown, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject, type PointerEvent as Pointing } from "react";
-import { cell, use } from "../store";
+import { cell, use } from "../state/store";
 import type { Look } from "./Swatch";
-import { t } from "../words";
+import { t } from "../words/words";
 
 // ---- numbers
 

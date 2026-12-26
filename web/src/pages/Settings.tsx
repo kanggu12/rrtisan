@@ -3,8 +3,8 @@ import { Play, Shuffle, Square } from "lucide-react";
 import type { Post, Settings as Set } from "../engine/types";
 import { reveal } from "../parts/Columns";
 import { NumberField, Segments, Select, Switch } from "../parts/controls";
-import { changing, kinds, map, plan, planners, repeat, settings, state, stop, use, work } from "../store";
-import { meters, num, per, t, told, lang } from "../words";
+import { changing, kinds, map, plan, planners, repeat, settings, state, stop, use, work } from "../state/store";
+import { meters, num, per, t, told, lang } from "../words/words";
 import { Hurdle, modes, posts, rankings, useHurdle } from "./shared";
 
 // Why a planner cannot take the map, in a few words.

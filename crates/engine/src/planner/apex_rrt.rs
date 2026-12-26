@@ -8,12 +8,12 @@
 //! optimum for sure when the samples have no end.
 
 use super::{Clock, Ctx, Go, Hint, Settings, Values, batch::Batches, graph, post, rrt};
-use crate::exact::{certify, each};
+use crate::map::world::{Probe, TOUCH, World};
 use crate::math::{Event, Rng};
-use crate::net::{self, Sight};
-use crate::taut::{Chain, Rewirer, chain_of, events};
-use crate::trace::{BEST, CANDIDATE, GRAPH, Trace};
-use crate::world::{Probe, TOUCH, World};
+use crate::record::trace::{BEST, CANDIDATE, GRAPH, Trace};
+use crate::rewire::exact::{certify, each};
+use crate::rewire::net::{self, Sight};
+use crate::rewire::taut::{Chain, Rewirer, chain_of, events};
 
 /// Its name.
 pub const ID: &str = "apex-rrt-star";

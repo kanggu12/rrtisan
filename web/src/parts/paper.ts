@@ -1,7 +1,7 @@
 // Figures as files for a paper or a slide: what the browser has laid out, written down as a picture of lines and words.
 // Colors become plain ones that every program reads, and the letters stay letters.
 import { createContext, useContext } from "react";
-import { theme, use } from "../store";
+import { theme, use } from "../state/store";
 
 // There for the copy of a figure that is written into a file: without what answers the pointer, and on a sheet perhaps in
 // other colors than the page. On a sheet with several figures the title stands outside of the chart, its height is chosen,

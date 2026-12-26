@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
 
 // One number for the whole project, from the workspace.
-const version = /^version = "(.*)"/m.exec(readFileSync(new URL("../Cargo.toml", import.meta.url), "utf8"))?.[1] ?? "0";
+const version = /^version = "(.*)"/m.exec(readFileSync(new URL("../crates/Cargo.toml", import.meta.url), "utf8"))?.[1] ?? "0";
 
 export default defineConfig({
   define: { __VERSION__: JSON.stringify(version) },

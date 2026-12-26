@@ -1,9 +1,9 @@
 //! Whole runs on whole maps.
 
+use rrtisan_engine::map::scene::{Motion, Obstacle, Pt, Scene};
+use rrtisan_engine::map::world::World;
 use rrtisan_engine::math::v3;
 use rrtisan_engine::planner::{PLANNERS, Run, Settings, refuses, run};
-use rrtisan_engine::scene::{Motion, Obstacle, Pt, Scene};
-use rrtisan_engine::world::World;
 
 fn go(s: &Scene, set: &Settings) -> Run {
     let w = World::new(s).unwrap();

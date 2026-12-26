@@ -3,10 +3,10 @@ import { Shuffle } from "lucide-react";
 import { useState } from "react";
 import { ask } from "../engine/client";
 import type { Map } from "../engine/types";
-import { leave, named } from "../files";
+import { leave, named } from "../state/files";
 import { Dialog, NumberField, Select } from "../parts/controls";
-import { kept, map, mark, open, say, use } from "../store";
-import { t } from "../words";
+import { kept, map, mark, open, say, use } from "../state/store";
+import { t } from "../words/words";
 
 // What was made last comes back the next time.
 const made = kept("random", { kind: "city", count: 60, moving: 25, seed: 1 });

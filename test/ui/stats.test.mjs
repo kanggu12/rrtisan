@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { joined } from "../../web/src/ko.ts";
-import { duel, labels, quantile, reading, rings, thin, ticks } from "../../web/src/stats.ts";
-import { Steps } from "../../web/src/steps.ts";
+import { joined } from "../../web/src/words/ko.ts";
+import { duel, labels, quantile, reading, rings, thin, ticks } from "../../web/src/state/stats.ts";
+import { Steps } from "../../web/src/state/steps.ts";
 
 const runs = (...c) => c.map((cost, i) => ({ seed: i + 1, cost }));
 
@@ -80,7 +80,7 @@ test("a line with more points than pixels keeps its peaks", () => {
 });
 
 // ---- the clock of a race
-const { clocked, columns, lapOf, latest, middling, placed, reached, timed } = await import("../../web/src/race.ts");
+const { clocked, columns, lapOf, latest, middling, placed, reached, timed } = await import("../../web/src/state/race.ts");
 // Ten moments; the record says that each took 2 ms, the run without a record had its path after 5 ms and ended at 8.
 const record = {
   moments: 10,

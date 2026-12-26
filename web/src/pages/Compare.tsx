@@ -8,8 +8,8 @@ import { Columns, reveal } from "../parts/Columns";
 import { Drop, NumberField, Segments, Select, Switch, Tick } from "../parts/controls";
 import { About } from "../parts/paper";
 import { Duels, Rows, middle, spread, type Line, type Measure } from "../parts/Rows";
-import { least, most, quantile } from "../stats";
-import { copyText, save } from "../files";
+import { least, most, quantile } from "../state/stats";
+import { copyText, save } from "../state/files";
 import {
   alike,
   changing,
@@ -37,10 +37,10 @@ import {
   tables,
   use,
   usesSeed,
-} from "../store";
+} from "../state/store";
 import { version } from "../version";
 import { singled } from "../view/Canvas";
-import { full, int, meters, ms, num, t } from "../words";
+import { full, int, meters, ms, num, t } from "../words/words";
 import { Race } from "./Race";
 import { no } from "./Settings";
 import { Held, Hurdle, Row, Shared, apartBy, csv, headOf, madeAll, openRun, told, useHurdle } from "./shared";

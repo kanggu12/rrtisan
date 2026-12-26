@@ -8,11 +8,11 @@ pub mod post;
 pub mod rrt;
 
 use crate::check::{Verdict, judge};
-use crate::kd::{Kd, P4};
+use crate::geometry::kd::{Kd, P4};
+use crate::map::scene::Scene;
+use crate::map::world::{Probe, World};
 use crate::math::{Event, Rng, V3, ev, v3};
-use crate::scene::Scene;
-use crate::trace::Trace;
-use crate::world::{Probe, World};
+use crate::record::trace::Trace;
 use serde::{Deserialize, Serialize};
 
 pub const NONE: u32 = u32::MAX;
@@ -189,7 +189,7 @@ impl Settings {
         }
         for (what, e) in [("start", w.start), ("goal", w.goal)] {
             // Planners take the obstacles that much larger, so none of them could leave a place at a wall.
-            if !w.free_at(e, crate::world::MARGIN) {
+            if !w.free_at(e, crate::map::world::MARGIN) {
                 return Err(format!("the {what} lies inside an obstacle, or not farther from one than the radius of the vehicle and its margin"));
             }
         }
@@ -484,7 +484,7 @@ impl<'a> Ctx<'a> {
             go,
             stopped: false,
             frame: Frame { mid: (w.start.q + w.goal.q) * 0.5, axes: [d, side, d.cross(side)] },
-            kind: crate::trace::BEST,
+            kind: crate::record::trace::BEST,
         }
     }
 

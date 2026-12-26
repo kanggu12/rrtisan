@@ -4,10 +4,10 @@
 //! cut and grown by `world`; this file measures the distance between every segment and the drawn outlines, rims and
 //! faces. A path counts as solved only if both agree.
 
-use crate::hull::{self, Poly};
+use crate::geometry::hull::{self, Poly};
+use crate::geometry::polygon::{P2, Region};
+use crate::map::scene::{Obstacle, Scene};
 use crate::math::{Event, V3, action, v3};
-use crate::polygon::{P2, Region};
-use crate::scene::{Obstacle, Scene};
 use serde::Serialize;
 
 /// Rounding that is forgiven, in units of the map.
@@ -448,7 +448,7 @@ fn to_line(p: P2, a: P2, b: P2) -> f64 {
 
 /// Share of the way from `a` to `b` at which it crosses the line through `c` and `d` between them.
 fn cross(a: P2, b: P2, c: P2, d: P2) -> Option<f64> {
-    let f = crate::polygon::turn;
+    let f = crate::geometry::polygon::turn;
     let (p, q) = (f(c, d, a), f(c, d, b));
     ((p > 0.0) != (q > 0.0) && f(a, b, c) * f(a, b, d) <= 0.0).then_some(p / (p - q))
 }
@@ -504,9 +504,9 @@ fn on_triangle(p: V3, a: V3, b: V3, c: V3) -> V3 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::map::scene::{Motion, Pt};
+    use crate::map::world::World;
     use crate::math::{Rng, ev};
-    use crate::scene::{Motion, Pt};
-    use crate::world::World;
 
     #[test]
     fn many_distances_are_the_same_as_single_ones() {

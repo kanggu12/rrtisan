@@ -4,12 +4,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Columns } from "../parts/Columns";
 import { Drop, NumberField, Segments } from "../parts/controls";
 import { Curves, Figure, Print, TakeChart, type Curve, type Out } from "../parts/Chart";
-import { add } from "../figures";
+import { add } from "../state/figures";
 import { Swatch } from "../parts/Swatch";
-import { columns, lapOf, latest, placed, reached, timed } from "../race";
-import { alike, changing, comparing, contest, face, lap, lineup, map, planners, raced, type Racer, racers, slots, use } from "../store";
+import { columns, lapOf, latest, placed, reached, timed } from "../state/race";
+import { alike, changing, comparing, contest, face, lap, lineup, map, planners, raced, type Racer, racers, slots, use } from "../state/store";
 import { stage } from "../view/Canvas";
-import { fixed, int, meters, ms, num, t } from "../words";
+import { fixed, int, meters, ms, num, t } from "../words/words";
 import { Key, Scrub, useSpace, useTicks } from "./Playback";
 import { openRun } from "./shared";
 import { View } from "./View";

@@ -95,7 +95,7 @@ export type Inspect = {
 // Mean wind ten meters up, where it blows to in degrees counterclockwise from the x axis, and its gusts.
 export type Wind = { speed: number; to: number; gusts: number; seed: number };
 export type Contact = { t: number; at: P3; obstacle: number | null; speed: number };
-// How a vehicle with mass and rotors flew a path; crates/engine/src/fly.rs tells what each part is.
+// How a vehicle with mass and rotors flew a path; crates/engine/src/flight/fly.rs tells what each part is.
 export type Flight = {
   wind: Wind;
   // t, x, y, z, vx, vy, vz, qx, qy, qz, qw
