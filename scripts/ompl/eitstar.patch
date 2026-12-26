@@ -1,0 +1,31 @@
+EIT* tests its lines point by point, so its paths cut corners by up to the distance of two points. Here it asks the same
+function as all others whether a line is free.
+--- a/src/ompl/geometric/planners/informedtrees/src/EITstar.cpp
++++ b/src/ompl/geometric/planners/informedtrees/src/EITstar.cpp
+@@ -1271,11 +1271,21 @@
+ 
+         bool EITstar::isValid(const Edge &edge) const
+         {
+-            // The number of checks required to determine whether the edge is valid is the valid segment count minus one
+-            // because we know that the source and target states are valid.
+-            const std::size_t numChecks = space_->validSegmentCount(edge.source->raw(), edge.target->raw()) - 1u;
+-
+-            return isValidAtResolution(edge, numChecks);
++            if (edge.source->isWhitelisted(edge.target))
++                return true;
++            if (edge.source->isBlacklisted(edge.target))
++                return false;
++            if (!motionValidator_->checkMotion(edge.source->raw(), edge.target->raw()))
++            {
++                edge.source->blacklist(edge.target);
++                edge.target->blacklist(edge.source);
++                graph_.registerInvalidEdge(edge);
++                return false;
++            }
++            ++numCollisionCheckedEdges_;
++            edge.source->whitelist(edge.target);
++            edge.target->whitelist(edge.source);
++            return true;
+         }
+ 
+         bool EITstar::couldBeValid(const Edge &edge) const

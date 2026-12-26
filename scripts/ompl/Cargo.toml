@@ -1,0 +1,20 @@
+# The world of rrtisan for programs in C++. It is no part of the program: only the comparison with OMPL builds it.
+[workspace]
+
+[package]
+name = "rrtisan-shim"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+rrtisan-engine = { path = "../../crates/engine" }
+serde_json = "1"
+
+# The same as the program itself.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
