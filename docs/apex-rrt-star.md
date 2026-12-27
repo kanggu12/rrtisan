@@ -149,16 +149,17 @@ A run that ends with its samples or with its first path is one search, and gives
 
 ## On a graphics card
 
-Where thousands of obstacles stand, most of the work is one question asked millions of times: is this line free? A
-graphics card answers it @RATE@ million times a second among 5000 obstacles, and eight cores 30 million times. So with a
-limit of time and on maps with 300 convex parts or more, an NVIDIA card makes graphs while the cores search. It is used
-wherever there is one, and `--set gpu=false` leaves it out. `rrtisan machine` tells [which card there is and what it
-needs](install.md#with-a-graphics-card).
+Where thousands of obstacles stand, most of the work is one question asked millions of times: is this line free? In a
+city with 5000 obstacles, of which one in five moves, an RTX 4090 makes a graph with 7.7 million lines in 60 ms and has
+its best path then. Eight cores take 1.8 s for the lines alone. So with a limit of time and on maps with 300 convex parts
+or more, an NVIDIA card makes graphs while the cores search. It is used wherever there is one, and `--set gpu=false`
+leaves it out. `rrtisan machine` tells which card there is, and [Installing](install.md#with-a-graphics-card) what it
+needs.
 
 1. **States.** The card draws 8,000 random states at once and keeps those that are free. When a path is known it draws
    them only where a better one can pass.
-2. **Lines.** Every state is joined with all others within the radius of BIT\*, and the card checks all these lines: half
-   a million for the first graph, and up to @LINES@ million for a large one.
+2. **Lines.** Every state is joined with all others within the radius of BIT\*, and the card checks all these lines: a
+   few hundred thousand for the first graph, and millions for a large one.
 3. **The best path.** The costs spread from the start like a wave, from many states at once, until nothing gets cheaper.
    What this ends with is the best path of the graph, whatever the order in which the threads came.
 4. **Shortcuts.** The path has a corner in every state. The card checks every pair of its states, and the best path

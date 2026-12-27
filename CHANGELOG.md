@@ -6,6 +6,27 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-28
+
+ApexRRT\* uses an NVIDIA graphics card beside the cores on large maps, and a search on the pages can end after a time.
+
+### Added
+
+- **Graphs on the graphics card.** With a limit of time and on maps with 300 convex parts or more, [an NVIDIA
+  card](docs/apex-rrt-star.md#on-a-graphics-card) from 2018 or newer makes one graph after the other while the cores
+  search. @RESULT@ [Measuring](docs/measuring.md#with-a-graphics-card) has the numbers.
+- There is [nothing to install](docs/install.md#with-a-graphics-card) but the driver. The archives for Linux and Windows
+  and the container image have all it takes, Compose takes the card with `RRTISAN_RUNTIME=nvidia`, and the Helm chart has
+  `runtimeClassName`. Without a card everything works as before.
+- `rrtisan machine` tells how many threads there are, and which graphics card or why none. The API has the operation
+  `machine`, and agents see the same in `list_planners`. The setting `gpu=false` leaves the card out.
+- **A search that ends after a time**, on the page **Plan** and while a map is drawn. ApexRRT\* then searches on all cores
+  and on the card, and the result says how many searches there were.
+
+### Changed
+
+- The container image has the C library of Debian in it, which the driver needs, and is 30 MB instead of @OLD@.
+
 ## [0.9.0] - 2026-12-27
 
 ApexRRT\* uses all cores for one graph on crowded maps, and finds its way there in about half the time.

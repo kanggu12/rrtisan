@@ -15,7 +15,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 export URL
 bad=0
-[ $# -gt 0 ] || set -- first runs turns marks view editor pages study figure race paths gone layout plain agent
+[ $# -gt 0 ] || set -- first runs cores turns marks view editor pages study figure race paths gone layout plain agent
 for t in "$@"; do
   echo "== $t"
   node "test/ui/$t.mjs" || bad=1

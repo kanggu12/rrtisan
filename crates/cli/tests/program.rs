@@ -185,6 +185,16 @@ fn the_list_says_who_needs_motion() {
     assert!(line("sipp").contains("only moving") && !line("rrt").contains("only"), "{t}");
 }
 
+#[test]
+fn the_machine_is_the_same_for_people_and_programs() {
+    let text = out(&["machine"]);
+    let v: Value = serde_json::from_str(&out(&["machine", "--json"])).unwrap();
+    assert!(v["threads"].as_u64().unwrap() > 0 && text.contains(&v["threads"].to_string()), "{text} {v}");
+    // Either there is a card, or a reason why there is none.
+    assert!(v["gpu"].is_string() != v["why"].is_string(), "{v}");
+    assert!(text.contains(v["gpu"].as_str().or(v["why"].as_str()).unwrap()), "{text} {v}");
+}
+
 /// The answer to a command that reads its standard input.
 fn told(args: &[&str], input: &str) -> Output {
     let mut c = Command::new(env!("CARGO_BIN_EXE_rrtisan")).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
@@ -446,6 +456,7 @@ fn pages_and_answers_are_for_this_machine_only() {
     let page = s.talk(&s.head("GET /", ""));
     assert!(page.starts_with("HTTP/1.1 200") && page.contains("X-Frame-Options: DENY") && page.contains("frame-ancestors 'none'"), "{}", &page[..400]);
     assert!(s.post(&json!({ "op": "planners" }), "").contains("rrt-connect"));
+    assert!(s.post(&json!({ "op": "machine" }), "").contains("\"threads\":"));
     for (text, status) in [
         (format!("GET / HTTP/1.1\r\nHost: elsewhere.example:{}\r\nConnection: close\r\n\r\n", s.1), 403),
         (s.head("GET /", "Origin: http://elsewhere.example\r\n"), 403),

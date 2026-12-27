@@ -26,7 +26,7 @@ files](#where-things-are) and [where new things go](#where-new-things-go).
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.webp">
     <source media="(prefers-color-scheme: light)" srcset="assets/architecture-light.webp">
-    <img alt="Four ways in: the pages in the browser, which post requests to /api, scripts and agents, which do so there or at /mcp, the commands, and a planner of your own, which speaks JSON over its standard input and output. All lead to the program, crates/cli, which is one file with a server, comparisons over many seeds on all cores, and the pages, fonts, example maps and notices built in. It hands one request, with the map, the planner and the seed, to the engine, crates/engine, and gets one answer with the record of the search. In the engine a map becomes convex parts, these a world with exact tests in space and time, one of sixteen planners searches it, other code checks the path against the drawn shapes, and a body with rotors and drag flies it in wind." src="assets/architecture-dark.webp" width="100%">
+    <img alt="Four ways in: the pages in the browser, which post requests to /api, scripts and agents, which do so there or at /mcp, the commands, and a planner of your own, which speaks JSON over its standard input and output. All lead to the program, crates/cli, which is one file with a server, comparisons over many seeds on all cores, and the pages, fonts, example maps and notices built in. It hands one request, with the map, the planner and the seed, to the engine, crates/engine, and gets one answer with the record of the search. In the engine a map becomes convex parts, these a world with exact tests in space and time, one of sixteen planners searches it, other code checks the path against the drawn shapes, and a body with rotors and drag flies it in wind. Below the planner is the graphics card, crates/gpu, a process of its own that gets the map once and then makes one graph after the other, for ApexRRT* on large maps with a limit of time." src="assets/architecture-dark.webp" width="100%">
   </picture>
 </p>
 
@@ -34,6 +34,7 @@ files](#where-things-are) and [where new things go](#where-new-things-go).
 | :--- | :--- | :--- |
 | `crates/engine` | A Rust library: maps, collisions, planners, the check, the flight, and the tables of a comparison | Files and connections. Even the clock comes from outside, as a function. |
 | `crates/cli` | The program `rrtisan`: the commands, and a small HTTP server with the pages built in | Everything that is computed about a map, a path or a comparison. |
+| `crates/gpu` | What asks an NVIDIA graphics card for graphs, in [a process of its own](apex-rrt-star.md#on-a-graphics-card) | Which map, which states are worth it, and what becomes of the paths. |
 | `web` | The pages: React for the panes, three.js for the map | The same, up to the points of its charts: quarters, who beats whom and the curves over time are drawn from the runs in `stats.ts`, since they change with every run that comes in. |
 
 The pages and scripts reach the engine through `api.rs`, where one function takes a request as JSON. The commands call
@@ -296,6 +297,8 @@ tenth of a second takes no part in it. [Flight](flight.md) has the model and its
   other computers are let in, that and `/mcp` stay closed without `--agents`. Agents over HTTP have no access to files.
 - Nothing is sent anywhere. The program makes no connections of its own, except that `rrtisan page` and `rrtisan mcp` go to
   the server of the page that they are told, and the pages load nothing from other sites.
+- The driver of a graphics card is code from elsewhere. It is loaded only into the helper process, from where the system
+  keeps it, and only the helper falls if it fails.
 - `--plug` runs the command that you give it, with your rights. What that command starts ends with it.
 
 ## Speed
@@ -360,6 +363,7 @@ and its answer. [studies.md](studies.md) explains it, with a figure.
 | :--- | :--- |
 | `crates/engine/src`, in each file | Small things, one at a time |
 | `crates/engine/tests` | Whole runs: every planner on every kind of map, corners and seams, the physics, the fixed hashes |
+| `crates/gpu/tests` | The graphics card: its answers against those of the cores, and a run whose helper dies. The machines of CI have no card, and these tests pass there without looking; `RRTISAN_CARD=1` makes a missing one an error |
 | `crates/cli/tests` | The finished program: its commands, what it refuses, planners from outside |
 | `test/server` | The server, asked in ways in which a browser never would |
 | `test/ui` | The pages in Chromium, Firefox and WebKit: what a person does on them, nothing cut off in any size, and what comes without WebGL, in an old browser and when the graphics end |

@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="figures.css" />
     <style>
       body {
-        height: 744px;
+        height: 862px;
       }
       .ask {
         top: 32px;
@@ -61,7 +61,7 @@
     </style>
   </head>
   <body>
-    <svg class="flow" viewBox="0 0 1240 760">
+    <svg class="flow" viewBox="0 0 1240 862">
       <!-- The four who ask, each with a way there and a way back. -->
       <path d="M60 114V196M358 114V196M656 114V196M954 114V196" />
       <path class="tip" d="M60 202l-5-9h10zM358 202l-5-9h10zM656 202l-5-9h10zM954 202l-5-9h10z" />
@@ -69,6 +69,9 @@
       <!-- One request goes down into the engine, and one answer comes back. -->
       <path d="M60 404V460M954 410V466" />
       <path class="tip" d="M60 466l-5-9h10zM954 404l-5 9h10z" />
+      <!-- One planner asks the graphics card. -->
+      <path d="M530 718V768" />
+      <path class="tip" d="M530 712l-5 9h10zM530 774l-5-9h10z" />
     </svg>
 
     <section class="ask" style="left: 32px">
@@ -193,6 +196,16 @@
         <p>A body with rotors and drag follows it in wind.</p>
         <div class="mono">fly.rs physics.rs</div>
       </div>
+    </section>
+
+    <div class="how" style="left: 546px; top: 733px">the map once, then one graph after the other</div>
+
+    <section class="wide" style="top: 774px; height: 56px">
+      <header style="border: 0">
+        <b>Graphics card</b>
+        <span class="mono">crates/gpu</span>
+        <i>if there is one: a process of its own, for ApexRRT* on large maps with a limit of time</i>
+      </header>
     </section>
   </body>
 </html>

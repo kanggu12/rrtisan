@@ -437,7 +437,7 @@ if (!only.length || only.includes("studies")) {
 // The drawings, for pages in both themes: scripts/docs/figures has them, each with its height.
 for (const [name, height] of [
   ["how-it-works", 652],
-  ["architecture", 744],
+  ["architecture", 862],
   ["request", 648],
 ])
   for (const theme of !only.length || only.includes(name) ? ["dark", "light"] : []) {
