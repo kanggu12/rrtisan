@@ -5,6 +5,7 @@
 | begin: the pages one after the other, and all keys | [The first hour](guide.md) |
 | know how a planner works, where it comes from and what its settings do | [Planners](planners.md) |
 | understand the new one | [ApexRRT\*](apex-rrt-star.md) |
+| plan for a vehicle that needs room to turn | [Turns](turns.md) |
 | take it apart: eight experiments for every map | [Studies](studies.md) |
 | know what the simulated vehicle, the wind and replanning are made of | [Flight](flight.md) |
 | know what is compared and how, and see results | [Measuring](measuring.md) |

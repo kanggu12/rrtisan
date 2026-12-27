@@ -104,6 +104,9 @@ planner uses which.
 | `edges` | Share of the restarts that sample beside the edges at which a better path can bend. | 0.5 |
 | `prove` | Then searches for a proof that no better path exists. | no |
 | `threads` | Threads for one run; 0 takes all. With a limit of time ApexRRT\* makes [one search on each](apex-rrt-star.md#the-planner-around-it), up to 16. Otherwise the path does not depend on it. | 0; 1 in comparisons |
+| `turn` | Every corner of a path is [an arc that the vehicle can fly](turns.md). The visibility graph, A\*, Theta\* and SIPP have none and refuse. | no |
+| `turn_radius` | With `turn`, where nothing moves: the least radius of an arc. | that of the vehicle at top speed, speed² / acceleration |
+| `turn_accel` | With `turn`, where obstacles move: the greatest acceleration in an arc. | that of the vehicle |
 | `epsilon` | `midpoint` and `bisect` below stop when the triangle at a corner is lower than this. | a third of `step` |
 | `post`, `post_mode` | [The improvement of a finished path](#improving-a-finished-path). | `none`, `repeat` |
 
@@ -143,7 +146,7 @@ their defaults are others:
 | `contact` | Pulls the path tight, as ApexRRT\* does. |
 
 `post_mode` is `repeat` until nothing gets shorter, which is the usual one, `once`, or `fine` to repeat also after every
-new corner. A path that was pulled tight once can still have a corner that a longer straight line goes past, so `repeat`
+new corner. For [a vehicle that needs room to turn](turns.md) all four of them keep the arcs. A path that was pulled tight once can still have a corner that a longer straight line goes past, so `repeat`
 is worth it for `contact` too. The path of a planner from outside is improved like any other, and so is [one from a
 file](commands.md#path).
 

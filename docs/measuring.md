@@ -260,8 +260,9 @@ rrtisan bench lanes -p rrt-star -r 50 --time-ms 200 --all-samples --samples 2000
 
 - They describe these implementations with settings that suit many maps. Tuned for one map, each planner can do better,
   and other implementations have other times.
-- They are about a round vehicle that can change its course at once, in the plane and in space. Arms with many joints
-  and vehicles that cannot stop or turn at once are other problems, and ApexRRT\* does not solve them.
+- They are about a round vehicle that can change its course at once, in the plane and in space. [Turns](turns.md#results) has
+  the results for one that needs room to turn. Arms with many joints and vehicles that have to arrive with a heading are
+  other problems, and ApexRRT\* does not solve them.
 - Planners that test many lines at once, on a graphics card or with vector instructions, are not among them.
 - Twenty-eight maps are few, and all but the ten flat ones of the papers were made for this program. `rrtisan map
   random` makes as many as you like.

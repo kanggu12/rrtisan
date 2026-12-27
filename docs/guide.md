@@ -68,6 +68,7 @@ settings and turns between **Result** and **Map**.
    a chart to go to that moment. Below the list of runs stand the settings of the one that is shown, and the button at
    the top copies all of it as text.
 3. Choose ApexRRT\* and plan again. Both runs stay in the list below, and a press on one shows it.
+   With **In arcs** under **How the vehicle turns** it plans for a vehicle that [needs room to turn](turns.md).
 4. Choose **Time** in the bar. The video camera there follows the vehicle, and the wind beside it flies the path in
    wind.
 

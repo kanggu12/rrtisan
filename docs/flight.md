@@ -22,6 +22,9 @@ first moved out by half of that. The vehicle then follows this plan.
 On maps with moving obstacles the times are those of the path. On others the plan goes as fast as the top speed and
 the rotors allow, slower into a climb than along the ground, and the flight starts and ends at rest.
 
+A path that was planned [with arcs](turns.md) has them already, as wide as the vehicle needs. They are flown as they are,
+and only blurred like the others. The vehicle then passes the obstacles [at a greater distance](turns.md#what-it-brings-in-flight).
+
 Paths are flown as their planner made them. `--post` improves them first. [`rrtisan path MAP FILE
 --fly`](commands.md#path) flies one from a file.
 

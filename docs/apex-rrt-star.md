@@ -242,9 +242,10 @@ of OMPL, 0.66 %. Where obstacles move, the other planners of rrtisan come closes
 
 ## What it does not do
 
-- The path bends at points, and a vehicle cannot. [Flight](flight.md) rounds the corners, and the margin of the map
-  leaves room for that.
-- Obstacles move without turning. The vehicle is a ball that may move in any direction.
+- The proof is for paths that bend at points. [With arcs](turns.md#apexrrt-with-arcs), for a vehicle that needs room to turn,
+  the planner looks for the best path in the same way, and nothing tells whether there is a better one.
+- Obstacles move without turning. The vehicle is a ball that may move in any direction. The way of a car or a wing, which
+  starts and ends with a heading, is another problem.
 - The law speaks of one edge. Where an outline has an inward corner, or two obstacles overlap, the best path can bend
   right where edges meet. The planner finds such a path as well, by way of the corridors, but the run does not call it
   taut. On random city maps with half of the obstacles moving there was none among 132 paths, and with all of them

@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/kanggu12/rrtisan/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/kanggu12/rrtisan/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/kanggu12/rrtisan/releases"><img alt="Release v0.6.1" src="docs/assets/badges/release.svg"></a>
+  <a href="https://github.com/kanggu12/rrtisan/releases"><img alt="Release v0.7.0" src="docs/assets/badges/release.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="docs/assets/badges/license.svg"></a>
   <img alt="Runs on Linux, macOS and Windows" src="docs/assets/badges/runs-on.svg">
 </p>
@@ -47,12 +47,12 @@ Paste the line for your system. It installs rrtisan and opens it in your browser
 
 ```bash
 # Linux and macOS
-curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.6.1/rrtisan-0.6.1-installer.sh | sh
+curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.7.0/rrtisan-0.7.0-installer.sh | sh
 ```
 
 ```powershell
 # Windows (PowerShell)
-irm https://github.com/kanggu12/rrtisan/releases/download/v0.6.1/rrtisan-0.6.1-installer.ps1 | iex
+irm https://github.com/kanggu12/rrtisan/releases/download/v0.7.0/rrtisan-0.7.0-installer.ps1 | iex
 ```
 
 ```bash
@@ -116,6 +116,8 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
   like them](docs/api.md#a-planner-of-your-own).
 - **A race.** The planners search side by side, at the same moment or after the same number of samples.
 - **Obstacles that move.** They can change their course in flight, and the vehicle plans again at every cycle.
+- **Vehicles that need room to turn.** Twelve of the planners give a path [an arc at every corner](docs/turns.md), no
+  tighter than the vehicle can fly.
 - **Maps to begin with.** A city, a forest, traffic and a maze, and [the ten maps of two
   papers](docs/maps.md#maps-of-two-papers), flat as they were published and in 3D.
 - **Checked twice.** Separate code measures every path against the shapes as they were drawn.
@@ -140,6 +142,9 @@ of its own, and the best path of all counts.
 
 The star stands for the same promise as in RRT\*: with ever more samples the cost goes to that of the best path. This
 planner goes further and reaches it after a finite number, also where obstacles move.
+
+A vehicle that cannot turn on the spot gets paths with [arcs at their corners](docs/turns.md), from this planner and from
+eleven others.
 
 [Its page](docs/apex-rrt-star.md) has the law behind it and the reasons, and [Studies](docs/studies.md) take it apart,
 on any map that you draw.
@@ -185,7 +190,7 @@ otherwise](docs/install.md#on-another-machine), and the program makes no connect
 | | rrtisan | [OMPL](https://ompl.kavrakilab.org) | [RotorPy](https://github.com/spencerfolk/rotorpy) |
 | :--- | :--- | :--- | :--- |
 | What it is | A program with pages, commands and an API | A library for C++ and Python | A library for Python |
-| Planners | 16, for a vehicle with a radius | Over 40, for arms and cars as well | None; it flies the trajectory you give it |
+| Planners | 16, for a vehicle with a radius that turns on the spot or in arcs | Over 40, for arms and cars as well | None; it flies the trajectory you give it |
 | Map | An editor, imports, random maps | Comes from the program around it | Blocks from a file |
 | Obstacles that move | Tested exactly, in time | Up to your collision check | No |
 | The search | Played back sample by sample | Its tree as data | None |
@@ -204,6 +209,7 @@ faster, and nothing needs one. In a virtual machine or on a remote desktop, wher
 - [The first hour](docs/guide.md): the pages one after the other, and all keys
 - [Planners](docs/planners.md): how each one works, where it comes from, and its settings
 - [ApexRRT\*](docs/apex-rrt-star.md): the idea, the law at a contact, and the proof of the optimum
+- [Turns](docs/turns.md): paths with arcs, for a vehicle that needs room to turn
 - [Studies](docs/studies.md): eight experiments with it, for every map
 - [Flight](docs/flight.md): the vehicle, the wind and replanning
 - [Measuring](docs/measuring.md): what is compared and how, with results

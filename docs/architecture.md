@@ -104,6 +104,7 @@ In `crates/engine/src`, in the order in which a map goes through them:
 | `planner/apex_rrt.rs` | ApexRRT\*, with the graph of `planner/batch.rs` and what is in `rewire` |
 | `planner/cycle.rs`, `planner/post.rs` | Planning again in flight; improving a finished path |
 | `rewire/taut.rs`, `rewire/exact.rs`, `rewire/corridor.rs` | A path pulled tight; the proof that none is better; the best path of a corridor |
+| `rewire/arcs.rs`, `rewire/swing.rs`, `planner/ways.rs` | Arcs at the corners: their shape, their cost and the exact test; the best arcs near a path; a graph whose states are lines |
 | `rewire/rails.rs`, `rewire/weave.rs`, `rewire/loom.rs`, `rewire/sides.rs` | Weaving: the parts of the edges that can be touched; one try, draft by draft; the pool of paths and the length of the tries; the network, whose weights are in `sides.bin` |
 | `check.rs` | The check of a finished path |
 | `flight/physics.rs`, `flight/fly.rs` | The vehicle with mass, and its flight along a path |
@@ -258,7 +259,7 @@ The words of the pages stand in English in the code, and `web/src/words/ko.ts` h
 
 ## The flight
 
-`fly.rs` turns the corners of a path into arcs that the vehicle can fly. `physics.rs` flies them in 500 steps for each
+`fly.rs` turns the corners of a path into arcs that the vehicle can fly, or takes those that it was planned with. `physics.rs` flies them in 500 steps for each
 second: rotors that push, air that resists, gusts, and [Rapier](https://rapier.rs) for what happens at a contact. An
 obstacle that is too far away to matter within the next tenth of a second takes no part in it. [Flight](flight.md) has
 the model and its numbers.

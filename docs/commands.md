@@ -65,6 +65,7 @@ run         f41a304a33ce2ec1
 | `action` | Only where something moves: [the cost](planners.md#what-they-look-for) that is lowered there. |
 | `bound` | What no path on this map can cost less than. |
 | `clearance` | The least distance between the vehicle and an obstacle. |
+| `turns` | Only with `--set turn=true`: how sharp [the arcs at the corners](turns.md) are. |
 | `check` | Whether the path holds when it is measured against the shapes as they were drawn. |
 | `time` | For the whole search, and until the first path. It depends on the machine. |
 | `effort` | The work of the search. It does not. |
@@ -241,6 +242,7 @@ points as JSON, or a table with a point in each line, with commas, semicolons or
 it from the standard input. A point is `x, y`, on maps in space `x, y, z`, and where obstacles move `x, y, z, t`.
 
 `--post` improves it, with `--set post_mode=…` and `--set epsilon=…`; a path that fails the check stays as it is.
+`--set turn=true` puts [an arc at every corner](turns.md) before the check. The file of a run with arcs has them already.
 `--margin`, `--fly`, the wind and `--json` are those of `run`.
 
 ## fly

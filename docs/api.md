@@ -68,11 +68,11 @@ height is left out of account.
 | `picture` | `width`, `height`, `level` (128), `tolerance` (1), and the gray values after the request in [the packed form](#the-packed-form) | `obstacles` |
 | `inspect` | `map`, `settings` | Which end lies in an obstacle, the settings that suit the map, which planners cannot take it and why, and how open it is. |
 | `run` | `map`, `settings`, `trace` | `run`: the path, its cost, the bound, the cost over time, the counts, the verdict of the check, and a hash that is equal for equal runs. |
-| `judge` | `map`, `path` | `verdict` on a path from anywhere. |
+| `judge` | `map`, `path`, `turn` (none) | `verdict` on a path from anywhere. |
 | `free` | `map`, `lines` | `free`: for each of the `lines` whether the vehicle can take it. What only touches is free, as for the check of a path. A line is a list of points: one for a place, two for a line, more for a whole path. |
-| `adopt` | `map`, `path`, `name` (empty), `ms` (0), `samples`, `nodes`, `checks` (0, which stands for not told), `gains` (none), `settings` | `run` made of a path from anywhere. Of the settings `post`, `post_mode` and `epsilon` count: the path is improved if it passes the check. |
+| `adopt` | `map`, `path`, `name` (empty), `ms` (0), `samples`, `nodes`, `checks` (0, which stands for not told), `gains` (none), `settings` | `run` made of a path from anywhere. Of the settings `post`, `post_mode`, `epsilon` and those of [turns](turns.md) count: the path is improved if it passes the check. |
 | `tighten` | `map`, `path` | `path` pulled tight until nothing gets shorter, its `cost` and `verdict`, whether it is `taut`, and the `gradient` that is left. |
-| `fly` | `map`, `path`, `wind` (`speed` (0), `to` (0), `gusts` (1), `seed` (1)), `brief` (no) | `flight`; with `brief` without its course. |
+| `fly` | `map`, `path`, `turn` (none), `wind` (`speed` (0), `to` (0), `gusts` (1), `seed` (1)), `brief` (no) | `flight`; with `brief` without its course. |
 | `drill` | `map`, `settings`, `drill` (`how`, `every` (1), `change`, `share` (0.3), `seed` (1)) | `flown`: a flight with replanning. |
 | `study` | `map`, `settings`, `study` (`what`, and [what that takes](#studies)) | `study`: the numbers of one of [eight experiments](studies.md). |
 | `union` | `obstacles` | `obstacles` joined into one where they overlap. |
@@ -107,7 +107,8 @@ A `run`:
 
 | Field | What it is |
 | :--- | :--- |
-| `path` | Points `[x, y, z, t]` |
+| `path` | Points `[x, y, z, t]`, the corners of the path |
+| `turn`, `curve` | Only with [arcs](turns.md): how sharp they are, as `{"radius": 100}` or `{"accel": 9}`, and points along the way that is flown. `judge` and `fly` take this `turn` together with `path`. |
 | `cost`, `bound` | What the path costs, and what no path can cost less than |
 | `verdict` | The check, see below |
 | `gains` | Each better path, with its `samples`, `ms` and `cost` |
@@ -131,7 +132,7 @@ What `inspect` gives:
 | :--- | :--- |
 | `blocked` | `start`, `goal` or both, if they lie in an obstacle or too close to one |
 | `too_far` | The seconds that the way takes at top speed, if that is more than the map gives; otherwise `null` |
-| `refused` | For each planner that cannot take the map, why |
+| `refused` | For each planner that cannot take the map, or the turns if the settings ask for them, why |
 | `values` | The settings that suit the map |
 | `moving`, `bodies`, `parts`, `edges` | Whether anything moves, and what the obstacles have become |
 | `floor`, `open` | The bound, and [how open the map is](maps.md#the-examples) |
@@ -196,7 +197,7 @@ rrtisan bench clutter -p bit-star,apex-rrt-star --plug "Mine=python3 my_planner.
 It is started once per run. One line of JSON comes on its standard input:
 
 ```json
-{ "map": { "format": "rrtmap", "…": "…" }, "seed": 1, "samples": 5000, "time_ms": 1000, "stop_at_goal": false }
+{ "map": { "format": "rrtmap", "…": "…" }, "seed": 1, "samples": 5000, "time_ms": 1000, "stop_at_goal": false, "turn": null }
 ```
 
 It prints its answer as JSON:
@@ -205,7 +206,9 @@ It prints its answer as JSON:
 { "path": [[60, 300], [410.5, 212], [940, 300]], "ms": 12.5, "samples": 830, "checks": 2100 }
 ```
 
-`time_ms` is `null` without a limit of time.
+`time_ms` is `null` without a limit of time. `turn` is `null` for a vehicle that turns on the spot. With `--set turn=true` it
+says how sharp the arcs may be, as `{"radius": 100}` or `{"accel": 9}`, and the points of the path are the corners that get
+these arcs.
 
 The points have a height on maps in space, and the time as the last of four numbers where obstacles move. An empty path
 says that none was found.
