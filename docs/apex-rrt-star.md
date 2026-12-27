@@ -219,6 +219,9 @@ was used to train it.
 - It has its say in half of the tries (`guess`). In the others the cheapest way comes first, because on some maps that
   is the better rule: the network alone makes the narrow slit in 3D and the eight lanes about twice as fast, and the
   round columns slower.
+- It learned from maps with 180 obstacles at most. With hundreds or thousands it is right in 84 % of the choices. Trained
+  on such maps too (`rrtisan lessons --crowded 0.3`) it is right in 88 % there and as good as before on the small ones,
+  but no run got faster by that. So the weights stayed as they were.
 - It only decides what comes first. What it says cannot make a path wrong, and does not keep the best one out of reach.
 
 [Studies](studies.md#how-a-path-is-woven) shows its answers on any map, and `research/sides` has the program that trains

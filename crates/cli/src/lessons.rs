@@ -27,7 +27,7 @@ pub struct Lessons {
     #[arg(long, default_value_t = 24)]
     tries: usize,
     /// Share of the maps that have hundreds or thousands of obstacles
-    #[arg(long, default_value_t = 0.5)]
+    #[arg(long, default_value_t = 0.0)]
     crowded: f64,
     #[arg(long, default_value_t = 0)]
     threads: usize,
