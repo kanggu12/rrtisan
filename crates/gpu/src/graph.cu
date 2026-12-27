@@ -183,7 +183,7 @@ struct Dice {
     __device__ __forceinline__ float roll() { k = mix(k); return (float)(k >> 40) * (1.0f / 16777216.0f); }
 };
 
-// The share of such states, and how far off their time may be, as in crates/engine/src/planner/mod.rs.
+// The share of such states, and how far off their time may be: those of crates/engine/src/planner/mod.rs for many obstacles.
 #define EVEN 0.8f
 #define EARLY 0.02f
 

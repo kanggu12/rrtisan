@@ -69,7 +69,8 @@ pub fn write(a: &Lessons) -> Result<bool, String> {
         // A few random maps have no free start or no way through; they teach nothing.
         let Ok(scene) = random(kind, s, count, moving) else { return out };
         let Ok(w) = World::new(&scene) else { return out };
-        let set = Settings { planner: ID.into(), seed: s, samples: if crowded { CROWDED } else { SAMPLES }, stop_at_goal: false, threads: 1, ..Settings::default() };
+        let set =
+            Settings { planner: ID.into(), seed: s, samples: if crowded { CROWDED } else { SAMPLES }, stop_at_goal: false, threads: 1, ..Settings::default() };
         for (ways, right) in lessons(&w, &set, if crowded { 3 * a.tries } else { a.tries }).unwrap_or_default() {
             // The number of ways, the right one, and what is seen of each.
             [ways.len() as f32, right as f32].iter().chain(ways.iter().flatten()).for_each(|v| out.extend(v.to_le_bytes()));

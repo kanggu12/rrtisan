@@ -6,6 +6,8 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-28
+
 ApexRRT\* finds good paths several times sooner among thousands of moving obstacles.
 
 ### Changed

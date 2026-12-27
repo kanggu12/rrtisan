@@ -583,8 +583,8 @@ pub struct Ctx<'a> {
     pub card: Option<Loan>,
     /// Edges beside which most samples are drawn, if there are any.
     pub hints: Arc<Vec<Hint>>,
-    /// Whether most samples have a time at which a good way would come by.
-    pub even: bool,
+    /// The share of the samples that have a time at which a good way would come by.
+    pub even: f64,
     /// A path among moving obstacles near which some of the samples are drawn, if there is one.
     pub line: Vec<Event>,
     clock: &'a Clock<'a>,
@@ -626,11 +626,21 @@ struct Frame {
     axes: [V3; 3],
 }
 
-/// So many of the samples have the time that fits a way at one speed, give or take this share of the whole time. A path among moving
+/// Up to so many of the samples have the time that fits a way at one speed, give or take this share of the whole time. A path among moving
 /// obstacles bends in three directions but hardly ever hurries or waits, so these samples search a space of one dimension less. The others
 /// are drawn from all of it: no way stays out of reach.
 const EVEN: f64 = 0.8;
 const EARLY: f64 = 0.02;
+
+/// With so many obstacles it is half of that share. Among few of them samples are not what a search lacks, and on a flat map it can be
+/// right to wait for a gap.
+const SOME: f64 = 100.0;
+
+/// The share of samples with an even speed for a map.
+fn evenly(w: &World) -> f64 {
+    let n = w.bodies.len() as f64;
+    EVEN * n / (n + SOME)
+}
 
 /// So many samples of a graph lie near the best path, no further away than this share of the straight way, and down to `exp(-SCALES)` of
 /// that.
@@ -668,7 +678,7 @@ impl<'a> Ctx<'a> {
             note: String::new(),
             card: None,
             hints: Arc::default(),
-            even: false,
+            even: 0.0,
             line: Vec::new(),
             clock,
             born: clock(),
@@ -764,7 +774,8 @@ impl<'a> Ctx<'a> {
             return e;
         }
         let e = self.draw_any();
-        if !(w.moving && self.even && self.rng.unit() < EVEN) {
+        // Who does not ask for it draws no number more than before.
+        if !(w.moving && self.even > 0.0 && self.rng.unit() < self.even) {
             return e;
         }
         // At one speed all the way, it would be there after this share of the time. Of all ways over this place that one costs least.
@@ -1279,7 +1290,7 @@ mod tests {
     use super::*;
 
     /// Share of the samples whose time is that of a way at one speed over their place.
-    fn fits(name: &str, planner: &str, even: bool, line: Vec<Event>) -> f64 {
+    fn fits(name: &str, planner: &str, even: f64, line: Vec<Event>) -> f64 {
         let w = World::new(&Scene::read(&crate::map::examples::text(name).unwrap()).unwrap()).unwrap();
         let set = Settings { planner: planner.into(), ..Default::default() };
         let val = Values::of(&w, &set).unwrap();
@@ -1299,7 +1310,7 @@ mod tests {
     /// The other planners draw as their authors describe it, and so do the trees of the proof.
     #[test]
     fn only_who_asks_for_it_draws_at_an_even_speed() {
-        let (plain, even) = (fits("low-altitude-traffic", "bit-star", false, vec![]), fits("low-altitude-traffic", "apex-rrt-star", true, vec![]));
+        let (plain, even) = (fits("low-altitude-traffic", "bit-star", 0.0, vec![]), fits("low-altitude-traffic", "apex-rrt-star", EVEN, vec![]));
         assert!(plain < 0.08, "{plain}");
         // One of five is drawn from all times, and some of those fit too.
         assert!((EVEN..EVEN + 0.03).contains(&even), "{even}");
@@ -1310,7 +1321,7 @@ mod tests {
         let w = World::new(&Scene::read(&crate::map::examples::text("low-altitude-traffic").unwrap()).unwrap()).unwrap();
         // It stays at the start for half of the time, so that nothing near it fits an even speed there.
         let line = vec![w.start, ev(w.start.q, 0.5 * w.goal.t), w.goal];
-        let some = fits("low-altitude-traffic", "apex-rrt-star", true, line);
+        let some = fits("low-altitude-traffic", "apex-rrt-star", EVEN, line);
         assert!(some < EVEN - 0.05 && some > EVEN * (1.0 - NEAR) - 0.02, "{some}");
     }
 }

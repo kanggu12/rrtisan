@@ -19,7 +19,7 @@ use super::{
     Clock, Ctx, Gain, Go, Hint, Settings, Values,
     batch::{Batches, DENSER, share},
     bulk::Bulk,
-    graph, post, rrt,
+    evenly, graph, post, rrt,
 };
 use crate::map::world::{MARGIN, Probe, TOUCH, World};
 use crate::math::{Event, Rng, ev, v3};
@@ -150,7 +150,7 @@ fn restart(
     let mut c = Ctx::new(w, Settings { samples: limit, informed: !lone, ..set.clone() }, val, seed, trace, clock, go);
     c.best_cost = best;
     // What is made for the proof draws evenly from the whole map.
-    c.even = !lone;
+    c.even = if lone { 0.0 } else { evenly(w) };
     // Some restarts look everywhere, others beside the edges at which a better path can bend. Which is better depends
     // on the map.
     if !lone && !hints.is_empty() && c.rng.unit() < set.edges {
@@ -472,7 +472,7 @@ impl<'a> Beside<'a> {
         // The radius is that of BIT*. The settings have been checked with the others.
         let val = Values::of(c.w, &set).unwrap_or(c.val);
         let mut mine = Ctx::new(c.w, set, val, seed, false, c.clock, c.go);
-        (mine.born, mine.kind, mine.even) = (c.born, CANDIDATE, true);
+        (mine.born, mine.kind, mine.even) = (c.born, CANDIDATE, evenly(c.w));
         let b = Batches::new(&mut mine, GRAPH, true);
         Beside { c: mine, b, own: f64::INFINITY }
     }
@@ -1222,7 +1222,7 @@ fn open(c: &mut Ctx, most: usize) -> Option<Vec<Event>> {
     let go = |n: usize, _: f64| go(before + n, f64::INFINITY);
     let set = Settings { samples: most.min(left.div_ceil(2)), time_ms: set.time_ms.map(|m| m - c.clock_ms()), ..set };
     let mut r = Ctx::new(w, set, val, seed, trace, clock, &go);
-    r.even = true;
+    r.even = evenly(w);
     let path = rrt::restart(&mut r);
     let (samples, nodes, checks, record) = (r.samples, r.nodes, r.probe.checks.get(), r.trace.take());
     // Whoever waits for a path has it before anything else is done.

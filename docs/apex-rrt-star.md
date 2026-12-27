@@ -135,10 +135,10 @@ as others. With several at once it is rare that all of them are slow:
 
 | Time to the best path, on the 28 example maps | One core | Eight |
 | :--- | ---: | ---: |
-| Median | 1.0 ms | 0.6 ms |
-| Nine runs in ten | 7.5 ms | 3.2 ms |
-| The slowest run | 61 ms | 18 ms |
-| Median on the spiral in 3D, the hardest map | 18 ms | 8.6 ms |
+| Median | 0.8 ms | 0.6 ms |
+| Nine runs in ten | 7.2 ms | 2.5 ms |
+| The slowest run | 97 ms | 13 ms |
+| Median on the spiral in 3D, the hardest map | 18 ms | 7.2 ms |
 
 Where obstacles are packed so closely that none of the searches finds a way, all cores grow one graph instead. Each
 round draws half as many samples as there are, and the cores check the lines together, spreading from the start and from
@@ -165,7 +165,8 @@ This is so in every run that a time ends and that does not stop at its first pat
 tells which one there is, and [Installing](install.md#with-a-graphics-card) what it needs.
 
 1. **States.** The card draws 8,000 random states at once and keeps those that are free. When a path is known it draws
-   them only where a better one can pass.
+   them only where a better one can pass, and among moving obstacles most of them [at the time that fits their
+   place](#where-a-better-path-can-be).
 2. **Lines.** Every state is joined with all others within the radius of BIT\*, and the card checks all these lines: a
    few hundred thousand for the first graph, and millions for a large one.
 3. **The best path.** The costs spread from the start like a wave, from many states at once, until nothing gets cheaper.
@@ -324,8 +325,10 @@ On the 28 [example maps](measuring.md#results), on one thread:
 
 - **No planner in the program finds a lower cost on any of them**, and it ends there with every one of 50 seeds.
 - **It is there in a millisecond.** The median of [the time to the best path](measuring.md#time-to-the-best-path) is
-  1.0 ms, nine runs in ten need no more than 7.5 ms, and the slowest of 1400 runs took 61 ms. With eight cores the
-  slowest took 18 ms.
+  0.8 ms, nine runs in ten need no more than 7.2 ms, and the slowest of 1400 runs took 97 ms. With eight cores the
+  slowest took 13 ms.
+- **Among thousands of moving obstacles** the first path is there after 1 to 4 ms, and after a tenth of a second [it lies
+  1 to 5 % above the best one known](measuring.md#maps-with-thousands-of-obstacles), on one thread.
 - **On 22 of them that cost is [proven](#the-proof) to be the lowest there is.** No planner can do better there. On the
   others the proof was not finished in two minutes or gave up.
 - **Its first path is as quick** as that of RRT-Connect where the way is open.

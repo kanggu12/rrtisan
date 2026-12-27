@@ -216,7 +216,7 @@ impl Batches {
         // Only states that a better path can pass count: the ellipsoid that the radius is made for holds no others.
         let useful = s.to.iter().zip(&s.rest).filter(|(a, b)| *a + *b < c.best_cost).count();
         // Where most states lie close to one time for each place there are more of them around each than the radius is made for.
-        let mut r = radius(c, useful) * if w.moving && c.even { DENSER } else { 1.0 };
+        let mut r = radius(c, useful) * if w.moving && c.even > 0.0 { DENSER } else { 1.0 };
         if *sharp {
             r = (r * reserve(c, useful)).min(*reach);
             *reach = r;
