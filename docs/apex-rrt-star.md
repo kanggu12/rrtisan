@@ -147,6 +147,47 @@ nothing moves, and about a thousand obstacles or a large maze. [Measuring](measu
 
 A run that ends with its samples or with its first path is one search, and gives the same path on any number of cores.
 
+## On a graphics card
+
+Where thousands of obstacles stand, most of the work is one question asked millions of times: is this line free? A
+graphics card answers it @RATE@ million times a second among 5000 obstacles, and eight cores 30 million times. So with a
+limit of time and on maps with 300 convex parts or more, an NVIDIA card makes graphs while the cores search. It is used
+wherever there is one, and `--set gpu=false` leaves it out. `rrtisan machine` tells [which card there is and what it
+needs](install.md#with-a-graphics-card).
+
+1. **States.** The card draws 8,000 random states at once and keeps those that are free. When a path is known it draws
+   them only where a better one can pass.
+2. **Lines.** Every state is joined with all others within the radius of BIT\*, and the card checks all these lines: half
+   a million for the first graph, and up to @LINES@ million for a large one.
+3. **The best path.** The costs spread from the start like a wave, from many states at once, until nothing gets cheaper.
+   What this ends with is the best path of the graph, whatever the order in which the threads came.
+4. **Shortcuts.** The path has a corner in every state. The card checks every pair of its states, and the best path
+   through some of them remains.
+5. **Tight.** A core [pulls it tight](#pulling-a-path-tight), which takes about a millisecond, and every second search on
+   the cores gets it at once. The others go on looking for ways of their own.
+
+Then the next graph follows, a new one with twice as many states, as long as one of that size is likely to be done in
+time. Nothing of the old graph is kept: drawing and checking everything again is quicker than finding out what is still
+of use.
+
+**The same answers.** The card is at its best with numbers of 32 bits, and the engine decides with 64. Rounding alone
+would make some lines free there that are not. So the card first computes with 32 bits and with a bound of the error:
+
+- Along a line, the distance from a face is a linear function. What rounding does to it is less than ε, which follows from
+  the size and the speeds of the map. The piece of the line within a part therefore lies in the piece within the same faces
+  moved out by ε, and holds the piece within the faces moved in by ε.
+- If the outer piece is empty the line misses the part. If the inner one is not, the line enters it.
+- What is left are lines that pass within about ε of a face. For these the card takes the steps of the engine, one by
+  one, with 64 bits.
+
+The answers are those of the engine for every line, which [a test](../crates/gpu/tests/card.rs) compares on 34 maps. And
+nothing is taken on trust: a path from the card is checked by a core before it counts.
+
+**When it fails.** The driver runs in a process of its own. If that ends, or does not answer in time, the run goes on with
+the cores and says so in its note, and the card is left alone for a minute.
+
+[Measuring](measuring.md#with-a-graphics-card) has the numbers.
+
 ## Which way first
 
 Weaving asks the same question again and again: which way around this obstacle? If the first answer is right each time,
@@ -164,8 +205,8 @@ was used to train it.
 | Network without attention | 15 | 154 |
 | Transformer | 9 | 124 |
 
-- It has 2,481 weights, which are part of the program, and one answer takes about a microsecond. No graphics card
-  and no other library is needed.
+- It has 2,481 weights, which are part of the program, and one answer takes about a microsecond. It needs no graphics
+  card and no other library.
 - It has its say in half of the tries (`guess`). In the others the cheapest way comes first, because on some maps that
   is the better rule: the network alone makes the narrow slit in 3D and the eight lanes about twice as fast, and the
   round columns slower.

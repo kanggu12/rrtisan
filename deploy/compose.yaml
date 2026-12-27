@@ -9,6 +9,7 @@
 #   RRTISAN_NAME=lab.example.org     the name under which other computers open them
 #   RRTISAN_AGENTS=true              serve agents at /mcp, and let them see and change the pages that are open
 #   RRTISAN_CPUS=8                   the processors that a comparison may use; all by default
+#   RRTISAN_RUNTIME=nvidia           lets ApexRRT* use an NVIDIA graphics card, with the NVIDIA Container Toolkit
 
 # What the container is named after, whatever the folder of this file is called.
 name: rrtisan
@@ -31,6 +32,10 @@ services:
       - "${RRTISAN_LISTEN:-127.0.0.1:8797}:8797"
     # 0 is all of them. rrtisan starts as many threads as it may use.
     cpus: ${RRTISAN_CPUS:-0}
+    # Empty is the usual one of Docker. That of NVIDIA gives the container the cards that the variable names.
+    runtime: ${RRTISAN_RUNTIME:-}
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
     restart: unless-stopped
     # It writes nowhere and needs no rights.
     read_only: true

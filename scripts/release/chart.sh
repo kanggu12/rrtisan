@@ -29,6 +29,7 @@ done
 grep -qF "image: \"ghcr.io/kanggu12/rrtisan:$version\"" "$work/values.yaml"
 grep -qF -- '--name=rrtisan.lab.svc.cluster.local' "$work/values.yaml"
 grep -qF -- '--name=plan.example.org' "$work/ingress.yaml"
+grep -qF 'runtimeClassName: nvidia' "$work/ingress.yaml"
 # Agents are let in only where the values say so.
 grep -qF -- '--agents=false' "$work/values.yaml"
 $helm template rrtisan $chart --set agents=true | grep -qF -- '--agents=true'

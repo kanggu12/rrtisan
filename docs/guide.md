@@ -102,6 +102,12 @@ the steps [as a table](commands.md#run).
 **Settings.** One that is left empty is chosen from the map, and the chosen value stands in gray. Point at a name to
 read what the setting does. While something is typed that a field cannot take, it says what it can.
 
+**The search ends** after a number of samples, or after a time. With samples the run is recorded and can be played, and it
+is the same on every machine. With a time ApexRRT\* shows what it can do: it searches on every core at once, and on large
+maps makes graphs on [an NVIDIA graphics card](apex-rrt-star.md#on-a-graphics-card), if there is one. The result says how
+many searches there were. There is no record of so many, so only the path and its flight are there to be seen. On the
+page **Map** the path that follows every change keeps to the same time.
+
 **Several runs.** With more than one **run**, each takes the next seed. All paths are drawn, and the best is gold. The
 panel then has the least, the average and the greatest cost, number of samples and time, and the charts show how the
 costs of the runs are spread.

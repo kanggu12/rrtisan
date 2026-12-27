@@ -21,6 +21,8 @@ done
 docker build -q -t rrtisan:try target/image
 test "$(docker run --rm rrtisan:try --version)" = "rrtisan $version"
 docker run --rm rrtisan:try run city -p apex-rrt-star
+# The helper for a graphics card starts in it: without a card it says so, and with one it has a name.
+docker run --rm rrtisan:try machine | grep -E "graphics +(none: there is no NVIDIA (driver|card)|[A-Z].*)$"
 docker run --rm -v "$PWD/examples:/maps:ro" rrtisan:try map check maze.rrtmap
 
 # Under a name of its own, so that a rrtisan that runs here stays as it is.

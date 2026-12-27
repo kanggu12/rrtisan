@@ -62,6 +62,7 @@ height is left out of account.
 | `op` | Takes | Gives |
 | :--- | :--- | :--- |
 | `planners` | | `planners`: the list with the settings that each one looks at, and `settings`: the usual value of every setting. |
+| `machine` | | `threads`: how many there are. `gpu`: the name of [the graphics card](install.md#with-a-graphics-card), or `null`, and then `why` there is none. |
 | `examples` | `id` or nothing | `map`: the example of that name. Without `id` `examples`: the `id`, `name`, `dim` and `obstacles` of each, and whether anything is `moving`. |
 | `read` | `text` of a map file | `map` |
 | `write` | `map` | `text` of its file |

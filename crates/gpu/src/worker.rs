@@ -208,7 +208,7 @@ impl Desk {
         };
         let few = g.alloc(64)?;
         // The screen and other programs need room too. A line takes 16 bytes with its place among the neighbors.
-        let most = g.room()? / 2 / 16;
+        let most = (g.room()? / 2 / 16).min((1 << 31) - 1);
         let mut rooms = Rooms::default();
         if most > EDGES {
             for r in [&mut rooms.drawn, &mut rooms.states] {
@@ -374,13 +374,16 @@ impl Desk {
         let many = self.rooms.many.want(&self.g, n as usize + 1, 4)?;
         let at = self.rooms.from.want(&self.g, n as usize + 1, 4)?;
         self.g.set(many, 0, n as usize + 1)?;
-        run!(self, count, n, w, n, q, ends, from, many)?;
+        self.g.set(few + 16, 0, 2)?;
+        run!(self, count, n, w, n, q, ends, from, many, few + 16)?;
         self.scan(many, n + 1, at, 0)?;
-        let lines = self.number(at + 4 * n as u64)?;
-        if lines as usize > self.most {
+        let mut lines = [0u64];
+        self.g.down(bytes_mut(&mut lines), few + 16)?;
+        if lines[0] > self.most as u64 {
             got.full = true;
             return Ok(got);
         }
+        let lines = lines[0] as u32;
         if late() || lines == 0 {
             got.done = lines == 0;
             got.ms = ms();

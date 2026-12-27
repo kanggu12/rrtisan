@@ -137,3 +137,15 @@ fn a_round_ends_when_nobody_wants_it() {
     assert!(t.elapsed().as_millis() < 1000 && !got.done, "{} ms: {got:?}", t.elapsed().as_millis());
     assert!(round(&mut card, &w, 20_000, 1).done);
 }
+
+/// Everybody is a neighbor of everybody here: more lines than fit on any card, and more than 32 bits can count.
+#[test]
+fn a_graph_without_room_is_refused() {
+    let Some((_one, mut card)) = card() else { return };
+    let w = World::new(&random("clutter", 7, 5, 0.0).unwrap()).unwrap();
+    card.hold(w.id, || w.flat()).unwrap();
+    let ask = Ask { samples: 105_000, seed: 1, best: f64::INFINITY, reach: 1e9, pace: 0.0, left: 20_000.0 };
+    let got = card.round(&ask, &|| true).unwrap();
+    assert!(got.full && !got.done && got.path.is_empty(), "{got:?}");
+    assert!(round(&mut card, &w, 20_000, 1).done);
+}

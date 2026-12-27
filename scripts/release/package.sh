@@ -36,6 +36,13 @@ case $1 in
     exit 1
     ;;
 esac
+case $1 in
+  linux-*)
+    sh scripts/release/helper.sh "target/helper-$1"
+    RRTISAN_HELPER=$PWD/target/helper-$1
+    export RRTISAN_HELPER
+    ;;
+esac
 (cd crates && cargo build --release --locked -p rrtisan --target "$target" --config 'profile.release.strip=true')
 
 name=rrtisan-$version-$1

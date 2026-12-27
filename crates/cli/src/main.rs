@@ -404,11 +404,13 @@ fn main() -> ExitCode {
     if std::process::id() == 1 {
         let _ = ctrlc::set_handler(|| std::process::exit(130));
     }
-    // The helper for the graphics card is this program with one hidden word.
+    // The helper for the graphics card is this program with one hidden word, unless it carries another one.
     if std::env::args_os().nth(1).is_some_and(|a| a == CARD) {
         rrtisan_gpu::work();
         return ExitCode::SUCCESS;
     }
+    #[cfg(helper)]
+    rrtisan_gpu::helper(rrtisan_gpu::Helper::Inside(include_bytes!(env!("RRTISAN_HELPER"))));
     rrtisan_gpu::helper(rrtisan_gpu::Helper::Myself(CARD));
     let r = match Cli::parse().what {
         None => serve::serve(&serve::Serve::default()),

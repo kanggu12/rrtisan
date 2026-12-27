@@ -18,6 +18,7 @@ rrtisan map random forest my.rrtmap --seed 7        # a map of your own
 - [study](#study)
 - [map](#map)
 - [planners](#planners)
+- [machine](#machine)
 - [page](#page)
 - [mcp](#mcp)
 - [What a command ends with](#what-a-command-ends-with)
@@ -349,6 +350,16 @@ rrtisan map random forest - --seed 3 | rrtisan run - -p apex-rrt-star --all-samp
 Lists the planners, the maps that each one works on, and its settings. `only moving` stands for those that need
 obstacles that move. `--json` prints it for programs. In `-p` the names may be written as they are shown, `RRT*` for
 `rrt-star`, in small or capital letters.
+
+## machine
+
+Tells how many threads runs have, and [which graphics card](install.md#with-a-graphics-card) ApexRRT\* uses or why there
+is none. `--json` prints it for programs.
+
+```text
+threads     32
+graphics    NVIDIA GeForce RTX 4090
+```
 
 ## page
 

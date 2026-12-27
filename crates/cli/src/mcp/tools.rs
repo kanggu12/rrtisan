@@ -12,7 +12,10 @@ pub fn known(name: &str, files: bool) -> bool {
 /// What each setting means, for `list_planners`.
 pub const SETTINGS: &[(&str, &str)] = &[
     ("samples", "the search ends after this many samples"),
-    ("time_ms", "the search ends after this time in milliseconds, or earlier if its samples are used up, so give it many; ApexRRT* then uses all cores and the graphics card; a run is the same every time only without it"),
+    (
+        "time_ms",
+        "the search ends after this time in milliseconds, or earlier if its samples are used up, so give it many; ApexRRT* then uses all cores and the graphics card; a run is the same every time only without it",
+    ),
     ("stop_at_goal", "end at the first path"),
     ("step", "greatest length of a new branch"),
     ("gamma", "factor of the search radius of RRT* and its relatives"),

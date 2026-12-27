@@ -14,6 +14,8 @@ sh scripts/web.sh
 (cd web && npm run --silent lint && npm run --silent test)
 node test/ui/words.mjs
 step "the engine and the program"
+# What runs on a graphics card is checked in as its compiler gave it.
+sh scripts/gpu.sh check
 (
   cd crates
   cargo clippy --locked --all-targets -- -D warnings

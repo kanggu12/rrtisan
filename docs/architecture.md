@@ -77,7 +77,7 @@ and to end one whose client has gone. It looks at the connection at most every 2
 
 | Folder | What it has |
 | :--- | :--- |
-| `crates` | The program in Rust, as a workspace with its settings beside it: `engine` is the library, `cli` the commands and the server |
+| `crates` | The program in Rust, as a workspace with its settings beside it: `engine` is the library, `cli` the commands and the server, `gpu` what talks to a graphics card |
 | `web` | The pages, with their settings |
 | `examples` | The example maps, and a planner from outside |
 | `docs` | What you are reading, with its pictures in `assets` |
@@ -111,6 +111,16 @@ In `crates/engine/src`, in the order in which a map goes through them:
 | `flight/physics.rs`, `flight/fly.rs` | The vehicle with mass, and its flight along a path |
 | `record/trace.rs`, `record/table.rs`, `record/log.rs` | The record of a search; what many runs have in common, and tables of it for a paper; the log for OMPL |
 | `study.rs` | The eight experiments of [Studies](studies.md) |
+
+In `crates/gpu/src`, for [graphs on the graphics card](apex-rrt-star.md#on-a-graphics-card):
+
+| File | What it has |
+| :--- | :--- |
+| `card.rs` | The side of the program: starts the helper, asks it with a limit of time, and gives it up when it fails |
+| `worker.rs` | The helper: holds the map on the card and makes a graph for each question |
+| `wire.rs` | What goes over the pipe between the two |
+| `cuda.rs` | The twenty functions of the NVIDIA driver that are used, looked up when the helper starts |
+| `graph.cu`, `graph.ptx` | What runs on the card, and the same translated by `scripts/gpu.sh`, for every card since 2018 |
 
 In `crates/cli/src`:
 
@@ -189,6 +199,7 @@ A planner whose path fails here is wrong, and `rrtisan bench` says so and ends w
 | :--- | :--- |
 | The server | One for each connection, 256 at most. |
 | One run | One. ApexRRT\* takes all cores for a round of restarts if its first round took longer than 2 ms, and for the proof. With a limit of time it makes one search on each of up to 16, or one graph on all of them where no search finds a way. A large map is prepared on up to 16. |
+| The graphics card | One run at a time, from a process beside the program, and one thread of the run that asks it. A second run at the same time has only the cores. |
 | Many runs | One for each run, on half of the logical processors: two runs on one core would slow each other down. |
 
 None of this changes a result that does not depend on a limit of time. Restarts have seeds of their own, and what they
@@ -208,7 +219,8 @@ Every run has a hash of its path and counts, FNV-1a over their bits. The tests c
 the examples with fixed ones, on Linux, macOS and Windows.
 
 A time limit ends a search after another number of samples on every machine, and with it the number of cores says how many
-searches there are, so the results then differ. Where all cores grow one graph, even two runs on the same machine do.
+searches there are, so the results then differ. Where all cores grow one graph, or a graphics card takes part, even two
+runs on the same machine do.
 
 ## The record of a search
 

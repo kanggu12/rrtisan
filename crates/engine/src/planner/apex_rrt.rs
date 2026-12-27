@@ -658,7 +658,7 @@ fn deal(c: &mut Ctx, common: &Common, card: &mut Loan) {
     let yarn = Yarn::new(w);
     let mut loom = Loom::new(chain_of(&[w.start, Event { q: w.goal.q, t: span(w) }]), c.rng.bits());
     // How many states the next graph has, and how long the last one took for each.
-    let (mut n, mut each, mut graphs) = (DEALT, 0.0, 0);
+    let (mut n, mut each, mut graphs, mut most) = (DEALT, 0.0, 0, rrtisan_gpu::MOST);
     while c.samples < c.set.samples && c.keep_going() {
         common.trade(c, &mut loom, &yarn);
         let left = c.set.time_ms.map_or(f64::INFINITY, |m| m - c.clock_ms());
@@ -687,8 +687,8 @@ fn deal(c: &mut Ctx, common: &Common, card: &mut Loan) {
         c.nodes += got.states as usize;
         c.probe.checks.set(c.probe.checks.get() + samples as u64 + got.lines);
         if got.full {
-            // There is no room for more on the card.
-            (n, each) = (n / 2, 0.0);
+            // There is no room for so many on the card.
+            (n, most) = (n / 2, n / 2);
             if n < DEALT {
                 break;
             }
@@ -699,7 +699,7 @@ fn deal(c: &mut Ctx, common: &Common, card: &mut Loan) {
         }
         graphs += 1;
         each = got.ms / samples as f64;
-        n = n.saturating_mul(2).min(rrtisan_gpu::MOST);
+        n = n.saturating_mul(2).min(most);
         let mut p: Vec<Event> = got.path.iter().map(|&[x, y, z, t]| ev(v3(x as f64, y as f64, z as f64), t as f64)).collect();
         let Some(end) = p.len().checked_sub(1) else { continue };
         // Its ends were rounded there, and nothing is taken on trust.

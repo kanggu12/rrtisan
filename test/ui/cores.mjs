@@ -50,13 +50,13 @@ await p.getByRole("button", { name: "Maps" }).getByText(large.map.name, { exact:
 await result.getByText("Searches at once").waitFor();
 await result.getByText("Checked").waitFor();
 const with_ = await row("Searches at once");
-is("the card takes part on a large map, if there is one", with_.includes("graphics card") === !!pc.gpu, with_);
+is("the card takes part on a large map, if there is one", with_.includes("GPU") === !!pc.gpu, with_);
 await look("time-large");
 if (pc.gpu) {
   await card.click();
   await p.getByRole("button", { name: "Plan", exact: true }).click();
-  await p.waitForFunction(() => !document.body.innerText.includes("and graphics card"));
-  is("the switch turns it off", !(await row("Searches at once")).includes("graphics card"), await row("Searches at once"));
+  await p.waitForFunction(() => !document.body.innerText.includes("+ GPU"));
+  is("the switch turns it off", !(await row("Searches at once")).includes("GPU"), await row("Searches at once"));
   await card.click();
 }
 

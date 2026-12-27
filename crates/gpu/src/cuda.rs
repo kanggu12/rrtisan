@@ -116,7 +116,11 @@ impl Found {
         let (mut version, mut n, mut device, mut name, mut kind) = (0, 0, 0, [0 as c_char; 100], (0, 0));
         // SAFETY: every pointer leads to a value of the type that the driver writes there, and lives longer than the call.
         unsafe {
-            d.good((d.init)(0))?;
+            // 100 is CUDA_ERROR_NO_DEVICE.
+            match (d.init)(0) {
+                100 => return Err("there is no NVIDIA card".into()),
+                code => d.good(code)?,
+            }
             d.good((d.version)(&mut version))?;
             d.good((d.count)(&mut n))?;
             if n == 0 {

@@ -29,6 +29,7 @@ new things go](../docs/architecture.md#where-new-things-go). In short:
 | Folder | What it is |
 | :--- | :--- |
 | `crates/engine` | The library: maps, collisions, planners, the check, the flight. No files, no network, no clock. |
+| `crates/gpu` | The helper that talks to a graphics card, and what runs there. After a change of `graph.cu`, `sh scripts/gpu.sh` translates it, which needs the CUDA toolkit. |
 | `crates/cli` | The program: the commands and the server. |
 | `web` | The pages: React and TypeScript, three.js for the map, built with Vite. |
 | `examples` | The example maps, and a planner from outside. |

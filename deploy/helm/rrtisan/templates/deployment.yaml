@@ -29,6 +29,9 @@ spec:
       # rrtisan asks nothing of the cluster.
       automountServiceAccountToken: false
       enableServiceLinks: false
+      {{- with .Values.runtimeClassName }}
+      runtimeClassName: {{ . }}
+      {{- end }}
       {{- with .Values.priorityClassName }}
       priorityClassName: {{ . }}
       {{- end }}

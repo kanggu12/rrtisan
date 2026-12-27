@@ -131,7 +131,6 @@ export const ko: Record<string, string> = {
   "{0} makes graphs beside the searches of the cores, on maps of 300 convex parts and more.":
     "코어들이 탐색하는 동안 {0}이(가) 그래프를 만듭니다. 볼록 조각이 300개 이상인 지도에서 쓰입니다.",
   "Searches at once": "동시 탐색",
-  "{0} and graphics card": "{0}개와 그래픽카드",
   Samples: "샘플 수",
   "The search ends after this many random points.": "무작위 점을 이만큼 뽑으면 탐색을 끝냅니다.",
   Seed: "시드",
@@ -910,6 +909,7 @@ export const faults: [RegExp, string][] = [
   [/^(.*) is older than the cards that can be used, .*$/, "$1은(는) 쓸 수 없습니다. GeForce GTX 16, RTX 20 이후의 카드가 필요합니다."],
   [/^(.*) has failed: .*$/, "$1에 오류가 나서 잠시 쓰지 않습니다."],
   [/^the helper for the graphics card .*$/, "그래픽카드를 쓰는 도우미가 시작되지 않습니다."],
+  [/^(CUDA_ERROR_\w+)$/, "NVIDIA 드라이버가 오류를 냈습니다: $1"],
   [/^the graphics card does not answer$/, "그래픽카드가 응답하지 않습니다."],
   [/^this build does not use graphics cards$/, "이 빌드는 그래픽카드를 쓰지 않습니다."],
   [/^the planner failed$/, "실행하는 중에 엔진이 멈췄습니다."],

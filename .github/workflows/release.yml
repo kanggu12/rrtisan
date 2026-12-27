@@ -83,6 +83,9 @@ jobs:
           cd rrtisan-*
           ./rrtisan run city -p apex-rrt-star --samples 4000 --all-samples | tee run.txt
           grep -q "^run *$(awk '$1 == "city" && $2 == "apex-rrt-star" { print $3 }' ../../crates/engine/tests/hashes.txt)$" <(tr -d '\r' < run.txt)
+          # The machines here have no graphics card. That this is said means that the helper for one has started.
+          ./rrtisan machine | tee machine.txt
+          grep -q "none: there is no NVIDIA driver" machine.txt
       # Before anybody can use them, the install scripts put this archive onto this system.
       - run: sh scripts/release/tryinstall.sh
         timeout-minutes: 8

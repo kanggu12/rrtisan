@@ -55,7 +55,7 @@ the program itself, or [HTTP](#over-http) for the page of a container.
 | `make_map` | Makes a random map, or one from an object in the [format of the files](maps.md), or the text of a file. |
 | `change_map` | Makes a new map out of another one: obstacles added, moved, changed or taken away, another start, goal or vehicle. |
 | `save_map` | Writes a map to a new file. Not there [over HTTP](#over-http). |
-| `list_planners` | The planners, how they work, and what each setting means. With a map it says which ones cannot take it. |
+| `list_planners` | The planners, how they work, what each setting means, and the threads and the graphics card that runs have. With a map it says which ones cannot take it. |
 | `plan` | Plans one path and checks it. |
 | `describe_run` | The points of a path, or of its arcs, and its better paths over time. |
 | `check_path` | Checks and measures a path from anywhere, or a run on another map, and improves it if asked to. |

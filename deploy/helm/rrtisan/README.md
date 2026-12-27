@@ -42,7 +42,8 @@ cluster, and is allowed under the Pod Security Standard `restricted`.
 | `httpRoute.hostnames` | `[]` | The names. |
 | `httpRoute.annotations` | `{}` | Annotations of the route. |
 | `httpRoute.requestTimeout` | `0s` | How long a request may last. `0s` is without an end, and empty leaves it to the Gateway. |
-| `resources` | 100m and 128Mi requested | With `limits.cpu`, rrtisan starts as many threads as that allows. |
+| `resources` | 100m and 128Mi requested | With `limits.cpu`, rrtisan starts as many threads as that allows. `nvidia.com/gpu: 1` under `limits` gives it a graphics card. |
+| `runtimeClassName` | | Such as `nvidia`, on clusters whose nodes have that runtime beside the usual one. |
 | `podAnnotations`, `podLabels` | `{}` | More of them on the pod. |
 | `priorityClassName` | | The priority of the pod. |
 | `nodeSelector`, `tolerations`, `affinity` | | Where the pod runs. |

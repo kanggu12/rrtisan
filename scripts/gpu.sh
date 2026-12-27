@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/../crates/gpu/src"
 # The text of the source, whatever the ends of its lines are.
-sum=$(tr -d '\r' <graph.cu | sha256sum | cut -c1-64)
+sum=$(tr -d '\r' <graph.cu | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-64)
 if [ "${1:-}" = check ]; then
   grep -qx "// graph.cu $sum" graph.ptx || { echo "graph.ptx is not that of graph.cu: run scripts/gpu.sh" >&2; exit 1; }
   exit 0

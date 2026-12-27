@@ -267,11 +267,18 @@ template <class F> __device__ __forceinline__ void around(const Net& w, unsigned
             }
 }
 
-extern "C" __global__ void count(Net w, unsigned n, const State* q, const float2* ends, const unsigned* from, unsigned* many) {
-    EACH(n);
+// `all` is how many there are together, which can be more than 32 bits hold.
+extern "C" __global__ void count(Net w, unsigned n, const State* q, const float2* ends, const unsigned* from, unsigned* many, u64* all) {
+    const unsigned me = blockIdx.x * blockDim.x + threadIdx.x;
     unsigned c = 0;
-    around(w, me, q, ends, from, [&](unsigned) { c++; });
-    many[me] = c;
+    // Threads without a state stay, for the others of their warp wait for them below.
+    if (me < n) {
+        around(w, me, q, ends, from, [&](unsigned) { c++; });
+        many[me] = c;
+    }
+    u64 sum = c;
+    for (int s = 16; s; s >>= 1) sum += __shfl_xor_sync(~0u, sum, s);
+    if (threadIdx.x % 32 == 0 && sum) atomicAdd(all, sum);
 }
 
 // The lines, each with the state first from which it leads. Where nothing moves they lead both ways.

@@ -9,6 +9,8 @@ of what it is built from are in it too: **Help** links to them, and `docs/THIRD_
 - [On Kubernetes](#on-kubernetes)
 - [By hand](#by-hand)
 - [On another machine](#on-another-machine)
+- [With a graphics card](#with-a-graphics-card)
+- [Browsers](#browsers)
 - [Checking a download](#checking-a-download)
 - [From the source](#from-the-source)
 - [Upgrading and removing](#upgrading-and-removing)
@@ -35,13 +37,14 @@ A folder that you name yourself is not added to the `PATH`.
 
 ## With Docker
 
-The image `ghcr.io/kanggu12/rrtisan` has the Linux program of the release and nothing else, for x64 and arm64. Without a
+The image `ghcr.io/kanggu12/rrtisan` has the Linux program of the release and the C library, for x64 and arm64. Without a
 command it serves the pages, and it takes every other command as well:
 
 ```bash
 docker run --rm -p 8797:8797 ghcr.io/kanggu12/rrtisan                      # the pages, at http://localhost:8797
 docker run --rm ghcr.io/kanggu12/rrtisan bench city                        # a command
 docker run --rm -v "$PWD:/maps" ghcr.io/kanggu12/rrtisan run my.rrtmap     # with a map from this folder
+docker run --rm --gpus all -p 8797:8797 ghcr.io/kanggu12/rrtisan           # with the graphics card
 ```
 
 Commands that write files need your user, as in `docker run --user "$(id -u)" ...`. `ghcr.io/kanggu12/rrtisan:X.Y.Z` is
@@ -66,6 +69,7 @@ These variables come from the shell or from a file `.env` beside it:
 | `RRTISAN_NAME` | | The name under which other computers open the pages, such as `lab.example.org` |
 | `RRTISAN_AGENTS` | `false` | With `true` [agents](agents.md#over-http) are served at `/mcp`, and see and change the open pages. |
 | `RRTISAN_CPUS` | all | The processors that a comparison may use |
+| `RRTISAN_RUNTIME` | | With `nvidia` ApexRRT\* uses [the graphics card](#with-a-graphics-card). |
 
 Containers beside it, such as a notebook, ask [the API](api.md) at `http://rrtisan:8797/api`.
 
@@ -138,6 +142,30 @@ rrtisan serve --no-open --listen 0.0.0.0 --name lab.example.org  # and at http:/
 The server refuses names that it was not told, so that no page from elsewhere can use it through your browser. [Agents and
 scripts](agents.md#over-http) see and change the open pages there only with `--agents`, as everybody would share them.
 
+## With a graphics card
+
+ApexRRT\* can use an NVIDIA graphics card beside the cores, [on large maps and with a limit of
+time](apex-rrt-star.md#on-a-graphics-card). There is nothing to install but the driver, and nothing to switch on:
+
+```bash
+rrtisan machine                                                  # the threads and the graphics card, or why there is none
+```
+
+| | What it takes |
+| :--- | :--- |
+| Card | From 2018 on: GeForce GTX 16 and RTX 20 or newer, and the other cards since Turing |
+| Driver | For CUDA 11.0 or newer, which is 450.80 on Linux and 452.39 on Windows |
+| Linux | glibc 2.28 or newer, such as in Debian 10, Ubuntu 20.04 and RHEL 8. Alpine has none. |
+| Windows, WSL | The driver of Windows. WSL needs none of its own. |
+| Docker | The [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) and `--gpus all`, or with Compose `RRTISAN_RUNTIME=nvidia` |
+| Kubernetes | The [device plugin](https://github.com/NVIDIA/k8s-device-plugin) of NVIDIA, and `nvidia.com/gpu: 1` under `resources.limits` of the chart |
+
+The first run with the card takes half a second longer to begin, because the driver translates the program for it and
+keeps the result. The part that talks to the driver is a process of its own. It ends after five minutes without work, and
+if the driver fails, the run goes on with the cores.
+
+Without such a card everything works as well, with the same planners and settings. macOS has no driver for one.
+
 ## Browsers
 
 | Browser | From version |
@@ -148,7 +176,7 @@ scripts](agents.md#over-http) see and change the open pages there only with `--a
 
 An older one says so instead of showing an empty page. The commands and the API need no browser.
 
-**Without a graphics card** the pages work as well. Virtual machines, remote desktops and browsers whose hardware
+**Without WebGL** the pages work as well. Virtual machines, remote desktops and browsers whose hardware
 acceleration is switched off often give a page no WebGL, or have a program on the processor that takes the place of the
 card. The pages then draw the map themselves: the same map with its light, shadows, path and flight, only slower where
 there are hundreds of obstacles. A chip at the top right says so and shows the way to the switch.

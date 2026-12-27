@@ -140,7 +140,8 @@ RRT\* and its relatives shorten a path by connecting samples in a better way, so
 to fall. **ApexRRT\*** puts them where they belong: on the edges of the obstacles, at the place and the time that cost
 least. It weaves whole paths from such contacts, and a small Transformer inside the engine says which way around an
 obstacle to try first. Restarts and a growing graph find what that misses. With a limit of time every core makes a search
-of its own, and the best path of all counts.
+of its own, and the best path of all counts. On maps with thousands of obstacles [an NVIDIA graphics
+card](docs/apex-rrt-star.md#on-a-graphics-card) takes part, if there is one: @README@
 
 The star stands for the same promise as in RRT\*: with ever more samples the cost goes to that of the best path. This
 planner goes further and reaches it after a finite number, also where obstacles move.

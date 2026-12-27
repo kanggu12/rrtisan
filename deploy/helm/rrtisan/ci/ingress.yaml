@@ -18,6 +18,8 @@ resources:
   limits:
     cpu: "8"
     memory: 4Gi
+    nvidia.com/gpu: 1
+runtimeClassName: nvidia
 podAnnotations:
   example.org/team: robotics
 podLabels:

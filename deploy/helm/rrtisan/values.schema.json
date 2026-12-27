@@ -56,6 +56,7 @@
       }
     },
     "resources": { "type": "object" },
+    "runtimeClassName": { "type": "string" },
     "podAnnotations": { "$ref": "#/definitions/annotations" },
     "podLabels": { "$ref": "#/definitions/annotations" },
     "priorityClassName": { "type": "string" },
