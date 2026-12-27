@@ -172,8 +172,9 @@ fn talk(s: TcpStream, answer: impl Fn(&mut Request) -> Reply) -> io::Result<()> 
 /// would report that in place of the answer.
 fn drain(mut from: BufReader<TcpStream>) -> io::Result<()> {
     from.get_ref().shutdown(Shutdown::Write)?;
-    // A sender that is held up for a moment is not done yet. One that has the answer closes, which ends this at once.
-    from.get_ref().set_read_timeout(Some(Duration::from_secs(5)))?;
+    // A sender that is held up for a moment is not done yet: once there was no room for more, macOS asks again only after five seconds.
+    // One that has the answer closes, which ends this at once.
+    from.get_ref().set_read_timeout(Some(Duration::from_secs(12)))?;
     let (t, mut b) = (Instant::now(), vec![0; 1 << 16]);
     while t.elapsed() < STILL && from.read(&mut b)? > 0 {}
     Ok(())
