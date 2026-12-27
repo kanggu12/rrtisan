@@ -53,21 +53,24 @@ impl Request<'_> {
     }
 
     /// Something that tells, also from other threads, whether the client has gone.
-    pub fn watch(&self) -> Watch {
-        Watch { from: self.from.get_ref().try_clone().ok(), since: Instant::now(), seen: Mutex::new(0), gone: AtomicBool::new(false) }
+    pub fn watch(&self) -> Watch<'_> {
+        Watch { from: self.from.get_ref(), since: Instant::now(), seen: Mutex::new(0), gone: AtomicBool::new(false) }
     }
 }
 
-/// A second handle of a connection, to look at while an answer is in the making. Any number of threads may ask it at any time.
-pub struct Watch {
-    from: Option<TcpStream>,
+/// A connection, to look at while an answer is in the making. Any number of threads may ask it at any time.
+///
+/// It has no handle of its own: Windows would hand that on to every program that is started meanwhile, and break the connection when such
+/// a program is ended.
+pub struct Watch<'a> {
+    from: &'a TcpStream,
     since: Instant,
     /// When somebody looked last, in milliseconds.
     seen: Mutex<u64>,
     gone: AtomicBool,
 }
 
-impl Watch {
+impl Watch<'_> {
     pub fn gone(&self) -> bool {
         if self.gone.load(Ordering::Relaxed) {
             return true;
@@ -85,7 +88,7 @@ impl Watch {
     }
 
     fn look(&self) -> bool {
-        let Some(s) = &self.from else { return false };
+        let s = self.from;
         // A look must not wait. Nobody else reads or writes until the answer is there.
         if s.set_nonblocking(true).is_err() {
             return true;
@@ -207,7 +210,8 @@ fn talk(s: TcpStream, answer: impl Fn(&mut Request) -> Reply) -> io::Result<()> 
         go_on &= rest == 0;
         send(from.get_mut(), &reply, only_head, go_on)?;
         if !go_on {
-            return if rest > 0 { drain(from) } else { Ok(()) };
+            // The client hears of the end at once, whoever else has a handle of the connection.
+            return if rest > 0 { drain(from) } else { from.get_ref().shutdown(Shutdown::Write) };
         }
     }
 }
