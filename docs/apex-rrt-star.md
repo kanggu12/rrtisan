@@ -83,6 +83,8 @@ for that.
   other are put right one after the other, where a restart would have to get both right at once. On a way through
   sixteen groups of nine obstacles that takes about 35 ms, and ten times as long with whole paths only. Restarts alone
   seldom get through six such groups in two seconds.
+- Half of these tries take the stretch by what it can save. The straight way past its obstacles would cost least, so what
+  the stretch costs more than that is the most that any try can win there. The other half take any stretch.
 - One try in ten weaves a whole path from nothing, so that no way stays out of reach.
 - A try ends after some steps, and how many follows the sequence of Luby, Sinclair and Zuckerman (1993). Whatever the
   map is like, this is within a logarithmic factor of the best plan for it.
@@ -237,8 +239,10 @@ makes it exact.
 among moving obstacles. For the action no radius has been published, so this one shrinks a little more slowly than that
 of BIT\*, by a further power of the logarithm: with enough samples it is larger than any constant times the published
 one, and no constant has to be known. That its path is not the best one of the graph after every batch, but whenever the
-samples have doubled, changes nothing about where the cost goes. All of this needs one thing of the map: that the best path does not lead through a gap of
-no width at all, or at the top speed throughout.
+samples have doubled, changes nothing about where the cost goes. Nor does it that most states have [a time that fits an
+even speed](#where-a-better-path-can-be): at least one in six is drawn from all places and times alike, and a graph
+with a fixed share of the states and that radius is still dense enough. All of this needs one thing of the map: that the
+best path does not lead through a gap of no width at all, or at the top speed throughout.
 
 **Together** they reach, with probability one, the best path around the grown outlines after a finite number of samples.
 A planner whose corners are samples never does. None of this depends on what the network says, on weaving, or on the
@@ -276,6 +280,23 @@ Every place that a better path can reach at a time t lies in a ball around the s
 the time. All balls together fill an ellipse with the start and the goal as its foci, whose long axis is √(2 T A) for
 the duration T and the cost A of the best path so far. It is the same ellipse as that of Informed RRT\* for a path of
 this length. The planner draws its samples from the balls, and the button **Radii** shows them.
+
+**And when.** Among moving obstacles a sample is a place and a time, and most times are of no use: to be close to the
+goal after a second, or still at the start when half of the time is over, takes a detour in time that costs more than any
+detour in space. A good path bends in three directions and hardly ever hurries or waits. So the planner gives four of
+five samples the time at which a way over this place at one speed would come by, give or take 2 % of the whole time.
+These samples search a space of one dimension less, and in a city with thousands of obstacles that is the difference
+between a few of them and a lot of them near the best path.
+
+- One sample in five keeps a time drawn from all of it, so a way that has to wait is found as before, and [the
+  proof](#why-it-reaches-the-best-path) needs no more than such a fixed share. The trees that are made for the proof draw
+  all their samples that way.
+- Around a sample there are more others now, so among moving obstacles the graph joins those within 0.8 times the usual
+  radius.
+- About one state of the graph in seven lies near the best path so far, at distances of every scale. There a small
+  change of the path is the most likely to pay.
+- The graphs on the [graphics card](#on-a-graphics-card) draw their states by the same rule. The other planners do not:
+  they are what their authors describe.
 
 ## Replanning
 

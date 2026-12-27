@@ -6,6 +6,19 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
+ApexRRT\* finds good paths several times sooner among thousands of moving obstacles.
+
+### Changed
+
+- **Samples at an even speed.** Among moving obstacles most samples of ApexRRT\* now have [the time at which a good way
+  would come by](docs/apex-rrt-star.md#where-a-better-path-can-be), and not just any time. One in five keeps a time drawn
+  from all of it, so no way is lost and the proof holds as before. The graphs on the graphics card do the same.
+- Weaving takes out those stretches of a path more often that cost much, and the graph draws some of its states near the
+  best path.
+- Finding out where the edges of an obstacle are open takes a third of the time in 3D, and the searches of a run share
+  what they find. Fewer obstacles are looked at when a corner is pulled tight.
+- Runs of ApexRRT\* give other paths than those of 0.10.0 for the same seed. Those of all other planners are the same.
+
 ## [0.10.0] - 2026-12-28
 
 ApexRRT\* uses an NVIDIA graphics card beside the cores on large maps, and a search on the pages can end after a time.
