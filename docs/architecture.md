@@ -101,6 +101,7 @@ In `crates/engine/src`, in the order in which a map goes through them:
 | `planner/mod.rs` | `PLANNERS`, `Settings`, `Values`, and `Ctx`, which all planners share: samples, tests, the best path |
 | `planner/rrt.rs` | The planners with one or two trees, and ST-RRT\* |
 | `planner/batch.rs`, `planner/graph.rs` | BIT\*; the visibility graph, A\*, Theta\* and SIPP |
+| `planner/bulk.rs` | The graph that all cores grow together on a crowded map |
 | `planner/apex_rrt.rs` | ApexRRT\*, with the graph of `planner/batch.rs` and what is in `rewire` |
 | `planner/cycle.rs`, `planner/post.rs` | Planning again in flight; improving a finished path |
 | `rewire/taut.rs`, `rewire/exact.rs`, `rewire/corridor.rs` | A path pulled tight; the proof that none is better; the best path of a corridor |
@@ -187,7 +188,7 @@ A planner whose path fails here is wrong, and `rrtisan bench` says so and ends w
 | Where | How many |
 | :--- | :--- |
 | The server | One for each connection, 256 at most. |
-| One run | One. ApexRRT\* takes all cores for a round of restarts if its first round took longer than 2 ms, and for the proof. With a limit of time it makes one search on each of up to 16. A large map is prepared on up to 16. |
+| One run | One. ApexRRT\* takes all cores for a round of restarts if its first round took longer than 2 ms, and for the proof. With a limit of time it makes one search on each of up to 16, or one graph on all of them where no search finds a way. A large map is prepared on up to 16. |
 | Many runs | One for each run, on half of the logical processors: two runs on one core would slow each other down. |
 
 None of this changes a result that does not depend on a limit of time. Restarts have seeds of their own, and what they
@@ -207,7 +208,7 @@ Every run has a hash of its path and counts, FNV-1a over their bits. The tests c
 the examples with fixed ones, on Linux, macOS and Windows.
 
 A time limit ends a search after another number of samples on every machine, and with it the number of cores says how many
-searches there are, so the results then differ.
+searches there are, so the results then differ. Where all cores grow one graph, even two runs on the same machine do.
 
 ## The record of a search
 

@@ -138,6 +138,13 @@ as others. With several at once it is rare that all of them are slow:
 | The slowest run | 61 ms | 18 ms |
 | Median on the spiral in 3D, the hardest map | 18 ms | 8.6 ms |
 
+Where obstacles are packed so closely that none of the searches finds a way, all cores grow one graph instead. Each
+round draws half as many samples as there are, and the cores check the lines together, spreading from the start and from
+the goal like water: most samples there lie in gaps that nothing leads to, and their lines need no check. Then the best
+path of the graph is pulled tight. With eight cores the first path among 3000 obstacles comes after 15 ms instead of 24,
+and what it costs after 0.1 s is 2 % above the optimum instead of 16. This takes at least four cores, a map on which
+nothing moves, and about a thousand obstacles or a large maze. [Measuring](measuring.md#on-eight-cores) has the numbers.
+
 A run that ends with its samples or with its first path is one search, and gives the same path on any number of cores.
 
 ## Which way first

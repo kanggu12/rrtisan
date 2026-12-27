@@ -6,6 +6,25 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-27
+
+ApexRRT\* uses all cores for one graph on crowded maps, and finds its way there in about half the time.
+
+### Added
+
+- **One graph on all cores.** On a map with a limit of time where no search finds a way, the cores no longer look each on
+  their own but grow [one graph together](docs/apex-rrt-star.md#the-planner-around-it). On eight cores the first path
+  among 3000 obstacles comes after 15 ms instead of 24, among 5000 after 74 instead of 124, and through a maze of 2500
+  cells after 25 instead of 43.
+- After 0.3 s the path among 5000 obstacles is 15 % shorter than in 0.8.1. Among 3000 it is within 1 % of the best there
+  is, and in the maze it is the best one after 0.1 s.
+- [Measuring](docs/measuring.md#on-eight-cores) has the numbers for eight cores.
+
+### Changed
+
+- Nothing changes for runs without a limit of time, with fewer than four threads, or where obstacles move: with the same
+  seed and samples they find the same paths as in 0.8.1.
+
 ## [0.8.1] - 2026-12-27
 
 ApexRRT\* is quick on maps with thousands of obstacles as well, however closely they are packed.
@@ -430,7 +449,8 @@ move.
   OMPL logs.
 - The pages in English and Korean, dark and light.
 
-[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/kanggu12/rrtisan/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/kanggu12/rrtisan/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/kanggu12/rrtisan/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/kanggu12/rrtisan/compare/v0.6.1...v0.7.0

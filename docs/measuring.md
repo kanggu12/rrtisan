@@ -164,6 +164,30 @@ rrtisan bench flat-3000.rrtmap city-3000.rrtmap \
   -r 50 -j 8 --time-ms 1000 --all-samples --samples 20000000 --set threads=1
 ```
 
+#### On eight cores
+
+With a limit of time ApexRRT\* takes all cores for one run. Where no search finds a way they [grow one graph
+together](apex-rrt-star.md#the-planner-around-it). Median cost after 0.03, 0.1 and 0.3 s, and the median time to the
+first path, for 30 seeds on eight cores each. Before 0.9.0 every core had a graph of its own.
+
+| | 0.03 s | 0.1 s | 0.3 s | First path | The best there is |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Flat, 3000 obstacles | **1,057** | **936** | **924** | **15 ms** | 916 |
+| before 0.9.0 | 1,339 | 1,064 | 957 | 24 ms | |
+| Flat, 5000 obstacles | – | **1,338** | **1,178** | **74 ms** | 1,073 |
+| before 0.9.0 | – | – | 1,384 | 124 ms | |
+| Maze of 2500 cells | **2,210** | **1,872** | **1,872** | **25 ms** | 1,872 |
+| before 0.9.0 | – | 1,952 | **1,872** | 43 ms | |
+
+Other programs were running on the computer, so the times are upper estimates. On the example maps, in the cities and
+with 1000 obstacles a way is found at once, and nothing has changed there.
+
+```bash
+rrtisan map random maze maze-2500.rrtmap --count 2500 --seed 1
+rrtisan bench flat-3000.rrtmap maze-2500.rrtmap -p apex-rrt-star \
+  -r 30 -j 1 --time-ms 300 --all-samples --samples 20000000 --set threads=8
+```
+
 ## Maps of two papers
 
 The same for [the ten maps of two papers](maps.md#maps-of-two-papers), flat and in 3D: the median length of 50 seeds
