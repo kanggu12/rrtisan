@@ -110,7 +110,7 @@ const shots = {
   },
   // One step of a search, with what happened in it.
   async steps(p) {
-    await map(p, "Forest");
+    await map(p, "Forest 3D");
     await planner(p, /^Quick-RRT\*/);
     await p.getByRole("switch", { name: "Stop at the first path" }).setChecked(false);
     await field(p, "Samples", 1500);
@@ -165,7 +165,7 @@ const shots = {
     await wait(p, 1000);
   },
   async race(p) {
-    await map(p, "Forest");
+    await map(p, "Forest 3D");
     await press(p, radio(p, "Compare"));
     await press(p, radio(p, "Race"));
     await press(p, button(p, "Race"));

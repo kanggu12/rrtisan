@@ -2,7 +2,7 @@
 
 use crate::{Tune, alone, cell, planner, read_map, say, seeds, told, with_margin};
 use clap::Args;
-use rrtisan_engine::planner::cycle::{Drill, Flown, drill};
+use rrtisan_engine::planner::cycle::{Drill, Flown, drill, keeps};
 use rrtisan_engine::planner::{info, threads};
 use rrtisan_engine::record::table::{quantile, sorted};
 use rrtisan_engine::rewire::exact::each;
@@ -13,7 +13,8 @@ use std::time::Instant;
 pub struct Fly {
     /// Map file, the name of an example such as city, or - for standard input
     map: PathBuf,
-    /// Planners, separated by commas. `apex-rrt-star` keeps its paths from cycle to cycle, the others start again;
+    /// Planners, separated by commas. `apex-rrt-star` keeps its paths from cycle to cycle and `rrtx` its graph, the others start
+    /// again;
     /// `apex-rrt-star:again` and `apex-rrt-star:once` fly it without that
     #[arg(short, long, default_value = "apex-rrt-star,apex-rrt-star:again,rrt-connect", value_delimiter = ',')]
     planners: Vec<String>,
@@ -94,7 +95,7 @@ pub fn fly(a: &Fly) -> Result<bool, String> {
     let planners: Vec<String> = a.planners.iter().map(named).collect::<Result<_, _>>()?;
     let parts = |name: &'_ str| match name.split_once(':') {
         Some((id, how)) => (id.to_string(), how.to_string()),
-        None => (name.to_string(), if name == "apex-rrt-star" { "cycle" } else { "again" }.to_string()),
+        None => (name.to_string(), if keeps(name) { "cycle" } else { "again" }.to_string()),
     };
     let kinds: Vec<_> = planners.iter().map(|p| Ok((a.tune.settings(&parts(p).0, 1)?, s.moving()))).collect::<Result<_, String>>()?;
     a.tune.used(&kinds)?;

@@ -116,11 +116,14 @@ pub extern "C" fn rr_path(out: *mut f64, most: usize) -> usize {
     })
 }
 
-/// Runs a planner of rrtisan on one thread for some milliseconds; the time of its first path goes to `first`.
+/// Runs a planner of rrtisan on one thread for some milliseconds; the time of its first path goes to `first`. With `+informed` at its
+/// name it draws only samples that can make its path better, as with the setting of that name.
 #[unsafe(no_mangle)]
 pub extern "C" fn rr_run(m: &Map, planner: *const c_char, seed: u64, limit: f64, first: &mut f64) -> f64 {
+    let (planner, more) = word(planner).split_once('+').unwrap_or((word(planner), ""));
     let set = Settings {
-        planner: word(planner).into(),
+        planner: planner.into(),
+        informed: more == "informed",
         seed,
         time_ms: Some(limit),
         samples: 20_000_000,

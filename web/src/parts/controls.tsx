@@ -312,12 +312,12 @@ function usePlace(open: boolean, by: RefObject<HTMLElement | null>, panel: RefOb
   });
 }
 
-// Up and down go from line to line. Left and right go to the second button of a line and back.
+// Up and down go from line to line. Left and right go to the other buttons of a line and back.
 const walk = (e: KeyboardEvent<HTMLElement>) => {
   const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled):not([data-side]), input")];
   const now = document.activeElement as HTMLElement;
   const [next, before] = [now.nextElementSibling, now.previousElementSibling] as (HTMLElement | null)[];
-  const i = all.indexOf(now.dataset.side ? before! : now);
+  const i = all.findIndex((b) => b === now || (!!now.dataset.side && b.parentElement === now.parentElement));
   const typing = (e.target as HTMLElement).matches("input:not([type=checkbox])");
   const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
   let to: HTMLElement | null | undefined;

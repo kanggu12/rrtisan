@@ -124,7 +124,7 @@ fn the_proof_confirms_the_best_path() {
 #[test]
 fn trees_that_meet_at_the_limit_of_the_speed_come_to_an_end() {
     let s = Scene::read(include_str!("../../../examples/lanes.rrtmap")).unwrap();
-    for planner in ["rrt-connect", "tri-rrt-connect", "rrt-star-connect", "quick-rrt-star-connect", "st-rrt-star", "apex-rrt-star"] {
+    for planner in ["rrt-connect", "tri-rrt-connect", "rrt-star-connect", "quick-rrt-star-connect", "st-rrt-star", "si-rrt", "rrtx", "apex-rrt-star"] {
         for seed in [5, 19, 27] {
             let set = Settings { planner: planner.into(), seed, samples: 5000, stop_at_goal: false, time_ms: Some(2000.0), ..Default::default() };
             let r = go(&s, &set);

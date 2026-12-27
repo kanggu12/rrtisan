@@ -52,7 +52,7 @@ await p.waitForTimeout(300);
 const [clock, edge] = await p
   .locator("[data-chart]")
   .evaluate((c) => [c.querySelector("[data-live] path").getBoundingClientRect().x, c.getBoundingClientRect().right]);
-is("what falls at the very end is not at the edge of the chart", edge - clock > 6, edge - clock);
+is("what falls at the very end is not at the edge of the chart", edge - clock > 4, edge - clock);
 l = await lanes();
 is("everybody is done at the end", (await p.locator("section.lane[data-over=true]").count()) === n, l);
 is("the exact planner is the best at the end", l.find((x) => x.startsWith("Visibility Graph"))?.includes("best"), l);

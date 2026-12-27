@@ -2,10 +2,11 @@
 //! the rest of its way again, from where it is.
 //!
 //! Three ways to do that are compared. `cycle` keeps the paths of the last cycle, moves their contacts with the edges
-//! that they touch, rewires only the interval that a change has reached, and begins the next search with them.
+//! that they touch, rewires only the interval that a change has reached, and begins the next search with them. RRT^X keeps its
+//! graph instead and repairs that.
 //! `again` starts a planner from nothing. `once` flies the first path to the end.
 
-use super::{Clock, Ctx, Go, Settings, Values, apex_rrt, info, post, refuses, start};
+use super::{Clock, Ctx, Go, Settings, Values, apex_rrt, info, post, refuses, rrtx, start};
 use crate::check::{Verdict, distance_to, judge};
 use crate::map::scene::{Key, Motion, Pt, Scene};
 use crate::map::world::{Shapes, TOUCH, World};
@@ -81,6 +82,11 @@ pub struct Flown {
 /// A corner of a kept path in the time of the map, with the obstacle that it touches.
 type Kept = Vec<(Event, Option<usize>)>;
 
+/// Whether a planner has something that it can take from one cycle to the next.
+pub fn keeps(id: &str) -> bool {
+    [apex_rrt::ID, rrtx::ID].contains(&id)
+}
+
 /// Paths that are kept from cycle to cycle.
 const POOL: usize = 8;
 
@@ -92,13 +98,13 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
     }
     // Unless it is said, the planner that can keep its paths does so, and the others start anew.
     let how = match d.how.as_str() {
-        "" => if p.id == apex_rrt::ID { "cycle" } else { "again" }.to_string(),
+        "" => if keeps(p.id) { "cycle" } else { "again" }.to_string(),
         "cycle" | "again" | "once" => d.how.clone(),
         other => return Err(format!("there is no way of replanning called \"{other}\"; choose one of cycle, again, once")),
     };
     let d = &Drill { how, ..d.clone() };
-    if d.how == "cycle" && p.id != apex_rrt::ID {
-        return Err("only ApexRRT* keeps its paths; the others start anew".into());
+    if d.how == "cycle" && !keeps(p.id) {
+        return Err("only ApexRRT* keeps its paths, and RRTX its graph; the others start anew".into());
     }
     let first = World::new(s)?;
     if !first.moving {
@@ -127,6 +133,7 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
     let mut flown = vec![here];
     let mut now: Vec<Event> = Vec::new();
     let mut pool: Vec<Kept> = Vec::new();
+    let mut web: Option<rrtx::Web> = None;
     let mut steps: Vec<Step> = Vec::new();
     for k in 0.. {
         let t = k as f64 * d.every;
@@ -135,6 +142,8 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
         }
         let before = truth.clone();
         let changed = if k > 0 { turn(&mut truth, (d.share, change), t, end, &mut turns) } else { Vec::new() };
+        let mut touched = vec![false; s.obstacles.len()];
+        changed.iter().for_each(|&i| touched[i] = true);
         // An obstacle that has come nearer than the margin leaves what room there is.
         for (i, r) in rooms.iter_mut().enumerate() {
             let gap = if k == 0 { room } else { distance_to(&truth, &truth.obstacles[i], ev(here.q, t)).unwrap_or(room) };
@@ -144,6 +153,7 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
             let taller = s.dim == 3 && o.points.is_empty() && o.z.is_none() && changed.contains(&i);
             if want != *r || taller {
                 *r = want;
+                touched[i] = true;
                 shapes.set(&truth, i, want)?;
             }
         }
@@ -166,7 +176,23 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
             path: Vec::new(),
         };
         let open = c.probe.free_at(w.start) || w.free_at(w.start, -1e-6);
-        if d.how == "cycle" {
+        if d.how == "cycle" && p.id == rrtx::ID {
+            // The first cycle begins the graph, and every later one repairs it before it goes on.
+            if web.is_none() {
+                web = Some(rrtx::Web::new(&mut c, true));
+            } else if let Some(x) = &mut web {
+                x.renew(&mut c, t, &touched);
+            }
+            step.mend_ms = c.clock_ms();
+            let old = c.best_cost;
+            if let Some(x) = web.as_mut().filter(|_| open) {
+                x.search(&mut c);
+            }
+            if c.best_cost == old {
+                step.from = "kept".into();
+            }
+            smooth(&mut c);
+        } else if d.how == "cycle" {
             let mut chains: Vec<(f64, Chain, bool)> = Vec::new();
             for x in &pool {
                 let mut r = Rewirer::new(&c.probe);
@@ -207,15 +233,7 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
             }
         } else if (d.how == "again" || k == 0) && open {
             start(&mut c, p.id);
-            // As after a single run. Paths that are kept are tight already.
-            if c.set.post != "none" && c.best.len() > 1 {
-                let first = c.best.clone();
-                let q = post::improve(&mut c, &first);
-                let cost = w.path_cost(&q);
-                if cost < c.best_cost {
-                    c.offer(q, cost);
-                }
-            }
+            smooth(&mut c);
         }
         step.ms = c.clock_ms();
         if c.best.is_empty() {
@@ -236,7 +254,8 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
         flown.extend(now.iter().filter(|e| e.t > t + 1e-9 && e.t < next - 1e-9));
         here = at(&now, next);
         flown.push(here);
-        if c.stopped() {
+        // A cycle that its limit of time has ended is no reason to end the flight.
+        if !go(c.samples, c.best_cost) {
             return Err("stopped".into());
         }
     }
@@ -276,6 +295,18 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
         verdict,
         map: truth,
     })
+}
+
+/// Improves the path of a cycle as that of a single run. The paths that ApexRRT* keeps are tight already.
+fn smooth(c: &mut Ctx) {
+    if c.set.post != "none" && c.best.len() > 1 {
+        let first = c.best.clone();
+        let q = post::improve(c, &first);
+        let cost = c.w.path_cost(&q);
+        if cost < c.best_cost {
+            c.offer(q, cost);
+        }
+    }
 }
 
 fn usable(w: &World, p: &[Event]) -> bool {

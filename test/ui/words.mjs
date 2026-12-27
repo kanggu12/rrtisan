@@ -31,7 +31,7 @@ let bad = 0;
 for (const w of used) if (!known.has(w)) (bad++, console.log("no Korean:", w));
 // The list of planners has the id, the name, the source and the idea of each; the idea is shown.
 const ideas = [...engine.matchAll(/info!\((?:"[^"]*", ){3}"([^"]*)"/g)].map((m) => m[1]);
-if (ideas.length < 16) (bad++, console.log("the ideas of the planners were not found"));
+if (ideas.length < 18) (bad++, console.log("the ideas of the planners were not found"));
 for (const w of ideas) if (!known.has(w)) (bad++, console.log("no Korean:", w));
 for (const w of known) if (!strings.has(w) && !engine.includes(`"${w}"`)) (bad++, console.log("not used:", w));
 // Every example is in the list of the pages, under the name that its file has.
@@ -41,7 +41,7 @@ const titled = (what) =>
     [...list.match(new RegExp(`${what}: Record<string, string> = \\{([^}]*)\\}`))[1].matchAll(/"?([\w-]+)"?: "([^"]*)"/g)].map((m) => [m[1], m[2]]),
   );
 const shown = titled("titles");
-for (const [id, name] of Object.entries(titled("papers"))) ((shown[id] = name), (shown[`${id}-3d`] = `${name} 3D`));
+for (const [id, name] of Object.entries(titled("papers"))) ((shown[id] = name), (shown[`${id}-3d`] = `${name} 3D`), (shown[`${id}-moving`] = `${name} 3D+t`));
 const maps = new URL("../../examples/", import.meta.url);
 const there = readdirSync(maps).filter((f) => f.endsWith(".rrtmap"));
 for (const f of there) {

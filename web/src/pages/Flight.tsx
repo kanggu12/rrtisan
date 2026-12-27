@@ -251,7 +251,7 @@ function Report() {
         .filter((c) => c.p.length && c.key !== "apex-rrt-star:once"),
     [rows, speech],
   );
-  const mended = same.find((x) => x.q.flown.drill.how === "cycle");
+  const mended = same.find((x) => x.r.key === "apex-rrt-star");
   const least = same[0]?.q.flown.hindsight;
   const file = `${m.name || "flights"}, ${t("Replanning").toLowerCase()}`;
   return (

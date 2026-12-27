@@ -572,10 +572,11 @@ export const kinds: [string, string[]][] = [
       "quick-rrt-star",
       "quick-rrt-star-connect",
       "informed-rrt-star",
+      "rrtx",
       "bit-star",
     ],
   ],
-  ["Trees in space-time", ["st-rrt-star"]],
+  ["Trees in space-time", ["st-rrt-star", "si-rrt"]],
   ["Graphs and grids", ["visibility-graph", "a-star", "theta-star", "sipp"]],
 ];
 export const order = kinds.flatMap((g) => g[1]);
@@ -816,12 +817,12 @@ export async function compare(same: (a: Run, b: Run) => boolean) {
 
 // ---- flights with changes of course
 
-// ApexRRT* flies in three ways; every other planner starts again at every cycle.
+// ApexRRT* flies in three ways, and RRTX repairs its graph; every other planner starts again at every cycle.
 export const ways: { id: string; planner: string; how: Drill["how"] }[] = [
   { id: "apex-rrt-star", planner: "apex-rrt-star", how: "cycle" },
   { id: "apex-rrt-star:again", planner: "apex-rrt-star", how: "again" },
   { id: "apex-rrt-star:once", planner: "apex-rrt-star", how: "once" },
-  ...order.filter((id) => id !== "apex-rrt-star").map((id) => ({ id, planner: id, how: "again" as const })),
+  ...order.filter((id) => id !== "apex-rrt-star").map((id) => ({ id, planner: id, how: id === "rrtx" ? ("cycle" as const) : ("again" as const) })),
 ];
 // Those that cannot fly it. In these flights every corner is a sharp one, so that nobody is left out for the sake of the arcs.
 export const sharply = (refused: Record<string, string>) => Object.fromEntries(Object.entries(refused).filter(([, why]) => !why.endsWith("room to turn")));

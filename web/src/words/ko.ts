@@ -17,6 +17,7 @@ export const ko: Record<string, string> = {
   "City crossing": "도심 비행",
   "Low-altitude traffic": "저고도 교통",
   Forest: "숲",
+  "Drones in a forest": "숲속의 드론",
   "Eight lanes": "여덟 차선",
   "Drifting clutter": "떠다니는 장애물",
   "Air corridor": "공중 회랑",
@@ -101,6 +102,10 @@ export const ko: Record<string, string> = {
     "서로 보이는 꼭짓점을 이은 그래프를 탐색합니다. 2D 지도에서는 최적 경로를 정확히 구합니다.",
   "Searches a grid with straight and diagonal steps.": "격자를 직선과 대각선으로 탐색합니다.",
   "A* whose nodes hang from any ancestor in sight.": "보이는 조상 노드라면 어디든 연결하는 A*입니다.",
+  "Hangs a graph from the goal, and repairs it where obstacles change instead of building it again.":
+    "목표점에 매달린 그래프를 키우고, 장애물이 바뀌면 처음부터 다시 만들지 않고 바뀐 곳만 고칩니다.",
+  "RRT-Connect over the periods in which places stay free, from one after the other.":
+    "각 위치가 비어 있는 시간 구간을 노드로 삼아 RRT-Connect로 탐색합니다.",
   "Two trees in space-time that look for the earliest arrival.": "시공간에서 트리 두 개를 키워 가장 이른 도착을 찾습니다.",
   "A* over the periods in which the cells of a grid stay free.": "격자의 각 칸이 비어 있는 시간 구간을 A*로 탐색합니다.",
   "2D only": "2D 전용",

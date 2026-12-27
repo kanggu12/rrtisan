@@ -907,7 +907,8 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>, y
     let mut first = None;
     if loom.pool.is_empty() {
         let tries = if c.turn.is_some() { AGAIN } else { 1 };
-        let most = OPEN[0].max(OPEN[1].min(w.parts.len() / 2));
+        // Among moving obstacles weaving is slower to find a way at all, and there this restart may go on until it has one.
+        let most = if w.moving && !arcs { FRESH } else { OPEN[0].max(OPEN[1].min(w.parts.len() / 2)) };
         first = (0..tries).find_map(|k| open(c, most << k));
     }
     // A proof needs its part of the time, once there is a path to prove something about.
@@ -1222,7 +1223,8 @@ fn open(c: &mut Ctx, most: usize) -> Option<Vec<Event>> {
     let go = |n: usize, _: f64| go(before + n, f64::INFINITY);
     let set = Settings { samples: most.min(left.div_ceil(2)), time_ms: set.time_ms.map(|m| m - c.clock_ms()), ..set };
     let mut r = Ctx::new(w, set, val, seed, trace, clock, &go);
-    r.even = evenly(w);
+    // An even speed is good for a cheap path, but the first one is there sooner with any speed that is possible.
+    r.window = true;
     let path = rrt::restart(&mut r);
     let (samples, nodes, checks, record) = (r.samples, r.nodes, r.probe.checks.get(), r.trace.take());
     // Whoever waits for a path has it before anything else is done.

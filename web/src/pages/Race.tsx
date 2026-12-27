@@ -19,6 +19,8 @@ const FOOT = 26;
 // The words under a picture stand low in their row, so the picture has a little room over it as well.
 const OVER = 9;
 const GAP = 12;
+// What the bar of the clock takes from the height when it comes at the end.
+const BAR = 54;
 
 // What the bar covers, and where on it each planner had its first path and its end.
 export function useLap() {
@@ -53,8 +55,9 @@ export function Race({ setup }: { setup: ReactNode }) {
   const wait = busy && alike(of, m) ? next : [];
   const all = n + wait.length;
   const shape = (m.area[1][0]! - m.area[0][0]!) / (m.area[1][1]! - m.area[0][1]!);
-  // The last cell holds the costs of all.
-  const c = all ? columns(all + 1, size.w, size.h, m.dim === 3 ? Math.max(1.3, shape) : shape, GAP, HEAD + OVER + FOOT) : 1;
+  // The last cell holds the costs of all. The bar of the clock is counted before it is there, or the boxes would move when it comes.
+  const high = size.h - (n > 0 && !busy ? 0 : BAR);
+  const c = all ? columns(all + 1, size.w, high, m.dim === 3 ? Math.max(1.3, shape) : shape, GAP, HEAD + OVER + FOOT) : 1;
   useLayoutEffect(() => {
     const o = new ResizeObserver(([e]) => setSize({ w: e!.contentRect.width, h: e!.contentRect.height }));
     o.observe(field.current!);

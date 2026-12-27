@@ -16,7 +16,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Args)]
 pub struct Bench {
-    /// Map files, or names of examples such as city; `papers` and `papers-3d` stand for ten each
+    /// Map files, or names of examples such as city; `papers`, `papers-3d` and `papers-moving` stand for ten each
     #[arg(required = true)]
     maps: Vec<PathBuf>,
     /// Planners, separated by commas; `all` for every one that suits the map. Settings of one planner alone stand behind it, as

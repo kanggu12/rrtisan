@@ -264,6 +264,65 @@ pub fn grid(c: &mut Ctx, any_angle: bool) {
     }
 }
 
+/// Periods in which a place is free.
+pub fn free_spans(c: &Ctx, q: V3) -> Vec<(f64, f64)> {
+    let (w, end) = (c.w, c.w.goal.t);
+    let (a, b) = (ev(q, 0.0), ev(q, end));
+    c.probe.checks.set(c.probe.checks.get() + 1);
+    let mut busy: Vec<(f64, f64)> = Vec::new();
+    w.near(a, b, |i| {
+        if let Some((x, y)) = w.parts[i].cut(a, b, MARGIN) {
+            busy.push((x * end, y * end));
+        }
+        false
+    });
+    busy.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (mut out, mut t) = (Vec::new(), 0.0);
+    for (x, y) in busy {
+        if x > t + 1e-9 {
+            out.push((t, x));
+        }
+        t = f64::max(t, y);
+    }
+    if t < end || (out.is_empty() && t == 0.0) {
+        out.push((t, end));
+    }
+    out
+}
+
+/// The first departure between two times at which the step from one place to another, which takes `dur`, meets no obstacle; or the last
+/// one, for a search that comes from the goal.
+pub fn departure(c: &Ctx, (a, b): (V3, V3), dur: f64, (t0, t1): (f64, f64), last: bool) -> Option<f64> {
+    let w = c.w;
+    c.probe.checks.set(c.probe.checks.get() + 1);
+    let mut busy: Vec<(f64, f64)> = Vec::new();
+    w.near_three([ev(a, t0), ev(b, t1 + dur), ev(b, t0)], |i| {
+        if let Some(x) = w.parts[i].blocked_departures(a, b, dur, t0, t1, MARGIN) {
+            busy.push(x);
+        }
+    });
+    if last {
+        busy.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let mut t = t1;
+        for (x, y) in busy {
+            if y < t {
+                break;
+            }
+            t = f64::min(t, x - 1e-9);
+        }
+        return (t >= t0).then_some(t);
+    }
+    busy.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut t = t0;
+    for (x, y) in busy {
+        if x > t {
+            break;
+        }
+        t = f64::max(t, y + 1e-9);
+    }
+    (t <= t1).then_some(t)
+}
+
 /// Safe-interval path planning: A* over cells and the periods in which a cell stays free.
 ///
 /// The vehicle flies from cell to cell at one speed or waits. A period of a cell needs one state only, because
@@ -284,49 +343,6 @@ pub fn sipp(c: &mut Ctx) {
         let (x, y, z) = (i % size[0], i / size[0] % size[1], i / size[0] / size[1]);
         s + v3((x - lo[0]) as f64 * h, (y - lo[1]) as f64 * h, (z - lo[2]) as f64 * h)
     };
-    // Periods in which a place is free, computed when the search first gets there.
-    let free = |c: &Ctx, q: V3| -> Vec<(f64, f64)> {
-        let (a, b) = (ev(q, 0.0), ev(q, end));
-        c.probe.checks.set(c.probe.checks.get() + 1);
-        let mut busy: Vec<(f64, f64)> = Vec::new();
-        w.near(a, b, |i| {
-            if let Some((x, y)) = w.parts[i].cut(a, b, MARGIN) {
-                busy.push((x * end, y * end));
-            }
-            false
-        });
-        busy.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let (mut out, mut t) = (Vec::new(), 0.0);
-        for (x, y) in busy {
-            if x > t + 1e-9 {
-                out.push((t, x));
-            }
-            t = f64::max(t, y);
-        }
-        if t < end || (out.is_empty() && t == 0.0) {
-            out.push((t, end));
-        }
-        out
-    };
-    // First departure in [t0, t1] at which the step from a to b takes no obstacle along.
-    let depart = |c: &Ctx, a: V3, b: V3, dur: f64, t0: f64, t1: f64| -> Option<f64> {
-        c.probe.checks.set(c.probe.checks.get() + 1);
-        let mut busy: Vec<(f64, f64)> = Vec::new();
-        w.near_three([ev(a, t0), ev(b, t1 + dur), ev(b, t0)], |i| {
-            if let Some(x) = w.parts[i].blocked_departures(a, b, dur, t0, t1, MARGIN) {
-                busy.push(x);
-            }
-        });
-        busy.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut t = t0;
-        for (x, y) in busy {
-            if x > t {
-                break;
-            }
-            t = f64::max(t, y + 1e-9);
-        }
-        (t <= t1).then_some(t)
-    };
     struct State {
         cell: usize,
         until: f64,
@@ -339,7 +355,7 @@ pub fn sipp(c: &mut Ctx) {
     let mut spans: std::collections::HashMap<usize, Vec<(f64, f64, u32)>> = Default::default();
     let mut st: Vec<State> = Vec::new();
     let start = ((lo[2] * size[1] + lo[1]) * size[0] + lo[0]) as usize;
-    let Some(&(_, until)) = free(c, s).first() else {
+    let Some(&(_, until)) = free_spans(c, s).first() else {
         return;
     };
     st.push(State { cell: start, until, t: 0.0, left: 0.0, up: 0, done: false });
@@ -397,7 +413,7 @@ pub fn sipp(c: &mut Ctx) {
             if t + dur > end {
                 continue;
             }
-            let list = spans.entry(n).or_insert_with(|| free(c, p).into_iter().map(|(a, b)| (a, b, u32::MAX)).collect());
+            let list = spans.entry(n).or_insert_with(|| free_spans(c, p).into_iter().map(|(a, b)| (a, b, u32::MAX)).collect());
             for span in list.iter_mut() {
                 let (a, b) = (f64::max(t, span.0 - dur), f64::min(until, span.1 - dur));
                 if a > b {
@@ -407,7 +423,7 @@ pub fn sipp(c: &mut Ctx) {
                 if known && (st[span.2 as usize].done || st[span.2 as usize].t <= a + dur) {
                     continue;
                 }
-                let Some(left) = depart(c, q, p, dur, a, b) else {
+                let Some(left) = departure(c, (q, p), dur, (a, b), false) else {
                     continue;
                 };
                 let there = left + dur;

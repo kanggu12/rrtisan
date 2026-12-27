@@ -1,7 +1,7 @@
 import { CircleHelp, Dices, FilePlus, FolderOpen, Moon, Save, Sun, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { listen } from "./state/agent";
-import { choose, dimOf, draft, example, keep, leave, named, openFile, papers, saveMap, speak, titles } from "./state/files";
+import { choose, dimOf, draft, example, keep, kindOf, leave, named, openFile, papers, saveMap, speak, titles } from "./state/files";
 import { Compare } from "./pages/Compare";
 import { EditorLayer, MapPane, ObstaclePane, Tools } from "./pages/Editor";
 import { StudyPage, Tour } from "./pages/Study";
@@ -250,23 +250,23 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
               {hint && <span className="mono text-ink-3 pointer-coarse:hidden">{hint}</span>}
             </button>
           );
-          // A map of the program. The second one of a pair is a button of its own, beside the first.
+          // A map of the program. The second and the third one of a kind are buttons of their own, beside the first.
           const show = (id: string, name: string, side = false) => {
-            const dim = dimOf(id);
-            const here = m.dim === dim && m.name === named(id.endsWith("-3d") ? `${name} 3D` : name);
+            const kind = kindOf(id);
+            const here = m.dim === dimOf(id) && m.name === named(side ? `${name} ${kind}` : name);
             return (
               <button
                 key={id}
                 type="button"
-                className={`row ${side ? "!w-9 flex-none" : "min-w-0 flex-1"}`}
-                aria-label={`${t(name)} ${dim}D`}
+                className={`row ${side ? `flex-none justify-end ${kind.length > 2 ? "!w-13" : "!w-9"}` : "min-w-0 flex-1"}`}
+                aria-label={`${t(name)} ${kind}`}
                 aria-current={here || undefined}
                 data-side={side || undefined}
                 onClick={async () => (close(), (await leave()) && void example(id))}
               >
                 {!side && <span className="min-w-0 flex-1 truncate">{t(name)}</span>}
-                {/* In two columns down the whole list. */}
-                <span className={`mono text-ink-3 ${id in titles && dim === 2 ? "mr-9" : ""}`}>{`${dim}D`}</span>
+                {/* In three columns down the whole list: flat, with height, and with height and motion. */}
+                <span className={`mono text-ink-3 ${!(id in titles) || kind === "3D+t" ? "" : kind === "3D" ? "mr-13" : "mr-22"}`}>{kind}</span>
               </button>
             );
           };
@@ -280,11 +280,12 @@ function Header({ onHelp, onRandom }: { onHelp: () => void; onRandom: () => void
               <h3 className="mt-1 border-t border-line px-[10px] pt-2 pb-1">{t("Examples")}</h3>
               {Object.entries(titles).map(([id, name]) => show(id, name))}
               <h3 className="mt-1 border-t border-line px-[10px] pt-2 pb-1">{t("Maps of the papers")}</h3>
-              {/* The flat map of a paper, and what was built on it. */}
+              {/* The flat map of a paper, what was built on it, and the same with drones. */}
               {Object.entries(papers).map(([id, name]) => (
                 <div key={id} className="flex">
                   {show(id, name)}
                   {show(`${id}-3d`, name, true)}
+                  {show(`${id}-moving`, name, true)}
                 </div>
               ))}
             </div>

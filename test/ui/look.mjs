@@ -94,7 +94,7 @@ const shots = {
   },
   async flight(p) {
     await p.getByRole("button", { name: /^(Maps|지도 목록)$/ }).click();
-    await p.getByRole("button", { name: /^(Drifting clutter|떠다니는 장애물)$/ }).click();
+    await p.getByRole("button", { name: /^(Drifting clutter|떠다니는 장애물)/ }).click();
     await p.waitForTimeout(800);
     await p.getByRole("radio", { name: /^(Flight|비행)$/ }).click();
     await p.getByRole("button", { name: /^(Fly|비행)$/ }).click();

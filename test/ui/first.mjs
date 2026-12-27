@@ -131,7 +131,7 @@ const walks = [
   // ---- other maps on the Plan page, and a closer look
   async () => {
     const { p, button, open, pane, end } = await visit();
-    await open("Forest");
+    await open(/^Forest/);
     await p.waitForFunction(() => document.querySelector("header").textContent.includes("Forest"));
     await pane("ApexRRT*").or(pane("Result")).first().waitFor();
     await p.waitForFunction(() => window.stage.path.visible);

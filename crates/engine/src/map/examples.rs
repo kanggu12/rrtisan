@@ -4,7 +4,8 @@
 #[folder = "../../examples"]
 struct Files;
 
-/// The flat maps of two papers, in the order of docs/maps.md. Each is there in 3D as well, with `-3d` at its name.
+/// The flat maps of two papers, in the order of docs/maps.md. Each is there in 3D as well, with `-3d` at its name,
+/// and with `-moving` in 3D among obstacles that move.
 pub const PAPERS: [&str; 10] = ["pass", "trap", "hooks", "rocks", "cobbles", "rubble", "slit", "spiral", "rooms", "columns"];
 
 /// What the examples are called, without the ending.
@@ -26,6 +27,7 @@ pub fn group(name: &str) -> Option<Vec<String>> {
     match name {
         "papers" => Some(PAPERS.map(String::from).to_vec()),
         "papers-3d" => Some(PAPERS.map(|p| format!("{p}-3d")).to_vec()),
+        "papers-moving" => Some(PAPERS.map(|p| format!("{p}-moving")).to_vec()),
         _ => None,
     }
 }
@@ -37,7 +39,7 @@ mod tests {
     #[test]
     fn a_group_names_maps_that_are_there() {
         let all = names();
-        for g in ["papers", "papers-3d"] {
+        for g in ["papers", "papers-3d", "papers-moving"] {
             assert!(group(g).unwrap().iter().all(|n| all.contains(n)) && !all.contains(&g.to_string()), "{g}");
         }
     }

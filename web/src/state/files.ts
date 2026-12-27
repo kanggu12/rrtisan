@@ -197,17 +197,21 @@ async function trace(f: File) {
 const files = import.meta.glob<string>("../../../examples/*.rrtmap", { query: "?raw", import: "default", eager: true });
 export const examples = Object.keys(files).map((path) => ({ id: path.replace(/^.*\/|\.rrtmap$/g, ""), text: files[path]! }));
 export const dimOf = (id: string) => Number(/"dim":\s*(\d)/.exec(examples.find((e) => e.id === id)?.text ?? "")?.[1]);
+// "3D", or "3D+t" where something moves.
+export const kindOf = (id: string) => `${dimOf(id)}D${examples.find((e) => e.id === id)?.text.includes('"motion"') ? "+t" : ""}`;
 export const titles: Record<string, string> = {
   city: "City crossing",
   "low-altitude-traffic": "Low-altitude traffic",
   forest: "Forest",
+  "forest-moving": "Drones in a forest",
   lanes: "Eight lanes",
   "drifting-clutter": "Drifting clutter",
   "air-corridor": "Air corridor",
   clutter: "Clutter",
   maze: "Maze",
 };
-// The maps of two papers, named in docs/maps.md. Every one is there twice, flat as in the paper and with height.
+// The maps of two papers, named in docs/maps.md. Every one is there three times: flat as in the paper, with height, and with
+// height among obstacles that move.
 export const papers: Record<string, string> = {
   pass: "Winding pass",
   trap: "Box trap",
@@ -222,8 +226,9 @@ export const papers: Record<string, string> = {
 };
 // The names that the program gives to maps, in the language of the page. When that changes, they change with it.
 const given = [...Object.values(titles), ...Object.values(papers), "City", "Traffic"];
-// What follows such a name is the same in every language: that it has height, and the number of a random map.
-const parts = /^(.*?)((?: 3D)?(?: \d+)?)$/;
+// What follows such a name is the same in every language: that it has height, that something moves
+// there, and the number of a random map.
+const parts = /^(.*?)((?: 3D(?:\+t)?)?(?: \d+)?)$/;
 export const named = (name = "") => name.replace(parts, (_, a: string, b: string) => t(a) + b);
 export function speak(l: Lang) {
   const m = map.get();

@@ -7,6 +7,8 @@ pub mod cycle;
 pub mod graph;
 pub mod post;
 pub mod rrt;
+pub mod rrtx;
+pub mod si;
 mod ways;
 
 use crate::check::{Verdict, judge};
@@ -289,7 +291,7 @@ impl Values {
         let graph = s.planner == "bit-star";
         // The bounds hold for lengths. For the action twice the radius finds much better paths, with few samples and with
         // many. Quick-RRT* looks at ancestors as well and gains nothing from it.
-        let wide = if w.moving && ["rrt-star", "rrt-star-connect", "informed-rrt-star", "bit-star"].contains(&s.planner.as_str()) { 2.0 } else { 1.0 };
+        let wide = if w.moving && ["rrt-star", "rrt-star-connect", "informed-rrt-star", "bit-star", "rrtx"].contains(&s.planner.as_str()) { 2.0 } else { 1.0 };
         let gamma = 1.1 * wide * if graph { 2.0 } else { 1.0 } * libm::pow(if graph { 1.0 } else { 2.0 } * (1.0 + 1.0 / dim) * volume / ball, 1.0 / dim);
         // Without a limit both reach over everything.
         let far = everywhere(w, pace);
@@ -427,11 +429,13 @@ pub const PLANNERS: &[Info] = &[
     info!("quick-rrt-star", "Quick-RRT*", "Jeong, Lee and Kim 2019", "RRT* that also tries the ancestors of its neighbors as parents.", 1 1 1 1, QUICK),
     info!("quick-rrt-star-connect", "Quick-RRT*-Connect", "Jeong, Lee and Kim 2019; Klemm et al. 2015", "Two Quick-RRT* trees that run toward each other.", 1 1 1 1, QUICK_PAIR),
     info!("informed-rrt-star", "Informed RRT*", "Gammell et al. 2014", "RRT* that samples only where a better path can pass.", 1 1 1 1, STAR),
+    info!("rrtx", "RRTX", "Otte and Frazzoli 2016", "Hangs a graph from the goal, and repairs it where obstacles change instead of building it again.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "goal_bias", "skip_blocked", "informed", "pace"]),
     info!("bit-star", "BIT*", "Gammell et al. 2015", "Draws samples in batches and checks their lines in the order of the cost they promise.", 1 1 1 1, &["seed", "samples", "per_batch", "stop_at_goal", "gamma", "pace", "turn", "turn_radius", "turn_accel"]),
     info!("visibility-graph", "Visibility Graph", "Lozano-Pérez and Wesley 1979", "Searches the lines between corners that see each other. Exact on flat maps.", 1 0 1 0, &[]),
     info!("a-star", "A*", "Hart et al. 1968", "Searches a grid with straight and diagonal steps.", 1 1 1 0, &["cell"]),
     info!("theta-star", "Theta*", "Nash et al. 2007", "A* whose nodes hang from any ancestor in sight.", 1 1 1 0, &["cell"]),
     info!("st-rrt-star", "ST-RRT*", "Grothe et al. 2022", "Two trees in space-time that look for the earliest arrival.", 1 1 0 1, &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "unlimited", "pace", "turn", "turn_accel"]),
+    info!("si-rrt", "SI-RRT", "Kerimov et al. 2024", "RRT-Connect over the periods in which places stay free, from one after the other.", 1 1 0 1, &["seed", "samples", "stop_at_goal", "step", "speed"]),
     info!("sipp", "SIPP", "Phillips and Likhachev 2011", "A* over the periods in which the cells of a grid stay free.", 1 1 0 1, &["cell", "speed"]),
     info!("apex-rrt-star", "ApexRRT*", "Kang 2026", "Weaves paths that bend exactly where they touch, and pulls those of RRT-Connect and of a growing graph tight.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "weave", "guess", "edges", "graph", "gpu", "pace", "turn", "turn_radius", "turn_accel", "prove"]),
 ];
@@ -587,6 +591,8 @@ pub struct Ctx<'a> {
     pub even: f64,
     /// A path among moving obstacles near which some of the samples are drawn, if there is one.
     pub line: Vec<Event>,
+    /// Whether every sample from the whole map gets a time at which the vehicle can be there and still arrive, as ST-RRT* does it.
+    pub window: bool,
     clock: &'a Clock<'a>,
     born: f64,
     go: &'a Go<'a>,
@@ -680,6 +686,7 @@ impl<'a> Ctx<'a> {
             hints: Arc::default(),
             even: 0.0,
             line: Vec::new(),
+            window: false,
             clock,
             born: clock(),
             go,
@@ -816,7 +823,16 @@ impl<'a> Ctx<'a> {
         }
         let r = &mut self.rng;
         let q = v3(r.range(w.lo.x, w.hi.x), r.range(w.lo.y, w.hi.y), if w.dim == 3 { r.range(w.lo.z, w.hi.z) } else { 0.0 });
-        ev(q, if w.moving { r.range(0.0, w.goal.t) } else { 0.0 })
+        let (mut a, mut b) = (0.0, if w.moving { w.goal.t } else { 0.0 });
+        if self.window && w.moving {
+            // The first moment at which the vehicle can be there, and the last one from which it still arrives.
+            let (x, y) = ((q - w.start.q).len() / w.vmax, w.goal.t - (w.goal.q - q).len() / w.vmax);
+            // A place that is too far away for the whole time is of no use at any moment.
+            if x < y {
+                (a, b) = (x, y);
+            }
+        }
+        ev(q, if w.moving { r.range(a, b) } else { 0.0 })
     }
 
     /// An event beside an edge at which a better path can bend.
@@ -1081,6 +1097,8 @@ pub(crate) fn start(c: &mut Ctx, id: &str) {
             }
         }
         "st-rrt-star" => rrt::earliest(c),
+        "si-rrt" => si::plan(c),
+        "rrtx" => rrtx::plan(c),
         "bit-star" => batch::plan(c),
         "apex-rrt-star" => apex_rrt::plan(c),
         "rrt" | "rrt-connect" | "tri-rrt" | "tri-rrt-connect" | "rrt-star" | "rrt-star-connect" => rrt::plan(c, id),

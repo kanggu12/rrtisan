@@ -107,11 +107,24 @@ fn an_arrival_before_something_crosses_the_goal_does_not_count() {
     s.obstacles[0].motion = Some(Motion::Velocity(Pt(v3(-4., 0., 0.))));
     let early = judge(&s, &[ev(v3(10., 50., 0.), 0.0), ev(v3(60., 50., 0.), 4.0)], None);
     assert!(!early.ok, "{early:?}");
-    for planner in ["st-rrt-star", "sipp", "apex-rrt-star"] {
+    for planner in ["st-rrt-star", "si-rrt", "sipp", "rrtx", "apex-rrt-star"] {
         for seed in 1..=5 {
             let r = try_it(&s, &Settings { planner: planner.into(), seed, samples: 5000, stop_at_goal: false, ..Default::default() }).unwrap();
             assert!(r.verdict.ok && r.cost.is_some(), "{planner} seed {seed}: {:?} {:?}", r.cost, r.verdict);
         }
+    }
+}
+
+/// With a limit of time every cycle ends by the clock. That is the end of the search, and not of the flight.
+#[test]
+fn a_flight_with_a_limit_of_time_arrives() {
+    let s = Scene::read(include_str!("../../../examples/low-altitude-traffic.rrtmap")).unwrap();
+    for planner in ["rrt-star", "bit-star", "si-rrt", "rrtx", "apex-rrt-star"] {
+        let set = Settings { planner: planner.into(), samples: 20_000_000, stop_at_goal: false, time_ms: Some(10.0), threads: 1, ..Default::default() };
+        let clock = Instant::now();
+        let f = drill(&s, &set, &Drill { every: 5.0, ..Default::default() }, &move || clock.elapsed().as_secs_f64() * 1e3, &|_, _| true);
+        let f = f.unwrap_or_else(|e| panic!("{planner}: {e}"));
+        assert!(f.path.last().unwrap().q == v3(s.goal.0.x, s.goal.0.y, s.goal.0.z), "{planner}");
     }
 }
 
@@ -195,7 +208,7 @@ fn settings_that_no_planner_could_work_with_are_refused() {
 #[test]
 fn a_small_step_does_not_outrun_the_limit_of_time() {
     let s = Scene::read(include_str!("../../../examples/clutter.rrtmap")).unwrap();
-    for planner in ["rrt-connect", "rrt-star-connect", "quick-rrt-star-connect"] {
+    for planner in ["rrt-connect", "rrt-star-connect", "quick-rrt-star-connect", "rrtx"] {
         let set = Settings { planner: planner.into(), step: Some(0.002), samples: 100_000, time_ms: Some(100.0), ..Default::default() };
         let t = Instant::now();
         try_it(&s, &set).unwrap();

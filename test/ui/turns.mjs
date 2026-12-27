@@ -24,7 +24,7 @@ const choose = async (n) => {
 const open = async (n) => {
   await p.getByRole("button", { name: "Maps" }).click();
   await p.getByRole("button", { name: n, exact: true }).click();
-  await p.waitForFunction((x) => window.stage?.map?.name === x, n.replace(/ [23]D$/, ""));
+  await p.waitForFunction((x) => window.stage?.map?.name === x, n.replace(/ [23]D(\+t)?$/, ""));
 };
 // Plans and waits until the last thing that is told is the end of a run that was not there before.
 let runs = 0;
@@ -75,7 +75,7 @@ is("RRT* plans with arcs too", (await result.innerText()).includes("Checked"), (
 
 // Where obstacles move it is the acceleration that counts.
 await choose(/^ApexRRT\*/);
-await open("City crossing 3D");
+await open("City crossing 3D+t");
 is("on a map with motion the arcs have an acceleration", (await field("Acceleration").count()) === 1 && (await field("Turning radius").count()) === 0);
 await plan();
 is("the path among moving obstacles passes the check", (await result.innerText()).includes("Checked"));

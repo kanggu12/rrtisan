@@ -123,6 +123,7 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
     return p.evaluate(() => window.stage.map.dim);
   };
   is("the last map of the list is within reach on a low window, flat", (await open("Maps", "Round columns 2D")) === 2);
+  is("and with drones", (await open("Maps", "Rooms 3D+t")) === 3 && (await p.evaluate(() => window.stage.map.obstacles.some((o) => o.motion))));
   is("and with height", (await open("Maps", "Spiral 3D")) === 3);
   // By keys: a letter goes to a name, to the right is the map that was built on it.
   await p.getByRole("button", { name: "Maps" }).click();
@@ -133,6 +134,8 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   const flat = await at();
   await p.keyboard.press("ArrowRight");
   is("a letter and an arrow find a map of the papers", flat === "Box trap 2D" && (await at()) === "Box trap 3D", [flat, await at()]);
+  await p.keyboard.press("ArrowRight");
+  is("and one more the map with drones", (await at()) === "Box trap 3D+t", await at());
   await p.keyboard.press("ArrowDown");
   is("down goes to the next line", (await at()) === "Hooked walls 2D", await at());
   await p.getByText("Box trap", { exact: true }).click();
@@ -155,11 +158,11 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   const open = async (n) => {
     await p.getByRole("button", { name: "Maps" }).click();
     await p.getByRole("button", { name: n }).click();
-    await p.waitForFunction((n) => document.querySelector("header").textContent.includes(n), n);
+    await p.waitForFunction((n) => document.querySelector("header").textContent.includes(n), n.source?.slice(1) ?? n);
     await p.waitForTimeout(900);
   };
   for (let i = 0; i < 4; i++) await p.getByRole("button", { name: "Closer" }).click();
-  await open("Forest");
+  await open(/^Forest/);
   const out = await p.evaluate(() => {
     const [a, b] = window.stage.map.area;
     const at = [a, b].flatMap((x) => [a, b].map((y) => window.stage.project([x[0], y[1], a[2] ?? 0])));
