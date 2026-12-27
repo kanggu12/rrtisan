@@ -94,6 +94,20 @@ const shots = {
     await p.keyboard.press("Escape");
     await wait(p, 500);
   },
+  // A search that a time ends, on every core and the graphics card, among many obstacles.
+  async cores(p) {
+    const ask = async (q) => (await fetch(`${url}/api`, { method: "POST", body: JSON.stringify(q) })).json();
+    const large = await ask({ op: "random", kind: "clutter", seed: 7, count: 2500 });
+    const file = p.waitForEvent("filechooser");
+    await press(p, button(p, "Maps"));
+    await press(p, p.getByRole("button", { name: /^Open/ }));
+    await (await file).setFiles({ name: "large.rrtmap", mimeType: "application/json", buffer: Buffer.from((await ask({ op: "write", map: large.map })).text) });
+    await wait(p, 3000);
+    await planner(p, /^ApexRRT/);
+    await press(p, radio(p, "After a time"));
+    await press(p, button(p, "Plan"));
+    await until(p, () => document.body.innerText.includes("Searches at once"));
+  },
   // One step of a search, with what happened in it.
   async steps(p) {
     await map(p, "Forest");

@@ -185,6 +185,37 @@ with 1000 obstacles a way is found at once, and nothing has changed there.
 ```bash
 rrtisan map random maze maze-2500.rrtmap --count 2500 --seed 1
 rrtisan bench flat-3000.rrtmap maze-2500.rrtmap -p apex-rrt-star \
+  -r 30 -j 1 --time-ms 300 --all-samples --samples 20000000 --set threads=8 --set gpu=false
+```
+
+#### With a graphics card
+
+The same runs on eight cores with and without an RTX 4090, which [makes graphs beside
+them](apex-rrt-star.md#on-a-graphics-card). Median cost after 0.03, 0.1 and 0.3 s, and the median time to the first path,
+for 30 seeds each.
+
+| | 0.03 s | 0.1 s | 0.3 s | First path | The best there is |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Flat, 3000 obstacles | **928** | **919** | **917** | **8.5 ms** | 916 |
+| without the card | 1,065 | 937 | 924 | 17 ms | |
+| Flat, 5000 obstacles | **1,198** | **1,080** | **1,077** | **15 ms** | 1,073 |
+| without the card | – | 1,382 | 1,179 | 78 ms | |
+| Maze of 2500 cells | **1,872** | **1,872** | **1,872** | **12 ms** | 1,872 |
+| without the card | – | **1,872** | **1,872** | 36 ms | |
+| City, 1000 obstacles, one in five moves | **3,060** | **2,943** | **2,928** | **3.8 ms** | |
+| without the card | 3,090 | 2,963 | **2,928** | 4.4 ms | |
+| City, 3000 obstacles | **3,296** | **3,186** | **3,138** | **7.6 ms** | |
+| without the card | 3,506 | 3,304 | 3,155 | 10 ms | |
+| City, 5000 obstacles | **3,622** | **3,365** | **3,306** | **15 ms** | |
+| without the card | 3,718 | 3,466 | 3,354 | 16 ms | |
+
+The runs of the two tables were made at different times, both while other programs were running on the computer. On maps
+with fewer than 300 convex parts the card has nothing to do, since the cores have the best path there before it has made
+one graph. To bring a map to the card takes less than 20 ms, which come before the time of the run, like the rest of
+what makes a map ready.
+
+```bash
+rrtisan bench flat-3000.rrtmap maze-2500.rrtmap city-3000.rrtmap -p apex-rrt-star \
   -r 30 -j 1 --time-ms 300 --all-samples --samples 20000000 --set threads=8
 ```
 
