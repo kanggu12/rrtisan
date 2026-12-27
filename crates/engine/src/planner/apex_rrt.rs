@@ -34,8 +34,8 @@ use crate::rewire::taut::{Chain, Rewirer, chain_of, events};
 use crate::rewire::weave::{Draft, Style, Weaver, cost, groups};
 use rrtisan_gpu::{Ask, Loan};
 use std::cell::Cell;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
 
 /// Its name.
 pub const ID: &str = "apex-rrt-star";
@@ -138,7 +138,7 @@ fn restart(
     val: Values,
     seed: u64,
     best: f64,
-    hints: &[Hint],
+    hints: &Arc<Vec<Hint>>,
     limit: usize,
     lone: bool,
     trace: bool,
@@ -149,10 +149,12 @@ fn restart(
 ) -> Restart {
     let mut c = Ctx::new(w, Settings { samples: limit, informed: !lone, ..set.clone() }, val, seed, trace, clock, go);
     c.best_cost = best;
+    // What is made for the proof draws evenly from the whole map.
+    c.even = !lone;
     // Some restarts look everywhere, others beside the edges at which a better path can bend. Which is better depends
     // on the map.
     if !lone && !hints.is_empty() && c.rng.unit() < set.edges {
-        c.hints = hints.to_vec();
+        c.hints = hints.clone();
     }
     let path = if lone { rrt::lone(&mut c) } else { rrt::restart(&mut c) }.map(|p| {
         tell(c.samples, &p);
@@ -470,7 +472,7 @@ impl<'a> Beside<'a> {
         // The radius is that of BIT*. The settings have been checked with the others.
         let val = Values::of(c.w, &set).unwrap_or(c.val);
         let mut mine = Ctx::new(c.w, set, val, seed, false, c.clock, c.go);
-        (mine.born, mine.kind) = (c.born, CANDIDATE);
+        (mine.born, mine.kind, mine.even) = (c.born, CANDIDATE, true);
         let b = Batches::new(&mut mine, GRAPH, true);
         Beside { c: mine, b, own: f64::INFINITY }
     }
@@ -510,7 +512,7 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
     if many > 1 {
         together(c, pool, many);
     } else {
-        alone(c, pool, None);
+        alone(c, pool, None, &Yarn::new(w));
     }
     if c.set.prove && !c.best.is_empty() {
         proof(c);
@@ -779,12 +781,14 @@ fn together(c: &mut Ctx, pool: &mut Vec<Chain>, many: usize) {
         path: Mutex::new((known, had.clone())),
         broke: Mutex::new(None),
     };
+    // Which parts of the edges of a body are open is the same for all, so only the first one that comes to it has to find out.
+    let yarn = Yarn::new(w);
     let one = |at: usize| {
         // The first one is the search that there would be alone.
         let mut c = Ctx::new(w, set.clone(), val, set.seed.wrapping_add((at as u64) << 32), false, clock, &told);
         (c.born, c.best, c.best_cost) = (born, had.clone(), known);
         let mut pool = old.clone();
-        alone(&mut c, &mut pool, (at > 0).then_some((at, &common)));
+        alone(&mut c, &mut pool, (at > 0).then_some((at, &common)), &yarn);
         if at == 0 && c.samples >= set.samples {
             over.store(true, Relaxed);
         }
@@ -861,7 +865,7 @@ fn patience(rounds: usize, arcs: bool) -> usize {
 }
 
 /// One search on its own.
-fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>) {
+fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>, yarn: &Yarn) {
     let w = c.w;
     let arcs = c.turn.is_some();
     // Samples of restarts while there was no path. The other half of all samples is that of the graph then.
@@ -876,7 +880,6 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>) {
     let share = c.set.graph / (1.0 - c.set.graph);
     let woven = c.set.weave / (1.0 - c.set.weave) * RATE;
     let mut beside: Option<Beside> = None;
-    let yarn = Yarn::new(w);
     let mut loom = Loom::new(chain_of(&[w.start, Event { q: w.goal.q, t: span(w) }]), c.rng.bits());
     if c.turn.is_some() {
         loom.room = WIDE;
@@ -895,6 +898,9 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>) {
     let mut later: Vec<Vec<Event>> = Vec::new();
     // Edges at which a better path can bend, once there is one.
     let mut known: Option<Vec<(f64, Hint)>> = None;
+    // Those that are left below the cost of the path that there was when they were last counted. Every restart gets them, and on a large
+    // map there are many.
+    let (mut hints, mut hinted): (Arc<Vec<Hint>>, f64) = (Arc::default(), f64::INFINITY);
     // Whoever has a path needs none to begin with.
     let mut first = None;
     if loom.pool.is_empty() {
@@ -907,23 +913,23 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>) {
     while c.samples < c.set.samples && limit(c).is_none_or(|m| c.clock_ms() < m) && c.pause() {
         // In a large maze weaving finds no way at all: as long as there is no path its turn gets shorter from round to round.
         let vainly = if c.best.is_empty() { VAIN[arcs as usize].powi(rounds.min(60) as i32) } else { 1.0 };
-        weave(c, &mut loom, &yarn, woven * other * vainly * (LESS + (1.0 - LESS) * luck));
+        weave(c, &mut loom, yarn, woven * other * vainly * (LESS + (1.0 - LESS) * luck));
         // The path of the beginning has its turn now, once.
         if let Some(p) = first.take() {
             let x = timed(c, &p);
-            let (x, good) = mended(c, x, &yarn);
+            let (x, good) = mended(c, x, yarn);
             take(c, &mut loom, x, good, false);
             refine(c, &p, &mut later);
         }
-        finish.go_on(c, &mut loom, &yarn);
-        sure.go_on(c, &mut loom, &yarn);
+        finish.go_on(c, &mut loom, yarn);
+        sure.go_on(c, &mut loom, yarn);
         if let Some((at, o)) = common {
             // The card finds more than one way with time, and half of the searches go on looking for others on their own.
             if o.state.load(Relaxed) != NO_GRAPH && !(o.card && at % 2 == 1) {
-                o.trade(c, &mut loom, &yarn);
+                o.trade(c, &mut loom, yarn);
             }
             if rounds >= DENSE && !w.moving && !arcs && share > 0.0 {
-                o.join(at, c, &mut loom, &yarn, &mut sure);
+                o.join(at, c, &mut loom, yarn, &mut sure);
             }
             if !c.keep_going() {
                 break;
@@ -974,6 +980,9 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>) {
         let due = if vain >= c.set.samples / 2 { f64::INFINITY } else { owed };
         if let Some(b) = &mut beside {
             b.b.always = luck > FAIR;
+            if w.moving {
+                b.c.line.clone_from(&c.best);
+            }
         }
         // One after the other, the restarts have what the graph has left of the samples.
         if threads < 2
@@ -998,9 +1007,12 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>) {
                 r.time = Some(&left);
                 r.promising(best)
             });
-            known.retain(|h| h.0 < best);
+            if best < hinted {
+                hinted = best;
+                known.retain(|h| h.0 < best);
+                hints = Arc::new(known.iter().map(|h| h.1).collect());
+            }
         }
-        let hints: Vec<Hint> = known.iter().flatten().map(|h| h.1).collect();
         // What is left of the time, and what the outside says, count for the restarts too: on a map without a way
         // one of them would use up all samples.
         let (clock, go, before) = (c.clock, c.go, c.samples);
@@ -1016,7 +1028,7 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>) {
             let tell: Tell = if flies { tell } else { &mut deaf };
             // Those can find what no tree finds that has to turn, so they are the ones that may take long.
             let patience = if flies && set.turn && !best.is_finite() { patience / 4 } else { patience };
-            let mut r = restart(w, &set, val, s, best, &hints, most.min(lone.unwrap_or(patience)), lone.is_some(), trace, clock, &go, tell, &yarn);
+            let mut r = restart(w, &set, val, s, best, &hints, most.min(lone.unwrap_or(patience)), lone.is_some(), trace, clock, &go, tell, yarn);
             r.path.iter_mut().for_each(|f| f.flies = flies);
             r
         };
@@ -1129,7 +1141,7 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>) {
             refine(c, &p, &mut later);
             show(c, &p);
             let mut x = timed(c, &p);
-            let y = mended(c, x.clone(), &yarn);
+            let y = mended(c, x.clone(), yarn);
             level(w, &mut x);
             put(c, &mut loom, x, y);
             *(if sure.graph.is_none() { &mut sure.graph } else { &mut sure.next }) = Some(p);
@@ -1161,8 +1173,8 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>) {
                 refine_now(c, &p);
             }
         }
-        finish.go_on(c, &mut loom, &yarn);
-        sure.go_on(c, &mut loom, &yarn);
+        finish.go_on(c, &mut loom, yarn);
+        sure.go_on(c, &mut loom, yarn);
     }
     pool.extend(loom.pool.iter().map(|s| paced(w, &s.x)));
     let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
@@ -1208,6 +1220,7 @@ fn open(c: &mut Ctx, most: usize) -> Option<Vec<Event>> {
     let go = |n: usize, _: f64| go(before + n, f64::INFINITY);
     let set = Settings { samples: most.min(left.div_ceil(2)), time_ms: set.time_ms.map(|m| m - c.clock_ms()), ..set };
     let mut r = Ctx::new(w, set, val, seed, trace, clock, &go);
+    r.even = true;
     let path = rrt::restart(&mut r);
     let (samples, nodes, checks, record) = (r.samples, r.nodes, r.probe.checks.get(), r.trace.take());
     // Whoever waits for a path has it before anything else is done.

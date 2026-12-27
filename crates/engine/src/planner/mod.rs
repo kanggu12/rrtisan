@@ -18,6 +18,7 @@ use crate::record::trace::Trace;
 use crate::rewire::arcs::Turn;
 use rrtisan_gpu::Loan;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 pub const NONE: u32 = u32::MAX;
 
@@ -581,7 +582,11 @@ pub struct Ctx<'a> {
     /// The graphics card, if the run has it.
     pub card: Option<Loan>,
     /// Edges beside which most samples are drawn, if there are any.
-    pub hints: Vec<Hint>,
+    pub hints: Arc<Vec<Hint>>,
+    /// Whether most samples have a time at which a good way would come by.
+    pub even: bool,
+    /// A path among moving obstacles near which some of the samples are drawn, if there is one.
+    pub line: Vec<Event>,
     clock: &'a Clock<'a>,
     born: f64,
     go: &'a Go<'a>,
@@ -621,6 +626,18 @@ struct Frame {
     axes: [V3; 3],
 }
 
+/// So many of the samples have the time that fits a way at one speed, give or take this share of the whole time. A path among moving
+/// obstacles bends in three directions but hardly ever hurries or waits, so these samples search a space of one dimension less. The others
+/// are drawn from all of it: no way stays out of reach.
+const EVEN: f64 = 0.8;
+const EARLY: f64 = 0.02;
+
+/// So many samples of a graph lie near the best path, no further away than this share of the straight way, and down to `exp(-SCALES)` of
+/// that.
+const NEAR: f64 = 0.15;
+const WIDTH: f64 = 0.15;
+const SCALES: f64 = 3.0;
+
 impl<'a> Ctx<'a> {
     /// From here on branches reach all the way to their samples, and every node is a neighbor.
     pub fn boundless(&mut self) {
@@ -650,7 +667,9 @@ impl<'a> Ctx<'a> {
             trace: trace.then(Trace::default),
             note: String::new(),
             card: None,
-            hints: Vec::new(),
+            hints: Arc::default(),
+            even: false,
+            line: Vec::new(),
             clock,
             born: clock(),
             go,
@@ -737,6 +756,37 @@ impl<'a> Ctx<'a> {
     }
 
     fn draw(&mut self) -> Event {
+        let w = self.w;
+        if self.line.len() > 1
+            && self.rng.unit() < NEAR
+            && let Some(e) = self.draw_near()
+        {
+            return e;
+        }
+        let e = self.draw_any();
+        if !(w.moving && self.even && self.rng.unit() < EVEN) {
+            return e;
+        }
+        // At one speed all the way, it would be there after this share of the time. Of all ways over this place that one costs least.
+        let (a, b) = ((e.q - w.start.q).len(), (w.goal.q - e.q).len());
+        let share = a / (a + b).max(1e-300) + self.rng.range(-EARLY, EARLY);
+        ev(e.q, w.goal.t * share.clamp(0.0, 1.0))
+    }
+
+    /// An event near the path that is known, at a distance of any scale.
+    fn draw_near(&mut self) -> Option<Event> {
+        let w = self.w;
+        // Any moment, and where the path is then. Paths among moving obstacles have a time at every corner.
+        let (p, t) = (&self.line, self.rng.unit() * w.goal.t);
+        let k = p.partition_point(|e| e.t <= t).clamp(1, p.len() - 1);
+        let (a, b) = (p[k - 1], p[k]);
+        let e = ev(a.q.lerp(b.q, ((t - a.t) / (b.t - a.t)).clamp(0.0, 1.0)), t);
+        let far = w.floor_length() * WIDTH * libm::exp(-SCALES * self.rng.unit());
+        let q = e.q + self.rng.ball(w.dim) * far;
+        w.inside(q, 0.0).then_some(ev(q, e.t))
+    }
+
+    fn draw_any(&mut self) -> Event {
         let w = self.w;
         if !self.hints.is_empty() && self.rng.unit() < 0.8 {
             for _ in 0..20 {
@@ -1222,4 +1272,45 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &Clock, go:
         note: c.note.clone(),
     };
     Ok((run, c.trace.take()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Share of the samples whose time is that of a way at one speed over their place.
+    fn fits(name: &str, planner: &str, even: bool, line: Vec<Event>) -> f64 {
+        let w = World::new(&Scene::read(&crate::map::examples::text(name).unwrap()).unwrap()).unwrap();
+        let set = Settings { planner: planner.into(), ..Default::default() };
+        let val = Values::of(&w, &set).unwrap();
+        let (clock, go) = (|| 0.0, |_: usize, _: f64| true);
+        let mut c = Ctx::new(&w, set, val, 5, false, &clock, &go);
+        (c.even, c.line) = (even, line);
+        let n = 20_000;
+        let good = (0..n).filter(|_| {
+            let e = c.draw();
+            assert!(w.inside(e.q, 0.0) && (0.0..=w.goal.t).contains(&e.t));
+            let (a, b) = ((e.q - w.start.q).len(), (w.goal.q - e.q).len());
+            (e.t / w.goal.t - a / (a + b)).abs() <= EARLY + 1e-12
+        });
+        good.count() as f64 / n as f64
+    }
+
+    /// The other planners draw as their authors describe it, and so do the trees of the proof.
+    #[test]
+    fn only_who_asks_for_it_draws_at_an_even_speed() {
+        let (plain, even) = (fits("low-altitude-traffic", "bit-star", false, vec![]), fits("low-altitude-traffic", "apex-rrt-star", true, vec![]));
+        assert!(plain < 0.08, "{plain}");
+        // One of five is drawn from all times, and some of those fit too.
+        assert!((EVEN..EVEN + 0.03).contains(&even), "{even}");
+    }
+
+    #[test]
+    fn some_samples_lie_near_the_path_that_is_known() {
+        let w = World::new(&Scene::read(&crate::map::examples::text("low-altitude-traffic").unwrap()).unwrap()).unwrap();
+        // It stays at the start for half of the time, so that nothing near it fits an even speed there.
+        let line = vec![w.start, ev(w.start.q, 0.5 * w.goal.t), w.goal];
+        let some = fits("low-altitude-traffic", "apex-rrt-star", true, line);
+        assert!(some < EVEN - 0.05 && some > EVEN * (1.0 - NEAR) - 0.02, "{some}");
+    }
 }

@@ -144,7 +144,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
         let w = self.w();
         self.probe.checks.set(self.probe.checks.get() + 1);
         let mut done: Vec<usize> = Vec::new();
-        w.near_three([a, b, c], |i| {
+        w.near_triangle([a, b, c], |i| {
             let o = &w.parts[i];
             // Coordinates p and q lead from b to a and from b to c.
             let zb = b.q - o.u * b.t;

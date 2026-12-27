@@ -215,7 +215,8 @@ impl Batches {
         let Batches { s, tree, state, near, seen, sharp, reach, least, .. } = self;
         // Only states that a better path can pass count: the ellipsoid that the radius is made for holds no others.
         let useful = s.to.iter().zip(&s.rest).filter(|(a, b)| *a + *b < c.best_cost).count();
-        let mut r = radius(c, useful);
+        // Where most states lie close to one time for each place there are more of them around each than the radius is made for.
+        let mut r = radius(c, useful) * if w.moving && c.even { DENSER } else { 1.0 };
         if *sharp {
             r = (r * reserve(c, useful)).min(*reach);
             *reach = r;
@@ -338,6 +339,9 @@ impl Batches {
         }
     }
 }
+
+/// The radius among states with an even speed, as a share of the usual one.
+const DENSER: f64 = 0.8;
 
 /// What a strict search adds to the radius: the root of the logarithm under the root of the radius, taken as one at a thousand states.
 ///

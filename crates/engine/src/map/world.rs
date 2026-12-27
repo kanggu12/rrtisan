@@ -677,6 +677,57 @@ impl World {
         });
     }
 
+    /// Calls `f` with the parts whose box meets the triangle of three events. A few more may come.
+    ///
+    /// In space the box around a long triangle that lies askew holds many times what the triangle meets, so the boxes are also looked at
+    /// along its normal and square to its sides.
+    pub fn near_triangle(&self, e: [Event; 3], mut f: impl FnMut(usize)) {
+        let n = (e[1].q - e[0].q).cross(e[2].q - e[0].q);
+        if self.dim == 2 || n.len2() < 1e-18 {
+            return self.near_three(e, f);
+        }
+        let mut b = Box4::EMPTY;
+        for p in e {
+            b.add([p.q.x, p.q.y, p.q.z, p.t]);
+        }
+        // Single precision is wrong by far less than this.
+        let most = b.lo.iter().chain(&b.hi).fold(0.0f64, |m, x| m.max(x.abs())).max((self.hi - self.lo).len());
+        let slack = 1e-5 * most;
+        // Twice the ends of the triangle along each direction, for the boxes give twice their middle.
+        let sides = [n, n.cross(e[1].q - e[0].q), n.cross(e[2].q - e[1].q), n.cross(e[0].q - e[2].q)].map(|a| {
+            let a = a.unit();
+            let x = e.map(|p| a.dot(p.q));
+            let (lo, hi) = (x[0].min(x[1]).min(x[2]), x[0].max(x[1]).max(x[2]));
+            ([a.x as f32, a.y as f32, a.z as f32], (2.0 * (lo - slack)) as f32, (2.0 * (hi + slack)) as f32)
+        });
+        let (lo, hi, axes) = (b.lo.map(|x| x as f32), b.hi.map(|x| x as f32), self.axes());
+        let meets = |q: &Four| {
+            let mut good = [true; 4];
+            for k in 0..axes {
+                for j in 0..4 {
+                    good[j] &= lo[k] <= q.hi[k][j] && hi[k] >= q.lo[k][j];
+                }
+            }
+            for (a, lo, hi) in &sides {
+                let (mut mid, mut wide) = ([0.0f32; 4], [0.0f32; 4]);
+                for k in 0..3 {
+                    for j in 0..4 {
+                        mid[j] += a[k] * (q.lo[k][j] + q.hi[k][j]);
+                        wide[j] += a[k].abs() * (q.hi[k][j] - q.lo[k][j]);
+                    }
+                }
+                for j in 0..4 {
+                    good[j] &= mid[j] - wide[j] <= *hi && mid[j] + wide[j] >= *lo;
+                }
+            }
+            good
+        };
+        self.walk(meets, |i| {
+            f(i);
+            false
+        });
+    }
+
     pub fn inside(&self, q: V3, tol: f64) -> bool {
         q.x >= self.lo.x - tol
             && q.y >= self.lo.y - tol
@@ -1151,6 +1202,45 @@ mod tests {
                 assert!(near.iter().all(|i| three.contains(i)));
             }
         }
+    }
+
+    #[test]
+    fn a_triangle_gets_every_part_that_it_meets_and_few_others() {
+        let mut g = Rng::new(9);
+        // How many parts came for a triangle, and how many for the box around it.
+        let (mut few, mut many) = (0, 0);
+        for size in [1.0, 1e4, 0.05] {
+            let mut s = Scene::empty(3, v3(100.0, 100.0, 40.0) * size);
+            s.duration = Some(6.0);
+            for k in 0..80 {
+                let motion = (k % 3 == 0).then(|| Motion::Velocity(Pt(v3(g.range(-9.0, 9.0), g.range(-9.0, 9.0), 0.0) * size)));
+                let o = square(g.range(0.0, 90.0) * size, g.range(0.0, 90.0) * size, g.range(1.0, 5.0) * size);
+                s.obstacles.push(Obstacle { outline: o, z: Some([0.0, 25.0 * size]), motion, ..Default::default() });
+            }
+            let w = World::new(&s).unwrap();
+            for k in 0..1000 {
+                let mut p = |t| ev(v3(g.range(0.0, 100.0), g.range(0.0, 100.0), g.range(0.0, 40.0)) * size, t);
+                let (a, mut b, c) = (p(0.0), p(3.0), p(6.0));
+                match k % 4 {
+                    // Hardly wider than a line, and one that is a line.
+                    0 => b = ev(a.q.lerp(c.q, 0.4) + v3(0.0, 0.0, 1e-7 * size), 3.0),
+                    1 => b = a.lerp(c, 0.4),
+                    _ => {}
+                }
+                let mut near = Vec::new();
+                w.near_triangle([a, b, c], |i| near.push(i));
+                few += near.len();
+                w.near_three([a, b, c], |_| many += 1);
+                // Segments that lie in it, each from one side to another.
+                for _ in 0..12 {
+                    let (d, e) = (a.lerp(b, g.unit()), b.lerp(c, g.unit()));
+                    let hit = (0..w.parts.len()).filter(|&i| w.parts[i].cut(d, e, 0.0).is_some());
+                    assert!(hit.clone().all(|i| near.contains(&i)), "{size}: {a:?} {b:?} {c:?}");
+                }
+            }
+        }
+        // Triangles across the whole map are the worst case, and even there a quarter of the parts goes.
+        assert!(few * 4 < many * 3, "{few} of {many}");
     }
 
     #[test]

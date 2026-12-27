@@ -8,9 +8,9 @@
 //! How long a try may take follows the sequence of Luby, Sinclair and Zuckerman: whatever the law of the steps that a try needs,
 //! this is within a logarithm of the best plan for it. And every try draws its own style, for no one style is best on every map.
 
-use super::taut::Chain;
+use super::taut::{Chain, Contact};
 use super::weave::{Style, Weaver, cost, groups};
-use crate::math::Rng;
+use crate::math::{Rng, action};
 
 /// Steps of the shortest tries.
 const UNIT: usize = 10;
@@ -20,6 +20,9 @@ const WHOLE: f64 = 0.1;
 
 /// Chance that a stretch takes in one more obstacle.
 const SPAN: f64 = 0.5;
+
+/// Share of the tries that take out a stretch by what it could save, and not just any.
+const GREEDY: f64 = 0.5;
 
 /// Paths that are kept.
 const POOL: usize = 8;
@@ -103,7 +106,7 @@ impl Loom {
                 }
                 let mut x = self.pool[a].x.clone();
                 if g.len() > 1 {
-                    let k = rng.below(g.len() - span);
+                    let k = if rng.unit() < GREEDY { dear(&x, &g, span, rng) } else { rng.below(g.len() - span) };
                     x.drain(g[k]..g[k + span]);
                 }
                 (x, self.pool[a].cost)
@@ -125,6 +128,23 @@ impl Loom {
     }
 }
 
+/// Draws one of the stretches of so many obstacles, each as often as what it costs more than the straight way past them: no try can save
+/// more than that. `g` tells where the contacts on each obstacle begin.
+fn dear(x: &[Contact], g: &[usize], span: usize, rng: &mut Rng) -> usize {
+    let n = g.len() - span;
+    let more = |k: usize| {
+        let (a, b) = (g[k] - 1, g[k + span]);
+        (cost(&x[a..=b]) - action(x[a].y, x[b].y)).max(0.0)
+    };
+    let mut left = rng.unit() * (0..n).map(more).sum::<f64>();
+    (0..n)
+        .find(|&k| {
+            left -= more(k);
+            left <= 0.0
+        })
+        .unwrap_or(n - 1)
+}
+
 /// The Luby sequence 1 1 2 1 1 2 4 1 1 2 1 1 2 4 8 ..., with `n` from one.
 pub fn luby(mut n: u64) -> u64 {
     loop {
@@ -139,11 +159,27 @@ pub fn luby(mut n: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::luby;
+    use super::*;
+    use crate::math::{ev, v3};
+    use crate::rewire::taut::chain_of;
 
     #[test]
     fn the_sequence_is_that_of_luby() {
         let first: Vec<u64> = (1..=15).map(luby).collect();
         assert_eq!(first, [1, 1, 2, 1, 1, 2, 4, 1, 1, 2, 1, 1, 2, 4, 8]);
+    }
+
+    #[test]
+    fn stretches_that_cost_much_are_drawn_often() {
+        // Straight but for one corner at the third contact.
+        let x = chain_of(&[0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 0.0].iter().enumerate().map(|(i, &y)| ev(v3(i as f64, y, 0.0), i as f64)).collect::<Vec<_>>());
+        let g: Vec<usize> = (1..x.len()).collect();
+        let mut rng = Rng::new(3);
+        let mut n = [0; 5];
+        for _ in 0..4000 {
+            n[dear(&x, &g, 1, &mut rng)] += 1;
+        }
+        // Taking out the corner saves four times what taking out one of its neighbors saves, and the others save nothing.
+        assert!(n[0] + n[4] == 0 && n[2] > 2500 && n[1] > 500 && n[3] > 500, "{n:?}");
     }
 }

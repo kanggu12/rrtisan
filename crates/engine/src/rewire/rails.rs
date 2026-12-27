@@ -5,7 +5,7 @@
 //! a point, and what is cut is the time in which it can be touched.
 
 use crate::map::world::{Part, World};
-use crate::math::{Event, V3};
+use crate::math::{Event, V3, v3};
 use std::sync::OnceLock;
 
 /// Two faces that are this near to each other are one.
@@ -78,6 +78,78 @@ fn cover(o: &Part, a: Event, b: Event) -> Option<(f64, f64)> {
     (faces < 2 && (lo < hi || dt <= 0.0 && lo <= hi)).then_some((lo, hi))
 }
 
+/// What of every edge of body `i` lies in other parts that move with it, as `cover` tells it: the edge, both ends, and the part, in the
+/// order of the edges and along each of them.
+fn covers(w: &World, i: usize, t: f64) -> Vec<(u32, f64, f64, usize)> {
+    let b = &w.bodies[i];
+    let n = b.edges.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    // Both ends of every edge where the body is at time zero, first all beginnings and then all ends.
+    let mut z: [Vec<f64>; 3] = std::array::from_fn(|_| vec![0.0; 2 * n]);
+    let far = f64::INFINITY;
+    let (mut lo, mut hi) = (v3(far, far, far), v3(-far, -far, -far));
+    for (k, e) in b.edges.iter().enumerate() {
+        for (k, p) in [(k, e.w), (n + k, e.w + e.e * e.len)] {
+            (z[0][k], z[1][k], z[2][k]) = (p.x, p.y, p.z);
+            (lo, hi) = (lo.min(p), hi.max(p));
+        }
+    }
+    let (mid, half) = ((lo + hi) * 0.5, (hi - lo) * 0.5);
+    let on = |q: V3| Event { q: q + b.u * t, t };
+    let mut near: Vec<usize> = Vec::new();
+    w.near_three([on(lo), on(hi), on(hi)], |j| {
+        let o = &w.parts[j];
+        if o.body != i && o.u == b.u && o.t0 <= b.t0 && o.t1 >= b.t1 {
+            near.push(j);
+        }
+    });
+    // One comes once per slice of its motion.
+    near.sort_unstable();
+    near.dedup();
+    let mut out = Vec::new();
+    // The heights of all ends above the faces of a part, one face after the other.
+    let mut far: Vec<f64> = Vec::new();
+    'parts: for j in near {
+        let o = &w.parts[j];
+        // Most of them do not even reach the box around the body.
+        let wide = |n: V3| half.x * n.x.abs() + half.y * n.y.abs() + half.z * n.z.abs();
+        if o.planes.iter().any(|p| p.n.dot(mid) - p.d > wide(p.n) + FLUSH) {
+            continue;
+        }
+        far.clear();
+        for p in &o.planes {
+            let at = far.len();
+            far.extend(z[0].iter().zip(&z[1]).zip(&z[2]).map(|((x, y), z)| p.n.x * x + p.n.y * y + p.n.z * z - p.d));
+            // All of the body lies on the outer side of this face.
+            if far[at..].iter().fold(f64::INFINITY, |m, &x| if x < m { x } else { m }) > FLUSH {
+                continue 'parts;
+            }
+        }
+        'edges: for k in 0..n {
+            let (mut lo, mut hi, mut faces) = (0.0f64, 1.0f64, 0);
+            for f in far.chunks_exact(2 * n) {
+                let (f0, f1) = (f[k], f[n + k]);
+                if f0.abs() <= FLUSH && f1.abs() <= FLUSH {
+                    faces += 1;
+                } else if f0 >= -FLUSH && f1 >= -FLUSH {
+                    continue 'edges;
+                } else if f0 > 0.0 {
+                    lo = lo.max(f0 / (f0 - f1));
+                } else if f1 > 0.0 {
+                    hi = hi.min(f0 / (f0 - f1));
+                }
+            }
+            if faces < 2 && lo <= hi {
+                out.push((k as u32, lo, hi, j));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    out
+}
+
 impl Rails {
     /// Cuts the edges of body `i`.
     fn new(w: &World, i: usize) -> Rails {
@@ -86,6 +158,9 @@ impl Rails {
         // A moment at which the body is there. What moves with it is where it is now for as long as it is there.
         let t = b.t0.max(0.0);
         let mut cuts: Vec<(f64, f64, usize)> = Vec::new();
+        // In space everything is asked at once, for the edges of a body lie close together.
+        let all = if w.dim == 3 { covers(w, i, t) } else { Vec::new() };
+        let mut all = &all[..];
         for (k, e) in b.edges.iter().enumerate() {
             r.of.push(r.len.len() as u32);
             // On a flat map the edges stand upright and only their middle counts, so that a piece is one of time. In space it is one
@@ -99,15 +174,20 @@ impl Rails {
                 (Event { q: e.w + b.u * t, t }, Event { q: e.w + e.e * e.len + b.u * t, t })
             };
             cuts.clear();
-            w.near(p, q, |j| {
-                let o = &w.parts[j];
-                if o.body == i || !(flat || o.u == b.u && o.t0 <= b.t0 && o.t1 >= b.t1) {
-                    return false;
-                }
-                cuts.extend(cover(o, p, q).map(|c| (c.0, c.1, j)));
-                false
-            });
-            cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+            if flat {
+                w.near(p, q, |j| {
+                    let o = &w.parts[j];
+                    if o.body != i {
+                        cuts.extend(cover(o, p, q).map(|c| (c.0, c.1, j)));
+                    }
+                    false
+                });
+                cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+            } else {
+                let mine = all.partition_point(|c| c.0 == k as u32);
+                cuts.extend(all[..mine].iter().map(|c| (c.1, c.2, c.3)));
+                all = &all[mine..];
+            }
             r.by.extend(cuts.iter().map(|c| w.parts[c.2].body as u32));
             let long = if flat { q.t - p.t } else { e.len };
             // The face of a part through which the edge goes at one of its cuts.
@@ -150,5 +230,62 @@ impl Rails {
     /// The pieces of edge `k`.
     pub(crate) fn pieces(&self, k: usize) -> std::ops::Range<usize> {
         self.of[k] as usize..self.of[k + 1] as usize
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::map::scene::{Motion, Obstacle, Pt, Scene};
+    use crate::math::Rng;
+
+    /// Boxes that stand on a coarse grid, so that many overlap or have a face or an edge in common, at rest or on one of two motions.
+    #[test]
+    fn all_edges_of_a_body_at_once_are_covered_as_each_on_its_own() {
+        let mut g = Rng::new(4);
+        let mut s = Scene::empty(3, v3(60.0, 60.0, 20.0));
+        s.duration = Some(6.0);
+        for k in 0..90 {
+            let mut on = |from: usize, n: usize| (from + g.below(n)) as f64 * 2.0;
+            let (x, y, dx, dy, h) = (on(1, 25), on(1, 25), on(1, 4), on(1, 4), on(1, 8));
+            let motion = (k % 3 > 0).then(|| Motion::Velocity(Pt(v3((k % 3) as f64, 1.0, 0.0))));
+            let outline = vec![[x, y], [x + dx, y], [x + dx, y + dy], [x, y + dy]];
+            s.obstacles.push(Obstacle { outline, z: Some([0.0, h]), motion, ..Default::default() });
+        }
+        let w = World::new(&s).unwrap();
+        let mut found = 0;
+        for i in 0..w.bodies.len() {
+            let b = &w.bodies[i];
+            let t = b.t0.max(0.0);
+            let mut one: Vec<(u32, f64, f64, usize)> = Vec::new();
+            for (k, e) in b.edges.iter().enumerate() {
+                let (p, q) = (Event { q: e.w + b.u * t, t }, Event { q: e.w + e.e * e.len + b.u * t, t });
+                for (j, o) in w.parts.iter().enumerate() {
+                    if o.body != i && o.u == b.u && o.t0 <= b.t0 && o.t1 >= b.t1 {
+                        one.extend(cover(o, p, q).map(|c| (k as u32, c.0, c.1, j)));
+                    }
+                }
+            }
+            let mut all = covers(&w, i, t);
+            // Those that begin at the same place may come in any order.
+            for c in [&mut one, &mut all] {
+                c.sort_by(|a, b| (a.0, a.3).cmp(&(b.0, b.3)));
+            }
+            assert_eq!(all.len(), one.len(), "body {i}");
+            for (a, b) in all.iter().zip(&one) {
+                assert!((a.0, a.3) == (b.0, b.3) && (a.1 - b.1).abs() < 1e-9 && (a.2 - b.2).abs() < 1e-9, "body {i}: {a:?} {b:?}");
+            }
+            found += all.len();
+        }
+        assert!(found > 200, "{found}");
+    }
+
+    /// Some bodies of a map have no edge at which a path could bend.
+    #[test]
+    fn a_body_without_edges_has_no_rails() {
+        let w = World::new(&Scene::read(&crate::map::examples::text("trap-3d").unwrap()).unwrap()).unwrap();
+        let bare: Vec<usize> = (0..w.bodies.len()).filter(|&i| w.bodies[i].edges.is_empty()).collect();
+        assert!(!bare.is_empty());
+        assert!(bare.iter().all(|&i| covers(&w, i, 0.0).is_empty() && Rails::new(&w, i).len.is_empty()));
     }
 }
