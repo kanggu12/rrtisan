@@ -341,7 +341,7 @@ impl Batches {
 }
 
 /// The radius among states with an even speed, as a share of the usual one.
-const DENSER: f64 = 0.8;
+pub(super) const DENSER: f64 = 0.8;
 
 /// What a strict search adds to the radius: the root of the logarithm under the root of the radius, taken as one at a thousand states.
 ///

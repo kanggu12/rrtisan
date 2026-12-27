@@ -17,7 +17,7 @@
 
 use super::{
     Clock, Ctx, Gain, Go, Hint, Settings, Values,
-    batch::{Batches, share},
+    batch::{Batches, DENSER, share},
     bulk::Bulk,
     graph, post, rrt,
 };
@@ -702,7 +702,9 @@ fn deal(c: &mut Ctx, common: &Common, card: &mut Loan) {
             c.best_cost = had * LOOSE;
         }
         let dim = (w.dim + w.moving as usize) as f64;
-        let ask = Ask { samples: n, seed: c.rng.bits(), best: c.best_cost, reach: val.gamma * libm::pow(share(c), 1.0 / dim), pace: val.pace, left };
+        // Most of its states have an even speed too.
+        let reach = val.gamma * libm::pow(share(c), 1.0 / dim) * if w.moving { DENSER } else { 1.0 };
+        let ask = Ask { samples: n, seed: c.rng.bits(), best: c.best_cost, reach, pace: val.pace, left };
         c.best_cost = had;
         let got = match card.round(&ask, &|| c.keep_going()) {
             Ok(g) => g,

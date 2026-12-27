@@ -183,6 +183,10 @@ struct Dice {
     __device__ __forceinline__ float roll() { k = mix(k); return (float)(k >> 40) * (1.0f / 16777216.0f); }
 };
 
+// The share of such states, and how far off their time may be, as in crates/engine/src/planner/mod.rs.
+#define EVEN 0.8f
+#define EARLY 0.02f
+
 // A random state that a path cheaper than the best one can pass, or false after many tries.
 __device__ __forceinline__ bool draw_one(const Net& w, Dice& dice, State& p) {
     for (int tries = 0; tries < 100; tries++) {
@@ -206,6 +210,11 @@ __device__ __forceinline__ bool draw_one(const Net& w, Dice& dice, State& p) {
             p.t = w.moving ? w.goal.t * dice.roll() : 0.0f;
         }
         if (w.dim == 2) p.z = w.lo[2];
+        // As in the graphs of the processor: most states have the time at which a way at one speed would come by.
+        if (w.moving && dice.roll() < EVEN) {
+            const float a = sqrtf(space(w.start, p)), b = sqrtf(space(p, w.goal));
+            p.t = w.goal.t * min(max(a / max(a + b, 1e-30f) + EARLY * (2.0f * dice.roll() - 1.0f), 0.0f), 1.0f);
+        }
         if (p.x < w.lo[0] || p.x > w.hi[0] || p.y < w.lo[1] || p.y > w.hi[1] || p.z < w.lo[2] || p.z > w.hi[2]) continue;
         if (cost(w, w.start, p) + cost(w, p, w.goal) < w.best) return true;
     }

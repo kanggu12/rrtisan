@@ -269,7 +269,7 @@ mod tests {
             let mut all = covers(&w, i, t);
             // Those that begin at the same place may come in any order.
             for c in [&mut one, &mut all] {
-                c.sort_by(|a, b| (a.0, a.3).cmp(&(b.0, b.3)));
+                c.sort_by_key(|a| (a.0, a.3));
             }
             assert_eq!(all.len(), one.len(), "body {i}");
             for (a, b) in all.iter().zip(&one) {
