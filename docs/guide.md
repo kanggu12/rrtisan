@@ -97,16 +97,22 @@ happened in it:
 To compare two planners by their steps, plan with both and press on their runs in the list. `rrtisan run --steps` prints
 the steps [as a table](commands.md#run).
 
+### A limit of time
+
+**The search ends** after a number of samples, or after a time. With samples the run is recorded and can be played, and it
+is the same on every machine. With a time ApexRRT\* shows what it can do:
+
+<img alt="The page Plan with a flat map of 2500 small obstacles and a golden path through the gaps between them. At the left the search ends after a time of 100 milliseconds, and the switch for the graphics card is on. At the right the first path came after 10.9 milliseconds, there were 16 searches at once and the graphics card, and 30 million collision checks." src="assets/screen-cores-dark.webp" width="100%">
+
+It searches on every core at once, and on large maps makes graphs on [an NVIDIA graphics
+card](apex-rrt-star.md#on-a-graphics-card), if there is one. **Searches at once** says how many there were. There is no
+record of so many, so only the path and its flight are there to be seen. On the page **Map** the path that follows every
+change keeps to the same time.
+
 ### More on this page
 
 **Settings.** One that is left empty is chosen from the map, and the chosen value stands in gray. Point at a name to
 read what the setting does. While something is typed that a field cannot take, it says what it can.
-
-**The search ends** after a number of samples, or after a time. With samples the run is recorded and can be played, and it
-is the same on every machine. With a time ApexRRT\* shows what it can do: it searches on every core at once, and on large
-maps makes graphs on [an NVIDIA graphics card](apex-rrt-star.md#on-a-graphics-card), if there is one. The result says how
-many searches there were. There is no record of so many, so only the path and its flight are there to be seen. On the
-page **Map** the path that follows every change keeps to the same time.
 
 **Several runs.** With more than one **run**, each takes the next seed. All paths are drawn, and the best is gold. The
 panel then has the least, the average and the greatest cost, number of samples and time, and the charts show how the

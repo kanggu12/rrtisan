@@ -143,7 +143,8 @@ round draws half as many samples as there are, and the cores check the lines tog
 the goal like water: most samples there lie in gaps that nothing leads to, and their lines need no check. Then the best
 path of the graph is pulled tight. With eight cores the first path among 3000 obstacles comes after 15 ms instead of 24,
 and what it costs after 0.1 s is 2 % above the optimum instead of 16. This takes at least four cores, a map on which
-nothing moves, and about a thousand obstacles or a large maze. [Measuring](measuring.md#on-eight-cores) has the numbers.
+nothing moves, and about a thousand obstacles or a large maze. A graphics card, if there is one, makes such graphs in
+their place. [Measuring](measuring.md#on-eight-cores) has the numbers.
 
 A run that ends with its samples or with its first path is one search, and gives the same path on any number of cores.
 
@@ -151,10 +152,15 @@ A run that ends with its samples or with its first path is one search, and gives
 
 Where thousands of obstacles stand, most of the work is one question asked millions of times: is this line free? In a
 city with 5000 obstacles, of which one in five moves, an RTX 4090 makes a graph with 7.7 million lines in 60 ms and has
-its best path then. Eight cores take 1.8 s for the lines alone. So with a limit of time and on maps with 300 convex parts
-or more, an NVIDIA card makes graphs while the cores search. It is used wherever there is one, and `--set gpu=false`
-leaves it out. `rrtisan machine` tells which card there is, and [Installing](install.md#with-a-graphics-card) what it
-needs.
+its best path then. Eight cores take 1.8 s for the lines alone. So an NVIDIA card makes graphs while the cores search:
+
+```bash
+rrtisan run large.rrtmap -p apex-rrt-star --time-ms 100 --all-samples
+```
+
+This is so in every run that a time ends and that does not stop at its first path, on two threads or more, on maps with
+300 convex parts or more and for vehicles that turn on the spot. `--set gpu=false` leaves the card out. `rrtisan machine`
+tells which one there is, and [Installing](install.md#with-a-graphics-card) what it needs.
 
 1. **States.** The card draws 8,000 random states at once and keeps those that are free. When a path is known it draws
    them only where a better one can pass.
@@ -185,7 +191,7 @@ The answers are those of the engine for every line, which [a test](../crates/gpu
 nothing is taken on trust: a path from the card is checked by a core before it counts.
 
 **When it fails.** The driver runs in a process of its own. If that ends, or does not answer in time, the run goes on with
-the cores and says so in its note, and the card is left alone for a minute.
+the cores and says so in its note, and the card is left alone for a minute. If it fails again soon after, this doubles.
 
 [Measuring](measuring.md#with-a-graphics-card) has the numbers.
 

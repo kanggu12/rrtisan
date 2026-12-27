@@ -62,7 +62,7 @@ if (pc.gpu) {
   await card.click();
 }
 
-// Several runs with seeds are one search each, and those have records.
+// Several runs with seeds are one search each. They go by the clock too, so there is no record of the very same search.
 await field("Runs").fill("3");
 await field("Runs").press("Enter");
 await p.waitForFunction(() => document.body.innerText.includes("3 runs"));
@@ -71,10 +71,20 @@ is(
   (await row("Searches at once")) === null && (await card.count()) === 0,
   await row("Searches at once"),
 );
-await radio("Search").waitFor();
+is("a run among several has nothing to play either", (await radio("Search").count()) === 0);
 await field("Runs").fill("1");
 await field("Runs").press("Enter");
 await p.waitForFunction(() => document.body.innerText.includes("Searches at once"));
+
+// A planner that draws no samples ends by itself, and no time that was set for another one stops it.
+await p.getByRole("combobox", { name: "Planner" }).click();
+await p.getByRole("option", { name: "Visibility Graph" }).click();
+await p.getByRole("button", { name: "Plan", exact: true }).click();
+await p.waitForFunction(() => /^Visibility Graph/m.test(document.querySelector('[aria-label="Result"]')?.textContent ?? ""));
+await result.getByText("Checked").waitFor();
+is("a time does not stop a planner without samples", (await row("Time limit")) === null, await row("Time limit"));
+await p.getByRole("combobox", { name: "Planner" }).click();
+await p.getByRole("option", { name: /^ApexRRT/ }).click();
 
 await radio("After samples").click();
 is("the samples come back as they were", (await field("Samples").inputValue()).replaceAll(",", "") === "5000", await field("Samples").inputValue());

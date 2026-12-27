@@ -186,6 +186,18 @@ fn the_list_says_who_needs_motion() {
 }
 
 #[test]
+fn a_time_ends_the_search_unless_samples_do() {
+    let run = |more: &[&str]| -> Value {
+        serde_json::from_str(&out(&[&["run", "clutter", "-p", "rrt", "--all-samples", "--time-ms", "80", "--json"], more].concat())).unwrap()
+    };
+    let many = run(&[]);
+    assert!(many["run"]["counts"]["samples"].as_u64() > Some(5000) && many["run"]["counts"]["plan_ms"].as_f64() >= Some(80.0), "{}", many["run"]["counts"]);
+    for more in [&["--samples", "300"][..], &["--set", "samples=300"]] {
+        assert_eq!(run(more)["run"]["counts"]["samples"], 300);
+    }
+}
+
+#[test]
 fn the_machine_is_the_same_for_people_and_programs() {
     let text = out(&["machine"]);
     let v: Value = serde_json::from_str(&out(&["machine", "--json"])).unwrap();

@@ -208,7 +208,8 @@ export function Shared({ ids, improve = true, arcs = true }: { ids: string[]; im
   const list = use(planners).filter((p) => ids.includes(p.id));
   const m = use(map);
   const moving = changing(m);
-  const uses = (k: string) => list.some((p) => p.uses.includes(k)) && says(k, s, moving) && (arcs || !k.startsWith("turn"));
+  // The pages that show this have no limit of time, and so no graphics card.
+  const uses = (k: string) => k !== "gpu" && list.some((p) => p.uses.includes(k)) && says(k, s, moving) && (arcs || !k.startsWith("turn"));
   const post = improve && s.post !== "none" && ids.some((id) => id !== "apex-rrt-star");
   const rows = knobs.filter(([k]) => uses(k) && s[k] !== undefined && s[k] !== fresh[k]);
   const sharp = s.turn && !arcs;
@@ -264,7 +265,8 @@ export function madeWith(r: Run, uses: string[], m: Map): [string, string][] {
   for (const [k, name, say] of knobs) {
     if (!uses.includes(k) || !says(k, s, moving)) continue;
     if (typeof fresh[k] === "boolean") {
-      if (s[k]) all.push([t(name), t("yes")]);
+      // Runs from before a setting had it as it is proposed.
+      if ((s[k] ?? fresh[k]) !== fresh[k]) all.push([t(name), t(s[k] ? "yes" : "no")]);
     } else if (free && ["step", "reach", "gamma"].includes(k)) all.push([t(name), "∞"]);
     else all.push([t(name), say(s[k] ?? r.values[k as keyof Run["values"]], m)]);
   }

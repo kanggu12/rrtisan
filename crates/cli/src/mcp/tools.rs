@@ -14,7 +14,7 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ("samples", "the search ends after this many samples"),
     (
         "time_ms",
-        "the search ends after this time in milliseconds, or earlier if its samples are used up, so give it many; ApexRRT* then uses all cores and the graphics card; a run is the same every time only without it",
+        "the search ends after this time in milliseconds, or earlier after a number of samples that is given too; ApexRRT* then uses all cores and the graphics card; a run is the same every time only without it",
     ),
     ("stop_at_goal", "end at the first path"),
     ("step", "greatest length of a new branch"),

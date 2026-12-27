@@ -27,8 +27,15 @@ ApexRRT\* uses an NVIDIA graphics card beside the cores on large maps, and a sea
 
 ### Changed
 
+- `--time-ms` alone, without `--samples`, goes on until the time is over. Before, a search ended after 5000 samples also
+  then. The same goes for agents.
 - The container image has the C library of Debian in it, which the driver needs. To get it is a download of 14 MB instead
   of 8.
+
+### Fixed
+
+- ApexRRT\* keeps to its limit of time among thousands of obstacles too. In a city with 5000 buildings a search of 0.1 s
+  could go on for twice as long; now it is over within 0.02 s after the limit.
 
 ## [0.9.0] - 2026-12-27
 

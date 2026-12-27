@@ -160,7 +160,7 @@ rrtisan machine                                                  # the threads a
 | Docker | The [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) and `--gpus all`, or with Compose `RRTISAN_RUNTIME=nvidia` |
 | Kubernetes | The [device plugin](https://github.com/NVIDIA/k8s-device-plugin) of NVIDIA, and `nvidia.com/gpu: 1` under `resources.limits` of the chart |
 
-The first run with the card takes half a second longer to begin, because the driver translates the program for it and
+The first run with the card takes up to a second longer to begin, because the driver translates the program for it and
 keeps the result. The part that talks to the driver is a process of its own. It ends after five minutes without work, and
 if the driver fails, the run goes on with the cores.
 

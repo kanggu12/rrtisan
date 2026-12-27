@@ -120,7 +120,7 @@ In `crates/gpu/src`, for [graphs on the graphics card](apex-rrt-star.md#on-a-gra
 | `card.rs` | The side of the program: starts the helper, asks it with a limit of time, and gives it up when it fails |
 | `worker.rs` | The helper: holds the map on the card and makes a graph for each question |
 | `wire.rs` | What goes over the pipe between the two |
-| `cuda.rs` | The twenty functions of the NVIDIA driver that are used, looked up when the helper starts |
+| `cuda.rs` | The functions of the NVIDIA driver that are used, looked up when the helper starts |
 | `graph.cu`, `graph.ptx` | What runs on the card, and the same translated by `scripts/gpu.sh`, for every card since 2018 |
 
 In `crates/cli/src`:

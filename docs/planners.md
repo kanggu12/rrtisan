@@ -81,7 +81,7 @@ planner uses which.
 | Name | Meaning | Without it |
 | :--- | :--- | :--- |
 | `seed` | Start of the random numbers. | 1 |
-| `samples` | The search ends after this many samples. | 5000 |
+| `samples` | The search ends after this many samples. | 5000; on the command line and for agents 20,000,000 with a limit of time, so that this one ends it |
 | `time_ms` | The search ends after this time. | no limit |
 | `stop_at_goal` | Ends at the first path. | yes; `--all-samples` turns it off |
 | `step` | Greatest length of a new branch. | 5 % of the longer side of the map |
@@ -101,7 +101,7 @@ planner uses which.
 | `weave` | Share of its work that goes into [weaving](apex-rrt-star.md#the-planner-around-it). | 0.5 |
 | `guess` | Share of the tries at weaving in which [the network](apex-rrt-star.md#which-way-first) says which way comes first. | 0.5 |
 | `graph` | Share of the work of a round that goes into [a graph beside the restarts](apex-rrt-star.md#the-planner-around-it). | 0.33 |
-| `gpu` | With a limit of time, [graphs on an NVIDIA graphics card](apex-rrt-star.md#on-a-graphics-card) beside the searches of ApexRRT\*, if there is one and the map has 300 convex parts or more. | yes |
+| `gpu` | With a limit of time, [graphs on an NVIDIA graphics card](apex-rrt-star.md#on-a-graphics-card) beside the searches of ApexRRT\*, if there is one, the map has 300 convex parts or more, and the vehicle turns on the spot. | yes |
 | `edges` | Share of the restarts that sample beside the edges at which a better path can bend. | 0.5 |
 | `prove` | Then searches for a proof that no better path exists. | no |
 | `threads` | Threads for one run; 0 takes all. With a limit of time ApexRRT\* makes [one search on each](apex-rrt-star.md#the-planner-around-it), up to 16. Otherwise the path does not depend on it. | 0; 1 in comparisons |

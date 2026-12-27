@@ -107,7 +107,7 @@ The options that `run`, `bench`, `fly` and `wind` share:
 
 | Option | What it sets |
 | :--- | :--- |
-| `--samples N`, `--time-ms T` | The end of the search. Without them it is 5000 samples, and no limit of time. |
+| `--samples N`, `--time-ms T` | The end of the search. Without them it is 5000 samples, and no limit of time. With a time alone it goes on until that is over. |
 | `--all-samples` | Goes on after the first path. |
 | `--step L`, `--margin D` | The greatest length of a branch, and the distance to the obstacles in place of the one in the map. |
 | `--post NAME` | [The improvement of the finished path](planners.md#improving-a-finished-path). In `fly` that of every new plan. |
@@ -132,7 +132,7 @@ ApexRRT*                     10/10     894.921     894.921     894.921      0.07
 Half of the runs cost less than `cost`, a quarter of them less than `quarter` and three quarters less than `three q.`
 
 ```bash
-rrtisan bench clutter city -r 50 --time-ms 200 --all-samples --samples 20000000
+rrtisan bench clutter city -r 50 --time-ms 200 --all-samples
 rrtisan bench city -p rrt-star,apex-rrt-star --csv > city.csv
 rrtisan bench clutter --spread -r 100
 rrtisan bench clutter --ompl-log logs
@@ -189,7 +189,7 @@ medians, and on one map the least and the greatest in place of the quartiles. Th
 
 ```console
 $ rrtisan bench clutter forest city -p rrt-connect,rrt-star,apex-rrt-star -r 20 -j 8 \
-    --time-ms 100 --all-samples --samples 20000000 --table markdown
+    --time-ms 100 --all-samples --table markdown
 | Map | RRT-Connect | RRT\* | ApexRRT\* |
 | :--- | ---: | ---: | ---: |
 | clutter | 1,021.98 | 897.43 | **894.92** |

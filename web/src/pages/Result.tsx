@@ -231,7 +231,7 @@ function Numbers({ d, group }: { d: Done; group: Done["run"][] }) {
   const c = r.counts;
   const exact = isExact(r);
   // How many searches there were at once, and whether the graphics card was beside them.
-  const at = /the best of (\d+) searches( and the graphics card)?/.exec(r.note);
+  const at = /the best of (\d+) searches( and the graphics card(?!, which failed))?/.exec(r.note);
   const m = use(map);
   const over = r.cost && r.bound > 0 ? (r.cost / r.bound - 1) * 100 : 0;
   return (

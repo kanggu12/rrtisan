@@ -1115,9 +1115,11 @@ fn put(planner: &str, seed: u64, more: &Map<String, Value>) -> Result<Settings, 
         return Err(format!("there is no setting \"{k}\"; those are {}", tools::SETTINGS.iter().map(|s| s.0).collect::<Vec<_>>().join(", ")));
     }
     // Nothing in place of a value stands for the usual one.
-    let more = more.iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k.clone(), v.clone())).collect();
+    let more = more.iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k.clone(), v.clone())).collect::<Map<_, _>>();
+    let said = more.contains_key("samples");
     let v = settings_with(json!({ "planner": planner, "seed": seed, "stop_at_goal": false }), &more);
-    serde_json::from_value(v).map_err(|e| format!("settings: {}", api::plainly(&e.to_string())))
+    let s: Settings = serde_json::from_value(v).map_err(|e| format!("settings: {}", api::plainly(&e.to_string())))?;
+    Ok(s.timed(said))
 }
 
 /// The same for one planner alone, which refuses what would change nothing: nobody would notice.
@@ -1354,6 +1356,9 @@ mod tests {
         assert!(call(&d, "plan", json!({ "map": "city", "seeds": 3 })).unwrap_err().contains("it takes map, planner"));
         assert!(call(&d, "plan", json!({ "map": "city", "planner": "visibility-graph" })).is_err());
         assert_eq!(call(&d, "plan", json!({ "map": "clutter", "settings": { "samples": null } })).unwrap()["samples"], 5000);
+        // A time ends the search, and not the samples that it would have without one.
+        let r = call(&d, "plan", json!({ "map": "clutter", "planner": "rrt", "settings": { "time_ms": 60 } })).unwrap();
+        assert!(r["samples"].as_u64() > Some(5000) && r["time_ms"].as_f64() >= Some(60.0), "{r}");
     }
 
     /// Who reads that a path meets an obstacle takes that one away, and no other.

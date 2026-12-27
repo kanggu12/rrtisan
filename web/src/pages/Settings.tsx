@@ -82,7 +82,7 @@ export function Settings() {
                   value: "time",
                   label: t("After a time"),
                   tip:
-                    s.planner === "apex-rrt-star"
+                    s.planner === "apex-rrt-star" && n === 1
                       ? t("ApexRRT* searches on every core at once then. There is no record of that to play, and no two runs are the same.")
                       : t("How far the search gets depends on the machine."),
                 },

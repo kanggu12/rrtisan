@@ -146,7 +146,7 @@ enum MapWhat {
 /// Settings of a planner, the same for `run` and `bench`.
 #[derive(Args, Clone)]
 pub struct Tune {
-    /// Greatest number of samples; without it 5000
+    /// Greatest number of samples; without it 5000, or as many as fit into --time-ms
     #[arg(long)]
     samples: Option<usize>,
     /// Greatest planning time in milliseconds
@@ -311,7 +311,8 @@ impl Tune {
         s.step = self.step.or(s.step);
         s.stop_at_goal &= !self.all_samples;
         s.post = self.post.clone().unwrap_or(s.post);
-        put(s, &self.own)
+        let said = self.samples.is_some() || names(&self.set).chain(names(&self.own)).any(|(k, _)| k == "samples");
+        Ok(put(s, &self.own)?.timed(said))
     }
 }
 

@@ -53,7 +53,7 @@ settings. Each cell has the median cost, and the median time to the first path i
 
 ```bash
 rrtisan bench clutter maze forest city low-altitude-traffic air-corridor lanes drifting-clutter \
-  -r 50 -j 8 --time-ms 200 --all-samples --samples 20000000
+  -r 50 -j 8 --time-ms 200 --all-samples
 ```
 
 **Nothing moves.** The cost is the length.
@@ -161,7 +161,7 @@ path.
 rrtisan map random clutter flat-3000.rrtmap --count 3000 --seed 1
 rrtisan map random city city-3000.rrtmap --count 3000 --moving 0.2 --seed 1
 rrtisan bench flat-3000.rrtmap city-3000.rrtmap \
-  -r 50 -j 8 --time-ms 1000 --all-samples --samples 20000000 --set threads=1
+  -r 50 -j 8 --time-ms 1000 --all-samples --set threads=1
 ```
 
 #### On eight cores
@@ -185,7 +185,7 @@ with 1000 obstacles a way is found at once, and nothing has changed there.
 ```bash
 rrtisan map random maze maze-2500.rrtmap --count 2500 --seed 1
 rrtisan bench flat-3000.rrtmap maze-2500.rrtmap -p apex-rrt-star \
-  -r 30 -j 1 --time-ms 300 --all-samples --samples 20000000 --set threads=8 --set gpu=false
+  -r 30 -j 1 --time-ms 300 --all-samples --set threads=8 --set gpu=false
 ```
 
 #### With a graphics card
@@ -216,7 +216,7 @@ what makes a map ready.
 
 ```bash
 rrtisan bench flat-3000.rrtmap maze-2500.rrtmap city-3000.rrtmap -p apex-rrt-star \
-  -r 30 -j 1 --time-ms 300 --all-samples --samples 20000000 --set threads=8
+  -r 30 -j 1 --time-ms 300 --all-samples --set threads=8
 ```
 
 ## Maps of two papers
@@ -225,7 +225,7 @@ The same for [the ten maps of two papers](maps.md#maps-of-two-papers), flat and 
 after 200 ms. The first paper introduced the triangular RRT-Connect.
 
 ```bash
-rrtisan bench spiral spiral-3d -r 50 -j 8 --time-ms 200 --all-samples --samples 20000000
+rrtisan bench spiral spiral-3d -r 50 -j 8 --time-ms 200 --all-samples
 ```
 
 **Flat, as in the papers**, in pixels.
@@ -347,7 +347,7 @@ reaches as far with fewer checks, and keep the narrow one. No radius closes the 
 The last number of RRT\* on Eight lanes, with three times the bound:
 
 ```bash
-rrtisan bench lanes -p rrt-star -r 50 --time-ms 200 --all-samples --samples 20000000 --set gamma=390 --set reach=72
+rrtisan bench lanes -p rrt-star -r 50 --time-ms 200 --all-samples --set gamma=390 --set reach=72
 ```
 
 ## What the results do not say

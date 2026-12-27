@@ -126,7 +126,7 @@ export const ko: Record<string, string> = {
   "ApexRRT* searches on every core at once then. There is no record of that to play, and no two runs are the same.":
     "ApexRRT*가 모든 코어에서 한꺼번에 탐색합니다. 이때는 재생할 탐색 기록이 없고, 실행할 때마다 결과가 조금씩 다릅니다.",
   "The search ends after this time. To start it and to check the path comes on top.":
-    "탐색을 이 시간이 지나면 끝냅니다. 준비와 경로 검사에 드는 시간은 따로입니다.",
+    "이 시간이 지나면 탐색을 끝냅니다. 준비와 경로 검사에 드는 시간은 따로입니다.",
   "Graphics card": "그래픽카드",
   "{0} makes graphs beside the searches of the cores, on maps of 300 convex parts and more.":
     "코어들이 탐색하는 동안 {0}이(가) 그래프를 만듭니다. 볼록 조각이 300개 이상인 지도에서 쓰입니다.",
@@ -220,6 +220,7 @@ export const ko: Record<string, string> = {
   Average: "평균",
   Greatest: "최대",
   yes: "예",
+  no: "아니요",
   "Time limit": "시간 제한",
   "Settings of this run": "이 실행의 설정",
   "Lines of sight": "가시선",
@@ -904,7 +905,7 @@ export const ko: Record<string, string> = {
 export const faults: [RegExp, string][] = [
   [/^the straight way is free$/, "직선으로 갈 수 있습니다"],
   [/^there is no NVIDIA (driver|card)$/, "쓸 수 있는 NVIDIA 그래픽카드가 없습니다."],
-  [/^the driver of (.*) is for CUDA ([\d.]+), and ([\d.]+) is needed$/, "$1의 드라이버가 오래됐습니다(CUDA $2). $3 이상이 필요합니다."],
+  [/^the driver of (.*) is for CUDA ([\d.]+), and ([\d.]+) is needed$/, "$1의 드라이버가 오래됐습니다(CUDA $2). CUDA $3 이상이 필요합니다."],
   [/^the NVIDIA driver is too old: .*$/, "NVIDIA 드라이버가 너무 오래됐습니다."],
   [/^(.*) is older than the cards that can be used, .*$/, "$1은(는) 쓸 수 없습니다. GeForce GTX 16, RTX 20 이후의 카드가 필요합니다."],
   [/^(.*) has failed: .*$/, "$1에 오류가 나서 잠시 쓰지 않습니다."],

@@ -229,12 +229,17 @@ export const settings = kept<Settings>("settings", fresh, {
 });
 // More samples than any time is enough for: where a time ends the search, the samples do not.
 export const MANY = 20_000_000;
-const asked = (s: Settings): Settings => (s.time_ms ? { ...s, samples: MANY } : s);
+// Planners without samples have no such choice, and end by themselves.
+const asked = (s: Settings): Settings => (!s.time_ms ? s : takes(s.planner, "samples") ? { ...s, samples: MANY } : { ...s, time_ms: undefined });
 // Whether a run is one of many searches at once, on every core and on the graphics card. There is no record of those, and no
 // two of them are the same.
-export const crowd = (s: Settings) => s.planner === "apex-rrt-star" && !!s.time_ms && !s.stop_at_goal && s.threads !== 1;
-// Whether there is no search that could be played.
-export const mute = (d: Done) => !!d.file || crowd(d.run.settings);
+export const crowd = (s: Settings) => s.planner === "apex-rrt-star" && !!s.time_ms && !s.stop_at_goal && s.threads !== 1 && machine.get()?.threads !== 1;
+// Whether there is no search that could be played. With a time ApexRRT* goes by the clock also where it is alone, so with as many
+// samples it would not find the same path again.
+export const mute = (d: Done) => {
+  const s = d.run.settings;
+  return !!d.file || (s.planner === "apex-rrt-star" && !!s.time_ms && !s.stop_at_goal);
+};
 // Runs with seeds one after the other.
 export const repeat = kept("repeat", 1);
 export const live = kept("live", true);
@@ -441,11 +446,13 @@ export function begin(help = false) {
 }
 opened.on(() => mode.get() === "plan" && !resting && begin(opened.get() === 1));
 
-export const usesSeed = (id: string) =>
+// Whether a planner has a setting. Until the list of them is there, it has all.
+const takes = (id: string, setting: string) =>
   planners
     .get()
     .find((p) => p.id === id)
-    ?.uses.includes("seed") ?? true;
+    ?.uses.includes(setting) ?? true;
+export const usesSeed = (id: string) => takes(id, "seed");
 
 // Shows a run with its record and its flight, both of which can be had again from its settings.
 function put(d: Done, x: Partial<Done>) {
@@ -473,7 +480,7 @@ export async function show(d: Done) {
     if (!d.trace && !mute(d)) {
       // One that a limit of time has ended is had again with as many samples as it had come to.
       const { settings: s, counts } = d.run;
-      const again = s.time_ms ? { ...s, time_ms: undefined, samples: counts.samples } : s;
+      const again = s.time_ms ? { ...s, time_ms: undefined, samples: Math.max(1, counts.samples) } : s;
       add({ trace: (await ask<{ run: Run }>({ op: "run", map: d.of, settings: again, trace: true })).trace });
     }
     if (!d.flight && d.run.path.length > 1) add({ flight: await fly(d.of, d.run.path, d.run.turn) });

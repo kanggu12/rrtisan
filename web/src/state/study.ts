@@ -144,6 +144,7 @@ const own = () => {
   return {
     ...settings.get(),
     planner: "apex-rrt-star",
+    time_ms: undefined,
     samples: l.samples,
     seed: l.seed,
     stop_at_goal: false,
