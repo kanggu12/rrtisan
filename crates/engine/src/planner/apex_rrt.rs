@@ -15,9 +15,14 @@
 //! With a limit of time every core makes such a search of its own, and the best path of all is the result: see `together`. Where none of
 //! them finds a way through a crowded map, all cores grow one graph: see `Common`.
 
-use super::{Clock, Ctx, Gain, Go, Hint, Settings, Values, batch::Batches, bulk::Bulk, graph, post, rrt};
-use crate::map::world::{Probe, TOUCH, World};
-use crate::math::{Event, Rng};
+use super::{
+    Clock, Ctx, Gain, Go, Hint, Settings, Values,
+    batch::{Batches, share},
+    bulk::Bulk,
+    graph, post, rrt,
+};
+use crate::map::world::{MARGIN, Probe, TOUCH, World};
+use crate::math::{Event, Rng, ev, v3};
 use crate::record::trace::{BEST, CANDIDATE, GRAPH, Trace};
 use crate::rewire::corridor::Corridor;
 use crate::rewire::exact::{certify, each};
@@ -27,6 +32,7 @@ use crate::rewire::sides::LOOK;
 use crate::rewire::swing::{LONG, Swinger};
 use crate::rewire::taut::{Chain, Rewirer, chain_of, events};
 use crate::rewire::weave::{Draft, Style, Weaver, cost, groups};
+use rrtisan_gpu::{Ask, Loan};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
 
@@ -480,9 +486,7 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
         c.note = "exact: the straight way is free".into();
         return;
     }
-    // Only a limit of time leaves it to the machine how much is searched. A run that ends with its samples or with its first path gives
-    // the same path on any number of threads, and a record is that of one search.
-    let many = if c.set.time_ms.is_some() && !c.set.stop_at_goal && c.trace.is_none() { c.threads.min(MOST) } else { 1 };
+    let many = many(&c.set, c.threads, c.trace.is_some());
     if many > 1 {
         together(c, pool, many);
     } else {
@@ -530,6 +534,8 @@ const ENOUGH: usize = 2;
 /// What the searches of one run have in common: the best path that any of them has found, and their cores where one graph needs them.
 struct Common {
     many: usize,
+    /// Whether the graphics card makes the graphs.
+    card: bool,
     /// How many searches lend their core right now, and what the graph does with them.
     lent: AtomicUsize,
     state: AtomicUsize,
@@ -622,6 +628,103 @@ impl Common {
     }
 }
 
+/// A map of so many convex parts is worth the graphics card. On a smaller one the cores are done before the card has begun.
+const CARD: usize = 300;
+
+/// States of the first graph on the graphics card. Each one has twice as many as the one before it.
+const DEALT: u32 = 8_000;
+
+/// A graph is started only if it is likely to be done in time: this much longer than one of its size took last.
+const TIGHT: f64 = 1.2;
+
+/// The graphics card for a run with these settings, with the map on it. To bring it there is a part of making the map ready, so this
+/// comes before the clock of the run starts.
+pub(super) fn card(w: &World, set: &Settings, threads: usize, trace: bool) -> Option<Loan> {
+    // Its graphs know nothing of arcs.
+    if !set.gpu || set.turn || many(set, threads, trace) < 2 || w.parts.len() < CARD {
+        return None;
+    }
+    let mut card = rrtisan_gpu::borrow()?;
+    card.hold(w.id, || w.flat()).is_ok().then_some(card)
+}
+
+/// Makes ever larger graphs on the graphics card, beside the searches of the cores, and pulls their paths tight.
+///
+/// Every graph is a new one: the card draws and checks a million states sooner than it could tell which old ones are still of use.
+fn deal(c: &mut Ctx, common: &Common, card: &mut Loan) {
+    let w = c.w;
+    // The radius is that of BIT*. The settings have been checked with the others.
+    let val = Values::of(w, &Settings { planner: "bit-star".into(), gamma: None, ..c.set.clone() }).unwrap_or(c.val);
+    let yarn = Yarn::new(w);
+    let mut loom = Loom::new(chain_of(&[w.start, Event { q: w.goal.q, t: span(w) }]), c.rng.bits());
+    // How many states the next graph has, and how long the last one took for each.
+    let (mut n, mut each, mut graphs) = (DEALT, 0.0, 0);
+    while c.samples < c.set.samples && c.keep_going() {
+        common.trade(c, &mut loom, &yarn);
+        let left = c.set.time_ms.map_or(f64::INFINITY, |m| m - c.clock_ms());
+        while each * n as f64 * TIGHT > left && n > DEALT {
+            n /= 2;
+        }
+        let samples = (c.set.samples - c.samples).min(n as usize) as u32;
+        // Its paths have loose corners, so a longer one may still be the better one when it is pulled tight.
+        let had = c.best_cost;
+        if had.is_finite() {
+            c.best_cost = had * LOOSE;
+        }
+        let dim = (w.dim + w.moving as usize) as f64;
+        let ask = Ask { samples, seed: c.rng.bits(), best: c.best_cost, reach: val.gamma * libm::pow(share(c), 1.0 / dim), pace: val.pace, left };
+        c.best_cost = had;
+        let got = match card.round(&ask, &|| c.keep_going()) {
+            Ok(g) => g,
+            Err(e) => {
+                // The cores can grow a graph of their own now.
+                let _ = common.state.compare_exchange(DONE, NO_GRAPH, Relaxed, Relaxed);
+                c.note = format!("{graphs} graphs on the graphics card, which then failed ({e})");
+                return;
+            }
+        };
+        c.samples += samples as usize;
+        c.nodes += got.states as usize;
+        c.probe.checks.set(c.probe.checks.get() + samples as u64 + got.lines);
+        if got.full {
+            // There is no room for more on the card.
+            (n, each) = (n / 2, 0.0);
+            if n < DEALT {
+                break;
+            }
+            continue;
+        }
+        if !got.done {
+            break;
+        }
+        graphs += 1;
+        each = got.ms / samples as f64;
+        n = n.saturating_mul(2).min(rrtisan_gpu::MOST);
+        let mut p: Vec<Event> = got.path.iter().map(|&[x, y, z, t]| ev(v3(x as f64, y as f64, z as f64), t as f64)).collect();
+        let Some(end) = p.len().checked_sub(1) else { continue };
+        // Its ends were rounded there, and nothing is taken on trust.
+        (p[0], p[end]) = (w.start, w.goal);
+        if !p.windows(2).all(|q| w.reachable(q[0], q[1])) || !w.path_free(&p, MARGIN) {
+            continue;
+        }
+        c.offer(p.clone(), c.cost(&p));
+        let mut x = timed(c, &p);
+        let y = mend(&c.probe, x.clone(), &yarn, &mut c.rng);
+        level(w, &mut x);
+        put(c, &mut loom, x, y);
+        common.trade(c, &mut loom, &yarn);
+    }
+    c.note = format!("{graphs} graph{} on the graphics card", if graphs == 1 { "" } else { "s" });
+}
+
+/// How many searches a run makes side by side.
+///
+/// Only a limit of time leaves it to the machine how much is searched. A run that ends with its samples or with its first path gives the
+/// same path on any number of threads, and a record is that of one search.
+fn many(set: &Settings, threads: usize, trace: bool) -> usize {
+    if set.time_ms.is_some() && !set.stop_at_goal && !trace { threads.min(MOST) } else { 1 }
+}
+
 /// Searches on every thread at once and takes the best that any of them has found. How long a search takes to the best path is a matter
 /// of luck, and some take ten times as long as others: that all of them are among the slow ones is rare.
 fn together(c: &mut Ctx, pool: &mut Vec<Chain>, many: usize) {
@@ -636,10 +739,13 @@ fn together(c: &mut Ctx, pool: &mut Vec<Chain>, many: usize) {
         !over.load(Relaxed) && go(n, f64::from_bits(least))
     };
     let all = Mutex::new(Vec::with_capacity(many));
+    let mut card = c.card.take();
     let common = Common {
         many,
+        card: card.is_some(),
         lent: AtomicUsize::new(0),
-        state: AtomicUsize::new(NO_GRAPH),
+        // With a card there is no need for a graph of all cores.
+        state: AtomicUsize::new(if card.is_some() { DONE } else { NO_GRAPH }),
         least: AtomicU64::new(known.to_bits()),
         path: Mutex::new((known, had.clone())),
     };
@@ -662,6 +768,26 @@ fn together(c: &mut Ctx, pool: &mut Vec<Chain>, many: usize) {
             (2..many).for_each(|k| drop(s.spawn(move || one(k))));
             one(1);
         });
+        if let Some(card) = &mut card {
+            let (all, common, told, set, old) = (&all, &common, &told, set.clone(), &old);
+            s.spawn(move || {
+                let mut c = Ctx::new(w, set.clone(), val, set.seed.wrapping_add((many as u64) << 32), false, clock, told);
+                (c.born, c.best, c.best_cost) = (born, had.clone(), known);
+                deal(&mut c, common, card);
+                let checks = c.probe.checks.get();
+                all.lock().unwrap().push(Side {
+                    at: many,
+                    best: c.best,
+                    cost: c.best_cost,
+                    gains: c.gains,
+                    samples: c.samples,
+                    nodes: c.nodes,
+                    checks,
+                    note: c.note,
+                    pool: old.clone(),
+                });
+            });
+        }
         one(0);
     });
     let mut all = all.into_inner().unwrap();
@@ -669,7 +795,8 @@ fn together(c: &mut Ctx, pool: &mut Vec<Chain>, many: usize) {
     if over.into_inner() {
         all.retain(|a| a.at == 0);
     }
-    let note = if all.len() > 1 { format!(", the best of {many} searches") } else { String::new() };
+    let beside = if all.len() > many { " and the graphics card" } else { "" };
+    let note = if all.len() > 1 { format!(", the best of {many} searches{beside}") } else { String::new() };
     all.sort_by(|a, b| a.cost.total_cmp(&b.cost).then(a.at.cmp(&b.at)));
     // What any of them had first, in the order of the clock.
     let mut gains: Vec<Gain> = all.iter().flat_map(|a| &a.gains).copied().collect();
@@ -756,7 +883,8 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>) {
         finish.go_on(c, &mut loom, &yarn);
         sure.go_on(c, &mut loom, &yarn);
         if let Some((at, o)) = common {
-            if o.state.load(Relaxed) != NO_GRAPH {
+            // The card finds more than one way with time, and half of the searches go on looking for others on their own.
+            if o.state.load(Relaxed) != NO_GRAPH && !(o.card && at % 2 == 1) {
                 o.trade(c, &mut loom, &yarn);
             }
             if rounds >= DENSE && !w.moving && !arcs && share > 0.0 {

@@ -16,6 +16,7 @@ use crate::map::world::{MARGIN, Probe, World};
 use crate::math::{Event, Rng, V3, ev, v3};
 use crate::record::trace::Trace;
 use crate::rewire::arcs::Turn;
+use rrtisan_gpu::Loan;
 use serde::{Deserialize, Serialize};
 
 pub const NONE: u32 = u32::MAX;
@@ -87,6 +88,8 @@ pub struct Settings {
     pub per_batch: usize,
     /// Threads for one run; 0 takes all. The result does not depend on it, the time does.
     pub threads: usize,
+    /// Whether a run of ApexRRT* on several threads may use the graphics card as well.
+    pub gpu: bool,
     /// Share of the work of ApexRRT* that goes into weaving paths from contacts alone.
     pub weave: f64,
     /// Share of the tries at weaving in which a network says which way around an obstacle comes first.
@@ -127,6 +130,7 @@ impl Default for Settings {
             batch: 8,
             per_batch: 100,
             threads: 0,
+            gpu: true,
             weave: 0.5,
             guess: 0.5,
             edges: 0.5,
@@ -412,7 +416,7 @@ pub const PLANNERS: &[Info] = &[
     info!("theta-star", "Theta*", "Nash et al. 2007", "A* whose nodes hang from any ancestor in sight.", 1 1 1 0, &["cell"]),
     info!("st-rrt-star", "ST-RRT*", "Grothe et al. 2022", "Two trees in space-time that look for the earliest arrival.", 1 1 0 1, &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "unlimited", "pace", "turn", "turn_accel"]),
     info!("sipp", "SIPP", "Phillips and Likhachev 2011", "A* over the periods in which the cells of a grid stay free.", 1 1 0 1, &["cell", "speed"]),
-    info!("apex-rrt-star", "ApexRRT*", "Kang 2026", "Weaves paths that bend exactly where they touch, and pulls those of RRT-Connect and of a growing graph tight.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "weave", "guess", "edges", "graph", "pace", "turn", "turn_radius", "turn_accel", "prove"]),
+    info!("apex-rrt-star", "ApexRRT*", "Kang 2026", "Weaves paths that bend exactly where they touch, and pulls those of RRT-Connect and of a growing graph tight.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "weave", "guess", "edges", "graph", "gpu", "pace", "turn", "turn_radius", "turn_accel", "prove"]),
 ];
 
 /// The planner with this name. Until 0.4.0 ApexRRT* was `contact`, and what was saved then still counts.
@@ -558,6 +562,8 @@ pub struct Ctx<'a> {
     pub note: String,
     /// Threads that a planner may use; the result does not depend on them.
     pub threads: usize,
+    /// The graphics card, if the run has it.
+    pub card: Option<Loan>,
     /// Edges beside which most samples are drawn, if there are any.
     pub hints: Vec<Hint>,
     clock: &'a Clock<'a>,
@@ -613,6 +619,7 @@ impl<'a> Ctx<'a> {
             gains: Vec::new(),
             trace: trace.then(Trace::default),
             note: String::new(),
+            card: None,
             hints: Vec::new(),
             clock,
             born: clock(),
@@ -1134,7 +1141,9 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &Clock, go:
     // A planner that was asked for by its old name is recorded under the new one.
     let set = &Settings { planner: p.id.into(), ..set.clone() };
     let val = Values::of(w, set)?;
+    let card = if p.id == apex_rrt::ID { apex_rrt::card(w, set, if set.threads == 0 { threads() } else { set.threads }, trace) } else { None };
     let mut c = Ctx::new(w, set.clone(), val, set.seed, trace, clock, go);
+    c.card = card;
     if !w.moving && w.start.q == w.goal.q {
         c.offer(vec![w.start, w.goal], 0.0);
         c.note = "exact: the start is the goal".into();

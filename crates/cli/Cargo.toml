@@ -11,6 +11,7 @@ name = "rrtisan"
 path = "src/main.rs"
 
 [dependencies]
+rrtisan-gpu = { path = "../gpu" }
 rrtisan-engine = { path = "../engine" }
 clap = { version = "4.6.10", features = ["derive"] }
 serde = { version = "1.0.230", features = ["derive"] }

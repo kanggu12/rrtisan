@@ -7,6 +7,8 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+# Large graphs on the graphics card, if there is one.
+rrtisan-gpu = { path = "../gpu" }
 # Sine, logarithm and the like as code of our own build: the platform's differ in the last digit, and a run
 # must give the same path in the browser and in the terminal.
 libm = "0.2.16"

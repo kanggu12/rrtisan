@@ -9,6 +9,7 @@ use crate::map::scene::Scene;
 use crate::math::{Box4, Event, V3, action, ev, v3};
 use crate::rewire::exact::each;
 use std::cell::Cell;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 /// Bodies are taken this much larger while planning, so that rounding never puts a path inside one.
 pub const MARGIN: f64 = 1e-6;
@@ -150,7 +151,12 @@ pub struct World {
     pub volume: f64,
     /// Whether the bodies were grown. Their corners then stand out a little more than the vehicle needs.
     pub grown: bool,
+    /// Tells this world from all others of the program.
+    pub id: u64,
 }
+
+/// The number of the next world. Zero is none.
+static NEXT: AtomicU64 = AtomicU64::new(1);
 
 impl Edge {
     /// Direction away from the body that raises the distance from both faces at the same rate.
@@ -249,6 +255,7 @@ impl World {
             tree: Vec::new(),
             order: Vec::new(),
             grown: s.vehicle.radius + s.vehicle.margin > 0.0,
+            id: NEXT.fetch_add(1, Relaxed),
             volume: d.x * d.y * if s.dim == 3 { d.z } else { 1.0 } * if moving { t } else { 1.0 },
         };
         for (i, (o, solids)) in s.obstacles.iter().zip(&shapes.0).enumerate() {
@@ -422,6 +429,35 @@ impl World {
             self.join(&nodes);
         }
         self.order = items.iter().map(|i| i.1).collect();
+    }
+
+    /// The map as plain numbers, as the graphics card takes it.
+    pub fn flat(&self) -> rrtisan_gpu::Map {
+        let at = |q: V3, t: f64| [q.x, q.y, q.z, t];
+        let mut faces = Vec::new();
+        let parts = self
+            .parts
+            .iter()
+            .map(|p| {
+                let from = faces.len() as u32;
+                faces.extend(p.planes.iter().zip(&p.hard).map(|(q, &hard)| rrtisan_gpu::Face { n: [q.n.x, q.n.y, q.n.z], d: q.d, hard }));
+                rrtisan_gpu::Part { c: [p.c.x, p.c.y, p.c.z], r: p.r, u: [p.u.x, p.u.y, p.u.z], t0: p.t0, t1: p.t1, from, n: p.planes.len() as u32 }
+            })
+            .collect();
+        rrtisan_gpu::Map {
+            dim: self.dim as u32,
+            moving: self.moving,
+            lo: at(self.lo, 0.0),
+            hi: at(self.hi, self.goal.t),
+            start: at(self.start.q, 0.0),
+            goal: at(self.goal.q, self.goal.t),
+            vmax: self.vmax,
+            grow: MARGIN,
+            tree: self.tree.iter().map(|q| rrtisan_gpu::Four { lo: q.lo, hi: q.hi, to: q.to, n: q.n }).collect(),
+            order: self.order.clone(),
+            parts,
+            faces,
+        }
     }
 
     /// The axes that count: in the plane the third one is empty, but time comes after it.

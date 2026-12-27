@@ -3,3 +3,6 @@
 *.rrtmap linguist-language=JSON
 *.webp binary
 *.woff2 binary
+# Made by scripts/gpu.sh.
+crates/gpu/src/graph.ptx linguist-generated -diff
+*.cu linguist-language=C++

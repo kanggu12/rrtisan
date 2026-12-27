@@ -751,6 +751,7 @@ dependencies = [
  "mimalloc",
  "nix",
  "rrtisan-engine",
+ "rrtisan-gpu",
  "rust-embed",
  "serde",
  "serde_json",
@@ -764,9 +765,17 @@ dependencies = [
  "libm",
  "rapier3d-f64",
  "robust",
+ "rrtisan-gpu",
  "rust-embed",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "rrtisan-gpu"
+version = "0.9.0"
+dependencies = [
+ "rrtisan-engine",
 ]
 
 [[package]]

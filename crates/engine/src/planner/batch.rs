@@ -381,7 +381,7 @@ fn room(c: &Ctx, n: usize) -> f64 {
 }
 
 /// Which part of the map a better path can pass.
-fn share(c: &Ctx) -> f64 {
+pub(super) fn share(c: &Ctx) -> f64 {
     let w = c.w;
     let pi = std::f64::consts::PI;
     let whole = w.volume * if w.moving { c.val.pace } else { 1.0 };

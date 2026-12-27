@@ -389,12 +389,21 @@ pub fn read_map(p: &Path) -> Result<Scene, String> {
     Scene::read(&String::from_utf8_lossy(&bytes)).map_err(|e| format!("{name}: {e}"))
 }
 
+/// The word that makes this program the helper for the graphics card.
+const CARD: &str = "graphics-card";
+
 fn main() -> ExitCode {
     // The first process of a container gets no signal that it has not asked for: Ctrl+C would do nothing there.
     #[cfg(target_os = "linux")]
     if std::process::id() == 1 {
         let _ = ctrlc::set_handler(|| std::process::exit(130));
     }
+    // The helper for the graphics card is this program with one hidden word.
+    if std::env::args_os().nth(1).is_some_and(|a| a == CARD) {
+        rrtisan_gpu::work();
+        return ExitCode::SUCCESS;
+    }
+    rrtisan_gpu::helper(rrtisan_gpu::Helper::Myself(CARD));
     let r = match Cli::parse().what {
         None => serve::serve(&serve::Serve::default()),
         Some(What::Serve(s)) => serve::serve(&s),

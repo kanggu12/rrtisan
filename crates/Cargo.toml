@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["engine", "cli"]
+members = ["engine", "gpu", "cli"]
 
 [workspace.package]
 version = "0.9.0"

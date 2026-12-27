@@ -1,0 +1,15 @@
+[package]
+name = "rrtisan-gpu"
+description = "Graphs of random states on the graphics card, in a process of their own"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "rrtisan-gpu"
+path = "src/main.rs"
+
+# The tests hold the answers of the card against those of the engine.
+[dev-dependencies]
+rrtisan-engine = { path = "../engine" }
