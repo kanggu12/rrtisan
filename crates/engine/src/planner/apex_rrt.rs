@@ -12,9 +12,10 @@
 //! A vehicle that needs room to turn gets an arc at every corner. A path with arcs never costs less than the best one without them that
 //! passes the same edges, so the search stays what it is, only its limit is the cost of the best path with arcs: see `swing`.
 //!
-//! With a limit of time every core makes such a search of its own, and the best path of all is the result: see `together`.
+//! With a limit of time every core makes such a search of its own, and the best path of all is the result: see `together`. Where none of
+//! them finds a way through a crowded map, all cores grow one graph: see `Common`.
 
-use super::{Clock, Ctx, Gain, Go, Hint, Settings, Values, batch::Batches, graph, post, rrt};
+use super::{Clock, Ctx, Gain, Go, Hint, Settings, Values, batch::Batches, bulk::Bulk, graph, post, rrt};
 use crate::map::world::{Probe, TOUCH, World};
 use crate::math::{Event, Rng};
 use crate::record::trace::{BEST, CANDIDATE, GRAPH, Trace};
@@ -27,7 +28,7 @@ use crate::rewire::swing::{LONG, Swinger};
 use crate::rewire::taut::{Chain, Rewirer, chain_of, events};
 use crate::rewire::weave::{Draft, Style, Weaver, cost, groups};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
 
 /// Its name.
 pub const ID: &str = "apex-rrt-star";
@@ -485,7 +486,7 @@ pub fn search(c: &mut Ctx, pool: &mut Vec<Chain>) {
     if many > 1 {
         together(c, pool, many);
     } else {
-        alone(c, pool);
+        alone(c, pool, None);
     }
     if c.set.prove && !c.best.is_empty() {
         proof(c);
@@ -509,6 +510,118 @@ struct Side {
     pool: Vec<Chain>,
 }
 
+/// What the graph of all is doing.
+const NO_GRAPH: usize = 0;
+const BLIND: usize = 1;
+const SEES: usize = 2;
+const DONE: usize = 3;
+
+/// One of so many searches goes on beside the graph of all once there is a path, to make it better by weaving.
+const AWAKE: usize = 4;
+
+/// The graph of all takes this many searches at least, and a map of so many convex parts. With fewer cores the plain graph is as quick,
+/// and on a map with fewer parts a long restart comes through sooner.
+const CROWD: usize = 4;
+const PARTS: usize = 1000;
+
+/// Rounds in a row without a better path, after which the graph of all gives the cores back.
+const ENOUGH: usize = 2;
+
+/// What the searches of one run have in common: the best path that any of them has found, and their cores where one graph needs them.
+struct Common {
+    many: usize,
+    /// How many searches lend their core right now, and what the graph does with them.
+    lent: AtomicUsize,
+    state: AtomicUsize,
+    /// The cost of the path, in the bits of the number: whoever has nothing better to tell or to take need not wait for the lock.
+    least: AtomicU64,
+    path: Mutex<(f64, Vec<Event>)>,
+}
+
+impl Common {
+    /// Tells the others of a better path, or takes theirs.
+    ///
+    /// Only the graph of all makes this worth it. Elsewhere the searches do better when none knows of the others: with the path of the
+    /// first one they would all look around that, and miss the better way that one of them finds on its own.
+    fn trade(&self, c: &mut Ctx, loom: &mut Loom, yarn: &Yarn) {
+        let least = f64::from_bits(self.least.load(Relaxed));
+        // A difference in the last digits is not worth a word.
+        if c.best_cost < least * (1.0 - 1e-9) {
+            let mut p = self.path.lock().unwrap();
+            if c.best_cost < p.0 {
+                *p = (c.best_cost, c.best.clone());
+                self.least.store(c.best_cost.to_bits(), Relaxed);
+            }
+        } else if least < c.best_cost * (1.0 - 1e-9) {
+            let (cost, p) = self.path.lock().unwrap().clone();
+            c.offer(p.clone(), cost);
+            // One with arcs is no chain of contacts, and only its cost is of use.
+            if c.turn.is_none() {
+                let x = timed(c, &p);
+                let (x, good) = mend(&c.probe, x, yarn, &mut c.rng);
+                take(c, loom, x, good, false);
+            }
+        }
+    }
+
+    /// Where no search finds a way through, one graph of all cores gets further than one for each. The first search that sees it grows
+    /// that graph, and the others lend their cores until it has a path or, most of them, until it brings nothing any more.
+    fn join(&self, at: usize, c: &mut Ctx, loom: &mut Loom, yarn: &Yarn, sure: &mut Sure) {
+        if self.many < CROWD || c.w.parts.len() < PARTS {
+            return;
+        }
+        let blind = !c.best_cost.is_finite();
+        if blind && self.state.compare_exchange(NO_GRAPH, BLIND, Relaxed, Relaxed).is_ok() {
+            self.grow(c, loom, yarn, sure);
+            self.state.store(DONE, Relaxed);
+        } else {
+            let needed = || match self.state.load(Relaxed) {
+                BLIND => true,
+                SEES => at > 1 + (self.many - 2) / AWAKE,
+                _ => false,
+            };
+            if !needed() {
+                return;
+            }
+            self.lent.fetch_add(1, Relaxed);
+            while needed() && c.keep_going() {
+                std::thread::sleep(std::time::Duration::from_micros(100));
+            }
+            self.lent.fetch_sub(1, Relaxed);
+            self.trade(c, loom, yarn);
+        }
+    }
+
+    fn grow(&self, c: &mut Ctx, loom: &mut Loom, yarn: &Yarn, sure: &mut Sure) {
+        let seed = c.rng.bits();
+        let mut b = Bulk::new(c, seed);
+        let mut idle = 0;
+        while !b.full() && idle < ENOUGH && c.samples < c.set.samples && c.keep_going() {
+            let had = c.best_cost;
+            // Its paths have loose corners, so a longer one may still be the better one when it is pulled tight.
+            let most = if had.is_finite() { had * LOOSE } else { had };
+            b.c.samples = c.samples;
+            let found = b.round(most, 1 + self.lent.load(Relaxed));
+            c.samples = b.c.samples;
+            c.probe.checks.set(c.probe.checks.get() + b.c.probe.checks.replace(0));
+            if let Some(p) = found {
+                c.offer(p.clone(), c.cost(&p));
+                let mut x = timed(c, &p);
+                let y = mend(&c.probe, x.clone(), yarn, &mut c.rng);
+                level(c.w, &mut x);
+                put(c, loom, x, y);
+                sure.graph = Some(p);
+                sure.go_on(c, loom, yarn);
+            }
+            self.trade(c, loom, yarn);
+            if c.best_cost.is_finite() {
+                self.state.store(SEES, Relaxed);
+                idle = if c.best_cost < had * (1.0 - 1e-6) { 0 } else { idle + 1 };
+            }
+        }
+    }
+}
+
 /// Searches on every thread at once and takes the best that any of them has found. How long a search takes to the best path is a matter
 /// of luck, and some take ten times as long as others: that all of them are among the slow ones is rare.
 fn together(c: &mut Ctx, pool: &mut Vec<Chain>, many: usize) {
@@ -523,12 +636,19 @@ fn together(c: &mut Ctx, pool: &mut Vec<Chain>, many: usize) {
         !over.load(Relaxed) && go(n, f64::from_bits(least))
     };
     let all = Mutex::new(Vec::with_capacity(many));
+    let common = Common {
+        many,
+        lent: AtomicUsize::new(0),
+        state: AtomicUsize::new(NO_GRAPH),
+        least: AtomicU64::new(known.to_bits()),
+        path: Mutex::new((known, had.clone())),
+    };
     let one = |at: usize| {
         // The first one is the search that there would be alone.
         let mut c = Ctx::new(w, set.clone(), val, set.seed.wrapping_add((at as u64) << 32), false, clock, &told);
         (c.born, c.best, c.best_cost) = (born, had.clone(), known);
         let mut pool = old.clone();
-        alone(&mut c, &mut pool);
+        alone(&mut c, &mut pool, (at > 0).then_some((at, &common)));
         if at == 0 && c.samples >= set.samples {
             over.store(true, Relaxed);
         }
@@ -579,7 +699,7 @@ fn patience(rounds: usize, arcs: bool) -> usize {
 }
 
 /// One search on its own.
-fn alone(c: &mut Ctx, pool: &mut Vec<Chain>) {
+fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>) {
     let w = c.w;
     let arcs = c.turn.is_some();
     // Samples of restarts while there was no path. The other half of all samples is that of the graph then.
@@ -635,6 +755,17 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>) {
         }
         finish.go_on(c, &mut loom, &yarn);
         sure.go_on(c, &mut loom, &yarn);
+        if let Some((at, o)) = common {
+            if o.state.load(Relaxed) != NO_GRAPH {
+                o.trade(c, &mut loom, &yarn);
+            }
+            if rounds >= DENSE && !w.moving && !arcs && share > 0.0 {
+                o.join(at, c, &mut loom, &yarn, &mut sure);
+            }
+            if !c.keep_going() {
+                break;
+            }
+        }
         // Whoever only wants a path has one.
         if c.set.stop_at_goal && !c.best.is_empty() {
             break;

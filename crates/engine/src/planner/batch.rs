@@ -351,7 +351,7 @@ fn reserve(c: &Ctx, n: usize) -> f64 {
 
 /// How far a state looks for others: `gamma` stands for the least radius at which the graph of `n` random states still
 /// holds a path as good as any, and a tenth more. Only the part of the map in which a better path can pass counts.
-fn radius(c: &Ctx, n: usize) -> f64 {
+pub(super) fn radius(c: &Ctx, n: usize) -> f64 {
     let d = (c.w.dim + c.w.moving as usize) as f64;
     let n = (n as f64).max(2.0);
     c.val.gamma * libm::pow(share(c) * libm::log(n) / n, 1.0 / d)

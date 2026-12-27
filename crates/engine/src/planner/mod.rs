@@ -2,6 +2,7 @@
 
 pub mod apex_rrt;
 pub mod batch;
+pub mod bulk;
 pub mod cycle;
 pub mod graph;
 pub mod post;
