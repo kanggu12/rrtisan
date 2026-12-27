@@ -139,7 +139,9 @@ export function MapPane() {
   const d = use(shown);
   const busy = use(running);
   const set = use(settings);
-  const name = use(planners).find((p) => p.id === set.planner)?.name ?? "";
+  const called = (id: string) => list.find((p) => p.id === id)?.name ?? id;
+  const list = use(planners);
+  const name = called(set.planner);
   const [lo, hi] = m.area;
   const three = m.dim === 3;
   const size = (i: number, x: number) => edit((n) => ({ ...n, area: [n.area[0], n.area[1].map((v, k) => (k === i ? n.area[0][k]! + x : v))] }), `size${i}`);
@@ -258,8 +260,8 @@ export function MapPane() {
           {why ||
             (on && d
               ? d.run.cost === null
-                ? t("{0}: no path", name)
-                : `${name}: ${costOf(m, d.run.cost)}, ${ms(d.run.counts.plan_ms + d.run.counts.post_ms)}`
+                ? t("{0}: no path", called(d.run.settings.planner))
+                : `${called(d.run.settings.planner)}: ${costOf(m, d.run.cost)}, ${ms(d.run.counts.plan_ms + d.run.counts.post_ms)}`
               : busy
                 ? t("Planning")
                 : "")}

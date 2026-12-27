@@ -3,7 +3,6 @@ import { ask } from "../engine/client";
 import type { Map, Obstacle, Turn } from "../engine/types";
 import { askUser } from "../parts/controls";
 import { adopt, dirty, map, mark, mode, open, opened, rename, say, stored, type Mode } from "./store";
-import { bar } from "../view/Canvas";
 import { setLang, t, type Lang } from "../words/words";
 
 export function save(name: string, data: string | Blob, type = "application/octet-stream") {
@@ -104,8 +103,6 @@ export async function openFile(f: File) {
       const how = way.turn && Object.entries(way.turn);
       if (how && !(how.length === 1 && /^(radius|accel)$/.test(how[0]![0]) && typeof how[0]![1] === "number"))
         throw new Error('"turn" must be {"radius": 5}, or {"accel": 9} where obstacles move');
-      // Its way is all that there is to see.
-      bar.set("flight");
       return await adopt(way.path, way.name ?? name, way.ms, way.turn);
     }
     // What cannot be opened is said before anybody is asked about the map that is there.

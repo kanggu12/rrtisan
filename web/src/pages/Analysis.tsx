@@ -13,7 +13,9 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
   const m = use(map);
   const now = use(clock);
   const at = use(moment);
-  const which = use(bar);
+  // Of a path that was not searched here only the way is known.
+  const chosen = use(bar);
+  const which = d.file ? "flight" : chosen;
   const s = use(stage);
   const { run, trace, flight } = d;
   const cost = run.verdict.action !== null ? t("action") : t("length");

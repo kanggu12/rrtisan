@@ -12,6 +12,6 @@ export default defineConfig({
   base: "./",
   plugins: [react(), tailwind()],
   // The API of a program that runs beside the development server.
-  server: { proxy: { "/api": { target: "http://localhost:8797", headers: { Origin: "http://localhost:8797", Host: "localhost:8797" } } } },
+  server: { proxy: { "/api": { target: "http://localhost:8797", ws: true, headers: { Origin: "http://localhost:8797", Host: "localhost:8797" } } } },
   build: { target: "es2023", chunkSizeWarningLimit: 1800 },
 });

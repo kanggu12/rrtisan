@@ -11,6 +11,7 @@ import {
   mode,
   moment,
   opened,
+  whole,
   picked,
   pinned,
   gale,
@@ -47,6 +48,8 @@ import { found, insist, look, lost } from "./means";
 import { Stage, type Pose, type Ring, type Way } from "./stage";
 
 export const stage = cell<Stage | null>(null);
+// The sheet with the rulers and the names of the places.
+export const scales = cell<Scales | null>(null);
 // Which of the two time bars is open: the search, or the way.
 export const bar = cell<"search" | "flight">("search");
 // How many moments one step of the time bar has just gone.
@@ -142,8 +145,9 @@ export function Canvas() {
     stage.set(s);
     // The flight that is looked at, on the map as it is.
     const sortie = () => (mode.get() === "flight" && trialOf(map.get()) === "again" && alike(sortiesOf.get(), map.get()) ? seen.get() : null);
-    const scales = new Scales(host.current!, s, () => sortie()?.flown.map ?? map.get());
-    Object.assign(window, { stage: s, scales });
+    const ruled = new Scales(host.current!, s, () => sortie()?.flown.map ?? map.get());
+    scales.set(ruled);
+    Object.assign(window, { stage: s, scales: ruled });
     const blown = () => (mode.get() === "flight" && trialOf(map.get()) === "wind" && alike(gale.get()?.of ?? null, map.get()) ? held.get() : null);
     let cycle = -1;
     // The way flown so far and the plan of the cycle; behind it what the cycle before had planned.
@@ -326,11 +330,11 @@ export function Canvas() {
     };
     const drawFlight = () => {
       const d = shown.get();
-      s.setFlight(bar.get() === "flight" && mode.get() === "plan" ? (d?.flight ?? null) : null);
+      s.setFlight((bar.get() === "flight" || d?.file) && mode.get() === "plan" ? (d?.flight ?? null) : null);
     };
     s.theme(theme.get());
     s.setCut(cut.get());
-    scales.show(layers.get().scales);
+    ruled.show(layers.get().scales);
     drawRun();
     if (pose.current) s.pose = pose.current;
     drawRadii();
@@ -338,8 +342,8 @@ export function Canvas() {
     let last = shown.get()?.id;
     const off = [
       map.on(drawRun),
-      theme.on(() => (s.theme(theme.get()), scales.theme())),
-      layers.on(() => (s.setLayers(layers.get()), scales.show(layers.get().scales), drawContacts())),
+      theme.on(() => (s.theme(theme.get()), ruled.theme())),
+      layers.on(() => (s.setLayers(layers.get()), ruled.show(layers.get().scales), drawContacts())),
       shown.on(drawRun),
       runs.on(() => mode.get() === "plan" && drawRun()),
       mode.on(drawRun),
@@ -363,7 +367,7 @@ export function Canvas() {
       lap.on(drawTiles),
       ...[singled, pinned].map((c) => c.on(() => mode.get() === "compare" && drawRun())),
       // Another map is seen as a whole, whatever part of the last one was looked at.
-      opened.on(() => s.fit(false)),
+      ...[opened, whole].map((c) => c.on(() => s.fit(false))),
       ...[seen, held, trial].map((c) => c.on(() => mode.get() === "flight" && drawRun())),
       ...[gale, gust, lone].map((c) => c.on(() => mode.get() === "flight" && drawWrecks())),
       moment.on(() => (drawMoment(), drawContacts())),
@@ -378,7 +382,7 @@ export function Canvas() {
       off.forEach((f) => f());
       pose.current = s.pose;
       stage.set(null);
-      scales.end();
+      ruled.end();
       s.end();
     };
   }, [round, program]);

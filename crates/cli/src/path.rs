@@ -83,6 +83,14 @@ fn parts(text: &str) -> Option<(Way, Value)> {
     Some((Way { points: rows.into_iter().collect::<Option<_>>()?, ..Default::default() }, Value::Null))
 }
 
+/// The path of a file, with the name of the file where it has none of its own.
+pub fn from_file(f: &Path) -> Result<Way, String> {
+    let way = read(&String::from_utf8_lossy(&bytes(f)?)).map_err(|e| format!("{}: {e}", f.display()))?;
+    let mut way = way.filter(|w| !w.points.is_empty()).ok_or_else(|| format!("{}: there is no path in it", f.display()))?;
+    way.name.get_or_insert_with(|| f.file_stem().filter(|n| *n != "-").map_or("path".into(), |n| n.to_string_lossy().into_owned()));
+    Ok(way)
+}
+
 pub fn path(a: &PathArgs) -> Result<bool, String> {
     if a.map == Path::new("-") && a.file == Path::new("-") {
         return Err("the map and the path cannot both come from the standard input".into());
@@ -92,11 +100,8 @@ pub fn path(a: &PathArgs) -> Result<bool, String> {
     if let Some((k, _)) = names(&a.set).find(|(k, _)| !known.contains(k)) {
         return Err(format!("{k} means nothing to a path that is there already; --set takes {}", known.join(", ")));
     }
-    let way = read(&String::from_utf8_lossy(&bytes(&a.file)?))
-        .map_err(|e| format!("{}: {e}", a.file.display()))?
-        .filter(|w| !w.points.is_empty())
-        .ok_or_else(|| format!("{}: there is no path in it", a.file.display()))?;
-    let name = way.name.unwrap_or_else(|| a.file.file_stem().filter(|n| *n != "-").map_or("path".into(), |n| n.to_string_lossy().into_owned()));
+    let way = from_file(&a.file)?;
+    let name = way.name.unwrap_or_default();
     // A run that was saved with arcs is measured with the same ones, unless something else is asked for.
     let (turn_radius, turn_accel) = match way.turn {
         Some(Turn::Radius(r)) => (Some(r), None),

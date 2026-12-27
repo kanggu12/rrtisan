@@ -1,12 +1,16 @@
 //! rrtisan on the command line: plan, compare, convert maps, and serve the web app.
 
+mod base64;
 mod bench;
 mod drill;
 mod http;
 mod lessons;
+mod mcp;
+mod page;
 mod path;
 mod plug;
 mod serve;
+mod socket;
 mod study;
 mod wind;
 
@@ -57,6 +61,14 @@ enum What {
     /// Write what the network of ApexRRT* learns from (see research/sides/sides.py)
     #[command(hide = true)]
     Lessons(lessons::Lessons),
+    /// See or change what is on the page that is open in the browser
+    Page(page::PageArgs),
+    /// Serve agents over standard input and output, by the Model Context Protocol
+    Mcp {
+        /// Address of the server whose page the tools see and change
+        #[arg(long, value_name = "URL")]
+        at: Option<String>,
+    },
     /// List the planners
     Planners {
         /// Print JSON
@@ -393,6 +405,8 @@ fn main() -> ExitCode {
         Some(What::Wind(w)) => wind::wind(&w),
         Some(What::Study(w)) => study::lab(&w),
         Some(What::Lessons(l)) => lessons::write(&l),
+        Some(What::Page(p)) => page::page(&p),
+        Some(What::Mcp { at }) => mcp::serve(at),
         Some(What::Planners { json }) => planners(json),
         Some(What::Map { what }) => map(&what),
     };

@@ -252,8 +252,10 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   is("a curve under another one is seen at both sides of it", wide[0] > wide[1], wide);
   const low = (await chart.boundingBox()).height;
   await p.setViewportSize({ width: 3840, height: 2160 });
-  await p.waitForTimeout(300);
-  is("a tall window has taller charts", (await chart.boundingBox()).height > 1.7 * low, (await chart.boundingBox()).height);
+  // A browser that draws on a slow processor needs seconds for the first picture of that size.
+  const taller = () => chart.boundingBox().then((b) => b.height > 1.7 * low);
+  for (let i = 0; i < 100 && !(await taller()); i++) await p.waitForTimeout(100);
+  is("a tall window has taller charts", await taller(), (await chart.boundingBox()).height);
   await end();
 }
 

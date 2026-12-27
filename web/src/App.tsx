@@ -1,5 +1,6 @@
 import { CircleHelp, Dices, FilePlus, FolderOpen, Moon, Save, Sun, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { listen } from "./state/agent";
 import { choose, dimOf, draft, example, keep, leave, named, openFile, papers, saveMap, speak, titles } from "./state/files";
 import { Compare } from "./pages/Compare";
 import { EditorLayer, MapPane, ObstaclePane, Tools } from "./pages/Editor";
@@ -123,7 +124,10 @@ export function App() {
   }, []);
   // The first picture is a finished plan on a map that has something to show.
   useEffect(() => {
-    void draft().then((mine) => (mine ? undefined : example("city")));
+    // Others see the page once it has something to show.
+    void draft()
+      .then((mine) => (mine ? undefined : example("city")))
+      .then(listen);
   }, []);
   return (
     <>

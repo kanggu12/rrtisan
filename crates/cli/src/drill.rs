@@ -49,6 +49,38 @@ fn middle(v: Vec<f64>) -> f64 {
     quantile(&sorted(v.into_iter()), 0.5)
 }
 
+/// What the flights of one planner came to, as medians. A number that is not there is NaN.
+pub struct Tally {
+    pub flights: usize,
+    pub arrived: usize,
+    pub cost: f64,
+    /// By how many percent the cost lies above the best path in hindsight.
+    pub over: f64,
+    pub ms: f64,
+    pub longest: f64,
+    /// Corners that were found anew, of all that were there where a path was kept.
+    pub rewired: usize,
+    pub corners: usize,
+}
+
+impl Tally {
+    pub fn of(r: &[&Flown]) -> Tally {
+        let ok: Vec<&&Flown> = r.iter().filter(|r| r.verdict.ok).collect();
+        let steps: Vec<_> = r.iter().flat_map(|r| &r.steps[1..]).collect();
+        let (rewired, corners) = steps.iter().filter(|s| s.kept > 0).fold((0, 0), |x, s| (x.0 + s.rewired, x.1 + s.corners));
+        Tally {
+            flights: r.len(),
+            arrived: ok.len(),
+            cost: middle(ok.iter().map(|r| r.cost).collect()),
+            over: middle(ok.iter().filter_map(|r| r.hindsight.map(|h| (r.cost / h - 1.0) * 100.0)).collect()),
+            ms: middle(steps.iter().map(|s| s.ms).collect()),
+            longest: steps.iter().map(|s| s.ms).fold(0.0, f64::max),
+            rewired,
+            corners,
+        }
+    }
+}
+
 pub fn fly(a: &Fly) -> Result<bool, String> {
     let s = with_margin(read_map(&a.map)?, a.tune.margin);
     let mut jobs = Vec::new();
@@ -116,20 +148,17 @@ pub fn fly(a: &Fly) -> Result<bool, String> {
     let shown = |id: &str| info(id).map_or(id, |p| p.name).to_string();
     say(&format!("{:24} {:>10} {:>11} {:>10} {:>12} {:>10} {:>9}\n", "planner", "cost", "% over best", "ms/cycle", "longest ms", "rewired", "arrived"));
     for name in &planners {
-        let r: Vec<&Flown> = jobs.iter().zip(&all).filter(|(j, _)| j.0 == *name).map(|(_, r)| r).collect();
-        let ok: Vec<&&Flown> = r.iter().filter(|r| r.verdict.ok).collect();
-        let steps: Vec<_> = r.iter().flat_map(|r| &r.steps[1..]).collect();
-        let (some, of): (usize, usize) = steps.iter().filter(|s| s.kept > 0).fold((0, 0), |x, s| (x.0 + s.rewired, x.1 + s.corners));
+        let t = Tally::of(&jobs.iter().zip(&all).filter(|(j, _)| j.0 == *name).map(|(_, r)| r).collect::<Vec<_>>());
         say(&format!(
             "{:24} {:>10} {:>11} {:>10} {:>12.2} {:>10} {:>9}\n",
             // By the name that it has everywhere, with the way that was asked for.
             name.split_once(':').map_or(shown(name), |(id, how)| format!("{}:{how}", shown(id))),
-            told(middle(ok.iter().map(|r| r.cost).collect()), 2),
-            told(middle(ok.iter().filter_map(|r| r.hindsight.map(|h| (r.cost / h - 1.0) * 100.0)).collect()), 2),
-            told(middle(steps.iter().map(|s| s.ms).collect()), 2),
-            steps.iter().map(|s| s.ms).fold(0.0, f64::max),
-            if of > 0 { format!("{:.0} %", 100.0 * some as f64 / of as f64) } else { "-".into() },
-            format!("{}/{}", ok.len(), r.len())
+            told(t.cost, 2),
+            told(t.over, 2),
+            told(t.ms, 2),
+            t.longest,
+            if t.corners > 0 { format!("{:.0} %", 100.0 * t.rewired as f64 / t.corners as f64) } else { "-".into() },
+            format!("{}/{}", t.arrived, t.flights)
         ));
     }
     Ok(good)

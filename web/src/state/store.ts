@@ -117,6 +117,8 @@ export function drop(old: Map) {
   dirty.set(old !== clean);
 }
 
+// Counts how often the whole map is to come into view.
+export const whole = cell(0);
 // Counts the maps that were opened. Another map is looked at as a whole; an edit leaves the view where it is.
 export const opened = cell(0);
 export function open(m: Map) {
@@ -127,6 +129,19 @@ export function open(m: Map) {
   map.set(m);
   mark(true);
   opened.set(opened.get() + 1);
+}
+
+// A map from outside in the place of the one that is open. Unlike one that is opened it can be taken back.
+let resting = false;
+export function replace(m: Map, rest = false) {
+  seal();
+  edit(() => m, "", false, []);
+  seal();
+  cut.set(undefined);
+  // `rest` leaves it at that: a path comes with it, and nothing is planned in its place.
+  resting = rest;
+  opened.set(opened.get() + 1);
+  resting = false;
 }
 
 // Do two maps give the same results? What they and their obstacles are called does not matter for that.
@@ -166,6 +181,8 @@ export function back(by: -1 | 1) {
   chose.set(now, picked.get());
   dirty.set(m !== clean);
   swap(m, chose.get(m) ?? []);
+  // A map of another size, such as the one that was there before somebody showed another one, is seen as a whole.
+  if (`${m.area}` !== `${now.area}`) whole.set(whole.get() + 1);
 }
 
 // ---- the planner
@@ -321,7 +338,8 @@ export function clear() {
   shown.set(null);
 }
 
-export async function plan() {
+// Gives back why there is nothing new to see, in case that somebody wants to know.
+export async function plan(): Promise<string | undefined> {
   stopper?.abort();
   const mine = (stopper = new AbortController());
   const of = map.get();
@@ -358,7 +376,7 @@ export async function plan() {
       // Of several runs those that were done stay.
       if (!ended || !got.length || e.name !== "AbortError") throw e;
     });
-    if (!renamed(of, map.get())) return;
+    if (!renamed(of, map.get())) return undefined;
     got.sort((a, b) => a.run.settings.seed - b.run.settings.seed);
     const best = got.reduce((a, b) => ((b.run.cost ?? Infinity) < (a.run.cost ?? Infinity) ? b : a));
     // The same run once more takes the place of the first one: only its time may differ.
@@ -369,13 +387,17 @@ export async function plan() {
     clock.set(0);
     await show(best);
   } catch (e) {
-    if ((e as Error).name !== "AbortError") say((e as Error).message, true);
+    if ((e as Error).name !== "AbortError") {
+      say((e as Error).message, true);
+      return (e as Error).message;
+    }
   } finally {
     if (stopper === mine) {
       stopper = ender = null;
       work.set(null);
     }
   }
+  return undefined;
 }
 
 // How far the goal is, and whether the top speed is too low to be there in time. Where nothing moves there is no time.
@@ -403,7 +425,7 @@ export function begin(help = false) {
   if (go()) return;
   const off = state.on(() => go() && off());
 }
-opened.on(() => mode.get() === "plan" && begin(opened.get() === 1));
+opened.on(() => mode.get() === "plan" && !resting && begin(opened.get() === 1));
 
 export const usesSeed = (id: string) =>
   planners
@@ -449,12 +471,26 @@ mode.on(() => {
 
 // A path from another program, measured and flown like the others.
 export async function adopt(path: number[][], name: string, ms = 0, turn?: Turn) {
-  const of = map.get();
+  await present(await measured(map.get(), path, name, ms, turn));
+}
+export async function measured(of: Map, path: number[][], name: string, ms = 0, turn?: Turn): Promise<Done> {
   // One that was saved with arcs is measured with them.
   const how = turn && { turn: true, ...("radius" in turn ? { turn_radius: turn.radius } : { turn_accel: turn.accel }) };
   const { run } = await ask<{ run: Run }>({ op: "adopt", map: of, path, name, ms, settings: how });
-  const d: Done = { id: ++ids, run, of, group: ++groups, file: true };
-  runs.set([...runs.get(), d]);
+  return { id: ++ids, run, of, group: ++groups, file: true };
+}
+
+// A run that the same program has made elsewhere, once more and with the record of its search. Nothing if another path came out.
+export async function redone(of: Map, set: Settings, hash: string): Promise<Done | null> {
+  const { run, trace } = await ask<{ run: Run; trace?: Trace }>({ op: "run", map: of, settings: set, trace: true });
+  return run.hash === hash ? { id: ++ids, run, trace, of, group: ++groups } : null;
+}
+
+// Shows a run beside the others on the map that is there, in the place of one that is the same.
+export async function present(d: Done) {
+  const id = (o: Done) => (o.file ? `${o.run.settings.planner} ${JSON.stringify(o.run.turn)} ${o.run.path}` : o.run.hash + JSON.stringify(o.run.settings));
+  const others = runs.get().filter((o) => !o.file !== !d.file || id(o) !== id(d));
+  runs.set(lighter([...others, d]));
   mode.set("plan");
   moment.set(Infinity);
   clock.set(0);

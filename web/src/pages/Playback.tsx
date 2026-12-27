@@ -145,14 +145,15 @@ export function Playback() {
   const other = got && got.track.length > 1 ? got : undefined;
   if (!plan && !moving && !other) return null;
   // Without a run there is only the time of the map.
-  const flight = !plan || which === "flight";
+  // A path that was not searched here has nothing to show of a search.
+  const flight = !plan || which === "flight" || !!d.file;
   return (
     <Bar>
       {(w) => (
         <>
           {/* In a narrow window the scale and its numbers get a row of their own, over the keys: those stay where they are. */}
           <div className="flex flex-wrap-reverse items-center gap-x-3 gap-y-2 px-3 py-2">
-            {plan && (
+            {plan && !d.file && (
               <div className="w-40 flex-none">
                 <Segments
                   label={t("Time bar")}

@@ -6,7 +6,8 @@
 use std::borrow::Cow;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 /// The longest head of a request; browsers send about one thousandth of it.
@@ -53,16 +54,38 @@ impl Request<'_> {
 
     /// Something that tells, also from other threads, whether the client has gone.
     pub fn watch(&self) -> Watch {
-        Watch(self.from.get_ref().try_clone().ok())
+        Watch { from: self.from.get_ref().try_clone().ok(), since: Instant::now(), seen: Mutex::new(0), gone: AtomicBool::new(false) }
     }
 }
 
-/// A second handle of a connection, to look at while an answer is in the making.
-pub struct Watch(Option<TcpStream>);
+/// A second handle of a connection, to look at while an answer is in the making. Any number of threads may ask it at any time.
+pub struct Watch {
+    from: Option<TcpStream>,
+    since: Instant,
+    /// When somebody looked last, in milliseconds.
+    seen: Mutex<u64>,
+    gone: AtomicBool,
+}
 
 impl Watch {
     pub fn gone(&self) -> bool {
-        let Some(s) = &self.0 else { return false };
+        if self.gone.load(Ordering::Relaxed) {
+            return true;
+        }
+        // One thread looks, now and then. Of two at once the first would make the connection wait again before the second has looked.
+        let Ok(mut last) = self.seen.try_lock() else { return false };
+        let now = self.since.elapsed().as_millis() as u64;
+        if now < *last + 200 {
+            return false;
+        }
+        *last = now;
+        let gone = self.look();
+        self.gone.store(gone, Ordering::Relaxed);
+        gone
+    }
+
+    fn look(&self) -> bool {
+        let Some(s) = &self.from else { return false };
         // A look must not wait. Nobody else reads or writes until the answer is there.
         if s.set_nonblocking(true).is_err() {
             return true;
@@ -85,15 +108,30 @@ pub struct Reply {
     /// For the header Cache-Control.
     pub keep: &'static str,
     pub body: Cow<'static, [u8]>,
+    /// The key for a client whose connection becomes a WebSocket, and who takes it over.
+    pub socket: Option<(String, Host)>,
 }
+
+/// Who takes over the connection of a WebSocket.
+pub type Host = fn(BufReader<TcpStream>);
 
 impl Reply {
     pub fn new(status: u16, kind: impl Into<Cow<'static, str>>, body: impl Into<Cow<'static, [u8]>>) -> Reply {
-        Reply { status, kind: kind.into(), keep: "no-store", body: body.into() }
+        Reply { status, kind: kind.into(), keep: "no-store", body: body.into(), socket: None }
     }
 
     pub fn text(status: u16, t: &'static str) -> Reply {
         Reply::new(status, "text/plain; charset=utf-8", t.as_bytes())
+    }
+
+    /// Makes a WebSocket of the connection of a request that asks for one, and hands it over.
+    pub fn socket(r: &Request, to: fn(BufReader<TcpStream>)) -> Reply {
+        let is = |k: &str, v: &str| r.header(k).is_some_and(|h| h.split(',').any(|x| x.trim().eq_ignore_ascii_case(v)));
+        let key = r.header("Sec-WebSocket-Key").filter(|_| is("Upgrade", "websocket") && is("Connection", "upgrade") && is("Sec-WebSocket-Version", "13"));
+        match key {
+            Some(k) if r.left == 0 && !r.old => Reply { socket: Some((crate::socket::accept(k), to)), ..Reply::text(101, "") },
+            _ => Reply::text(400, "this is not how a WebSocket is opened"),
+        }
     }
 }
 
@@ -158,6 +196,12 @@ fn talk(s: TcpStream, answer: impl Fn(&mut Request) -> Reply) -> io::Result<()> 
         let mut go_on = if r.old { says("keep-alive") } else { !says("close") };
         let only_head = r.method == "HEAD";
         let reply = answer(&mut r);
+        if let Some((key, to)) = reply.socket {
+            let head = format!("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {key}\r\n\r\n");
+            from.get_mut().write_all(head.as_bytes())?;
+            to(from);
+            return Ok(());
+        }
         // A body that nobody has read is in the way of the next request.
         let rest = r.left;
         go_on &= rest == 0;
@@ -230,6 +274,7 @@ fn head(from: &mut BufReader<TcpStream>) -> Result<Option<Request<'_>>, Reply> {
 fn send(to: &mut TcpStream, r: &Reply, only_head: bool, go_on: bool) -> io::Result<()> {
     let word = match r.status {
         200 => "OK",
+        202 => "Accepted",
         204 => "No Content",
         400 => "Bad Request",
         403 => "Forbidden",

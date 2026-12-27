@@ -66,7 +66,7 @@ export const clear = (r: Room) => !written.some((w) => meet(w, r));
 export class Scales {
   // All that is written at the moment, for the tests.
   words: string[] = [];
-  private sheet = document.createElement("canvas");
+  readonly sheet = document.createElement("canvas");
   private pen = this.sheet.getContext("2d")!;
   private on = true;
   private hand: At | null = null;
