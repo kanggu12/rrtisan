@@ -160,7 +160,8 @@ path.
 ```bash
 rrtisan map random clutter flat-3000.rrtmap --count 3000 --seed 1
 rrtisan map random city city-3000.rrtmap --count 3000 --moving 0.2 --seed 1
-rrtisan bench flat-3000.rrtmap city-3000.rrtmap -r 50 -j 8 --time-ms 1000 --all-samples --samples 20000000 --set threads=1
+rrtisan bench flat-3000.rrtmap city-3000.rrtmap \
+  -r 50 -j 8 --time-ms 1000 --all-samples --samples 20000000 --set threads=1
 ```
 
 ## Maps of two papers

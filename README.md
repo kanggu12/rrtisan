@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/kanggu12/rrtisan/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/kanggu12/rrtisan/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/kanggu12/rrtisan/releases"><img alt="Release v0.8.0" src="docs/assets/badges/release.svg"></a>
+  <a href="https://github.com/kanggu12/rrtisan/releases"><img alt="Release v0.8.1" src="docs/assets/badges/release.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="docs/assets/badges/license.svg"></a>
   <img alt="Runs on Linux, macOS and Windows" src="docs/assets/badges/runs-on.svg">
 </p>
@@ -47,12 +47,12 @@ Paste the line for your system. It installs rrtisan and opens it in your browser
 
 ```bash
 # Linux and macOS
-curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.8.0/rrtisan-0.8.0-installer.sh | sh
+curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.8.1/rrtisan-0.8.1-installer.sh | sh
 ```
 
 ```powershell
 # Windows (PowerShell)
-irm https://github.com/kanggu12/rrtisan/releases/download/v0.8.0/rrtisan-0.8.0-installer.ps1 | iex
+irm https://github.com/kanggu12/rrtisan/releases/download/v0.8.1/rrtisan-0.8.1-installer.ps1 | iex
 ```
 
 ```bash
@@ -166,7 +166,7 @@ action](docs/planners.md#what-they-look-for) on the others, where obstacles move
 | ApexRRT\* | **894.9** | **2,670.0** | **471.2** | **2,405.3** |
 
 ApexRRT\* ends at the lowest cost with every one of the seeds, and on all 28 example maps. The median time until it is
-there is a millisecond, and with eight cores the slowest run takes 14. [Measuring](docs/measuring.md#results) has the
+there is a millisecond, and with eight cores the slowest run takes 18. [Measuring](docs/measuring.md#results) has the
 other maps and planners, those of OMPL among them, the commands behind the numbers, and what the numbers do not say.
 
 ## How it works

@@ -6,6 +6,25 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-27
+
+ApexRRT\* is quick on maps with thousands of obstacles as well, however closely they are packed.
+
+### Changed
+
+- **Closely packed maps.** Among 5000 obstacles on a flat map ApexRRT\* has its first path after 0.2 s, where it had none
+  after a second. Among 3000 it comes after 37 ms, where it took 355. Where restarts keep failing, the graph beside them
+  now does most of the work. After a second the path is as good as that of BIT\* or better.
+- **Large cities.** With 1000 to 5000 obstacles ApexRRT\* has its first path sooner, up to seven times, and after
+  0.1 s the path costs up to 4 % less. On the example maps it is as fast as before.
+- With the same seed ApexRRT\* can find another path than in 0.8.0. The other planners find the same ones.
+- [Measuring](docs/measuring.md#maps-with-thousands-of-obstacles) has results for six maps with 1000 to 5000 obstacles.
+
+### Fixed
+
+- Among thousands of obstacles the search for the corridor of a path took a fifth of the time of a run and often came to
+  nothing. It keeps to its twentieth now, and needs half of the memory.
+
 ## [0.8.0] - 2026-12-27
 
 An AI agent can use rrtisan: it plans, compares and flies, and sees and changes the page that is open in the browser.
@@ -411,7 +430,8 @@ move.
   OMPL logs.
 - The pages in English and Korean, dark and light.
 
-[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/kanggu12/rrtisan/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/kanggu12/rrtisan/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/kanggu12/rrtisan/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/kanggu12/rrtisan/compare/v0.6.0...v0.6.1
