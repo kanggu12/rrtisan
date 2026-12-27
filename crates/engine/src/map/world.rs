@@ -86,6 +86,9 @@ pub struct World {
     pub goal: Event,
     /// Speed limit; without moving obstacles the path has no time and no limit.
     pub vmax: f64,
+    /// The greatest acceleration of the vehicle, and the least radius at which it can turn at its top speed.
+    pub accel: f64,
+    pub tightest: f64,
     pub bodies: Vec<Body>,
     pub parts: Vec<Part>,
     nodes: Vec<Node>,
@@ -186,6 +189,8 @@ impl World {
             start: ev(start.q, 0.0),
             goal: ev(s.goal.0, t),
             vmax: if moving { s.vehicle.speed } else { f64::INFINITY },
+            accel: s.vehicle.accel,
+            tightest: s.vehicle.speed * s.vehicle.speed / s.vehicle.accel,
             bodies: Vec::new(),
             parts: Vec::new(),
             nodes: Vec::new(),

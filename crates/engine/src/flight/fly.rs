@@ -9,6 +9,7 @@ use crate::check::Drawn;
 use crate::flight::physics::{self, Aim, Contact, DT, Sim, Wind};
 use crate::map::scene::Scene;
 use crate::math::{Event, V3};
+use crate::rewire::arcs::Turn;
 use serde::Serialize;
 
 #[derive(Clone, Debug, Serialize)]
@@ -69,9 +70,9 @@ struct Piece {
 /// The longest flight, in seconds. It takes two million steps.
 const LONGEST: f64 = 4000.0;
 
-/// Flies a path. On maps without motion the times come from the speed and acceleration of the vehicle.
-/// Without a path there is no flight.
-pub fn fly(s: &Scene, path: &[Event], wind: Wind) -> Result<Option<Flight>, String> {
+/// Flies a path. On maps without motion the times come from the speed and acceleration of the vehicle. With `turn` the path has an arc
+/// at every corner, and the vehicle follows those. Without a path there is no flight.
+pub fn fly(s: &Scene, path: &[Event], turn: Option<Turn>, wind: Wind) -> Result<Option<Flight>, String> {
     let mut p: Vec<Event> = path.to_vec();
     p.dedup_by(|b, a| (b.q - a.q).len2() < 1e-18 && (b.t - a.t).abs() < 1e-9);
     if p.len() < 2 {
@@ -84,7 +85,13 @@ pub fn fly(s: &Scene, path: &[Event], wind: Wind) -> Result<Option<Flight>, Stri
     let s = &s;
     // The vehicle is on its way already on maps with motion, and starts from rest on the others.
     let blur = BLUR * physics::pace(s);
-    let (plan, end) = Plan::new(s, &p, blur);
+    // The corners, and from the place that the path passes there to each of them.
+    let (corners, cut) = turn.map_or_else(|| (p.clone(), vec![V3::ZERO; p.len()]), |t| t.facets(&p));
+    let (plan, end) = Plan::new(s, &corners, &cut, turn, blur);
+    // What it is measured against.
+    if let Some(t) = turn {
+        p = t.curve(&p, 1e-5 * (s.area[1].0 - s.area[0].0).len());
+    }
     let mut sim = Sim::new(s, p[0].q, plan.at(0.0).1, wind);
     // The attitude answers late, so the plan is read a little ahead.
     let ahead = if s.dim == 2 { 0.06 } else { AHEAD * physics::pace(s) };
@@ -220,18 +227,20 @@ struct Plan {
 
 impl Plan {
     /// Every arc cuts its corner, toward the obstacle that the path bends around. Corners are therefore moved out by
-    /// half of what would be cut: the greatest distance from the path is then half as large, and the same on both sides.
-    fn new(s: &Scene, p: &[Event], blur: f64) -> (Plan, f64) {
+    /// half of what would be cut: the greatest distance from the path is then half as large, and the same on both sides. A path that
+    /// has arcs already passes its corners at the distance `out`, and that is where the vehicle shall be.
+    fn new(s: &Scene, p: &[Event], out: &[V3], turn: Option<Turn>, blur: f64) -> (Plan, f64) {
         let mut moved = p.to_vec();
         for round in 0.. {
-            let (pieces, end, turns) = if s.moving() { plan_timed(s, &moved) } else { plan_still(s, &moved) };
+            let (pieces, end, turns) = if s.moving() { plan_timed(s, &moved, turn) } else { plan_still(s, &moved, out) };
             let plan = Plan { pieces, still: !s.moving() };
             if round == 4 {
                 return (plan, end);
             }
             for k in 1..p.len() - 1 {
-                let cut = p[k].q - plan.aim(turns[k], turns[k], blur).q;
-                moved[k].q = p[k].q + (moved[k].q - p[k].q + cut) * 0.5;
+                let cut = p[k].q - out[k] - plan.aim(turns[k], turns[k], blur).q;
+                // On an arc there is no other side to share the distance with.
+                moved[k].q = if out[k] == V3::ZERO { p[k].q + (moved[k].q - p[k].q + cut) * 0.5 } else { moved[k].q + cut };
             }
         }
         unreachable!()
@@ -329,8 +338,8 @@ impl Boost {
 }
 
 /// Motion along a path without times: as fast as the vehicle can, from rest to rest, but slow enough at corners to
-/// turn within a small arc. Returns the pieces, the duration, and when it is at each corner.
-fn plan_still(s: &Scene, p: &[Event]) -> (Vec<Piece>, f64, Vec<f64>) {
+/// turn within a small arc, or within that of the path. Returns the pieces, the duration, and when it is at each corner.
+fn plan_still(s: &Scene, p: &[Event], out: &[V3]) -> (Vec<Piece>, f64, Vec<f64>) {
     let (vmax, acc) = (s.vehicle.speed, s.vehicle.accel);
     let side = (s.area[1].0 - s.area[0].0).len();
     // How far the arc may cut the corner. Half of that is left when the corner is moved, and the rest of the margin
@@ -355,10 +364,11 @@ fn plan_still(s: &Scene, p: &[Event]) -> (Vec<Piece>, f64, Vec<f64>) {
         // An arc over the jump dv lasts dv / acc and misses the corner by dv^2 / (8 acc).
         let jump = (dir[k] - dir[k - 1]).len();
         let turn = if jump > 1e-9 { physics::spare(s, dir[k] - dir[k - 1], V3::ZERO) } else { acc };
+        let cut = if out[k] == V3::ZERO { cut } else { out[k].len() };
         v[k] = if jump > 1e-9 { vmax.min((8.0 * turn * cut).sqrt() / jump) } else { vmax };
         share[k] = jump / (2.0 * turn);
         // Two arcs must fit on one line.
-        let room = 0.4 * len[k - 1].min(len[k]);
+        let room = if out[k] == V3::ZERO { 0.4 } else { 0.5 } * len[k - 1].min(len[k]);
         if share[k] * v[k] * v[k] > room {
             v[k] = (room / share[k]).sqrt();
         }
@@ -414,8 +424,9 @@ fn plan_still(s: &Scene, p: &[Event]) -> (Vec<Piece>, f64, Vec<f64>) {
     (out, t, turns)
 }
 
-/// A path with times as stretches of constant speed, and arcs in place of the corners.
-fn plan_timed(s: &Scene, p: &[Event]) -> (Vec<Piece>, f64, Vec<f64>) {
+/// A path with times as stretches of constant speed, and arcs in place of the corners: those that the path has, or such as the vehicle
+/// can fly.
+fn plan_timed(s: &Scene, p: &[Event], turn: Option<Turn>) -> (Vec<Piece>, f64, Vec<f64>) {
     let n = p.len();
     let v: Vec<V3> = p.windows(2).map(|w| (w[1].q - w[0].q) / (w[1].t - w[0].t).max(1e-9)).collect();
     let mut out = Vec::new();
@@ -423,18 +434,24 @@ fn plan_timed(s: &Scene, p: &[Event]) -> (Vec<Piece>, f64, Vec<f64>) {
     for k in 1..n - 1 {
         let dv = v[k] - v[k - 1];
         let room = (p[k].t - p[k - 1].t).min(p[k + 1].t - p[k].t);
-        // If the corners are too close for the vehicle, the arc is as long as it can be and too sharp.
-        let half = (dv.len() / physics::spare(s, dv, (v[k - 1] + v[k]) * 0.5) / 2.0).min(0.48 * room);
+        let half = match turn {
+            // One arc may take most of a side and leave the rest to the next.
+            Some(Turn::Accel(a)) => (dv.len() / a / 2.0).min(room),
+            // If the corners are too close for the vehicle, the arc is as long as it can be and too sharp.
+            _ => (dv.len() / physics::spare(s, dv, (v[k - 1] + v[k]) * 0.5) / 2.0).min(0.48 * room),
+        };
         if half < 1e-9 {
             continue;
         }
         let t0 = (p[k].t - half).max(t);
         out.push(Piece { t0: t, q, v: v[k - 1], a: V3::ZERO });
         q += v[k - 1] * (t0 - t);
-        let a = dv / (2.0 * half);
-        out.push(Piece { t0, q, v: v[k - 1], a });
         t = p[k].t + half;
         let d = t - t0;
+        // It ends with the speed of the next stretch, also where the arc before has left it a little less time. That happens only to
+        // the arcs of a path.
+        let a = dv / if turn.is_some() { d } else { 2.0 * half };
+        out.push(Piece { t0, q, v: v[k - 1], a });
         q += v[k - 1] * d + a * (0.5 * d * d);
     }
     let last = p[n - 1];
@@ -456,7 +473,7 @@ mod tests {
         s.obstacles.push(Obstacle { outline: vec![[40., 0.], [60., 0.], [60., 50.], [40., 50.]], ..Default::default() });
         (s.start, s.goal) = (Pt(v3(5., 10., 0.)), Pt(v3(95., 10., 0.)));
         let p: Vec<Event> = [[5., 10.], [39.4, 50.7], [60.6, 50.7], [95., 10.]].iter().map(|q| ev(v3(q[0], q[1], 0.0), 0.0)).collect();
-        let f = fly(&s, &p, Wind::default()).unwrap().unwrap();
+        let f = fly(&s, &p, None, Wind::default()).unwrap().unwrap();
         let last = f.track[f.track.len() - 1];
         assert!((v3(last[1], last[2], 0.0) - s.goal.0).len() < 0.3 && v3(last[4], last[5], 0.0).len() < 0.8, "{last:?}");
         assert!(f.off < 0.4 && !f.hit && f.top_speed < 13.5, "{} {:?} {}", f.off, f.clearance, f.top_speed);

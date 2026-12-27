@@ -227,6 +227,35 @@ fn a_path_from_a_file_is_checked_improved_and_flown() {
     assert!(o.status.code() == Some(1) && !text(&o).contains("clearance"), "{}", text(&o));
 }
 
+/// A path with arcs stays one in its file, and is measured with other arcs where that is asked for.
+#[test]
+fn arcs_stay_with_a_path() {
+    let text = |o: &Output| String::from_utf8_lossy(&o.stdout).into_owned();
+    let arcs = ["--set", "turn=true", "--set", "turn_radius=0.8"];
+    let run = told(&[&["run", "-", "-p", "apex-rrt-star", "--all-samples", "--json"], &arcs[..]].concat(), SQUARE);
+    let v: Value = serde_json::from_slice(&run.stdout).unwrap();
+    assert!(v["run"]["turn"] == json!({ "radius": 0.8 }) && v["run"]["curve"].as_array().unwrap().len() > v["run"]["path"].as_array().unwrap().len(), "{v}");
+    let length = v["run"]["cost"].as_f64().unwrap();
+    let run = String::from_utf8(run.stdout).unwrap();
+    let said = |more: &[&str]| with_file("arcs", &run, |f| text(&told(&[&["path", "-", f], more].concat(), SQUARE)));
+    let same = said(&[]);
+    assert!(same.contains(&format!("length      {length:.4}\n")) && same.contains("a radius of 0.8") && same.contains("passed"), "{same}");
+    let sharp = said(&["--set", "turn=false"]);
+    assert!(!sharp.contains("radius") && !sharp.contains(&format!("length      {length:.4}\n")), "{sharp}");
+    // A planner that turns on the spot says so, and so does a setting that has no effect.
+    for (args, why) in [
+        (&["run", "maze", "-p", "a-star", "--set", "turn=true"][..], "A* cannot plan for a vehicle that needs room to turn"),
+        (&["run", "maze", "-p", "rrt", "--set", "turn_radius=5"][..], "turn_radius means nothing without turn"),
+        (
+            &["run", "city", "-p", "rrt", "--set", "turn=true", "--set", "turn_radius=5"][..],
+            "turn_radius means nothing without a map that stands still; where obstacles move it is turn_accel",
+        ),
+    ] {
+        let o = told(args, "");
+        assert!(!o.status.success() && String::from_utf8_lossy(&o.stderr).contains(why), "{args:?}: {o:?}");
+    }
+}
+
 #[test]
 fn lines_are_free_or_not() {
     let o = with_file("square", SQUARE, |f| told(&["map", "free", f], &format!("[[[1, 5], [9, 5]], {AROUND}]\n[[[1, 5]]]\n")));

@@ -4,15 +4,33 @@
 //! remain, at the middle of their sides, a quarter, and so on (Kang et al., post triangular rewiring). `bisect`
 //! continues in both directions until the cut is as wide as `epsilon` allows. `contact` is the exact method.
 
-use super::Ctx;
+use super::{Ctx, apex_rrt};
+use crate::map::world::MARGIN;
 use crate::math::Event;
+use crate::rewire::swing::Swinger;
 use crate::rewire::taut::Rewirer;
 
 pub fn improve(c: &mut Ctx, p: &[Event]) -> Vec<Event> {
+    if c.set.post == "contact"
+        && let Some(turn) = c.turn
+    {
+        // Tight first and then with arcs in place of its corners, and with arcs all the way.
+        let mut x = apex_rrt::timed(c, p);
+        // The limit of time is one of the search, but Stop ends this as well.
+        let more = || (c.go)(c.samples, c.best_cost);
+        let mut r = Rewirer::new(&c.probe);
+        r.go = Some(&more);
+        r.rewire(&mut x, true);
+        let mut s = Swinger::new(&c.probe, turn, &more);
+        let (tight, near) = (s.chain(&x), s.refine(p));
+        c.note = "tight, with an arc at every corner".into();
+        // Some ways have room for arcs only as long as they are not pulled tight without them.
+        return tight.filter(|t| t.1 <= near.1).unwrap_or(near).0;
+    }
     if c.set.post == "contact" {
         let mut r = Rewirer::new(&c.probe);
         r.watch = c.trace.is_some();
-        // The limit of time is one of the search, but Stop ends this as well.
+        // The same here.
         let (go, samples, best) = (c.go, c.samples, c.best_cost);
         let more = || go(samples, best);
         r.go = Some(&more);
@@ -43,7 +61,7 @@ pub fn improve(c: &mut Ctx, p: &[Event]) -> Vec<Event> {
         let (q, dropped, added) = pass(c, &p, cut);
         if let Some(t) = &mut c.trace {
             t.now += 1;
-            t.path(&q, c.w.path_cost(&q), crate::record::trace::STEP);
+            t.path(&q, c.turn.map_or_else(|| c.w.path_cost(&q), |t| t.cost(c.w, &q)), crate::record::trace::STEP);
         }
         p = q;
         if !(again && (dropped || (fine && added))) || c.stopped() {
@@ -55,14 +73,15 @@ pub fn improve(c: &mut Ctx, p: &[Event]) -> Vec<Event> {
 
 /// Puts the states of a path that was pulled tight into the record, one moment each.
 pub fn steps(c: &mut Ctx, seen: Vec<Vec<Event>>) {
-    let w = c.w;
+    let (w, turn) = (c.w, c.turn);
     if let Some(t) = &mut c.trace {
         for mut p in seen {
             if !w.moving {
                 p.iter_mut().for_each(|e| e.t = 0.0);
             }
             t.now += 1;
-            let cost = w.path_cost(&p);
+            // Pulling tight comes first, and only then it is known whether the arcs have room.
+            let cost = turn.filter(|t| t.has_room(&p)).map_or_else(|| w.path_cost(&p), |t| t.cost(w, &p));
             t.path(&p, cost, crate::record::trace::STEP);
         }
     }
@@ -73,6 +92,18 @@ enum Cut {
     None,
     First,
     Widest,
+}
+
+/// Whether the vehicle can fly a piece of a path with the arcs at its corners, the first and the last point aside. True for one that
+/// turns on the spot.
+fn flies(c: &Ctx, p: impl Iterator<Item = Event>) -> bool {
+    c.turn.is_none_or(|t| t.free(c.w, &p.collect::<Vec<_>>(), MARGIN))
+}
+
+/// The last points of what there is of the new path. Two before a new corner are enough: the arc at the first of them stays as it is,
+/// and the side after it is looked at with the arcs at both of its ends.
+fn tail(out: &[Event], n: usize) -> impl Iterator<Item = Event> + '_ {
+    out[out.len().saturating_sub(n)..].iter().copied()
 }
 
 /// Height of the triangle over the side from `a` to `c`.
@@ -89,7 +120,7 @@ fn pass(c: &Ctx, p: &[Event], cut: Cut) -> (Vec<Event>, bool, bool) {
     while b < p.len() {
         let a = out[out.len() - 1];
         // The farthest point in an unbroken row of visible ones.
-        while b + 1 < p.len() && c.probe.free(a, p[b + 1]) {
+        while b + 1 < p.len() && c.probe.free(a, p[b + 1]) && flies(c, tail(&out, 3).chain(p[b + 1..].iter().copied().take(3))) {
             b += 1;
             dropped = true;
         }
@@ -97,7 +128,7 @@ fn pass(c: &Ctx, p: &[Event], cut: Cut) -> (Vec<Event>, bool, bool) {
             out.push(p[b]);
             break;
         }
-        match corner(c, a, p[b], p[b + 1], cut) {
+        match corner(c, &out, p[b], &p[b + 1..], cut) {
             Some((x, y)) => {
                 out.extend([x, y]);
                 added = true;
@@ -110,10 +141,13 @@ fn pass(c: &Ctx, p: &[Event], cut: Cut) -> (Vec<Event>, bool, bool) {
 }
 
 /// The two points between which the corner at `b` is cut off.
-fn corner(c: &Ctx, a: Event, b: Event, d: Event, cut: Cut) -> Option<(Event, Event)> {
+fn corner(c: &Ctx, before: &[Event], b: Event, after: &[Event], cut: Cut) -> Option<(Event, Event)> {
     if cut == Cut::None {
         return None;
     }
+    let (a, d) = (*before.last()?, *after.first()?);
+    // Both new corners have to be flown, and those beside them have less room than before.
+    let room = |x: Event, y: Event| flies(c, tail(before, 3).chain([x, y]).chain(after.iter().copied().take(3)));
     let mut h = height(a, b, d);
     // Shares of the sides, counted from the corner: `lo` is free, `hi` is blocked.
     let (mut lo, mut hi) = (0.0, 1.0);
@@ -121,7 +155,7 @@ fn corner(c: &Ctx, a: Event, b: Event, d: Event, cut: Cut) -> Option<(Event, Eve
     while h >= c.val.epsilon {
         let m = (lo + hi) / 2.0;
         let (x, y) = (b.lerp(a, m), b.lerp(d, m));
-        if c.probe.free(x, y) {
+        if c.probe.free(x, y) && room(x, y) {
             best = Some((x, y));
             if cut == Cut::First {
                 break;

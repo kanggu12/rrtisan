@@ -55,7 +55,7 @@ fn wind_leans_the_vehicle_and_does_not_carry_it_off() {
 fn a_wall_stops_what_flies_into_it() {
     let mut s = space(0.4);
     s.obstacles.push(wall(50.0));
-    let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)], Wind::default()).unwrap().unwrap();
+    let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)], None, Wind::default()).unwrap().unwrap();
     let hit = &f.contacts[0];
     // The drum of the vehicle is a little narrower than its ball.
     assert!((hit.at[0] - (50.0 - 0.39)).abs() < 0.15 && hit.obstacle == Some(0), "{hit:?}");
@@ -71,7 +71,7 @@ fn a_moving_wall_hits_with_its_own_speed() {
     let mut s = space(0.4);
     s.duration = Some(10.0);
     s.obstacles.push(Obstacle { motion: Some(Motion::Velocity(Pt(v3(-6., 0., 0.)))), ..wall(70.0) });
-    let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 10.0)], Wind::default()).unwrap().unwrap();
+    let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 10.0)], None, Wind::default()).unwrap().unwrap();
     let hit = &f.contacts[0];
     // Eight meters per second against six: they meet after (70 - 10 - 0.4) / 14 seconds.
     assert!((hit.t - 59.6 / 14.0).abs() < 0.05 && (hit.speed - 14.0).abs() < 0.5, "{hit:?}");
@@ -124,7 +124,7 @@ fn a_flight_starts_within_the_thrust_that_there_is() {
     s.vehicle.accel = 5.0;
     for speed in [0.0, 14.0, 25.0] {
         let wind = Wind { speed, to: 90.0, gusts: 0.0, seed: 1 };
-        let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)], wind).unwrap().unwrap();
+        let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)], None, wind).unwrap().unwrap();
         let first = f.thrust[0].into_iter().fold(0.0, f64::max);
         assert!(first > 0.0 && first <= 1.0 + 1e-9, "{speed}: {first}");
     }
@@ -137,7 +137,7 @@ fn a_strong_vehicle_keeps_its_way_in_a_steady_wind() {
     // Slow, so that the flight is long enough to settle.
     (s.vehicle.speed, s.vehicle.accel) = (4.0, 30.0);
     let wind = Wind { speed: 14.0, to: 90.0, gusts: 0.0, seed: 1 };
-    let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)], wind).unwrap().unwrap();
+    let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)], None, wind).unwrap().unwrap();
     // The start from rest shakes it; after that nothing is left.
     let rest = &f.apart[f.apart.len() / 2..f.apart.len() * 9 / 10];
     assert!(rest.iter().all(|&d| d < 0.01), "{} off the path", rest.iter().copied().fold(0.0, f64::max));
@@ -148,7 +148,7 @@ fn a_strong_vehicle_keeps_its_way_in_a_steady_wind() {
 fn a_flight_without_end_is_refused() {
     let mut s = Scene::empty(3, v3(100_000.0, 1000.0, 100.0));
     (s.vehicle.speed, s.vehicle.accel) = (10.0, 5.0);
-    let why = fly(&s, &[ev(v3(10.0, 500.0, 50.0), 0.0), ev(v3(99_990.0, 500.0, 50.0), 0.0)], Wind::default()).err();
+    let why = fly(&s, &[ev(v3(10.0, 500.0, 50.0), 0.0), ev(v3(99_990.0, 500.0, 50.0), 0.0)], None, Wind::default()).err();
     assert!(why.as_ref().is_some_and(|w| w.contains("4000 s")), "{why:?}");
 }
 
@@ -157,7 +157,7 @@ fn the_air_never_makes_a_vehicle_faster() {
     // A tenth of a millimeter: for something so light a step of the simulation is a long time.
     let mut s = space(1e-4);
     s.obstacles.push(wall(50.0));
-    let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)], Wind { speed: 20.0, to: 30.0, gusts: 3.0, seed: 1 }).unwrap().unwrap();
+    let f = fly(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)], None, Wind { speed: 20.0, to: 30.0, gusts: 3.0, seed: 1 }).unwrap().unwrap();
     assert!(f.top_speed < 200.0 && f.contacts.iter().all(|c| c.speed < 200.0), "{} m/s, {:?}", f.top_speed, f.contacts.first());
 }
 
@@ -168,7 +168,7 @@ fn a_plan_asks_for_no_more_than_the_rotors_have() {
     (s.vehicle.speed, s.vehicle.accel) = (15.0, 15.0);
     for to in [v3(90., 30., 20.), v3(60., 30., 38.), v3(50., 30., 2.), v3(90., 55., 35.)] {
         s.goal = Pt(to);
-        let f = fly(&s, &[ev(s.start.0, 0.0), ev(to, 0.0)], Wind::default()).unwrap().unwrap();
+        let f = fly(&s, &[ev(s.start.0, 0.0), ev(to, 0.0)], None, Wind::default()).unwrap().unwrap();
         assert!(f.arrived && f.off < 0.25 && f.top_speed < 15.8, "{to:?}: {} {} {}", f.arrived, f.off, f.top_speed);
     }
 }
@@ -189,7 +189,7 @@ fn short_paths_around_many_corners_are_flown_without_a_touch() {
             if r.path.is_empty() {
                 continue;
             }
-            let f = fly(&s, &r.path, Wind::default()).unwrap().unwrap();
+            let f = fly(&s, &r.path, None, Wind::default()).unwrap().unwrap();
             assert!(f.arrived && f.off < 0.5 && !f.hit, "{} with seed {seed}: {} {} {:?}", s.name, f.arrived, f.off, f.clearance);
         }
     }
@@ -201,6 +201,6 @@ fn an_acceleration_without_limit_does_no_harm() {
     (s.vehicle.radius, s.vehicle.speed, s.vehicle.accel) = (1.0, 10.0, 1e9);
     (s.start, s.goal) = (Pt(v3(10., 30., 0.)), Pt(v3(90., 30., 0.)));
     let p = [ev(s.start.0, 0.0), ev(v3(50., 72., 0.), 0.0), ev(s.goal.0, 0.0)];
-    let f = fly(&s, &p, Wind::default()).unwrap().unwrap();
+    let f = fly(&s, &p, None, Wind::default()).unwrap().unwrap();
     assert!(f.arrived && f.off < 1.5, "{} {}", f.arrived, f.off);
 }

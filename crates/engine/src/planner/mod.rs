@@ -6,13 +6,15 @@ pub mod cycle;
 pub mod graph;
 pub mod post;
 pub mod rrt;
+mod ways;
 
 use crate::check::{Verdict, judge};
 use crate::geometry::kd::{Kd, P4};
 use crate::map::scene::Scene;
-use crate::map::world::{Probe, World};
+use crate::map::world::{MARGIN, Probe, World};
 use crate::math::{Event, Rng, V3, ev, v3};
 use crate::record::trace::Trace;
+use crate::rewire::arcs::Turn;
 use serde::{Deserialize, Serialize};
 
 pub const NONE: u32 = u32::MAX;
@@ -68,6 +70,14 @@ pub struct Settings {
     /// Length that counts as much as one second when planners look for the events nearby.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pace: Option<f64>,
+    /// The vehicle needs room to turn: every corner of a path becomes an arc that it can fly.
+    pub turn: bool,
+    /// Least radius of such an arc on maps without motion.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_radius: Option<f64>,
+    /// Greatest acceleration on such an arc where obstacles move.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_accel: Option<f64>,
     /// Search for a proof that no better path exists, after ApexRRT* is done.
     pub prove: bool,
     /// Restarts per round of ApexRRT*.
@@ -109,6 +119,9 @@ impl Default for Settings {
             cell: None,
             speed: None,
             pace: None,
+            turn: false,
+            turn_radius: None,
+            turn_accel: None,
             prove: false,
             batch: 8,
             per_batch: 100,
@@ -128,11 +141,17 @@ impl Settings {
         match name {
             // They are about every run, whoever plans.
             "planner" | "time_ms" | "threads" | "post" => None,
+            // A planner that has no arcs refuses them itself, and says so.
+            "turn" => None,
             "post_mode" => (self.post == "none").then_some("post"),
             "epsilon" => (!["midpoint", "bisect"].contains(&self.post.as_str())).then_some("post=midpoint or post=bisect"),
             _ if !uses(&self.planner).contains(&name) => Some(""),
             "guess" => (self.weave == 0.0).then_some("weave"),
             "pace" => (!moving).then_some("moving obstacles"),
+            "turn_radius" => moving.then_some("a map that stands still; where obstacles move it is turn_accel").or((!self.turn).then_some("turn")),
+            "turn_accel" => (!moving).then_some("moving obstacles; where nothing moves it is turn_radius").or((!self.turn).then_some("turn")),
+            // The proof is one about paths whose corners are points.
+            "prove" => self.turn.then_some("turn=false"),
             _ => None,
         }
     }
@@ -183,6 +202,9 @@ impl Settings {
                 return Err(format!("{name} is \"{x}\", but must be one of {}", all.join(", ")));
             }
         }
+        if let Some(why) = info(&self.planner).filter(|_| self.turn).and_then(stiff) {
+            return Err(why);
+        }
         // Branches of no length would never arrive.
         let least = 1e-6 * (w.hi - w.lo).len();
         if self.step.is_some_and(|x| x < least) {
@@ -190,7 +212,7 @@ impl Settings {
         }
         for (what, e) in [("start", w.start), ("goal", w.goal)] {
             // Planners take the obstacles that much larger, so none of them could leave a place at a wall.
-            if !w.free_at(e, crate::map::world::MARGIN) {
+            if !w.free_at(e, MARGIN) {
                 return Err(format!("the {what} lies inside an obstacle, or not farther from one than the radius of the vehicle and its margin"));
             }
         }
@@ -209,6 +231,9 @@ pub struct Values {
     pub speed: f64,
     /// Length that counts as much as one second when distances between events are compared.
     pub pace: f64,
+    /// Least radius of a turn, and greatest acceleration in one.
+    pub turn_radius: f64,
+    pub turn_accel: f64,
 }
 
 impl Values {
@@ -218,6 +243,16 @@ impl Values {
         let positive = |v: Option<f64>, name: &str| match v {
             Some(x) if !(x > 0.0 && x.is_finite()) => Err(format!("{name} must be positive")),
             v => Ok(v),
+        };
+        // An arc has limits of its own. What comes from the vehicle has to keep them only if there are arcs.
+        let arc = |name: &str, asked: Option<f64>, own: f64, accel: bool| {
+            let x = asked.unwrap_or(own);
+            let good = if accel { Turn::Accel(x) } else { Turn::Radius(x) }.check(accel).is_ok();
+            if good || (asked.is_none() && !(s.turn && accel == w.moving)) {
+                Ok(x)
+            } else {
+                Err(format!("{name} must be between 1e-12 and 1e12, and is {x:e}"))
+            }
         };
         let step = positive(s.step, "step")?.unwrap_or(round(side * 0.05));
         // A second counts as a small part of the way that the vehicle makes in it: events that are near in space
@@ -234,8 +269,8 @@ impl Values {
         // many. Quick-RRT* looks at ancestors as well and gains nothing from it.
         let wide = if w.moving && ["rrt-star", "rrt-star-connect", "informed-rrt-star", "bit-star"].contains(&s.planner.as_str()) { 2.0 } else { 1.0 };
         let gamma = 1.1 * wide * if graph { 2.0 } else { 1.0 } * libm::pow(if graph { 1.0 } else { 2.0 } * (1.0 + 1.0 / dim) * volume / ball, 1.0 / dim);
-        // Without a limit both reach over everything, in time as well as in space.
-        let far = 2.0 * (d.len() + if w.moving { w.goal.t * w.vmax.max(pace) } else { 0.0 });
+        // Without a limit both reach over everything.
+        let far = everywhere(w, pace);
         let limit = |x: f64| if s.unlimited && info(&s.planner).is_some_and(|p| p.uses.contains(&"unlimited")) { far } else { x };
         Ok(Values {
             step: limit(step),
@@ -246,8 +281,16 @@ impl Values {
             // Fast enough for a detour of a third of the way.
             speed: positive(s.speed, "speed")?.unwrap_or(if w.moving { round(1.35 * w.floor_length() / w.goal.t).min(w.vmax) } else { 1.0 }).min(w.vmax),
             pace,
+            // Those of the vehicle.
+            turn_radius: arc("turn_radius", s.turn_radius, round(w.tightest), false)?,
+            turn_accel: arc("turn_accel", s.turn_accel, w.accel, true)?,
         })
     }
+}
+
+/// A distance that reaches over a whole map, in time as well as in space.
+fn everywhere(w: &World, pace: f64) -> f64 {
+    2.0 * ((w.hi - w.lo).len() + if w.moving { w.goal.t * w.vmax.max(pace) } else { 0.0 })
 }
 
 /// Three significant digits: a proposal that people can read.
@@ -274,13 +317,77 @@ pub struct Info {
     pub uses: &'static [&'static str],
 }
 
-const TREE: &[&str] = &["seed", "samples", "stop_at_goal", "step", "unlimited", "goal_bias", "skip_blocked", "informed", "pace"];
-const PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "unlimited", "skip_blocked", "informed", "pace"];
-const STAR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "unlimited", "mutual", "goal_bias", "skip_blocked", "informed", "pace"];
-const STAR_PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "unlimited", "mutual", "skip_blocked", "informed", "pace"];
-const QUICK: &[&str] =
-    &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "unlimited", "mutual", "depth", "goal_bias", "skip_blocked", "informed", "pace"];
-const QUICK_PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "unlimited", "mutual", "depth", "skip_blocked", "informed", "pace"];
+const TREE: &[&str] =
+    &["seed", "samples", "stop_at_goal", "step", "unlimited", "goal_bias", "skip_blocked", "informed", "pace", "turn", "turn_radius", "turn_accel"];
+const PAIR: &[&str] = &["seed", "samples", "stop_at_goal", "step", "unlimited", "skip_blocked", "informed", "pace", "turn", "turn_radius", "turn_accel"];
+const STAR: &[&str] = &[
+    "seed",
+    "samples",
+    "stop_at_goal",
+    "step",
+    "gamma",
+    "reach",
+    "unlimited",
+    "mutual",
+    "goal_bias",
+    "skip_blocked",
+    "informed",
+    "pace",
+    "turn",
+    "turn_radius",
+    "turn_accel",
+];
+const STAR_PAIR: &[&str] = &[
+    "seed",
+    "samples",
+    "stop_at_goal",
+    "step",
+    "gamma",
+    "reach",
+    "unlimited",
+    "mutual",
+    "skip_blocked",
+    "informed",
+    "pace",
+    "turn",
+    "turn_radius",
+    "turn_accel",
+];
+const QUICK: &[&str] = &[
+    "seed",
+    "samples",
+    "stop_at_goal",
+    "step",
+    "gamma",
+    "reach",
+    "unlimited",
+    "mutual",
+    "depth",
+    "goal_bias",
+    "skip_blocked",
+    "informed",
+    "pace",
+    "turn",
+    "turn_radius",
+    "turn_accel",
+];
+const QUICK_PAIR: &[&str] = &[
+    "seed",
+    "samples",
+    "stop_at_goal",
+    "step",
+    "gamma",
+    "reach",
+    "unlimited",
+    "mutual",
+    "depth",
+    "skip_blocked",
+    "informed",
+    "pace",
+    "turn",
+    "turn_radius",
+    "turn_accel",
+];
 
 macro_rules! info {
     ($id:literal, $name:literal, $source:literal, $idea:literal, $flat:literal $space:literal $still:literal $moving:literal, $uses:expr) => {
@@ -298,13 +405,13 @@ pub const PLANNERS: &[Info] = &[
     info!("quick-rrt-star", "Quick-RRT*", "Jeong, Lee and Kim 2019", "RRT* that also tries the ancestors of its neighbors as parents.", 1 1 1 1, QUICK),
     info!("quick-rrt-star-connect", "Quick-RRT*-Connect", "Jeong, Lee and Kim 2019; Klemm et al. 2015", "Two Quick-RRT* trees that run toward each other.", 1 1 1 1, QUICK_PAIR),
     info!("informed-rrt-star", "Informed RRT*", "Gammell et al. 2014", "RRT* that samples only where a better path can pass.", 1 1 1 1, STAR),
-    info!("bit-star", "BIT*", "Gammell et al. 2015", "Draws samples in batches and checks their lines in the order of the cost they promise.", 1 1 1 1, &["seed", "samples", "per_batch", "stop_at_goal", "gamma", "pace"]),
+    info!("bit-star", "BIT*", "Gammell et al. 2015", "Draws samples in batches and checks their lines in the order of the cost they promise.", 1 1 1 1, &["seed", "samples", "per_batch", "stop_at_goal", "gamma", "pace", "turn", "turn_radius", "turn_accel"]),
     info!("visibility-graph", "Visibility Graph", "Lozano-Pérez and Wesley 1979", "Searches the lines between corners that see each other. Exact on flat maps.", 1 0 1 0, &[]),
     info!("a-star", "A*", "Hart et al. 1968", "Searches a grid with straight and diagonal steps.", 1 1 1 0, &["cell"]),
     info!("theta-star", "Theta*", "Nash et al. 2007", "A* whose nodes hang from any ancestor in sight.", 1 1 1 0, &["cell"]),
-    info!("st-rrt-star", "ST-RRT*", "Grothe et al. 2022", "Two trees in space-time that look for the earliest arrival.", 1 1 0 1, &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "unlimited", "pace"]),
+    info!("st-rrt-star", "ST-RRT*", "Grothe et al. 2022", "Two trees in space-time that look for the earliest arrival.", 1 1 0 1, &["seed", "samples", "stop_at_goal", "step", "gamma", "reach", "unlimited", "pace", "turn", "turn_accel"]),
     info!("sipp", "SIPP", "Phillips and Likhachev 2011", "A* over the periods in which the cells of a grid stay free.", 1 1 0 1, &["cell", "speed"]),
-    info!("apex-rrt-star", "ApexRRT*", "Kang 2026", "Weaves paths that bend exactly where they touch, and pulls those of RRT-Connect and of a growing graph tight.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "weave", "guess", "edges", "graph", "pace", "prove"]),
+    info!("apex-rrt-star", "ApexRRT*", "Kang 2026", "Weaves paths that bend exactly where they touch, and pulls those of RRT-Connect and of a growing graph tight.", 1 1 1 1, &["seed", "samples", "stop_at_goal", "step", "batch", "weave", "guess", "edges", "graph", "pace", "turn", "turn_radius", "turn_accel", "prove"]),
 ];
 
 /// The planner with this name. Until 0.4.0 ApexRRT* was `contact`, and what was saved then still counts.
@@ -315,7 +422,7 @@ pub fn info(id: &str) -> Option<&'static Info> {
 
 /// The settings that a planner looks at. One from outside is told these.
 pub fn uses(id: &str) -> &'static [&'static str] {
-    info(id).map_or(&["seed", "samples", "stop_at_goal"], |p| p.uses)
+    info(id).map_or(&["seed", "samples", "stop_at_goal", "turn", "turn_radius", "turn_accel"], |p| p.uses)
 }
 
 /// Why a planner cannot take a map, or `None`.
@@ -334,6 +441,11 @@ pub fn refuses(p: &Info, w: &World) -> Option<String> {
         return Some(format!("{name} needs moving obstacles"));
     }
     None
+}
+
+/// Why a planner cannot take a vehicle that needs room to turn; `None` if it can.
+pub fn stiff(p: &Info) -> Option<String> {
+    (!p.uses.contains(&"turn")).then(|| format!("{} cannot plan for a vehicle that needs room to turn", p.name))
 }
 
 /// One point of the curve of cost over effort.
@@ -367,6 +479,12 @@ pub struct Run {
     /// `x, y, z, t` per point; the time is absent on maps without motion.
     #[serde(serialize_with = "points")]
     pub path: Vec<Event>,
+    /// How sharp the vehicle turns, if the path has an arc at every corner.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn: Option<Turn>,
+    /// The way that the vehicle flies then, as many points that lie close to each other.
+    #[serde(serialize_with = "points", skip_serializing_if = "Vec::is_empty")]
+    pub curve: Vec<Event>,
     /// The path before its improvement, if there was one.
     #[serde(serialize_with = "points")]
     pub raw: Vec<Event>,
@@ -425,6 +543,8 @@ pub struct Ctx<'a> {
     pub probe: Probe<'a>,
     pub set: Settings,
     pub val: Values,
+    /// How sharp the vehicle can turn, if that is a limit.
+    pub turn: Option<Turn>,
     pub rng: Rng,
     /// Samples so far.
     pub samples: usize,
@@ -448,6 +568,11 @@ pub struct Ctx<'a> {
     kind: u32,
 }
 
+/// How sharp the vehicle can turn, if these settings ask for that.
+pub fn turn_of(w: &World, set: &Settings, val: &Values) -> Option<Turn> {
+    set.turn.then_some(if w.moving { Turn::Accel(val.turn_accel) } else { Turn::Radius(val.turn_radius) })
+}
+
 /// Threads of this machine.
 pub fn threads() -> usize {
     std::thread::available_parallelism().map_or(1, |n| n.get())
@@ -460,6 +585,13 @@ struct Frame {
 }
 
 impl<'a> Ctx<'a> {
+    /// From here on branches reach all the way to their samples, and every node is a neighbor.
+    pub fn boundless(&mut self) {
+        let far = everywhere(self.w, self.val.pace);
+        self.set.unlimited = true;
+        (self.val.step, self.val.reach) = (far, far);
+    }
+
     pub fn new(w: &'a World, set: Settings, val: Values, seed: u64, trace: bool, clock: &'a Clock<'a>, go: &'a Go<'a>) -> Ctx<'a> {
         let d = (w.goal.q - w.start.q).unit();
         // Any two directions that are square to the line from start to goal.
@@ -468,6 +600,7 @@ impl<'a> Ctx<'a> {
             w,
             probe: Probe::new(w),
             threads: if set.threads == 0 { threads() } else { set.threads.min(256) },
+            turn: turn_of(w, &set, &val),
             set,
             val,
             rng: Rng::new(seed),
@@ -487,6 +620,11 @@ impl<'a> Ctx<'a> {
             frame: Frame { mid: (w.start.q + w.goal.q) * 0.5, axes: [d, side, d.cross(side)] },
             kind: crate::record::trace::BEST,
         }
+    }
+
+    /// What a path costs, with its arcs if the vehicle needs them.
+    pub fn cost(&self, p: &[Event]) -> f64 {
+        self.turn.map_or_else(|| self.w.path_cost(p), |t| t.cost(self.w, p))
     }
 
     pub fn clock_ms(&self) -> f64 {
@@ -775,6 +913,34 @@ impl Tree {
         r
     }
 
+    /// Whether the corner at an event between two others can be flown. `a` is the one nearer to the root.
+    fn corner(&self, c: &Ctx, turn: Turn, a: Event, b: Event, d: Event) -> bool {
+        c.probe.checks.set(c.probe.checks.get() + 1);
+        if self.back { turn.local(c.w, d, b, a, MARGIN) } else { turn.local(c.w, a, b, d, MARGIN) }
+    }
+
+    /// Whether a vehicle that comes to the node `i` from its parent can turn there toward `to`.
+    #[inline]
+    pub fn bends(&self, c: &Ctx, i: u32, to: Event) -> bool {
+        let Some(turn) = c.turn else { return true };
+        let p = self.parent[i as usize];
+        p == NONE || self.corner(c, turn, self.e[p as usize], self.e[i as usize], to)
+    }
+
+    /// Whether everything that hangs from the node `i` can still be flown if it comes from `p`.
+    #[inline]
+    pub fn keeps(&self, c: &Ctx, i: u32, p: u32) -> bool {
+        let Some(turn) = c.turn else { return true };
+        let mut d = self.child[i as usize];
+        while d != NONE {
+            if !self.corner(c, turn, self.e[p as usize], self.e[i as usize], self.e[d as usize]) {
+                return false;
+            }
+            d = self.next[d as usize];
+        }
+        true
+    }
+
     /// Whether the vehicle can go from one event to the other at all.
     #[inline]
     pub fn causal(&self, w: &World, from: Event, to: Event) -> bool {
@@ -856,8 +1022,13 @@ pub fn adopt(s: &Scene, w: &World, mut path: Vec<Event>, set: Settings, by: Effo
     if !w.moving {
         path.iter_mut().for_each(|e| e.t = 0.0);
     }
-    let cost = (!path.is_empty()).then(|| w.path_cost(&path)).filter(|c| c.is_finite());
     let mut c = Ctx::new(w, set.clone(), Values::of(w, &set)?, 0, false, clock, go);
+    // Where arcs have no room there are only the corners to measure.
+    if c.turn.is_some() {
+        path = crate::check::once(&path, w.moving).into_iter().map(|k| path[k]).collect();
+    }
+    let whole = c.turn.is_none_or(|t| t.has_room(&path));
+    let cost = (!path.is_empty()).then(|| if whole { c.cost(&path) } else { w.path_cost(&path) }).filter(|c| c.is_finite());
     (c.samples, c.nodes, c.note) = (by.samples, by.nodes, "from another program".into());
     // The clock goes on from where the planner left it.
     c.born -= by.ms;
@@ -871,7 +1042,8 @@ pub fn adopt(s: &Scene, w: &World, mut path: Vec<Event>, set: Settings, by: Effo
         (c.best, c.best_cost) = (path.clone(), cost);
     }
     let first = c.gains.first().copied();
-    let mut verdict = judge(s, &path);
+    let turn = c.turn;
+    let mut verdict = judge(s, &path, turn);
     let (mut raw, mut post_ms) = (Vec::new(), 0.0);
     // One that fails the check is left as it is: whoever wrote the planner has to see it.
     if verdict.ok && set.post != "none" {
@@ -881,13 +1053,15 @@ pub fn adopt(s: &Scene, w: &World, mut path: Vec<Event>, set: Settings, by: Effo
         if !w.moving {
             path.iter_mut().for_each(|e| e.t = 0.0);
         }
-        verdict = judge(s, &path);
+        verdict = judge(s, &path, turn);
     }
     Ok(Run {
+        turn,
+        curve: curve(w, &path, turn),
         values: c.val,
         settings: set,
         map: map_hash(s),
-        hash: hash(path.iter().flat_map(|e| [e.q.x, e.q.y, e.q.z, e.t].map(f64::to_bits))),
+        hash: hash(words(&path, turn)),
         cost: cost.map(|_| c.best_cost),
         verdict,
         path,
@@ -908,6 +1082,19 @@ pub fn adopt(s: &Scene, w: &World, mut path: Vec<Event>, set: Settings, by: Effo
     })
 }
 
+/// The way that the vehicle flies, for whoever draws it. A path that has no room for its arcs has none.
+fn curve(w: &World, p: &[Event], turn: Option<Turn>) -> Vec<Event> {
+    turn.filter(|t| p.len() > 1 && t.has_room(p)).map_or_else(Vec::new, |t| t.curve(p, 2e-5 * (w.hi - w.lo).len()))
+}
+
+/// What makes a path the one that it is, for its hash: the points, and how sharp its arcs are.
+fn words(p: &[Event], turn: Option<Turn>) -> impl Iterator<Item = u64> + '_ {
+    let how = turn.map(|t| match t {
+        Turn::Radius(x) | Turn::Accel(x) => x.to_bits(),
+    });
+    p.iter().flat_map(|e| [e.q.x, e.q.y, e.q.z, e.t].map(f64::to_bits)).chain(how)
+}
+
 /// Shortens the best path of a search as its settings ask, and gives the one from before; nothing if that is not asked.
 fn improve(c: &mut Ctx, s: &Scene) -> Vec<Event> {
     if c.set.post == "none" || c.best.len() < 2 {
@@ -915,10 +1102,16 @@ fn improve(c: &mut Ctx, s: &Scene) -> Vec<Event> {
     }
     let raw = c.best.clone();
     let q = post::improve(c, &raw);
-    let cost = c.w.path_cost(&q);
+    let cost = c.cost(&q);
+    if c.turn.is_some() {
+        if judge(s, &q, c.turn).ok || !judge(s, &raw, c.turn).ok {
+            c.offer(q, cost);
+        }
+        return raw;
+    }
     // Pulling tight knows no limit of the speed, and can lead through a gap that closes. A path that counts is not given
     // away for one that does not.
-    let sound = |p: &[Event]| judge(s, p).ok;
+    let sound = |p: &[Event]| judge(s, p, None).ok;
     if cost < c.best_cost && (c.set.post != "contact" || sound(&q) || !sound(&raw)) {
         c.offer(q, cost);
     } else if cost < c.best_cost {
@@ -957,7 +1150,7 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &Clock, go:
     if !w.moving {
         path.iter_mut().chain(raw.iter_mut()).for_each(|e| e.t = 0.0);
     }
-    let verdict = judge(s, &path);
+    let verdict = judge(s, &path, c.turn);
     let counts = Counts {
         samples: c.samples,
         nodes: c.nodes,
@@ -967,14 +1160,15 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &Clock, go:
         plan_ms,
         post_ms,
     };
-    let words = path.iter().flat_map(|e| [e.q.x, e.q.y, e.q.z, e.t].map(f64::to_bits)).chain([counts.samples as u64, counts.nodes as u64, counts.checks]);
     let run = Run {
         // As they were asked for: some planners turn things on for themselves.
         settings: set.clone(),
         values: c.val,
         map: map_hash(s),
-        hash: hash(words),
+        hash: hash(words(&path, c.turn).chain([counts.samples as u64, counts.nodes as u64, counts.checks])),
         cost: (!path.is_empty()).then_some(c.best_cost),
+        turn: c.turn,
+        curve: curve(w, &path, c.turn),
         path,
         raw,
         bound: c.bound,

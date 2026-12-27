@@ -9,6 +9,7 @@
 //! The same steps mend a loose path from elsewhere: whatever gets in the way while its corners move is passed on the side on which
 //! the loose path passes it.
 
+use super::arcs::Turn;
 use super::rails::Yarn;
 use super::sides::{self, LOOK};
 use super::taut::{Chain, Contact, Rewirer};
@@ -158,6 +159,8 @@ pub struct Weaver<'a, 'b, 'c> {
     /// Memory of the Newton steps.
     rows: Vec<Row>,
     old: Chain,
+    /// How far the corner of each contact lies from it, for a path whose corners are rounded; empty for any other.
+    out: Vec<V3>,
     /// Square of the way from the start to the goal, as a measure of what is small.
     size: f64,
 }
@@ -189,6 +192,7 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
             round: Vec::new(),
             rows: Vec::new(),
             old: Vec::new(),
+            out: Vec::new(),
             size: (w.goal.q - w.start.q).len2(),
         }
     }
@@ -445,9 +449,11 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
                 }
             }
             // A contact at the end of its edge that wants to go beyond it stays.
-            for (r, c) in self.rows.iter_mut().zip(&x[from..to]) {
+            for (m, (r, c)) in self.rows.iter_mut().zip(&x[from..to]).enumerate() {
                 let g = self.yarn.of(w, c.body);
-                let (s, len) = (self.r.along(c) - g.lo[c.piece as usize], g.len[c.piece as usize]);
+                // Where its corner is moved out by a way that is square to the edge or not, the contact itself counts.
+                let off = self.out.get(m).map_or(0.0, |&o| o.dot(w.bodies[c.body].edges[c.edge].e));
+                let (s, len) = (self.r.along(c) - off - g.lo[c.piece as usize], g.len[c.piece as usize]);
                 if (s <= 0.0 && r.g[0] > 0.0) || (s >= len && r.g[0] < 0.0) || w.dim == 2 {
                     (r.d[0], r.d[1], r.g[0], r.o[0], r.o[1]) = (1.0, 0.0, 0.0, 0.0, 0.0);
                     r.y[0] = 1.0;
@@ -518,8 +524,13 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
                     let y = self.rows[m].y;
                     let g = self.yarn.of(w, c.body);
                     let (lo, len, t0, t1) = (g.lo[c.piece as usize], g.len[c.piece as usize], g.t0[c.piece as usize], g.t1[c.piece as usize]);
-                    let s = (self.r.along(&c) - lo + far * y[0]).clamp(0.0, len);
+                    let out = self.out.get(m).copied();
+                    let off = out.map_or(0.0, |o| o.dot(w.bodies[c.body].edges[c.edge].e));
+                    let s = (self.r.along(&c) - off - lo + far * y[0]).clamp(0.0, len);
                     x[from + m] = Contact { from: c.from, ..self.on(c.body, c.piece as usize, s, (c.y.t + far * y[1]).clamp(t0, t1)) };
+                    if let Some(o) = out {
+                        x[from + m].y.q += o;
+                    }
                 }
                 let now: f64 = (from..=to).map(|n| action(x[n - 1].y, x[n].y)).sum();
                 if now <= cost * (1.0 + 1e-14) {
@@ -938,6 +949,45 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         let (z, _) = self.explore(&y, f64::INFINITY, most, rng);
         self.guide.clear();
         z
+    }
+
+    /// The best path with rounded corners that touches the same edges in the same order as `x`: the contacts obey the law that they
+    /// always do, and every corner lies as far out as its arc needs to pass through its contact. Gives the corners, or nothing if they
+    /// do not come to rest.
+    pub fn round(&mut self, x: &Chain, turn: Turn) -> Option<Vec<Event>> {
+        let last = x.len() - 1;
+        if last < 2 {
+            return Some(x.iter().map(|c| c.y).collect());
+        }
+        if !x[1..last].iter().all(Contact::touches) {
+            return None;
+        }
+        let mut y = x.clone();
+        self.out.clear();
+        self.out.resize(last - 1, V3::ZERO);
+        let small = 1e-9 * self.size.sqrt();
+        let mut good = false;
+        for _ in 0..60 {
+            // The corners as they would have to lie for the sides that there are now.
+            let p: Vec<Event> = y.iter().map(|c| c.y).collect();
+            let mut most = 0.0f64;
+            for (k, b) in turn.bends(&p).iter().enumerate() {
+                if !b.half.is_finite() {
+                    break;
+                }
+                let step = b.out - self.out[k];
+                most = most.max(step.len());
+                self.out[k] += step;
+                y[k + 1].y.q += step;
+            }
+            if most < small {
+                good = true;
+                break;
+            }
+            self.newton(&mut y, 1, last, 2);
+        }
+        self.out.clear();
+        good.then(|| y.iter().map(|c| c.y).collect())
     }
 
     /// Goes from the draft `x` to the path `best`, and hands to `tell` at every step the ways around what is in its way, and

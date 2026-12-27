@@ -3,11 +3,16 @@
 //! It shares only the reading of the shapes with the planners. They ask whether a line enters convex parts that were
 //! cut and grown by `world`; this file measures the distance between every segment and the drawn outlines, rims and
 //! faces. A path counts as solved only if both agree.
+//!
+//! Where the vehicle needs room to turn the path has an arc at every corner. Those are drawn here as Bezier curves, of the
+//! second degree for a constant acceleration and with a weight for a circle, and not as the planners write them. Lines that
+//! stay close to a curve stand for it, and the nearer something is the closer they are.
 
 use crate::geometry::hull::{self, Poly};
 use crate::geometry::polygon::{P2, Region};
 use crate::map::scene::{Obstacle, Scene};
 use crate::math::{Event, V3, action, v3};
+use crate::rewire::arcs::Turn;
 use serde::Serialize;
 
 /// Rounding that is forgiven, in units of the map.
@@ -36,10 +41,188 @@ enum Shape {
     Hull(Poly),
 }
 
-/// Judges a path. In maps without motion the times of its events are ignored.
-pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
+/// The arc at a corner: a Bezier curve between two places on the sides beside it.
+struct Bow {
+    x: Event,
+    c: Event,
+    y: Event,
+    /// Of the corner: one for a constant acceleration, the cosine of half the angle for a circle.
+    weight: f64,
+    /// The radius, if it is a circle.
+    round: Option<f64>,
+    /// Share of the side before the corner that it leaves over, and that of the side after it which it takes.
+    from: f64,
+    to: f64,
+}
+
+impl Bow {
+    fn at(&self, u: f64) -> Event {
+        let (a, b, c) = ((1.0 - u) * (1.0 - u), 2.0 * u * (1.0 - u) * self.weight, u * u);
+        let all = a + b + c;
+        Event { q: (self.x.q * a + self.c.q * b + self.y.q * c) / all, t: (self.x.t * a + self.c.t * b + self.y.t * c) / all }
+    }
+
+    /// How far a line between two places on it can be from the curve.
+    fn sag(&self, u: f64, v: f64) -> f64 {
+        if let Some(r) = self.round {
+            let half = 0.5 * (self.at(v).q - self.at(u).q).len();
+            return r - (r * r - half * half).max(0.0).sqrt();
+        }
+        (self.x.q - self.c.q * 2.0 + self.y.q).len() / 4.0 * (v - u) * (v - u)
+    }
+
+    /// Its length and its action.
+    fn measure(&self) -> (f64, f64) {
+        let t = self.y.t - self.x.t;
+        if let Some(r) = self.round {
+            return (2.0 * r * libm::acos(self.weight.clamp(-1.0, 1.0)), 0.0);
+        }
+        // The velocity goes from that of one side to that of the other, evenly.
+        let (v, w) = ((self.c.q - self.x.q) * (2.0 / t), (self.y.q - self.c.q) * (2.0 / t));
+        let n = 32;
+        let sum: f64 = (0..=n)
+            .map(|k| {
+                v.lerp(w, k as f64 / n as f64).len()
+                    * if k == 0 || k == n {
+                        1.0
+                    } else if k % 2 == 1 {
+                        4.0
+                    } else {
+                        2.0
+                    }
+            })
+            .sum();
+        (sum * t / (3.0 * n as f64), t * (v.len2() + v.dot(w) + w.len2()) / 6.0)
+    }
+}
+
+/// The arcs of a path at the corners that have one, or what is wrong with them.
+fn bows(path: &[Event], turn: Turn) -> Result<Vec<Option<Bow>>, String> {
+    let long = |a: Event, b: Event| if let Turn::Accel(_) = turn { b.t - a.t } else { (b.q - a.q).len() };
+    let mut out = Vec::new();
+    // What the arc before has left of the side.
+    let mut taken = 0.0;
+    for (k, w) in path.windows(3).enumerate() {
+        let (l, m) = (long(w[0], w[1]), long(w[1], w[2]));
+        let (u, v) = ((w[1].q - w[0].q) / l, (w[2].q - w[1].q) / m);
+        let (half, weight, round) = match turn {
+            Turn::Radius(r) => {
+                let angle = libm::atan2(u.cross(v).len(), u.dot(v));
+                if angle > std::f64::consts::PI - 1e-5 {
+                    return Err(format!("the path turns back at point {}", k + 2));
+                }
+                (r * libm::tan(0.5 * angle), libm::cos(0.5 * angle), Some(r))
+            }
+            Turn::Accel(a) => ((v - u).len() / (2.0 * a), 1.0, None),
+        };
+        // The last corner has the whole rest of the side after it.
+        if taken + half > l * (1.0 + 1e-6) || (k + 3 == path.len() && half > m * (1.0 + 1e-6)) {
+            return Err(format!("there is no room for the vehicle to turn at point {}", k + 2));
+        }
+        taken = half;
+        let (x, y) = ((half / l).min(1.0), (half / m).min(1.0));
+        out.push((half > 1e-12 * l).then(|| Bow { x: w[1].lerp(w[0], x), c: w[1], y: w[1].lerp(w[2], y), weight, round, from: 1.0 - x, to: y }));
+    }
+    Ok(out)
+}
+
+/// The path as the vehicle flies it, in lines, and where on the path each of their ends is.
+fn flown(s: &Scene, path: &[Event], bows: &[Option<Bow>]) -> (Vec<Event>, Vec<f64>) {
+    let limit = s.vehicle.radius + s.vehicle.margin + 2.0 * TOL;
+    let moving = s.moving();
+    let all: Vec<_> = s.obstacles.iter().filter_map(|o| Shape::of(s, o).map(|g| (g.bounds(), g, o.legs()))).collect();
+    let (mut lo, hi) = (s.area[0].0, s.area[1].0);
+    if s.dim == 3 {
+        lo.z = lo.z.max(s.ground(path[0].q));
+    }
+    // Whether the line leaves it open how close the curve comes, `d` being what it has more than it needs. Where it is far inside of
+    // something the curve is there too, and to a thousandth as deep.
+    let open = |d: f64, sag: f64| d <= sag && d > -1000.0 * sag;
+    let near = |a: Event, b: Event, sag: f64| {
+        (0..s.dim).any(|k| open(a.q[k].min(b.q[k]) - lo[k], sag) || open(hi[k] - a.q[k].max(b.q[k]), sag))
+            || all.iter().any(|(bounds, shape, legs)| {
+                legs.iter().any(|&(t0, t1, by, u)| {
+                    let (mut p, mut q) = (a, b);
+                    if moving {
+                        let dt = b.t - a.t;
+                        let (x, y) = (((t0 - a.t) / dt).max(0.0), ((t1 - a.t) / dt).min(1.0));
+                        if x > y {
+                            return false;
+                        }
+                        (p, q) = (a.lerp(b, x), a.lerp(b, y));
+                    }
+                    let see = |e: Event| e.q - by - if moving { u * e.t } else { V3::ZERO };
+                    bounds.gap(see(p), see(q)) <= limit + sag && open(shape.distance(see(p), see(q)).0 - limit, sag)
+                })
+            })
+    };
+    let (mut out, mut at) = (vec![path[0]], vec![0.0]);
+    for (k, bow) in bows.iter().enumerate() {
+        let k = k as f64;
+        let Some(b) = bow else {
+            out.push(path[k as usize + 1]);
+            at.push(k + 1.0);
+            continue;
+        };
+        // Where a share of the curve is on the path: the first half before the corner, the other one after it.
+        let place = |u: f64| if u < 0.5 { k + b.from + (1.0 - b.from) * 2.0 * u } else { k + 1.0 + b.to * (2.0 * u - 1.0) };
+        let mut todo = vec![(0.5, 1.0), (0.0, 0.5)];
+        out.push(b.x);
+        at.push(place(0.0));
+        while let Some((u, v)) = todo.pop() {
+            let sag = b.sag(u, v);
+            if sag > 0.2 * TOL && near(b.at(u), b.at(v), sag) {
+                let m = 0.5 * (u + v);
+                todo.extend([(m, v), (u, m)]);
+            } else {
+                out.push(b.at(v));
+                at.push(place(v));
+            }
+        }
+    }
+    out.push(path[path.len() - 1]);
+    at.push((path.len() - 1) as f64);
+    // Two arcs may follow each other without anything between them. The last point stays in any case.
+    let mut kept: Vec<usize> = Vec::with_capacity(out.len());
+    for k in 0..out.len() {
+        if let Some(&j) = kept.last()
+            && out[k].gap2(out[j]) < 1e-20
+        {
+            if k + 1 < out.len() {
+                continue;
+            }
+            kept.pop();
+        }
+        kept.push(k);
+    }
+    (kept.iter().map(|&k| out[k]).collect(), kept.iter().map(|&k| at[k]).collect())
+}
+
+/// The points of a path that are not at the same place as the one before, by their numbers; both ends at least.
+pub fn once(path: &[Event], moving: bool) -> Vec<usize> {
+    let same = |k: usize| path[k - 1].q == path[k].q && (!moving || path[k - 1].t == path[k].t);
+    let mut out: Vec<usize> = (0..path.len()).filter(|&k| k == 0 || !same(k)).collect();
+    if out.len() == 1 && path.len() > 1 {
+        out.push(path.len() - 1);
+    }
+    out
+}
+
+/// Judges a path. In maps without motion the times of its events are ignored. With `turn` it has an arc at every corner.
+pub fn judge(s: &Scene, path: &[Event], turn: Option<Turn>) -> Verdict {
     let mut v = Verdict::default();
     let moving = s.moving();
+    // A corner that is there twice is one corner: without this neither of the two has an angle, and nobody would look at its arc.
+    let once = if turn.is_some() { once(path, moving) } else { Vec::new() };
+    if (2..path.len()).contains(&once.len()) {
+        let mut v = judge(s, &once.iter().map(|&k| path[k]).collect::<Vec<_>>(), turn);
+        // Its place is told by the numbers that the points have in the path that was given.
+        let leg = v.at.floor() as usize;
+        if let Some(&next) = once.get(leg + 1) {
+            v.at += (next - 1 - leg) as f64;
+        }
+        return v;
+    }
     let fail = |mut v: Verdict, why: String| {
         v.fault = why;
         v
@@ -72,8 +255,28 @@ pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
             return fail(v, format!("the path needs a speed of {top:.3}"));
         }
     }
+    // From here on the path is what the vehicle flies, and `spot` tells where on the given one a place of it is.
+    let (fine, places);
+    let mut path = path;
+    let mut spots: Option<&[f64]> = None;
+    if let Some(turn) = turn.filter(|_| path.len() > 2) {
+        let bows = match bows(path, turn) {
+            Ok(b) => b,
+            Err(why) => return fail(v, why),
+        };
+        for (w, b) in path.windows(3).zip(&bows) {
+            let Some(b) = b else { continue };
+            let (length, act) = b.measure();
+            v.length += length - (w[1].q - b.x.q).len() - (b.y.q - w[1].q).len();
+            v.action = v.action.map(|a| a + act - action(b.x, b.c) - action(b.c, b.y));
+        }
+        (fine, places) = flown(s, path, &bows);
+        (path, spots) = (&fine, Some(places.as_slice()));
+    }
+    let spot = |i: usize, share: f64| spots.map_or(i as f64 + share, |p| p[i] + (p[i + 1] - p[i]) * share);
     let (lo, hi) = (s.area[0].0, s.area[1].0);
     for (i, p) in path.iter().enumerate() {
+        let i = spots.map_or(i, |p| p[i].round() as usize);
         if (0..s.dim).any(|k| p.q[k] < lo[k] - TOL || p.q[k] > hi[k] + TOL) {
             return fail(v, format!("point {} lies outside the area", i + 1));
         }
@@ -126,7 +329,7 @@ pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
                 if d < worst {
                     worst = d;
                     v.nearest = Some(k);
-                    v.at = i as f64 + x + (y - x) * at;
+                    v.at = spot(i, x + (y - x) * at);
                 }
             }
         }
@@ -140,7 +343,7 @@ pub fn judge(s: &Scene, path: &[Event]) -> Verdict {
         }
     }
     if let Some((k, at)) = squeezed(s, path, &touches, limit) {
-        (v.nearest, v.at) = (Some(k), at);
+        (v.nearest, v.at) = (Some(k), spot((at as usize).min(path.len() - 2), at - (at as usize).min(path.len() - 2) as f64));
         return fail(v, format!("the path runs through a gap without width at obstacle {}", k + 1));
     }
     v.ok = true;
@@ -574,7 +777,7 @@ mod tests {
                     let (a, b) = (p(0.0), p(5.0));
                     (s.start, s.goal) = (Pt(a.q), Pt(b.q));
                     let w = World::new(&s).unwrap();
-                    let v = judge(&s, &[a, b]);
+                    let v = judge(&s, &[a, b], None);
                     // Without a radius both know the exact shape. Lines that just graze may differ.
                     let deep = v.clearance.unwrap();
                     if deep.abs() > 1e-4 {
@@ -600,7 +803,7 @@ mod tests {
                     (s.start, s.goal) = (Pt(a.q), Pt(b.q));
                     if !World::new(&s).unwrap().hits(a, b, 0.0) {
                         free += 1;
-                        let v = judge(&s, &[a, b]);
+                        let v = judge(&s, &[a, b], None);
                         assert!(v.ok, "{v:?}");
                     }
                 }
@@ -616,12 +819,12 @@ mod tests {
         s.start = Pt(v3(1.0, 5.0, 0.0));
         s.goal = Pt(v3(9.0, 5.0, 0.0));
         let line = |y: f64| [ev(v3(1.0, 5.0, 0.0), 0.0), ev(v3(3.0, y, 0.0), 0.0), ev(v3(6.0, y, 0.0), 0.0), ev(v3(9.0, 5.0, 0.0), 0.0)];
-        assert!(judge(&s, &line(5.0)).ok && judge(&s, &line(5.0 - 5e-7)).ok);
-        let v = judge(&s, &line(4.99));
+        assert!(judge(&s, &line(5.0), None).ok && judge(&s, &line(5.0 - 5e-7), None).ok);
+        let v = judge(&s, &line(4.99), None);
         assert!(!v.ok && v.fault.contains("obstacle 1"), "{v:?}");
         // Wholly inside: no edge of the outline is crossed.
         s.start = Pt(v3(4.0, 1.0, 0.0));
         s.goal = Pt(v3(5.0, 4.0, 0.0));
-        assert!(!judge(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)]).ok);
+        assert!(!judge(&s, &[ev(s.start.0, 0.0), ev(s.goal.0, 0.0)], None).ok);
     }
 }

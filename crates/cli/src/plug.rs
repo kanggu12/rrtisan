@@ -9,7 +9,7 @@
 use rrtisan_engine::api::points;
 use rrtisan_engine::map::scene::Scene;
 use rrtisan_engine::map::world::World;
-use rrtisan_engine::planner::{Effort, Gain, Run, Settings, adopt, info};
+use rrtisan_engine::planner::{Effort, Gain, Run, Settings, Values, adopt, info, turn_of};
 use serde::Deserialize;
 use std::io::{Read, Write};
 use std::process::{Child, Command, Stdio};
@@ -134,8 +134,21 @@ impl FromStr for Plug {
 impl Plug {
     /// What the record of a run says of its settings: those that the planner was told, and what is done with its path.
     fn told(&self, set: &Settings) -> Settings {
-        let Settings { seed, samples, time_ms, stop_at_goal, post, post_mode, epsilon, .. } = set.clone();
-        Settings { planner: self.name.clone(), seed, samples, time_ms, stop_at_goal, post, post_mode, epsilon, ..Default::default() }
+        let Settings { seed, samples, time_ms, stop_at_goal, post, post_mode, epsilon, turn, turn_radius, turn_accel, .. } = set.clone();
+        Settings {
+            planner: self.name.clone(),
+            seed,
+            samples,
+            time_ms,
+            stop_at_goal,
+            post,
+            post_mode,
+            epsilon,
+            turn,
+            turn_radius,
+            turn_accel,
+            ..Default::default()
+        }
     }
 
     /// The run of a seed that went wrong: without a path, and with the reason.
@@ -148,8 +161,11 @@ impl Plug {
 
     pub fn run(&self, s: &Scene, w: &World, set: &Settings) -> Result<Run, String> {
         let fault = |e: String| format!("{}: {e}", self.name);
+        // Its corners are measured as the arcs that the vehicle flies there, if it needs any.
+        let turn = turn_of(w, set, &Values::of(w, set).map_err(fault)?);
         let ask =
-            serde_json::json!({ "map": s, "seed": set.seed, "samples": set.samples, "time_ms": set.time_ms, "stop_at_goal": set.stop_at_goal }).to_string();
+            serde_json::json!({ "map": s, "seed": set.seed, "samples": set.samples, "time_ms": set.time_ms, "stop_at_goal": set.stop_at_goal, "turn": turn })
+                .to_string();
         // The shell takes quotes and paths as the user is used to.
         let (shell, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
         let t = Instant::now();

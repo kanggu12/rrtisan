@@ -7,6 +7,7 @@ use rrtisan_engine::flight::physics::Wind as Air;
 use rrtisan_engine::map::world::World;
 use rrtisan_engine::math::Event;
 use rrtisan_engine::planner::{info, refuses, run, threads};
+use rrtisan_engine::rewire::arcs::Turn;
 use rrtisan_engine::rewire::exact::each;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -86,10 +87,11 @@ pub fn wind(a: &Wind) -> Result<bool, String> {
         }
     }
     let n = threads().div_ceil(2);
-    let paths: Vec<Vec<Event>> = each(&plans, n, |(k, set)| {
+    let paths: Vec<(Vec<Event>, Option<Turn>)> = each(&plans, n, |(k, set)| {
         let t = Instant::now();
         let s = &rows[*k].1;
-        Ok(run(s, &World::new(s)?, set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_, _| true)?.0.path)
+        let r = run(s, &World::new(s)?, set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_, _| true)?.0;
+        Ok((r.path, r.turn))
     })
     .into_iter()
     .collect::<Result<_, String>>()?;
@@ -101,7 +103,7 @@ pub fn wind(a: &Wind) -> Result<bool, String> {
         }
     }
     let all: Vec<Option<Flight>> = each(&jobs, n, |&(i, _, w)| {
-        let mut f = fly(&rows[plans[i].0].1, &paths[i], w)?;
+        let mut f = fly(&rows[plans[i].0].1, &paths[i].0, paths[i].1, w)?;
         if let Some(f) = &mut f {
             f.forget();
         }
@@ -138,10 +140,10 @@ pub fn wind(a: &Wind) -> Result<bool, String> {
     say("\n");
     for (k, (p, s)) in rows.iter().enumerate() {
         let mut own: Vec<Vec<[u64; 4]>> = Vec::new();
-        for (_, path) in plans.iter().zip(&paths).filter(|(x, path)| x.0 == k && !path.is_empty()) {
+        for (_, path) in plans.iter().zip(&paths).filter(|(x, path)| x.0 == k && !path.0.is_empty()) {
             // Equal to a millionth, as the order of the last operations may differ.
             let r = |x: f64| (x * 1e6).round().to_bits();
-            own.push(path.iter().map(|e| [r(e.q.x), r(e.q.y), r(e.q.z), r(e.t)]).collect());
+            own.push(path.0.iter().map(|e| [r(e.q.x), r(e.q.y), r(e.q.z), r(e.t)]).collect());
         }
         own.sort_unstable();
         own.dedup();

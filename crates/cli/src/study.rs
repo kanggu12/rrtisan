@@ -201,7 +201,10 @@ fn times(n: usize) -> String {
 fn points(a: &Common) -> Result<Option<Vec<Vec<f64>>>, String> {
     let Some(p) = &a.path else { return Ok(None) };
     let text = bytes(p)?;
-    crate::path::read(&String::from_utf8_lossy(&text)).map(|r| Some(r.0)).ok_or_else(|| format!("{}: there is no path in it", p.display()))
+    crate::path::read(&String::from_utf8_lossy(&text))
+        .map_err(|e| format!("{}: {e}", p.display()))?
+        .map(|r| Some(r.points))
+        .ok_or_else(|| format!("{}: there is no path in it", p.display()))
 }
 
 pub fn lab(l: &Lab) -> Result<bool, String> {

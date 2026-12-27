@@ -86,6 +86,10 @@ const POOL: usize = 8;
 
 pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Result<Flown, String> {
     let p = info(&set.planner).ok_or_else(|| format!("there is no planner \"{}\"", set.planner))?;
+    // The vehicle would be on an arc when it hears of a change.
+    if set.turn {
+        return Err("a flight with changes on the way takes corners as points; turn means nothing there".into());
+    }
     // Unless it is said, the planner that can keep its paths does so, and the others start anew.
     let how = match d.how.as_str() {
         "" => if p.id == apex_rrt::ID { "cycle" } else { "again" }.to_string(),
@@ -247,7 +251,7 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
         path.push(e);
     }
     let bare = Scene { vehicle: crate::map::scene::Vehicle { margin: 0.0, ..s.vehicle }, ..truth.clone() };
-    let verdict = judge(&bare, &path);
+    let verdict = judge(&bare, &path, None);
     let best = World::new(&truth).ok().filter(|w| w.free_at(w.goal, -1e-6)).and_then(|w| {
         // One search can end in the second best way around; several of them seldom do.
         let cost = |seed: u64| {
@@ -260,7 +264,7 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
     });
     let cost: f64 = path.windows(2).map(|w| action(w[0], w[1])).sum();
     // What was flown counts as well, if it kept the margin that the others keep.
-    let best = best.map(|b| if judge(&truth, &path).ok { b.min(cost) } else { b });
+    let best = best.map(|b| if judge(&truth, &path, None).ok { b.min(cost) } else { b });
     Ok(Flown {
         cost,
         hash: super::hash(path.iter().flat_map(|e| [e.q.x, e.q.y, e.q.z, e.t].map(f64::to_bits))),

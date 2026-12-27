@@ -12,7 +12,8 @@ use crate::map::scene::{Obstacle, Scene};
 use crate::map::world::{Probe, TOUCH, World};
 use crate::math::{Event, ev, v3};
 use crate::planner::cycle::{Drill, drill};
-use crate::planner::{Clock, Effort, Gain, Go, PLANNERS, Settings, Values, adopt, graph, refuses, run};
+use crate::planner::{Clock, Effort, Gain, Go, PLANNERS, Settings, Values, adopt, graph, refuses, run, stiff};
+use crate::rewire::arcs::Turn;
 use crate::{geometry::hull, map::examples, map::image, map::random, record::table, rewire::taut};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -78,6 +79,9 @@ enum Ask {
     Judge {
         map: Scene,
         path: Vec<Vec<f64>>,
+        /// How sharp the vehicle can turn, if the path has an arc at every corner.
+        #[serde(default)]
+        turn: Option<Turn>,
     },
     /// Whether points and lines are free, as the planners test it.
     Free {
@@ -127,6 +131,8 @@ enum Ask {
     Fly {
         map: Scene,
         path: Vec<Vec<f64>>,
+        #[serde(default)]
+        turn: Option<Turn>,
         #[serde(default)]
         wind: Wind,
         /// Only what the flight came to, without its course.
@@ -202,9 +208,10 @@ pub fn whole(map: &Scene, p: &[Event]) -> Result<(), String> {
 }
 
 /// Flies a path from anywhere, if it is one that can be flown.
-pub fn flight(map: &Scene, p: &[Event], wind: Wind) -> Result<Option<Flight>, String> {
+pub fn flight(map: &Scene, p: &[Event], turn: Option<Turn>, wind: Wind) -> Result<Option<Flight>, String> {
     map.check()?;
     wind.check()?;
+    turn.map_or(Ok(()), |t| t.check(map.moving()))?;
     whole(map, p)?;
     // Far outside there is nothing to fly past, only time to spend.
     let (lo, hi) = (map.area[0].0, map.area[1].0);
@@ -212,7 +219,7 @@ pub fn flight(map: &Scene, p: &[Event], wind: Wind) -> Result<Option<Flight>, St
     if p.iter().any(|e| (e.q - mid).len() > 2.0 * (hi - lo).len()) {
         return Err("the path leaves the map".into());
     }
-    fly(map, p, wind)
+    fly(map, p, turn, wind)
 }
 
 /// Whether each of these is free: a point where the vehicle can be, or a line or a whole path that it can take in the time that it has.
@@ -303,7 +310,9 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
             let w = World::new(&map)?;
             let ends = [("start", w.start), ("goal", w.goal)];
             let blocked: Vec<&str> = ends.iter().filter(|e| !w.free_at(e.1, crate::map::world::MARGIN)).map(|e| e.0).collect();
-            let refused: serde_json::Map<String, Value> = PLANNERS.iter().filter_map(|p| refuses(p, &w).map(|r| (p.id.to_string(), json!(r)))).collect();
+            // What a planner cannot do comes from the map, and from what the vehicle is asked to do on it.
+            let no = |p| refuses(p, &w).or_else(|| if settings.turn { stiff(p) } else { None });
+            let refused: serde_json::Map<String, Value> = PLANNERS.iter().filter_map(|p| no(p).map(|r| (p.id.to_string(), json!(r)))).collect();
             plain(json!({
                 "values": Values::of(&w, &settings)?,
                 "blocked": blocked,
@@ -340,15 +349,16 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
             }
             Ok(Reply { json, arrays })
         }
-        Ask::Judge { map, path: p } => {
+        Ask::Judge { map, path: p, turn } => {
             map.check()?;
-            plain(json!({ "verdict": judge(&map, &points(&map, &p)?) }))
+            turn.map_or(Ok(()), |t| t.check(map.moving()))?;
+            plain(json!({ "verdict": judge(&map, &points(&map, &p)?, turn) }))
         }
         Ask::Free { map, lines } => plain(json!({ "free": free(&map, &World::new(&map)?, &lines)? })),
         Ask::Adopt { map, path: p, name, ms, samples, nodes, checks, gains, settings } => {
             // Only the improvement is still to come: what the search was told is not known here.
-            let Settings { post, post_mode, epsilon, .. } = settings;
-            let set = Settings { planner: name, seed: 0, post, post_mode, epsilon, ..Default::default() };
+            let Settings { post, post_mode, epsilon, turn, turn_radius, turn_accel, .. } = settings;
+            let set = Settings { planner: name, seed: 0, post, post_mode, epsilon, turn, turn_radius, turn_accel, ..Default::default() };
             let by = Effort { ms, samples, nodes, checks, gains };
             plain(json!({ "run": adopt(&map, &World::new(&map)?, points(&map, &p)?, set, by, clock, go)? }))
         }
@@ -371,13 +381,13 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
                 (q, o) = (x, y);
             }
             plain(
-                json!({ "path": out(&q), "cost": w.path_cost(&q), "taut": o.taut, "gradient": if o.gradient.is_finite() { json!(o.gradient) } else { Value::Null }, "verdict": judge(&map, &q) }),
+                json!({ "path": out(&q), "cost": w.path_cost(&q), "taut": o.taut, "gradient": if o.gradient.is_finite() { json!(o.gradient) } else { Value::Null }, "verdict": judge(&map, &q, None) }),
             )
         }
         Ask::Drill { map, settings, drill: d } => plain(json!({ "flown": drill(&map, &settings, &d, clock, go)? })),
         Ask::Study { map, settings, study } => plain(json!({ "study": crate::study::study(&map, &settings, &study, clock, go)? })),
-        Ask::Fly { map, path: p, wind, brief } => {
-            let mut f = flight(&map, &points(&map, &p)?, wind)?;
+        Ask::Fly { map, path: p, turn, wind, brief } => {
+            let mut f = flight(&map, &points(&map, &p)?, turn, wind)?;
             if let Some(f) = f.as_mut().filter(|_| brief) {
                 f.forget();
             }

@@ -25,11 +25,13 @@ pub mod map {
 
 /// Contact rewiring: a path pulled tight or woven from contacts alone, and the proof that none is better.
 pub mod rewire {
+    pub mod arcs;
     pub mod corridor;
     pub mod exact;
     pub mod loom;
     pub mod rails;
     pub mod sides;
+    pub mod swing;
     pub mod taut;
     pub mod weave;
 }

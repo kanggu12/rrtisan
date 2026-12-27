@@ -4,9 +4,10 @@
 //! The method needs no more than a cost between two states and a bound of it. Both are exact here, the length on
 //! still maps and the kinetic action among moving obstacles, so the same code plans in space and in space-time.
 
-use super::{Ctx, NONE, Tree};
+use super::{Ctx, NONE, Tree, ways};
 use crate::geometry::kd::Kd;
 use crate::math::Event;
+use crate::rewire::arcs;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
@@ -88,6 +89,8 @@ pub struct Batches {
     /// Whether every batch ends with a path as good as any in the graph of all states so far. BIT* itself does not look at the lines
     /// of a state again when the way to it gets shorter, and lets a later batch find what that brings.
     strict: bool,
+    /// What the best path costs in the tree, which knows of no arcs.
+    least: f64,
     /// The least radius so far, for strict searches: two old states that were near enough once count as looked at.
     reach: f64,
 }
@@ -104,7 +107,7 @@ impl Batches {
         s.add(c, w.start);
         s.node[0] = 0;
         s.add(c, w.goal);
-        Batches { s, tree, state: vec![0], pruned: f64::INFINITY, near: Vec::new(), seen: 0, strict, reach: f64::INFINITY }
+        Batches { s, tree, state: vec![0], pruned: f64::INFINITY, near: Vec::new(), seen: 0, strict, least: f64::INFINITY, reach: f64::INFINITY }
     }
 
     /// Draws one batch and uses up what it gives. False when the run is over.
@@ -133,7 +136,9 @@ impl Batches {
         s.fresh.fill(false);
         // The next batch.
         let before = s.e.len();
-        for _ in 0..c.set.per_batch {
+        // A search of all lines begins anew every time, so it pays only when there are many more states than before.
+        let lines = self.strict && c.turn.is_some();
+        for _ in 0..c.set.per_batch.max(if lines { s.e.len() / 2 } else { 0 }) {
             if !c.another() {
                 break;
             }
@@ -145,14 +150,34 @@ impl Batches {
         if s.e.len() == before && (c.stopped() || c.samples >= c.set.samples) {
             return false;
         }
-        self.search(c);
+        if lines {
+            self.lines(c);
+        } else {
+            self.search(c);
+        }
         !(c.done() || c.stopped() || c.samples >= c.set.samples)
+    }
+
+    /// The best path in the graph of all states for a vehicle that needs room to turn.
+    fn lines(&mut self, c: &mut Ctx) {
+        let w = c.w;
+        let Batches { s, seen, .. } = self;
+        let useful = s.to.iter().zip(&s.rest).filter(|(a, b)| *a + *b < c.best_cost).count();
+        let r = (radius(c, useful) * reserve(c, useful)).max(room(c, useful));
+        let near = |c: &Ctx, k: usize, side: f64, out: &mut Vec<u32>| {
+            let p = c.point(s.e[k]);
+            if w.moving { s.kd.around_in_cone(&p, r, side, w.vmax / c.val.pace, out) } else { s.kd.around(&p, r, out) }
+        };
+        if let Some(p) = ways::best(c, &s.e, &s.to, &near, seen) {
+            let cost = c.cost(&p);
+            c.offer(p, cost);
+        }
     }
 
     /// Uses up everything that the present states can give.
     fn search(&mut self, c: &mut Ctx) {
         let w = c.w;
-        let Batches { s, tree, state, near, seen, strict, reach, .. } = self;
+        let Batches { s, tree, state, near, seen, strict, reach, least, .. } = self;
         // Only states that a better path can pass count: the ellipsoid that the radius is made for holds no others.
         let useful = s.to.iter().zip(&s.rest).filter(|(a, b)| *a + *b < c.best_cost).count();
         let mut r = radius(c, useful);
@@ -244,7 +269,7 @@ impl Batches {
             if let Some(t) = &mut c.trace {
                 t.now += 1;
             }
-            if !tree.free(c, v, x) {
+            if !tree.free(c, v, x) || !tree.bends(c, p, x) || (had != NONE && !tree.keeps(c, had, p)) {
                 continue;
             }
             if had != NONE {
@@ -265,10 +290,11 @@ impl Batches {
             }
             // The goal is the second state.
             let end = s.node[1];
-            if end != NONE && tree.cost[end as usize] < c.best_cost * (1.0 - 1e-12) {
+            if end != NONE && tree.cost[end as usize] < if c.turn.is_some() { *least } else { c.best_cost } * (1.0 - 1e-12) {
+                *least = tree.cost[end as usize];
                 let mut path = tree.trail(end);
                 path.reverse();
-                let cost = w.path_cost(&path);
+                let cost = c.cost(&path);
                 c.offer(path, cost);
                 if c.done() {
                     return;
@@ -291,8 +317,37 @@ fn reserve(c: &Ctx, n: usize) -> f64 {
 /// How far a state looks for others: `gamma` stands for the least radius at which the graph of `n` random states still
 /// holds a path as good as any, and a tenth more. Only the part of the map in which a better path can pass counts.
 fn radius(c: &Ctx, n: usize) -> f64 {
+    let d = (c.w.dim + c.w.moving as usize) as f64;
+    let n = (n as f64).max(2.0);
+    c.val.gamma * libm::pow(share(c) * libm::log(n) / n, 1.0 / d)
+}
+
+/// What `room` takes of the least volume that it is made for. On a right angle with an arc of a third of the map, 0.3 found no way with
+/// 32,000 states, 1 one with 2,000, and 2 one with the first few hundred. More only costs time.
+const ROOM: f64 = 2.0;
+
+/// How far a state looks for others if the vehicle needs room to turn.
+///
+/// Shorter lines have less room for an arc, so what a line can lead to is not a ball but a narrow part of one: at the distance `l` the
+/// arcs with the radius `rho` reach as far as `l * l / rho` to the side. With `n` states in the volume `v` there are some of them in
+/// there as long as `l^(2d - 1)` is larger than `v rho^(d - 1) log n / n`. With the radius from above, which is less than that for
+/// many states, no line would lead on to another one in the end. Where obstacles move it is the same with a time in place of the
+/// distance, and the acceleration times its square to the side.
+fn room(c: &Ctx, n: usize) -> f64 {
     let w = c.w;
-    let d = (w.dim + w.moving as usize) as f64;
+    let Some(turn) = c.turn else { return 0.0 };
+    let d = w.dim as f64;
+    let n = (n as f64).max(2.0);
+    let some = ROOM * w.volume * share(c) * libm::log(n) / n;
+    match turn {
+        arcs::Turn::Radius(rho) => libm::pow(some * libm::pow(rho, d - 1.0), 1.0 / (2.0 * d - 1.0)),
+        arcs::Turn::Accel(a) => libm::pow(some / libm::pow(a, d), 1.0 / (2.0 * d + 1.0)) * libm::hypot(w.brisk(), c.val.pace),
+    }
+}
+
+/// Which part of the map a better path can pass.
+fn share(c: &Ctx) -> f64 {
+    let w = c.w;
     let pi = std::f64::consts::PI;
     let whole = w.volume * if w.moving { c.val.pace } else { 1.0 };
     let (best, floor) = (c.best_cost, w.floor());
@@ -307,8 +362,7 @@ fn radius(c: &Ctx, n: usize) -> f64 {
         let b2 = (best * best - floor * floor).max(0.0);
         if w.dim == 2 { pi / 4.0 * best * b2.sqrt() } else { pi / 6.0 * best * b2 }
     };
-    let n = (n as f64).max(2.0);
-    c.val.gamma * libm::pow((part / whole).min(1.0) * libm::log(n) / n, 1.0 / d)
+    (part / whole).min(1.0)
 }
 
 #[cfg(test)]
@@ -341,6 +395,34 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn more_samples_find_a_way_with_wide_arcs() {
+        // A way around a block whose arc is a third of the map. With the radius of other graphs no line there leads on to another one.
+        use crate::map::scene::{Obstacle, Pt, Scene};
+        use crate::math::v3;
+        let mut s = Scene::empty(2, v3(100.0, 100.0, 0.0));
+        (s.vehicle.radius, s.vehicle.margin) = (0.0, 0.0);
+        s.obstacles.push(Obstacle { outline: vec![[25.0, 0.0], [75.0, 0.0], [75.0, 75.0], [25.0, 75.0]], ..Default::default() });
+        (s.start, s.goal) = (Pt(v3(12.0, 2.0, 0.0)), Pt(v3(88.0, 2.0, 0.0)));
+        let w = World::new(&s).unwrap();
+        for seed in 0..8 {
+            let set = Settings {
+                planner: "apex-rrt-star".into(),
+                seed,
+                samples: 2000,
+                stop_at_goal: true,
+                turn: true,
+                turn_radius: Some(35.0),
+                ..Default::default()
+            };
+            let (clock, go): (&Clock, _) = (&|| 0.0, |_: usize, _: f64| true);
+            let mut c = Ctx::new(&w, set.clone(), Values::of(&w, &set).unwrap(), seed, false, clock, &go);
+            let mut b = Batches::new(&mut c, 0, true);
+            while b.next(&mut c) {}
+            assert!(!c.best.is_empty() && crate::check::judge(&s, &c.best, c.turn).ok, "seed {seed}");
         }
     }
 

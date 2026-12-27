@@ -5,6 +5,7 @@
 //! branch must lead forward in time within the speed limit, and the cost is the kinetic action.
 
 use super::{Ctx, NONE, Tree};
+use crate::map::world::MARGIN;
 use crate::math::Event;
 
 #[derive(Clone, Copy)]
@@ -99,12 +100,17 @@ fn branch(c: &mut Ctx, t: &mut Tree, k: Kind, near: u32, to: Event) -> Option<(u
     if !t.free(c, from, new) {
         return None;
     }
+    // Whether the vehicle can turn from the way to the nearest node into this branch.
+    let bends = t.bends(c, near, new);
     if !k.star {
+        if !bends {
+            return None;
+        }
         let mut parent = near;
         for _ in 0..k.up {
             let up = t.parent[parent as usize];
             // The first ancestor out of sight ends the climb, as in the original method.
-            if up == NONE || !t.causal(c.w, t.e[up as usize], new) || !t.free(c, t.e[up as usize], new) {
+            if up == NONE || !t.causal(c.w, t.e[up as usize], new) || !t.free(c, t.e[up as usize], new) || !t.bends(c, up, new) {
                 break;
             }
             parent = up;
@@ -126,7 +132,7 @@ fn branch(c: &mut Ctx, t: &mut Tree, k: Kind, near: u32, to: Event) -> Option<(u
         t.causal(c.w, e, new).then(|| (t.cost[i as usize] + t.step_cost(c.w, e, new), i))
     };
     let first = |a: &(f64, u32), b: &(f64, u32)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1));
-    let sure = price(near);
+    let sure = if bends { price(near) } else { None };
     let mut from: Vec<(f64, u32)> = Vec::new();
     let mut consider = |i: u32| {
         // What a node costs is known without a look at the way from it.
@@ -144,7 +150,7 @@ fn branch(c: &mut Ctx, t: &mut Tree, k: Kind, near: u32, to: Event) -> Option<(u
             }
         }
     }
-    let free = |x: &(f64, u32)| t.free(c, t.e[x.1 as usize], new);
+    let free = |x: &(f64, u32)| t.free(c, t.e[x.1 as usize], new) && t.bends(c, x.1, new);
     // Mostly the cheapest one is free, and the others need no order.
     let best = match from.iter().copied().min_by(first) {
         Some(x) if free(&x) => Some(x),
@@ -193,7 +199,7 @@ fn branch(c: &mut Ctx, t: &mut Tree, k: Kind, near: u32, to: Event) -> Option<(u
             }
             let cost = t.cost[q as usize] + t.step_cost(c.w, f, e);
             // The margin keeps rounding from turning a branch in circles.
-            if cost < t.cost[i as usize] * (1.0 - 1e-12) && t.free(c, f, e) {
+            if cost < t.cost[i as usize] * (1.0 - 1e-12) && t.free(c, f, e) && t.bends(c, q, e) && t.keeps(c, i, q) {
                 t.rehang(c, i, q, cost);
             }
         }
@@ -228,7 +234,7 @@ fn among(c: &mut Ctx, t: &mut Tree, around: &[u32]) {
         t.read[i as usize] = t.news.as_ref().map_or(0, Vec::len);
         from.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         from.dedup();
-        if let Some(&(cost, q)) = from.iter().find(|&&(_, q)| t.free(c, t.e[q as usize], e)) {
+        if let Some(&(cost, q)) = from.iter().find(|&&(_, q)| t.free(c, t.e[q as usize], e) && t.bends(c, q, e) && t.keeps(c, i, q)) {
             t.rehang(c, i, q, cost);
         }
     }
@@ -238,6 +244,8 @@ fn one(c: &mut Ctx, k: Kind) {
     let goal = c.w.goal;
     let mut t = Tree::new(c, c.w.start, false);
     let mut end = NONE;
+    // What the best path costs in the tree, which knows of no arcs.
+    let mut least = f64::INFINITY;
     while c.another() {
         // Once the goal is a node, going there again would only add copies of it.
         let to = if end == NONE && c.set.goal_bias > 0.0 && c.rng.unit() < c.set.goal_bias { goal } else { c.sample() };
@@ -248,7 +256,7 @@ fn one(c: &mut Ctx, k: Kind) {
         if end == NONE {
             if e == goal {
                 end = new;
-            } else if steer(c, e, goal).1 && t.causal(c.w, e, goal) && t.free(c, e, goal) {
+            } else if steer(c, e, goal).1 && t.causal(c.w, e, goal) && t.free(c, e, goal) && t.bends(c, new, goal) {
                 let up = climb(c, &t, k, new, goal);
                 let cost = t.cost[up as usize] + t.step_cost(c.w, t.e[up as usize], goal);
                 end = t.add(c, goal, up, cost);
@@ -256,16 +264,19 @@ fn one(c: &mut Ctx, k: Kind) {
         } else if new != end && steer(c, e, goal).1 && t.causal(c.w, e, goal) {
             // The goal is a node like any other; one that is out of the radius still gets its chance.
             let cost = t.cost[new as usize] + t.step_cost(c.w, e, goal);
-            if cost < t.cost[end as usize] * (1.0 - 1e-12) && t.free(c, e, goal) {
+            if cost < t.cost[end as usize] * (1.0 - 1e-12) && t.free(c, e, goal) && t.bends(c, new, goal) {
                 let up = climb(c, &t, k, new, goal);
                 let cost = t.cost[up as usize] + t.step_cost(c.w, t.e[up as usize], goal);
-                t.rehang(c, end, up, cost);
+                if t.keeps(c, end, up) {
+                    t.rehang(c, end, up, cost);
+                }
             }
         }
-        if end != NONE && t.cost[end as usize] < c.best_cost {
+        if end != NONE && t.cost[end as usize] < if c.turn.is_some() { least } else { c.best_cost } {
+            least = t.cost[end as usize];
             let mut p = t.trail(end);
             p.reverse();
-            let cost = c.w.path_cost(&p);
+            let cost = c.cost(&p);
             c.offer(p, cost);
         }
         if c.done() {
@@ -281,7 +292,7 @@ fn climb(c: &Ctx, t: &Tree, k: Kind, mut i: u32, to: Event) -> u32 {
     }
     for _ in 0..k.up {
         let up = t.parent[i as usize];
-        if up == NONE || !t.causal(c.w, t.e[up as usize], to) || !t.free(c, t.e[up as usize], to) {
+        if up == NONE || !t.causal(c.w, t.e[up as usize], to) || !t.free(c, t.e[up as usize], to) || !t.bends(c, up, to) {
             break;
         }
         i = up;
@@ -300,6 +311,8 @@ pub fn grow(c: &mut Ctx, k: Kind, a: &mut Tree, b: &mut Tree) {
     // Pairs of nodes at the same event, one of each tree. Rewiring can make an old pair the best one.
     let mut joins: Vec<(u32, u32)> = Vec::new();
     let mut forward = true;
+    // What the best path costs in the trees, which know of no arcs.
+    let mut least = f64::INFINITY;
     while c.another() {
         let to = c.sample();
         let (t, o) = if forward { (&mut *a, &mut *b) } else { (&mut *b, &mut *a) };
@@ -312,16 +325,27 @@ pub fn grow(c: &mut Ctx, k: Kind, a: &mut Tree, b: &mut Tree) {
         }
         // The best pair now, not only the newest.
         let sum = |j: &(u32, u32)| a.cost[j.0 as usize] + b.cost[j.1 as usize];
-        if let Some(j) = joins.iter().copied().min_by(|x, y| sum(x).total_cmp(&sum(y)))
-            && sum(&j) < c.best_cost * (1.0 - 1e-12)
+        let known = if c.turn.is_some() { least } else { c.best_cost } * (1.0 - 1e-12);
+        let best = if c.turn.is_some() {
+            joins.iter().copied().filter(|j| sum(j) < known && joint(c, a, b, *j)).min_by(|x, y| sum(x).total_cmp(&sum(y)))
+        } else {
+            joins.iter().copied().min_by(|x, y| sum(x).total_cmp(&sum(y)))
+        };
+        if let Some(j) = best
+            && sum(&j) < known
         {
+            least = sum(&j);
             let mut p = a.trail(j.0);
             p.reverse();
             p.extend(b.trail(j.1).into_iter().skip(1));
             if k.up > 0 && !k.star {
-                p = merged(c, p);
+                let q = merged(c, &p);
+                // Whoever needs room to turn may not find it at the corners that are left.
+                if c.turn.is_none_or(|t| t.free(c.w, &q, MARGIN)) {
+                    p = q;
+                }
             }
-            let cost = c.w.path_cost(&p);
+            let cost = c.cost(&p);
             c.offer(p, cost);
         }
         if joins.len() > 512 {
@@ -335,10 +359,16 @@ pub fn grow(c: &mut Ctx, k: Kind, a: &mut Tree, b: &mut Tree) {
     }
 }
 
+/// Whether the vehicle can turn from one tree into the other where they meet.
+fn joint(c: &Ctx, a: &Tree, b: &Tree, (i, j): (u32, u32)) -> bool {
+    let next = b.parent[j as usize];
+    next == NONE || a.bends(c, i, b.e[next as usize])
+}
+
 /// Triangular RRT-Connect appends the second tree to the first node by node, and every appended node climbs too.
-fn merged(c: &Ctx, p: Vec<Event>) -> Vec<Event> {
+fn merged(c: &Ctx, p: &[Event]) -> Vec<Event> {
     let mut out: Vec<Event> = Vec::new();
-    for e in p {
+    for &e in p {
         while out.len() >= 2 && c.probe.free(out[out.len() - 2], e) {
             out.pop();
         }
@@ -349,18 +379,31 @@ fn merged(c: &Ctx, p: Vec<Event>) -> Vec<Event> {
 
 pub const CONNECT: Kind = Kind { pair: true, star: false, up: 0 };
 
+/// The trees of a restart whose vehicle needs room to turn: a node that is near may lie the wrong way round, so every new one looks
+/// for a parent from which it can be flown to.
+const WIDE: Kind = Kind { pair: true, star: true, up: 1 };
+
 /// One fresh pair of trees, grown until they meet. The path is returned and not offered.
 pub fn restart(c: &mut Ctx) -> Option<Vec<Event>> {
+    let kind = if c.turn.is_some() { WIDE } else { CONNECT };
+    // Long branches leave the most room for an arc, and in narrow ways short ones find more places for it. Neither is always better.
+    if c.turn.is_some() && c.rng.unit() < 0.5 {
+        c.boundless();
+    }
     let mut a = Tree::new(c, c.w.start, false);
     let mut b = Tree::new(c, c.w.goal, true);
     let mut forward = true;
     while c.another() {
         let to = c.sample();
         let (t, o) = if forward { (&mut a, &mut b) } else { (&mut b, &mut a) };
-        if let Some((new, _)) = extend(c, t, CONNECT, to) {
+        if let Some((new, _)) = extend(c, t, kind, to) {
             let e = t.e[new as usize];
-            if let Some(m) = run_to(c, o, e, |c, o, near| branch(c, o, CONNECT, near, e)) {
+            if let Some(m) = run_to(c, o, e, |c, o, near| branch(c, o, kind, near, e)) {
                 let (i, j) = if forward { (new, m) } else { (m, new) };
+                if !joint(c, &a, &b, (i, j)) {
+                    forward = !forward;
+                    continue;
+                }
                 let mut p = a.trail(i);
                 p.reverse();
                 p.extend(b.trail(j).into_iter().skip(1));
@@ -441,6 +484,7 @@ pub fn earliest(c: &mut Ctx) {
         };
         if let Some((i, j)) = hit
             && b.cost[j as usize] < last
+            && joint(c, &a, &b, (i, j))
         {
             last = b.cost[j as usize];
             let mut p = a.trail(i);
@@ -448,7 +492,7 @@ pub fn earliest(c: &mut Ctx) {
             p.extend(b.trail(j).into_iter().skip(1));
             // The record of best costs is kept in arrival times; the cost of the run is still the action.
             c.best_cost = f64::INFINITY;
-            let cost = w.path_cost(&p);
+            let cost = c.cost(&p);
             c.offer(p, cost);
             if c.set.stop_at_goal {
                 break;
@@ -474,12 +518,18 @@ fn branch_early(c: &mut Ctx, t: &mut Tree, near: u32, to: Event, last: f64) -> O
     let mut around = Vec::new();
     let r = radius(c, t);
     t.kd.within(&c.point(new), r, &mut around);
-    let mut parent = near;
+    // Where the vehicle cannot turn into the new branch from the nearest node, it may from another one.
+    let mut parent = t.bends(c, near, new).then_some(near);
     for &i in &around {
-        if t.cost[i as usize] < t.cost[parent as usize] && t.causal(c.w, t.e[i as usize], new) && t.free(c, t.e[i as usize], new) {
-            parent = i;
+        if parent.is_none_or(|p| t.cost[i as usize] < t.cost[p as usize])
+            && t.causal(c.w, t.e[i as usize], new)
+            && t.free(c, t.e[i as usize], new)
+            && t.bends(c, i, new)
+        {
+            parent = Some(i);
         }
     }
+    let parent = parent?;
     let cost = t.cost[parent as usize];
     let id = t.add(c, new, parent, cost);
     for &i in &around {
@@ -489,6 +539,8 @@ fn branch_early(c: &mut Ctx, t: &mut Tree, near: u32, to: Event, last: f64) -> O
             && cost < t.cost[i as usize].min(last)
             && t.causal(c.w, new, t.e[i as usize])
             && t.free(c, new, t.e[i as usize])
+            && t.bends(c, id, t.e[i as usize])
+            && t.keeps(c, i, id)
         {
             t.rehang(c, i, id, cost);
         }

@@ -6,7 +6,7 @@ use clap::{Args, ValueEnum};
 use rrtisan_engine::map::examples::group;
 use rrtisan_engine::map::scene::Scene;
 use rrtisan_engine::map::world::World;
-use rrtisan_engine::planner::{PLANNERS, Run, Settings, Values, info, refuses, run, uses};
+use rrtisan_engine::planner::{PLANNERS, Run, Settings, Values, info, refuses, run, stiff, uses};
 use rrtisan_engine::record::log::{Line, Log, log};
 use rrtisan_engine::record::table::{Field as Seen, Form, Row, Spread, duels, over, text};
 use rrtisan_engine::rewire::exact::each;
@@ -149,7 +149,11 @@ fn fields(b: &Bench) -> Result<Vec<Field<'_>>, String> {
         for p in PLANNERS.iter().filter(|p| every && refuses(p, &world).is_none()) {
             // One that is named beside `all` is still one.
             if !named.iter().any(|k| k.label == p.name) {
-                picks.push(pick(b, p.id)?);
+                let one = pick(b, p.id)?;
+                // All that can take the map, and the arcs if the vehicle needs them.
+                if !(one.tune.settings(p.id, 1)?.turn && stiff(p).is_some()) {
+                    picks.push(one);
+                }
             }
         }
         picks.extend(named.iter().cloned());

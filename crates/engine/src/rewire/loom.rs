@@ -36,12 +36,17 @@ pub struct Strand {
     pub woven: bool,
     /// Whether it went through the full rewiring.
     pub tight: bool,
+    /// Whether it was tried with arcs, for a vehicle that needs room to turn.
+    pub swung: bool,
 }
 
 pub struct Loom {
     pub rng: Rng,
     /// The best path first.
     pub pool: Vec<Strand>,
+    /// How many paths are kept, and the cost from which on none is of use.
+    pub room: usize,
+    pub most: f64,
     /// The straight way.
     line: Chain,
     /// Tries from nothing and of stretches so far, for their lengths.
@@ -50,7 +55,7 @@ pub struct Loom {
 
 impl Loom {
     pub fn new(line: Chain, seed: u64) -> Loom {
-        Loom { rng: Rng::new(seed), pool: Vec::new(), line, count: [0; 2] }
+        Loom { rng: Rng::new(seed), pool: Vec::new(), room: POOL, most: f64::INFINITY, line, count: [0; 2] }
     }
 
     /// The cost of the best path.
@@ -68,8 +73,8 @@ impl Loom {
             return false;
         }
         let at = self.pool.partition_point(|p| p.cost < c);
-        self.pool.insert(at, Strand { cost: c, x, woven, tight });
-        self.pool.truncate(POOL);
+        self.pool.insert(at, Strand { cost: c, x, woven, tight, swung: false });
+        self.pool.truncate(self.room);
         at == 0
     }
 
@@ -87,8 +92,8 @@ impl Loom {
                 // From nothing: the limit is drawn over all scales, for a low one keeps the search near the straight way.
                 let some = cost(&self.line) * (1.0 + libm::exp(rng.unit() * 8.0 - 5.0));
                 // As long as the pool has room a path may be longer than the best one.
-                let most = if self.pool.len() < POOL { best * 1.5 } else { self.pool[POOL - 1].cost };
-                (self.line.clone(), some.min(most))
+                let most = if self.pool.len() < self.room { best * 1.5 } else { self.pool[self.room - 1].cost };
+                (self.line.clone(), some.min(most).min(self.most))
             }
             Some(a) => {
                 let g = groups(&self.pool[a].x);
@@ -108,8 +113,11 @@ impl Loom {
         self.count[kind] += 1;
         let steps = UNIT * luby(self.count[kind]) as usize;
         let (Some(x), _) = v.explore(&x, limit * (1.0 - SAME), steps, rng) else { return false };
-        // The new path takes the place of the one it came from.
-        if let Some(a) = one {
+        // The new path takes the place of the one it came from. Where there is much room both stay, for another one than the best
+        // may be the one that is wanted.
+        if let Some(a) = one
+            && self.room == POOL
+        {
             self.pool.remove(a);
         }
         self.offer(x, true, false);

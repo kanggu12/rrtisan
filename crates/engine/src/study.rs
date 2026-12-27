@@ -133,6 +133,9 @@ struct Lab<'a> {
 pub fn study(s: &Scene, set: &Settings, what: &Study, clock: &Clock, go: &Go) -> Result<Value, String> {
     let w = World::new(s)?;
     set.check(&w)?;
+    if set.turn {
+        return Err("these experiments take corners as points; turn means nothing there".into());
+    }
     let lab = Lab { s, w, set, clock, go };
     let answer = match what {
         Study::Contacts { path } => lab.contacts(path),

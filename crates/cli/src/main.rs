@@ -18,6 +18,7 @@ use rrtisan_engine::map::world::{MARGIN, World};
 use rrtisan_engine::math::v3;
 use rrtisan_engine::planner::{PLANNERS, Run, Settings, info, run};
 use rrtisan_engine::record::trace::Trace;
+use rrtisan_engine::rewire::arcs::Turn;
 use rrtisan_engine::{api, geometry::polygon, map::examples, map::image};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -508,7 +509,7 @@ fn steps(t: &Trace, height: bool, moving: bool) {
 /// Prints a run, with the flight of its path if there is wind for one.
 pub fn report(s: &Scene, w: &World, r: &Run, wind: Option<Wind>, json: bool) -> Result<bool, String> {
     // Without a path there is nothing to fly.
-    let flight = wind.filter(|_| !r.path.is_empty()).map_or(Ok(None), |wind| api::flight(s, &r.path, wind))?;
+    let flight = wind.filter(|_| !r.path.is_empty()).map_or(Ok(None), |wind| api::flight(s, &r.path, r.turn, wind))?;
     if json {
         let v = serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "run": r, "flight": flight });
         say(&format!("{}\n", serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?));
@@ -530,6 +531,11 @@ pub fn report(s: &Scene, w: &World, r: &Run, wind: Option<Wind>, json: bool) -> 
             }
         }
         None => line("length", "no path".into()),
+    }
+    match r.turn.filter(|_| r.cost.is_some()) {
+        Some(Turn::Radius(x)) => line("turns", format!("in arcs with a radius of {x} or more")),
+        Some(Turn::Accel(x)) => line("turns", format!("in arcs within an acceleration of {x}")),
+        None => {}
     }
     line("check", if r.verdict.ok { "passed".into() } else { format!("failed: {}", r.verdict.fault) });
     // A path from a file may have no search behind it, or one of which nothing is known.

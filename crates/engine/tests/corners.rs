@@ -70,7 +70,7 @@ fn a_path_may_return_to_a_wall_that_another_obstacle_stands_on() {
 fn nothing_passes_between_obstacles_that_touch() {
     let s = flat([10., 50.], [90., 50.], &[[40., 20., 60., 50.], [40., 50., 60., 80.]]);
     all_say(&s, 104.853);
-    let through = judge(&s, &[ev(v3(10., 50., 0.), 0.0), ev(v3(90., 50., 0.), 0.0)]);
+    let through = judge(&s, &[ev(v3(10., 50., 0.), 0.0), ev(v3(90., 50., 0.), 0.0)], None);
     assert!(!through.ok, "the referee let a path through a gap without width");
     // Nor between an obstacle and the border.
     let s = flat([10., 50.], [90., 50.], &[[40., 0., 60., 100.]]);
@@ -105,7 +105,7 @@ fn an_arrival_before_something_crosses_the_goal_does_not_count() {
     s.vehicle.radius = 1.0;
     s.duration = Some(20.0);
     s.obstacles[0].motion = Some(Motion::Velocity(Pt(v3(-4., 0., 0.))));
-    let early = judge(&s, &[ev(v3(10., 50., 0.), 0.0), ev(v3(60., 50., 0.), 4.0)]);
+    let early = judge(&s, &[ev(v3(10., 50., 0.), 0.0), ev(v3(60., 50., 0.), 4.0)], None);
     assert!(!early.ok, "{early:?}");
     for planner in ["st-rrt-star", "sipp", "apex-rrt-star"] {
         for seed in 1..=5 {
@@ -249,7 +249,7 @@ fn a_gap_is_open_until_the_moment_in_which_it_closes() {
     let best = 0.5 * (50.0f64.powi(2) + 40.0f64.powi(2)) / 5.0;
     assert!(r.verdict.ok && (r.cost.unwrap() - best).abs() < 1e-6, "{:?} {:?}", r.cost, r.verdict);
     let way = |t: f64| [ev(s.start.0, 0.0), ev(last.q, t), ev(s.goal.0, 10.0)];
-    assert!(judge(&s, &way(5.0)).ok && !judge(&s, &way(5.01)).ok);
+    assert!(judge(&s, &way(5.0), None).ok && !judge(&s, &way(5.01), None).ok);
     // A pair that touches all the time leaves none, whether it moves or not.
     for v in [0.0, -2.0] {
         let mut s = flat([5., 50.], [95., 50.], &[[45., 0., 55., 60.], [45., 60., 55., 120.]]);
@@ -258,7 +258,7 @@ fn a_gap_is_open_until_the_moment_in_which_it_closes() {
         let y = |t: f64| v3(9.0 * t + 5.0, 60.0 + v * t, 0.0);
         s.goal = Pt(y(10.0));
         s.start = Pt(y(0.0));
-        assert!(judge(&s, &[ev(y(0.0), 0.0), ev(y(10.0), 10.0)]).fault.contains("gap without width"), "{v}");
+        assert!(judge(&s, &[ev(y(0.0), 0.0), ev(y(10.0), 10.0)], None).fault.contains("gap without width"), "{v}");
     }
 }
 
@@ -456,7 +456,7 @@ fn no_path_leads_into_the_ground() {
     s.obstacles = vec![beam(1.6)];
     assert!(try_it(&s, &contact(false)).unwrap().path.is_empty());
     let low = [ev(s.start.0, 0.0), ev(v3(45., 20., 0.05), 0.0), ev(v3(55., 20., 0.05), 0.0), ev(s.goal.0, 0.0)];
-    assert!(judge(&s, &low).fault.contains("ground"));
+    assert!(judge(&s, &low, None).fault.contains("ground"));
     // Here there is room for all of it.
     s.obstacles = vec![beam(4.0)];
     let r = try_it(&s, &contact(false)).unwrap();
