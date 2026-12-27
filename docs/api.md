@@ -1,12 +1,13 @@
 # API
 
 The pages do everything through one address, and so can a script. `rrtisan serve --no-open` starts the program without
-opening the browser.
+opening the browser. An AI agent gets to the same functions through [the tools made for it](agents.md).
 
 - [Requests](#requests)
 - [Operations](#operations)
 - [What an answer has](#what-an-answer-has)
 - [Watching and stopping a run](#watching-and-stopping-a-run)
+- [The page that is open](#the-page-that-is-open)
 - [A planner of your own](#a-planner-of-your-own)
 
 ## Requests
@@ -117,7 +118,8 @@ A `run`:
 | `raw` | The path before it was improved, with `post` |
 | `hash`, `map`, `note` | Of the path and the counts, of the map, and a word of the planner |
 
-A `verdict`: `ok`, or `fault` with the reason in words; `clearance`, where it is least (`at`, the number of the segment
+A `verdict`: `ok`, or `fault` with the reason in words, and `fault_by`, the index of the obstacle that it is about, counted
+from 0 (the words count from 1, as the pages do); `clearance`, where it is least (`at`, the number of the segment
 with the share of it) and to which obstacle (`nearest`, counted from 0); `length`, and where something moves `action`,
 `duration` and `top_speed`.
 
@@ -185,6 +187,39 @@ curl -s -X POST 'http://localhost:8797/api/stop?long'
 - `/api/stop?NAME` ends it. The answer of a `run` then has the best path so far, and that of a `drill` is
   `{"error": "stopped"}`, and so is that of a `study`.
 - A name should be used once at a time: of two runs with the same one, only the later can be stopped.
+
+## The page that is open
+
+A `POST` to `/api/page` asks the page that is open in the browser; of several it is the one that was in front last.
+
+```bash
+curl -s http://localhost:8797/api/page -d '{"do": "see"}'
+curl -s http://localhost:8797/api/page -d '{"do": "show", "planner": "bit-star", "settings": {"samples": 20000}, "plan": true}'
+```
+
+`see` gives what is there. `show` changes what the request names, waits until it is planned, and gives the same.
+
+| Of `see` | What it is |
+| :--- | :--- |
+| `page` | `plan`, `map`, `compare`, `flight` or `study` |
+| `map`, `saved` | The map, and whether it is as it was opened or saved |
+| `planner`, `seed`, `settings` | What the next run is planned with; of the settings those that are not as usual |
+| `run` | The run that is shown, or `null`: its `map` and `path`, the name of its planner in `by`, its `turn` and `ms`, and unless it came from a file its `settings`, `hash`, `samples` and `first_ms` |
+| `planning`, `time`, `view` | Whether a run goes on, the moment of the flight in seconds, and `2D` or `3D` |
+| `cannot_plan` | Why the chosen planner cannot take the map, or why nothing came of `plan` |
+| `fault` | What is wrong with the map, if anything is |
+| `picture` | The map as it is seen, as a PNG file in base64, if the request has `"picture": true` |
+
+| Of `show` | What it does |
+| :--- | :--- |
+| `map` | Puts a map in the place of the one that is there. It can be undone on the Map page. |
+| `run` | Shows a path on the map, on the page `plan`: an object with `path`, and `by`, `ms` and `turn` if they are known. With the `settings` and the `hash` of a run it is made again, so that its search can be played |
+| `page` | Goes to a page |
+| `planner`, `seed`, `settings` | Sets them; `null` in place of a setting makes it the usual one |
+| `plan` | With `true`, plans |
+| `time`, `view` | Goes to a moment of the flight, or to its end if that is earlier, and looks from above (`2D`), in perspective (`3D`) or at the `whole` map |
+
+Where other computers can reach the server the answer is 403 [until agents are let in](agents.md#over-http).
 
 ## A planner of your own
 

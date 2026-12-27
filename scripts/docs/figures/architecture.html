@@ -76,8 +76,8 @@
       <p>React, with three.js for the map</p>
     </section>
     <section class="ask" style="left: 330px">
-      <h3>Scripts <span>curl, Python</span></h3>
-      <p>The same requests, as plain JSON</p>
+      <h3>Scripts and agents <span>curl, MCP</span></h3>
+      <p>Plain JSON, or tools for an AI</p>
     </section>
     <section class="ask" style="left: 628px">
       <h3>Commands <span>run bench fly study</span></h3>
@@ -89,7 +89,7 @@
     </section>
 
     <div class="how" style="left: 76px; top: 145px">POST /api, packed</div>
-    <div class="how" style="left: 374px; top: 145px">POST /api, JSON</div>
+    <div class="how" style="left: 374px; top: 145px">POST /api or /mcp</div>
     <div class="how" style="left: 672px; top: 145px">arguments and output</div>
     <div class="how" style="left: 970px; top: 145px">stdin and stdout</div>
 
@@ -104,8 +104,9 @@
         <h3>Server</h3>
         <p style="width: 500px">
           Answers this machine, and others only if told to. Each connection has a thread of its own, and a run can be watched and stopped while it goes on.
+          Agents see and change the page that is open.
         </p>
-        <div class="mono">serve.rs http.rs</div>
+        <div class="mono">serve.rs http.rs page.rs mcp/</div>
       </div>
       <div class="cell" style="left: 596px; top: 54px; width: 298px; height: 146px">
         <h3>Comparisons</h3>

@@ -28,7 +28,7 @@ in your `PATH` yet, the script adds it, on Linux and macOS with one line in the 
 | `RRTISAN_NO_START` | Anything here: it is installed and not started, as also in a script, where no terminal is. |
 
 ```bash
-curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.7.0/rrtisan-0.7.0-installer.sh | RRTISAN_BIN_DIR="$HOME/bin" sh
+curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.8.0/rrtisan-0.8.0-installer.sh | RRTISAN_BIN_DIR="$HOME/bin" sh
 ```
 
 A folder that you name yourself is not added to the `PATH`.
@@ -64,6 +64,7 @@ These variables come from the shell or from a file `.env` beside it:
 | `RRTISAN_VERSION` | `latest` | The release, as `X.Y.Z` |
 | `RRTISAN_LISTEN` | `127.0.0.1:8797` | The address and port. With `0.0.0.0:8797` other computers reach it. |
 | `RRTISAN_NAME` | | The name under which other computers open the pages, such as `lab.example.org` |
+| `RRTISAN_AGENTS` | `false` | With `true` [agents](agents.md#over-http) are served at `/mcp`, and see and change the open pages. |
 | `RRTISAN_CPUS` | all | The processors that a comparison may use |
 
 Containers beside it, such as a notebook, ask [the API](api.md) at `http://rrtisan:8797/api`.
@@ -134,7 +135,8 @@ rrtisan serve --no-open --listen 0.0.0.0                         # at http://ADD
 rrtisan serve --no-open --listen 0.0.0.0 --name lab.example.org  # and at http://lab.example.org:8797
 ```
 
-The server refuses names that it was not told, so that no page from elsewhere can use it through your browser.
+The server refuses names that it was not told, so that no page from elsewhere can use it through your browser. [Agents and
+scripts](agents.md#over-http) see and change the open pages there only with `--agents`, as everybody would share them.
 
 ## Browsers
 

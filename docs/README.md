@@ -12,6 +12,7 @@
 | write a map by hand or read one from elsewhere | [Maps](maps.md) |
 | work without the pages | [Commands](commands.md) |
 | use it from a script, or let a planner of your own take part | [API](api.md) |
+| let an AI agent work with it, on the page that is open too | [Agents](agents.md) |
 | install, check, build or remove it | [Installing](install.md) |
 | know how it is built and why runs repeat | [Architecture](architecture.md) |
 | build it or change it | [Contributing](../.github/CONTRIBUTING.md) |

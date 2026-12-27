@@ -18,6 +18,8 @@ rrtisan map random forest my.rrtmap --seed 7        # a map of your own
 - [study](#study)
 - [map](#map)
 - [planners](#planners)
+- [page](#page)
+- [mcp](#mcp)
 - [What a command ends with](#what-a-command-ends-with)
 - [JSON](#json)
 
@@ -35,6 +37,7 @@ rrtisan serve --port 9000 --no-open
 | `--no-open` | Only print the address. |
 | `--listen` | An address of this machine at which others may reach the pages and the [API](api.md), or `0.0.0.0` for all it has. Without it they answer this machine only. |
 | `--name` | A name under which others reach it. Requests under a name that it does not know are refused; addresses in numbers always work. |
+| `--agents` | Serves [agents](agents.md#over-http) at `/mcp` and lets them and scripts see and change the open pages, also with `--listen` or `--name`. Without those two they are let in anyway, unless it is `--agents=false`. |
 
 [On another machine](install.md#on-another-machine) has examples.
 
@@ -346,6 +349,26 @@ rrtisan map random forest - --seed 3 | rrtisan run - -p apex-rrt-star --all-samp
 Lists the planners, the maps that each one works on, and its settings. `only moving` stands for those that need
 obstacles that move. `--json` prints it for programs. In `-p` the names may be written as they are shown, `RRT*` for
 `rrt-star`, in small or capital letters.
+
+## page
+
+Sees and changes the page that is open in the browser. Of several it is the one that was in front last.
+
+```bash
+rrtisan page see --picture page.png                                      # what is there, as JSON, and the map as a picture
+rrtisan page see --map > mine.rrtmap                                     # only its map, as a file
+rrtisan page show --map city --planner bit-star --set samples=20000 --plan
+rrtisan page show --map maze --path run.json --time 2.5               # a path on it, at a moment of its flight
+```
+
+`show` takes any of `--map`, `--path` (a file as [`path`](#path) reads it), `--page`, `--planner`, `--set`, `--plan`, `--time`
+and `--view` (`2D`, `3D` or `whole`). A path is shown on the page `plan`. A map that takes the place of another one can be undone on the page. `--picture` writes a
+new file and leaves one that is there alone. `--at` names the server if it is not `http://localhost:8797`.
+
+## mcp
+
+Serves an AI agent over the standard input and output, which starts this command by itself: [Agents](agents.md) has how to set
+it up. `--at` names the server whose page the agent sees, if it is not `http://localhost:8797`.
 
 ## What a command ends with
 

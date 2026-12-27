@@ -26,7 +26,7 @@ files](#where-things-are) and [where new things go](#where-new-things-go).
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.webp">
     <source media="(prefers-color-scheme: light)" srcset="assets/architecture-light.webp">
-    <img alt="Four ways in: the pages in the browser and scripts, which post requests to /api, the commands, and a planner of your own, which speaks JSON over its standard input and output. All lead to the program, crates/cli, which is one file with a server, comparisons over many seeds on all cores, and the pages, fonts, example maps and notices built in. It hands one request, with the map, the planner and the seed, to the engine, crates/engine, and gets one answer with the record of the search. In the engine a map becomes convex parts, these a world with exact tests in space and time, one of sixteen planners searches it, other code checks the path against the drawn shapes, and a body with rotors and drag flies it in wind." src="assets/architecture-dark.webp" width="100%">
+    <img alt="Four ways in: the pages in the browser, which post requests to /api, scripts and agents, which do so there or at /mcp, the commands, and a planner of your own, which speaks JSON over its standard input and output. All lead to the program, crates/cli, which is one file with a server, comparisons over many seeds on all cores, and the pages, fonts, example maps and notices built in. It hands one request, with the map, the planner and the seed, to the engine, crates/engine, and gets one answer with the record of the search. In the engine a map becomes convex parts, these a world with exact tests in space and time, one of sixteen planners searches it, other code checks the path against the drawn shapes, and a body with rotors and drag flies it in wind." src="assets/architecture-dark.webp" width="100%">
   </picture>
 </p>
 
@@ -119,7 +119,9 @@ In `crates/cli/src`:
 | `bench.rs`, `wind.rs`, `drill.rs` | The commands with many runs: `bench`, `wind` and `fly` |
 | `study.rs`, `path.rs` | The tables of the experiments; a path from a file |
 | `plug.rs` | Planners from outside |
-| `serve.rs`, `http.rs` | What the server answers, and how it speaks |
+| `serve.rs`, `http.rs`, `socket.rs`, `base64.rs` | What the server answers, and how it speaks; the lasting connection of a page; pictures as text |
+| `page.rs` | The pages that are open, for the command `page`, for `/api/page` and for agents |
+| `mcp/mod.rs`, `mcp/desk.rs`, `mcp/tools.rs` | The protocol of agents; the maps and runs that have a name there; the tools |
 | `lessons.rs` | What the network of ApexRRT\* is trained on |
 
 In `web/src`:
@@ -129,6 +131,7 @@ In `web/src`:
 | `state/store.ts`, `engine/client.ts` | What the pages share, and every run that they start; the requests for it |
 | `state/study.ts`, `state/steps.ts`, `state/race.ts`, `state/stats.ts` | The experiments, what a step of a search did, the clock of a race, and quarters and duels of many runs |
 | `state/figures.ts`, `state/files.ts` | The figure that is being put together; maps and results as files |
+| `state/agent.ts` | What the page tells and changes when somebody asks from outside |
 | `words` | What the pages say, in English in the code and in Korean in `ko.ts` |
 | `pages` | The panes, one file for each, and `Sheet.tsx` for the window **Figure** |
 | `parts` | Their controls and charts: `Chart.tsx` the curves, columns and clouds, `Rows.tsx` a mark for each run, `Heat.tsx` fields and cells, `Bends.tsx` the law at a contact |
@@ -257,12 +260,17 @@ figure, with its words as letters over the picture.
 
 The words of the pages stand in English in the code, and `web/src/words/ko.ts` has them in Korean.
 
+**From outside** a page can be seen and changed. `state/agent.ts` keeps one WebSocket to the server, as a browser allows only
+six plain connections for all tabs together. A question goes to the page that was in front last, and comes back as an answer
+with the same number. What it changes goes through the same functions as the buttons, so a map can be undone and a planner
+that cannot take the map is refused in the same words.
+
 ## The flight
 
-`fly.rs` turns the corners of a path into arcs that the vehicle can fly, or takes those that it was planned with. `physics.rs` flies them in 500 steps for each
-second: rotors that push, air that resists, gusts, and [Rapier](https://rapier.rs) for what happens at a contact. An
-obstacle that is too far away to matter within the next tenth of a second takes no part in it. [Flight](flight.md) has
-the model and its numbers.
+`fly.rs` turns the corners of a path into arcs that the vehicle can fly, or takes those that it was planned with.
+`physics.rs` flies them in 500 steps for each second: rotors that push, air that resists, gusts, and
+[Rapier](https://rapier.rs) for what happens at a contact. An obstacle that is too far away to matter within the next
+tenth of a second takes no part in it. [Flight](flight.md) has the model and its numbers.
 
 ## Trust
 
@@ -270,7 +278,10 @@ the model and its numbers.
   requests with a `Host` or `Origin` that is not its own, so a web page from elsewhere cannot use it.
 - Maps are read with [limits](maps.md#the-map) on obstacles and corners. A file with names that the format does not have
   is refused. A fault in the engine ends the request that met it, and the server stays.
-- Nothing is sent anywhere. The program makes no connections of its own, and the pages load nothing from other sites.
+- A page keeps a connection to its server, over which [agents and scripts](agents.md) see and change what is on it. Where
+  other computers are let in, that and `/mcp` stay closed without `--agents`. Agents over HTTP have no access to files.
+- Nothing is sent anywhere. The program makes no connections of its own, except that `rrtisan page` and `rrtisan mcp` go to
+  the server of the page that they are told, and the pages load nothing from other sites.
 - `--plug` runs the command that you give it, with your rights. What that command starts ends with it.
 
 ## Speed
@@ -287,6 +298,9 @@ the model and its numbers.
   of 1000 with 12. WebGL on the processor gives 24, 9 and 3.
 
 ## Where new things go
+
+**A tool for agents** is an entry of the list in `crates/cli/src/mcp/tools.rs`, with its words, its arguments and its function.
+The tests go by the list. It should answer in few words, and with a name for what it made.
 
 **A planner** is a function `plan(c: &mut Ctx)` in `crates/engine/src/planner`. `c.another()` counts a sample and says
 whether to go on, `c.sample()` draws one, and `c.offer(path, cost)` hands over a better path. `rrt.rs` shows all three.
