@@ -443,6 +443,8 @@ for (const [name, height] of [
   for (const theme of !only.length || only.includes(name) ? ["dark", "light"] : []) {
     const c = await browser.newContext({ viewport: { width: 1240, height }, deviceScaleFactor: 2 });
     const p = await c.newPage();
+    // Without its fonts or its background it would be a picture of something else.
+    p.on("requestfailed", (r) => (console.log(name, "failed:", r.url()), (process.exitCode = 1)));
     await p.goto(new URL(`../../scripts/docs/figures/${name}.html`, import.meta.url).href);
     await p.evaluate((dark) => (document.documentElement.classList.toggle("dark", dark), document.fonts.ready), theme === "dark");
     await p.waitForTimeout(400);

@@ -1,6 +1,6 @@
 /* The look of the figures of the documents: colors, glass and type of the pages themselves. */
 :root {
-  --desk: url("../../web/src/assets/desk-light.webp");
+  --desk: url("../../../web/src/assets/desk-light.webp");
   --panel: rgb(252 252 253 / 0.86);
   --edge: rgb(0 0 0 / 0.2);
   --line: rgb(0 0 0 / 0.13);
@@ -18,7 +18,7 @@
   --p3: #0ba58c;
 }
 :root.dark {
-  --desk: url("../../web/src/assets/desk-dark.webp");
+  --desk: url("../../../web/src/assets/desk-dark.webp");
   --panel: rgb(21 21 22 / 0.88);
   --edge: rgb(255 255 255 / 0.22);
   --line: rgb(255 255 255 / 0.13);

@@ -1,7 +1,8 @@
-// Every link and picture of the Markdown files that leads into the repository leads to something, headings included.
+// Every link and picture of the Markdown files that leads into the repository leads to something, headings included, and so
+// does what the drawings of the documents are made of.
 //   node scripts/docs/links.mjs
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -35,5 +36,14 @@ for (const f of files) {
     else if (anchor && statSync(join(root, at)).isFile() && !anchors(at).has(anchor)) (bad++, console.log(`${f}: ${l} has no such heading`));
   }
 }
+// The drawings of the documents: without its letters or its background one is still a picture, and nobody would be told.
+const drawings = "scripts/docs/figures";
+for (const f of readdirSync(join(root, drawings)))
+  for (const [, l] of text(`${drawings}/${f}`).matchAll(/(?:(?:src|href)="|url\(")([^":#]+)"/g)) {
+    seen++;
+    const at = normalize(join(drawings, l));
+    // What npm brings is not there everywhere, but its place is known.
+    if (!(at.startsWith("web/node_modules/") || existsSync(join(root, at)))) (bad++, console.log(`${drawings}/${f}: ${l} is not there`));
+  }
 console.log(bad ? `${bad} links lead nowhere` : `${seen} links`);
 process.exit(bad ? 1 : 0);
