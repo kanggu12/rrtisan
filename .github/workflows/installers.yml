@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: install, as the README says
-        run: curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/$V/rrtisan-${V#v}-installer.sh" | sh
+        run: curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/$V/rrtisan-${V#v}-installer.sh" | sh
       - name: it is that release, and it plans
         run: |
           export PATH="$HOME/.local/bin:$PATH"
@@ -61,7 +61,7 @@ jobs:
           docker stop "$it"
       # The file of docs/install.md, as it is in that release.
       - run: |
-          curl -fsSLO "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$V/deploy/compose.yaml"
+          curl -fsSLO --retry 5 --retry-all-errors "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$V/deploy/compose.yaml"
           RRTISAN_VERSION="${V#v}" docker compose up -d
           curl -fsS --retry 10 --retry-all-errors http://localhost:8797/ | grep "<title>"
           docker compose down
