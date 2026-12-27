@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/kanggu12/rrtisan/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/kanggu12/rrtisan/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/kanggu12/rrtisan/releases"><img alt="Release v0.7.0" src="docs/assets/badges/release.svg"></a>
+  <a href="https://github.com/kanggu12/rrtisan/releases"><img alt="Release v0.8.0" src="docs/assets/badges/release.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="docs/assets/badges/license.svg"></a>
   <img alt="Runs on Linux, macOS and Windows" src="docs/assets/badges/runs-on.svg">
 </p>
@@ -47,12 +47,12 @@ Paste the line for your system. It installs rrtisan and opens it in your browser
 
 ```bash
 # Linux and macOS
-curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.7.0/rrtisan-0.7.0-installer.sh | sh
+curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.8.0/rrtisan-0.8.0-installer.sh | sh
 ```
 
 ```powershell
 # Windows (PowerShell)
-irm https://github.com/kanggu12/rrtisan/releases/download/v0.7.0/rrtisan-0.7.0-installer.ps1 | iex
+irm https://github.com/kanggu12/rrtisan/releases/download/v0.8.0/rrtisan-0.8.0-installer.ps1 | iex
 ```
 
 ```bash
@@ -127,6 +127,8 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
   several of them beside pictures of the map, on white or dark. Tables go to LaTeX, CSV and JSON.
 - **From the shell as well.** `rrtisan run city` plans once, `rrtisan bench city` compares all planners over 50 seeds:
   [every command](docs/commands.md), and an [HTTP API](docs/api.md) on your own machine.
+- **With an AI agent.** [Seventeen tools](docs/agents.md) for Claude Code, Codex, Gemini CLI, VS Code and others that speak
+  MCP. The agent plans, compares and flies, and sees and changes the page that you have open.
 
 ## The new planner
 
@@ -173,7 +175,7 @@ other maps and planners, those of OMPL among them, the commands behind the numbe
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-works-dark.webp">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/how-it-works-light.webp">
-    <img alt="A map, a planner with its settings and a seed, or a planner of your own go into one engine written in Rust. It grows the obstacles by the size of the vehicle, searches, checks the path against the drawn shapes, and flies it. Out come pages in the browser, commands, files and an API." src="docs/assets/how-it-works-dark.webp" width="100%">
+    <img alt="A map, a planner with its settings and a seed, or a planner of your own go into one engine written in Rust. It grows the obstacles by the size of the vehicle, searches, checks the path against the drawn shapes, and flies it. Out come pages in the browser, commands, files, an API, and tools for AI agents." src="docs/assets/how-it-works-dark.webp" width="100%">
   </picture>
 </p>
 
@@ -182,7 +184,7 @@ same check. The search is recorded on the way, which is what the pages play back
 
 A line and an obstacle are tested as a whole, also while both move, so no wall is too thin to be seen. Work is spread
 over all cores without changing a result. The server answers this machine only, unless you [tell it
-otherwise](docs/install.md#on-another-machine), and the program makes no connections.
+otherwise](docs/install.md#on-another-machine), and the program sends nothing to others.
 [Architecture](docs/architecture.md) has the parts, the way of a request, where the code is, and how to add a planner.
 
 ## How it compares
@@ -215,6 +217,7 @@ faster, and nothing needs one. In a virtual machine or on a remote desktop, wher
 - [Measuring](docs/measuring.md): what is compared and how, with results
 - [Maps](docs/maps.md): the file format, imports and random maps
 - [Commands](docs/commands.md) and [API](docs/api.md): everything without the pages
+- [Agents](docs/agents.md): the same for an AI agent, by the Model Context Protocol
 - [Installing](docs/install.md): other ways, building it, and removing it
 - [Architecture](docs/architecture.md): the parts and their files, how a run goes, and why runs repeat
 

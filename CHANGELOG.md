@@ -6,6 +6,34 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-27
+
+An AI agent can use rrtisan: it plans, compares and flies, and sees and changes the page that is open in the browser.
+
+### Added
+
+- **Agents.** `rrtisan mcp` serves seventeen tools by the Model Context Protocol, and the server of the pages serves them at
+  `/mcp`, without the one that writes files. Maps and runs have short names, and answers are short.
+  [Agents](docs/agents.md) has how to set up Claude Code, Codex, Gemini CLI, VS Code and others.
+- **The open page from outside.** `rrtisan page see` tells what is on the page that is open, with a picture, and
+  `rrtisan page show` puts a map, a path, settings or another page there. `POST /api/page` does the same for scripts. A map
+  that comes in this way can be undone.
+- `--agents` for `rrtisan serve`, `RRTISAN_AGENTS` in the Compose file and `agents` in the Helm chart let agents in where
+  other computers reach the server. Without them they stay out there.
+- A failed check has `fault_by`, the index of the obstacle that it is about.
+
+### Changed
+
+- **Large maps.** Every planner finds the same paths in less time. ApexRRT\* needs half as long on city maps with 3000
+  obstacles and more, two thirds with 1000, and a few percent less on small ones. The others are up to a fifth faster.
+- A path from a file is shown with its flight at once, since it has no search to play. The bar said "Loading" there.
+- Undo shows the whole map if the one from before had another size.
+
+### Fixed
+
+- The Map page names the planner that made the path that it shows, not the one that is chosen now.
+- The same path opened twice is one entry in the list of runs.
+
 ## [0.7.0] - 2026-12-27
 
 Paths for vehicles that need room to turn: every corner can be an arc that the vehicle can fly.
@@ -383,7 +411,8 @@ move.
   OMPL logs.
 - The pages in English and Korean, dark and light.
 
-[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/kanggu12/rrtisan/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/kanggu12/rrtisan/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/kanggu12/rrtisan/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/kanggu12/rrtisan/compare/v0.5.1...v0.6.0

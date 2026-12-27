@@ -144,7 +144,8 @@ Before planning, the obstacles are grown by the radius and the margin of the veh
 Outlines are cut into convex parts, and every body keeps the list of its edges, at which a path can bend. A body that
 follows waypoints becomes one body for each piece of uniform motion.
 
-The parts are held in a tree of boxes over space and time.
+The parts are held in a tree of boxes over space and time. A node has four boxes, which the processor compares at once,
+and who looks for the first obstacle in the way leaves out all boxes behind the nearest one so far.
 
 Two obstacles that touch have a gap without width between them. A line in it meets neither, and nothing fits through.
 The world closes such gaps with thin sheets, which belong to both bodies.
