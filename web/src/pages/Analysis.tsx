@@ -5,6 +5,7 @@ import { Curves, Figure, Histogram, Scatter, Split } from "../parts/Chart";
 import { least, quantile } from "../state/stats";
 import { About } from "../parts/paper";
 import { changing, clock, type Done, endStand, map, moment, show, stand, standing, stoodOf, tint, use } from "../state/store";
+import { rounded } from "../view/arcs";
 import { bar, stage, stride } from "../view/Canvas";
 import { fixed, int, meters, ms, num, per, t } from "../words/words";
 
@@ -55,6 +56,14 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
     const p = run.path;
     let along = 0;
     const out: [number, number][] = [];
+    // With arcs a corner is where the vehicle passes the middle of its arc.
+    const { way, bends } = rounded(p, run.turn);
+    const at = new Map<ArrayLike<number>, number>();
+    let far = 0;
+    way.forEach((q, i) => {
+      if (i) far += Math.hypot(...[0, 1, 2].map((k) => q[k]! - way[i - 1]![k]!));
+      at.set(q, far);
+    });
     for (let i = 1; i < p.length; i++) {
       const v = [0, 1, 2].map((k) => p[i]![k]! - p[i - 1]![k]!);
       const l = Math.hypot(...v);
@@ -62,11 +71,11 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
       const w = p[i + 1] && [0, 1, 2].map((k) => p[i + 1]![k]! - p[i]![k]!);
       if (w && l > 0)
         out.push([
-          along,
+          run.turn ? at.get(bends[i - 1]!)! : along,
           (Math.acos(Math.max(-1, Math.min(1, (v[0]! * w[0]! + v[1]! * w[1]! + v[2]! * w[2]!) / (l * (Math.hypot(...w) || 1))))) * 180) / Math.PI,
         ]);
     }
-    return { out, along };
+    return { out, along: run.turn ? far : along };
   }, [run]);
 
   // ---- the work

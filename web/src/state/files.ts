@@ -1,6 +1,6 @@
 // Maps and results as files: opening, saving, examples.
 import { ask } from "../engine/client";
-import type { Map, Obstacle } from "../engine/types";
+import type { Map, Obstacle, Turn } from "../engine/types";
 import { askUser } from "../parts/controls";
 import { adopt, dirty, map, mark, mode, open, opened, rename, say, stored, type Mode } from "./store";
 import { bar } from "../view/Canvas";
@@ -100,9 +100,13 @@ export async function openFile(f: File) {
     const name = f.name.replace(/\.[^.]+$/, "");
     const way = pathIn(text);
     if (way) {
+      // Whoever writes arcs wants them to be heeded: a path without them is another one.
+      const how = way.turn && Object.entries(way.turn);
+      if (how && !(how.length === 1 && /^(radius|accel)$/.test(how[0]![0]) && typeof how[0]![1] === "number"))
+        throw new Error('"turn" must be {"radius": 5}, or {"accel": 9} where obstacles move');
       // Its way is all that there is to see.
       bar.set("flight");
-      return await adopt(way.path, way.name ?? name, way.ms);
+      return await adopt(way.path, way.name ?? name, way.ms, way.turn);
     }
     // What cannot be opened is said before anybody is asked about the map that is there.
     const { map: m } = await ask<{ map: Map }>({ op: "read", text });
@@ -125,14 +129,14 @@ export function choose(accept = ".rrtmap,.jgk,.json,.csv,.txt,image/*") {
 }
 
 // A path in a file: what a plugged planner prints, a plain list of points, a run that was saved, or lines of numbers.
-function pathIn(text: string): { path: number[][]; name?: string; ms?: number } | null {
+function pathIn(text: string): { path: number[][]; name?: string; ms?: number; turn?: Turn } | null {
   const points = (x: unknown): x is number[][] =>
     Array.isArray(x) && x.length > 1 && x.every((q) => Array.isArray(q) && q.length >= 2 && q.length <= 4 && q.every((v) => typeof v === "number"));
   try {
     const j = JSON.parse(text);
     if (points(j)) return { path: j };
     const of = j?.run ?? j;
-    if (points(of?.path)) return { path: of.path, name: of.name ?? of.settings?.planner, ms: of.ms ?? of.counts?.plan_ms };
+    if (points(of?.path)) return { path: of.path, name: of.name ?? of.settings?.planner, ms: of.ms ?? of.counts?.plan_ms, turn: of.turn ?? undefined };
     return null;
   } catch {
     const rows = text

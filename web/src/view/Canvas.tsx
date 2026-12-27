@@ -39,6 +39,7 @@ import {
 } from "../state/store";
 import { lapOf, latest, reached, timed } from "../state/race";
 import { grips, gripped, near, scene } from "../state/study";
+import { rounded } from "./arcs";
 import { balls, ellipse } from "./region";
 import { Scales } from "./scales";
 import { room } from "./shots";
@@ -235,7 +236,8 @@ export function Canvas() {
       list.forEach((r, i) => {
         const at = reached(r.clock, x, by);
         const k = latest(r.trace.paths, at).shown;
-        s.setTile(i, at === Infinity ? END : at, at === Infinity ? r.run.path : k < 0 ? [] : way(r.trace.points, r.trace.paths[k]!));
+        const p = at === Infinity ? r.run.path : k < 0 ? [] : way(r.trace.points, r.trace.paths[k]!);
+        s.setTile(i, at === Infinity ? END : at, rounded(p, r.run.turn).way);
       });
       return true;
     };
@@ -248,7 +250,8 @@ export function Canvas() {
         s.setMap(f?.flown.map ?? map.get());
         s.setTrace(null);
         s.setMany([]);
-        s.setPath(b?.path ?? []);
+        const p = rounded(b?.path ?? [], b?.turn);
+        s.setPath(p.way, [], [], p.bends);
         s.setLayers(layers.get());
         drawCycle(true);
         // A flight that has only been summed up has no course yet.
@@ -292,12 +295,13 @@ export function Canvas() {
           ? rows.find((r) => r.key === one.key)?.runs.find((r) => r.settings.seed === one.seed)
           : list.reduce<(typeof list)[number] | null>((a, b) => (!a || b.cost! < a.cost! ? b : a), null);
         s.setTrace(null);
-        s.setMany(list.map((r) => r.path));
-        s.setPath(best?.path ?? []);
+        s.setMany(list.map((r) => rounded(r.path, r.turn).way));
+        const p = rounded(best?.path ?? [], best?.turn);
+        s.setPath(p.way, [], [], p.bends);
       } else {
         const tree = !d || boundless(d.run.settings) ? 0 : d.run.values.step;
         s.setTrace(d?.trace ?? null, tree);
-        s.setMany(same.length > 1 ? same.map((r) => r.run.path) : []);
+        s.setMany(same.length > 1 ? same.map((r) => rounded(r.run.path, r.run.turn).way) : []);
       }
       s.setLayers(layers.get());
       drawMoment();
@@ -309,7 +313,14 @@ export function Canvas() {
       s.setMoment(Number.isFinite(at) ? at : END, Number.isFinite(at) ? Math.max(1, stride.get()) : 2 * END);
       if (mode.get() !== "plan" && mode.get() !== "map") return;
       const k = d ? known(d, at, stride.get()) : { path: [], raw: [], tries: [] };
-      s.setPath(k.path, k.raw, k.tries);
+      const of = d?.run.turn;
+      const p = rounded(k.path, of);
+      s.setPath(
+        p.way,
+        rounded(k.raw, of).way,
+        k.tries.map((q) => rounded(q, of).way),
+        p.bends,
+      );
       s.setLayers(layers.get());
       drawFlight();
     };

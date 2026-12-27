@@ -323,6 +323,34 @@ if (!only.length || only.includes("apex")) {
   console.log("apex ok");
 }
 
+// The best path of a maze with sharp corners and with arcs, for docs/turns.md.
+if (!only.length || only.includes("turns")) {
+  const p = await open(1360, 900, 2);
+  await map(p, "Maze");
+  await p.getByRole("switch", { name: "Stop at the first path" }).setChecked(false);
+  await field(p, "Samples", 20000);
+  await press(p, button(p, "Layers"));
+  for (const name of ["Tree", "Scales and readings"]) await press(p, p.getByRole("checkbox", { name, exact: true }));
+  await p.keyboard.press("Escape");
+  for (const [i, name] of ["On the spot", "In arcs"].entries()) {
+    await press(p, radio(p, name));
+    await press(p, button(p, "Plan"));
+    // The search is done in another thread, in real time.
+    await new Promise((r) => setTimeout(r, 1500));
+    await wait(p, 4000);
+    const bare = await p.addStyleTag({ content: "* { visibility: hidden } canvas { visibility: visible } html, body { background: #0d0d0e !important }" });
+    const clip = await p.evaluate(() => {
+      const [a, b] = window.stage.map.area;
+      const [x, y] = [window.stage.project([a[0], b[1], 0]), window.stage.project([b[0], a[1], 0])];
+      return { x: x[0], y: x[1], width: y[0] - x[0], height: y[1] - x[1] };
+    });
+    await p.screenshot({ path: `${out}/turns-${i}.png`, clip });
+    await bare.evaluate((e) => e.remove());
+  }
+  await p.context().close();
+  console.log("turns ok");
+}
+
 // The figures of docs/studies.md: each experiment as the program itself saves it. All are of the same path as the numbers there.
 if (!only.length || only.includes("studies")) {
   const p = await open(1440, 900);
@@ -336,6 +364,8 @@ if (!only.length || only.includes("studies")) {
     for (const [k, v] of Object.entries(set)) await field(p, k, v);
     await press(p, button(p, "Run"));
     await until(p, ([n]) => [...document.querySelectorAll("h2")].some((h) => h.textContent === n) && document.querySelector("svg[data-chart]"), [name]);
+    // The charts are there while it still goes on, and are drawn again with each part of the result.
+    await until(p, ...ends("Run"));
   };
   // Puts charts of the result side by side, each with the columns that it takes and its height in millimeters, and saves them.
   const keep = async (file, charts, columns = charts.length) => {

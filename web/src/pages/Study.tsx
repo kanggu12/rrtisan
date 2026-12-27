@@ -331,7 +331,7 @@ function Setup({ what }: { what: What }) {
           />
           {!given && <NumberField label={t("First seed")} value={c.seed} onChange={(x) => set({ seed: x! })} min={0} whole />}
         </div>
-        <Shared ids={["apex-rrt-star"]} improve={false} />
+        <Shared ids={["apex-rrt-star"]} improve={false} arcs={false} />
       </div>
       <div className="pane-foot flex-col">
         {!now && <Hurdle />}

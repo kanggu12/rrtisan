@@ -141,7 +141,17 @@ export const ground = (m: Map): Map => {
 
 const own = () => {
   const l = labs.get();
-  return { ...settings.get(), planner: "apex-rrt-star", samples: l.samples, seed: l.seed, stop_at_goal: false, prove: false, post: "none", threads: 0 };
+  return {
+    ...settings.get(),
+    planner: "apex-rrt-star",
+    samples: l.samples,
+    seed: l.seed,
+    stop_at_goal: false,
+    prove: false,
+    turn: false,
+    post: "none",
+    threads: 0,
+  };
 };
 
 // The change of a velocity from its strength and direction on the map. Without either the engine chooses one.
@@ -269,7 +279,8 @@ shown.on(async () => {
   if (mode.get() !== "study") near.set(null);
   grips.set(null);
   const s = d?.run.settings;
-  if (!d || !s || (s.planner !== "apex-rrt-star" && s.post !== "contact")) return;
+  // Arcs keep a path away from the edges, and its corners touch nothing.
+  if (!d || !s || d.run.turn || (s.planner !== "apex-rrt-star" && s.post !== "contact")) return;
   const touches = await touching(d.of, d.run.path);
   if (shown.get() === d && touches.length) grips.set({ of: d, touches });
 });

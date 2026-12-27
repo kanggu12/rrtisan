@@ -178,7 +178,13 @@ const knobs: [keyof Settings, string, (x: unknown, m: Map) => string][] = [
   ["mutual", "Neighbors rewire each other", () => ""],
   ["skip_blocked", "Skip samples inside obstacles", () => ""],
   ["informed", "Sample only where a shorter path fits", () => ""],
+  ["turn", "Arcs at corners", () => ""],
+  ["turn_radius", "Turning radius", long],
+  ["turn_accel", "Acceleration in turns", (x, m) => `${plain(x)} ${per(m)}²`],
 ];
+// Whether a setting that a planner knows says anything on this map, and beside the others.
+const says = (k: string, s: Settings, moving: boolean) =>
+  k === "pace" ? moving : k === "turn_radius" ? s.turn && !moving : k === "turn_accel" ? s.turn && moving : true;
 
 // A name, a dotted line and a number, whose unit steps back.
 export const Row = ({ k, v, tip }: { k: string; v: string; tip?: string }) => {
@@ -195,22 +201,25 @@ export const Row = ({ k, v, tip }: { k: string; v: string; tip?: string }) => {
   );
 };
 
-// Under the settings of a trial: what else is not as it was at first, and the way back.
-export function Shared({ ids, improve = true }: { ids: string[]; improve?: boolean }) {
+// Under the settings of a trial: what else is not as it was at first, and the way back. Trials without arcs say so.
+export function Shared({ ids, improve = true, arcs = true }: { ids: string[]; improve?: boolean; arcs?: boolean }) {
   const s = use(settings);
   const list = use(planners).filter((p) => ids.includes(p.id));
   const m = use(map);
   const moving = changing(m);
-  const uses = (k: string) => list.some((p) => p.uses.includes(k)) && (k !== "pace" || moving);
+  const uses = (k: string) => list.some((p) => p.uses.includes(k)) && says(k, s, moving) && (arcs || !k.startsWith("turn"));
   const post = improve && s.post !== "none" && ids.some((id) => id !== "apex-rrt-star");
   const rows = knobs.filter(([k]) => uses(k) && s[k] !== undefined && s[k] !== fresh[k]);
-  if (!rows.length && !post) return null;
+  const sharp = s.turn && !arcs;
+  if (!rows.length && !post && !sharp) return null;
   const reset = () => {
     const now: Record<string, unknown> = { ...settings.get() };
     for (const [k] of rows)
       if (fresh[k] === undefined) delete now[k];
       else now[k] = fresh[k];
     if (post) now.post = fresh.post;
+    // It stands in the list, so it goes with the others.
+    if (sharp) now.turn = fresh.turn;
     settings.set(now as Settings);
   };
   return (
@@ -231,8 +240,9 @@ export function Shared({ ids, improve = true }: { ids: string[]; improve?: boole
       </div>
       <dl className="grid gap-1">
         {rows.map(([k, name, say]) => (
-          <Row key={k} k={t(name)} v={say(s[k], m)} />
+          <Row key={k} k={t(name)} v={s[k] === true ? t("yes") : say(s[k], m)} />
         ))}
+        {sharp && <Row k={t("Arcs at corners")} v={t("not here")} />}
         {post && <Row k={t("Improve the path")} v={`${word(posts)(s.post)}${s.post === "contact" ? "" : `, ${word(modes)(s.post_mode)}`}`} />}
       </dl>
     </div>
@@ -251,13 +261,13 @@ export function madeWith(r: Run, uses: string[], m: Map): [string, string][] {
   if (uses.includes("seed")) all.push([t("Seed"), String(s.seed)]);
   if (uses.includes("stop_at_goal") && s.stop_at_goal) all.push([t("Stop at the first path"), t("yes")]);
   for (const [k, name, say] of knobs) {
-    if (!uses.includes(k) || (k === "pace" && !moving)) continue;
+    if (!uses.includes(k) || !says(k, s, moving)) continue;
     if (typeof fresh[k] === "boolean") {
       if (s[k]) all.push([t(name), t("yes")]);
     } else if (free && ["step", "reach", "gamma"].includes(k)) all.push([t(name), "∞"]);
     else all.push([t(name), say(s[k] ?? r.values[k as keyof Run["values"]], m)]);
   }
-  if (uses.includes("prove") && s.prove) all.push([t("Prove that no path is better"), t("yes")]);
+  if (uses.includes("prove") && s.prove && !s.turn) all.push([t("Prove that no path is better"), t("yes")]);
   if (s.post !== "none" && s.planner !== "apex-rrt-star") {
     all.push([t("Improve the path"), `${word(posts)(s.post)}${s.post === "contact" ? "" : `, ${word(modes)(s.post_mode)}`}`]);
     if (["midpoint", "bisect"].includes(s.post)) all.push(["ε", long(s.epsilon ?? r.values.epsilon, m)]);
@@ -283,7 +293,10 @@ export function madeAll(rows: { name: string; run: Run; uses: string[] }[], m: M
 // follows from them, such as a radius from the length of a step, is not among them.
 export function apartBy(runs: Run[], uses: string[], m: Map): string[] {
   const set = uses.filter((k) => k !== "seed" && runs.some((r) => r.settings[k as keyof Settings] !== runs[0]!.settings[k as keyof Settings]));
-  const all = runs.map((r) => madeWith(r, set, m).map(([k, v]) => (v === t("yes") ? k : `${k} ${v}`)));
+  // How sharp the arcs are says that there are some.
+  const arcs = set.some((k) => k === "turn_radius" || k === "turn_accel");
+  const of = (r: Run) => (arcs && r.settings.turn ? set.filter((k) => k !== "turn") : set);
+  const all = runs.map((r) => madeWith(r, of(r), m).map(([k, v]) => (v === t("yes") ? k : `${k} ${v}`)));
   return all.map((mine) =>
     mine
       .filter((x) => !all.every((o) => o.includes(x)))
@@ -372,7 +385,7 @@ export function told(x: Settings, moving = true): string {
       ? x.post !== "none"
       : k === "epsilon"
         ? ["midpoint", "bisect"].includes(x.post)
-        : ["time_ms", "post"].includes(k) || (uses.includes(k) && k !== "seed" && (k !== "guess" || x.weave > 0) && (k !== "pace" || moving));
+        : ["time_ms", "post"].includes(k) || (uses.includes(k) && k !== "seed" && (k !== "guess" || x.weave > 0) && says(k, x, moving));
   return Object.entries(x)
     .filter(([k, v]) => counts(k) && v !== undefined && v !== null && v !== was[k])
     .map(([k, v]) => `${k}=${v}`)

@@ -45,6 +45,10 @@ export type Settings = {
   // Length that counts as much as one second.
   pace?: number;
   prove: boolean;
+  // An arc at every corner that the vehicle can fly: of this radius where nothing moves, and within this acceleration elsewhere.
+  turn: boolean;
+  turn_radius?: number;
+  turn_accel?: number;
   batch: number;
   threads: number;
   per_batch: number;
@@ -56,7 +60,19 @@ export type Settings = {
   // Share of the work that goes into a graph beside the restarts.
   graph: number;
 };
-export type Values = { step: number; gamma: number; reach: number; epsilon: number; cell: number; speed: number; pace: number };
+export type Values = {
+  step: number;
+  gamma: number;
+  reach: number;
+  epsilon: number;
+  cell: number;
+  speed: number;
+  pace: number;
+  turn_radius: number;
+  turn_accel: number;
+};
+// How sharp a vehicle turns.
+export type Turn = { radius: number } | { accel: number };
 export type Info = { id: string; name: string; source: string; idea: string; flat: boolean; space: boolean; still: boolean; moving: boolean; uses: string[] };
 export type Verdict = {
   ok: boolean;
@@ -74,6 +90,9 @@ export type Run = {
   values: Values;
   map: string;
   path: P4[];
+  // With it the path has an arc at every corner, and `curve` are points along the way with these arcs.
+  turn?: Turn;
+  curve?: P4[];
   raw: P4[];
   cost: number | null;
   bound: number;

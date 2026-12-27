@@ -2,7 +2,7 @@
 // dragged or played; only what reads a cell is drawn again.
 import { cell, kept, stored, use, type Cell } from "./cell";
 import { Gone, ask, lanes } from "../engine/client";
-import type { Drill, Flight, Flown, Info, Inspect, Map, Obstacle, P4, Run, Settings, Trace, Wind } from "../engine/types";
+import type { Drill, Flight, Flown, Info, Inspect, Map, Obstacle, P4, Run, Settings, Trace, Turn, Wind } from "../engine/types";
 import type { Look } from "../parts/Swatch";
 import type { Layers, Radii } from "../view/stage";
 import { clocked, middling, type By, type Tick } from "./race";
@@ -192,6 +192,7 @@ export const fresh: Settings = {
   post: "none",
   post_mode: "repeat",
   prove: false,
+  turn: false,
   batch: 8,
   threads: 0,
   per_batch: 100,
@@ -200,7 +201,9 @@ export const fresh: Settings = {
   weave: 0.5,
   guess: 0.5,
 };
-export const settings = kept<Settings>("settings", fresh, { numbers: ["time_ms", "step", "gamma", "reach", "epsilon", "cell", "speed", "pace"] });
+export const settings = kept<Settings>("settings", fresh, {
+  numbers: ["time_ms", "step", "gamma", "reach", "epsilon", "cell", "speed", "pace", "turn_radius", "turn_accel"],
+});
 // Runs with seeds one after the other.
 export const repeat = kept("repeat", 1);
 export const live = kept("live", true);
@@ -219,8 +222,8 @@ async function look() {
     stale = false;
     const of = map.get();
     try {
-      const { planner, step, gamma, reach, epsilon, cell, speed, pace } = settings.get();
-      const set = { planner, step, gamma, reach, epsilon, cell, speed, pace };
+      const { planner, step, gamma, reach, epsilon, cell, speed, pace, turn } = settings.get();
+      const set = { planner, step, gamma, reach, epsilon, cell, speed, pace, turn };
       state.set({ ok: true, is: await ask<Inspect>({ op: "inspect", map: of, settings: set }), of });
     } catch (e) {
       state.set({ ok: false, fault: (e as Error).message, of });
@@ -272,8 +275,8 @@ export const stop = () => ender?.();
 
 // The wind in which paths are flown. Another one flies the shown paths again.
 export const wind = kept<Wind>("wind", { speed: 0, to: 45, gusts: 1, seed: 1 });
-const fly = async (m: Map, path: P4[], w = wind.get(), brief = false) =>
-  (await ask<{ flight: Flight | null }>({ op: "fly", map: m, path, wind: w, brief })).flight ?? undefined;
+const fly = async (m: Map, path: P4[], turn?: Turn, w = wind.get()) =>
+  (await ask<{ flight: Flight | null }>({ op: "fly", map: m, path, turn, wind: w })).flight ?? undefined;
 let blown = 0;
 wind.on(() => {
   const mine = ++blown;
@@ -284,7 +287,7 @@ wind.on(() => {
     const [d, s] = [shown.get(), seen.get()];
     try {
       if (d && d.run.path.length > 1) {
-        const flight = await fly(d.of, d.run.path);
+        const flight = await fly(d.of, d.run.path, d.run.turn);
         if (mine === blown && shown.get()?.id === d.id) put(d, { flight });
       }
       if (s) {
@@ -432,7 +435,7 @@ export async function show(d: Done) {
   const add = (x: Partial<Done>) => put(d, x);
   try {
     if (!d.trace && !d.file) add({ trace: (await ask<{ run: Run }>({ op: "run", map: d.of, settings: d.run.settings, trace: true })).trace });
-    if (!d.flight && d.run.path.length > 1) add({ flight: await fly(d.of, d.run.path) });
+    if (!d.flight && d.run.path.length > 1) add({ flight: await fly(d.of, d.run.path, d.run.turn) });
   } catch (e) {
     say((e as Error).message, true);
   }
@@ -445,9 +448,11 @@ mode.on(() => {
 });
 
 // A path from another program, measured and flown like the others.
-export async function adopt(path: number[][], name: string, ms = 0) {
+export async function adopt(path: number[][], name: string, ms = 0, turn?: Turn) {
   const of = map.get();
-  const { run } = await ask<{ run: Run }>({ op: "adopt", map: of, path, name, ms });
+  // One that was saved with arcs is measured with them.
+  const how = turn && { turn: true, ...("radius" in turn ? { turn_radius: turn.radius } : { turn_accel: turn.accel }) };
+  const { run } = await ask<{ run: Run }>({ op: "adopt", map: of, path, name, ms, settings: how });
   const d: Done = { id: ++ids, run, of, group: ++groups, file: true };
   runs.set([...runs.get(), d]);
   mode.set("plan");
@@ -758,6 +763,8 @@ export const ways: { id: string; planner: string; how: Drill["how"] }[] = [
   { id: "apex-rrt-star:once", planner: "apex-rrt-star", how: "once" },
   ...order.filter((id) => id !== "apex-rrt-star").map((id) => ({ id, planner: id, how: "again" as const })),
 ];
+// Those that cannot fly it. In these flights every corner is a sharp one, so that nobody is left out for the sake of the arcs.
+export const sharply = (refused: Record<string, string>) => Object.fromEntries(Object.entries(refused).filter(([, why]) => !why.endsWith("room to turn")));
 export const drills = kept<{
   list: string[];
   every: number;
@@ -810,7 +817,7 @@ export async function flyAll() {
   const of = map.get();
   const c = drills.get();
   const s = state.get();
-  const refused = s?.ok ? s.is.refused : {};
+  const refused = s?.ok ? sharply(s.is.refused) : {};
   const rows = ways.filter((w) => c.list.includes(w.id) && !refused[w.planner]).map((w) => ({ w, way: w.id, runs: [] as Sortie[], of: c.seeds }));
   const jobs = Array.from({ length: c.seeds }, (_, i) => rows.map((r) => ({ r, seed: c.first + i }))).flat();
   const total = jobs.length;
@@ -831,7 +838,17 @@ export async function flyAll() {
         {
           op: "drill",
           map: of,
-          settings: { ...shared, planner: j.r.w.planner, seed: j.seed, samples: c.samples, stop_at_goal: true, post: "none", prove: false, threads: 1 },
+          settings: {
+            ...shared,
+            planner: j.r.w.planner,
+            seed: j.seed,
+            samples: c.samples,
+            stop_at_goal: true,
+            post: "none",
+            prove: false,
+            turn: false,
+            threads: 1,
+          },
           drill: { how: j.r.w.how, every: c.every, change: c.change, share: c.share, seed: j.seed },
         },
         { signal: mine.signal },
@@ -891,7 +908,7 @@ export const storm = kept<{ most?: number; steps: number; flights: number; gusts
   { steps: 7, flights: 16, gusts: 1, samples: 2000 },
   { numbers: ["most"] },
 );
-export type Blown = { planner: string; seed: number; wind: Wind; path: P4[]; flight: Flight };
+export type Blown = { planner: string; seed: number; wind: Wind; path: P4[]; turn?: Turn; flight: Flight };
 // In `lost` are the winds of the flights that did not take place, as there was no path. The seed of a wind is that of its path.
 export type Gale = {
   of: Map;
@@ -958,8 +975,11 @@ export async function blow() {
       for (const speed of speeds) {
         const w = { speed, to: around(seed), gusts: c.gusts, seed };
         if (run.path.length > 1) {
-          const flight = (await ask<{ flight: Flight | null }>({ op: "fly", map: of, path: run.path, wind: w, brief: true }, { signal: mine.signal })).flight;
-          if (flight) got.push({ planner: r.planner, seed, wind: w, path: run.path, flight });
+          const said = await ask<{ flight: Flight | null }>(
+            { op: "fly", map: of, path: run.path, turn: run.turn, wind: w, brief: true },
+            { signal: mine.signal },
+          );
+          if (said.flight) got.push({ planner: r.planner, seed, wind: w, path: run.path, turn: run.turn, flight: said.flight });
         } else r.lost.push(w);
         done++;
       }
@@ -995,7 +1015,7 @@ export async function blow() {
 export async function hold(b: Blown) {
   if (held.get()?.path === b.path && held.get()?.wind.speed === b.wind.speed) return;
   held.set(b);
-  const flight = await fly(gale.get()!.of, b.path, b.wind).catch(() => undefined);
+  const flight = await fly(gale.get()!.of, b.path, b.turn, b.wind).catch(() => undefined);
   if (flight && held.get() === b) held.set({ ...b, flight });
 }
 
@@ -1022,7 +1042,10 @@ export async function stand(d: Done, flights: number) {
   const lane = async () => {
     for (let j = jobs.shift(); j; j = jobs.shift()) {
       const w = { speed: j.speed, to: around(j.i + 1), gusts, seed: j.i + 1 };
-      const { flight } = await ask<{ flight: Flight | null }>({ op: "fly", map: m, path: d.run.path, wind: w, brief: true }, { signal: mine.signal });
+      const { flight } = await ask<{ flight: Flight | null }>(
+        { op: "fly", map: m, path: d.run.path, turn: d.run.turn, wind: w, brief: true },
+        { signal: mine.signal },
+      );
       all[j.k]![j.i] = flight!;
       if (++done % 8 === 0 && gusty === mine) standing.set({ d, done, of });
     }

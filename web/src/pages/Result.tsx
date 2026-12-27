@@ -139,7 +139,7 @@ function Group({ g, on, name, apart, range }: { g: Done[]; on: Done; name: strin
       <button type="button" className="row !min-h-7 !gap-2 !px-4" onClick={() => void show(best)}>
         <span className="min-w-0 flex-1 py-1">
           <span className="block truncate">{name}</span>
-          {apart && <span className="block truncate text-xs text-ink-3">{apart}</span>}
+          {apart && <span className="line-clamp-2 text-xs text-ink-3">{apart}</span>}
         </span>
         {g.length > 1 ? (
           <span className="mono text-xs text-ink-3">

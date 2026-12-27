@@ -751,18 +751,19 @@ export class Stage {
     this.draw();
   }
 
-  setPath(p: Way, raw: Way = [], tries: Way[] = []) {
+  // `bends` are where the marks of the corners stand; where a path has arcs they lie on these.
+  setPath(p: Way, raw: Way = [], tries: Way[] = [], bends: Way = p.slice(1, -1)) {
     this.way = p;
     for (const l of [this.ghost, this.path]) l.chain(p);
     for (const l of [this.raw, this.shade]) l.chain(raw);
     this.tries.chains(tries);
     // Inner corners only, and none where there are so many that they would hide the line.
-    const n = p.length > 80 ? 0 : Math.max(0, p.length - 2);
+    const n = bends.length > 78 ? 0 : bends.length;
     const at = new Float32Array(n * 4);
     // A path along the nodes of a tree has many of them: smaller ones do not hide the line.
     const small = n > 10;
     const kind = new Float32Array(n * 2);
-    for (let i = 0; i < n; i++) (at.set([p[i + 1]![0]!, p[i + 1]![1]!, p[i + 1]![2] ?? 0, 0], i * 4), (kind[i * 2] = small ? 2.6 : 3.8));
+    for (let i = 0; i < n; i++) (at.set([bends[i]![0]!, bends[i]![1]!, bends[i]![2] ?? 0, 0], i * 4), (kind[i * 2] = small ? 2.6 : 3.8));
     this.bends.fill(at, kind);
     this.move();
     this.draw();

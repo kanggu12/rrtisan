@@ -60,20 +60,29 @@ for i, name in enumerate(names):
         draw.rectangle((*at, at[0] + SIDE - 1, at[1] + SIDE - 1), outline="#3a3c3f")
 sheet.save(out / "maps-of-the-papers-dark.webp", quality=88, method=6)
 
-# ApexRRT* at work, for docs/apex-rrt-star.md and the README: four moments of one search, each with its words over it.
+# Pictures of maps beside each other, two in a row, each with its words over it.
+def side_by_side(name, words):
+    wide, edge, line = 640, 24, 40
+    pictures = [Image.open(shots / f"{name}-{i}.png").convert("RGB") for i in range(len(words))]
+    high = round(wide * pictures[0].height / pictures[0].width)
+    rows = len(words) // 2
+    sheet = Image.new("RGB", (2 * wide + 3 * edge, rows * (high + line) + 2 * edge - 12 * (2 - rows)), "#0d0d0e")
+    draw = ImageDraw.Draw(sheet)
+    font = ImageFont.truetype(root / "web/node_modules/pretendard/dist/public/static/Pretendard-SemiBold.otf", 19)
+    for i, said in enumerate(words):
+        x, y = edge + i % 2 * (wide + edge), 8 + i // 2 * (high + line + edge // 2)
+        draw.text((x, y + line - 13), str(i + 1), "#adadad", font, anchor="ls")
+        draw.text((x + 22, y + line - 13), said, "#ececee", font, anchor="ls")
+        sheet.paste(pictures[i].resize((wide, high), Image.LANCZOS), (x, y + line))
+        draw.rectangle((x, y + line, x + wide - 1, y + line + high - 1), outline="#3a3c3f")
+    sheet.save(out / f"{name}-dark.webp", quality=90, method=6)
+
+
+# ApexRRT* at work, for docs/apex-rrt-star.md and the README: four moments of one search.
 words = ["Two trees find a path", "Its corners go, one after the other", "Taut: it bends only where it touches"]
-words += ["The best of all, and where a better one could still be"]
-wide, high, edge, line = 640, 383, 24, 40
-sheet = Image.new("RGB", (2 * wide + 3 * edge, 2 * (high + line) + 2 * edge), "#0d0d0e")
-draw = ImageDraw.Draw(sheet)
-font = ImageFont.truetype(root / "web/node_modules/pretendard/dist/public/static/Pretendard-SemiBold.otf", 19)
-for i, said in enumerate(words):
-    x, y = edge + i % 2 * (wide + edge), 8 + i // 2 * (high + line + edge // 2)
-    draw.text((x, y + line - 13), str(i + 1), "#adadad", font, anchor="ls")
-    draw.text((x + 22, y + line - 13), said, "#ececee", font, anchor="ls")
-    sheet.paste(Image.open(shots / f"apex-{i}.png").convert("RGB").resize((wide, high), Image.LANCZOS), (x, y + line))
-    draw.rectangle((x, y + line, x + wide - 1, y + line + high - 1), outline="#3a3c3f")
-sheet.save(out / "apex-dark.webp", quality=90, method=6)
+side_by_side("apex", words + ["The best of all, and where a better one could still be"])
+# The same maze for a vehicle that turns on the spot and for one that needs room, for docs/turns.md.
+side_by_side("turns", ["On the spot", "In arcs"])
 
 # The moving picture, and one still of it for those who asked their system for less motion.
 frames = [Image.open(f).convert("RGB") for f in sorted(shots.glob("hero-*.png"))]

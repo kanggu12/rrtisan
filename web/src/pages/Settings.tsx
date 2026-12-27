@@ -14,6 +14,7 @@ export function no(id: string, refused: Record<string, string>): string | undefi
   if (w.includes("flat")) return t("2D only");
   if (w.includes("needs moving")) return t("needs motion");
   if (w.includes("cannot plan around")) return t("no motion");
+  if (w.includes("room to turn")) return t("no arcs");
   return t("not here");
 }
 
@@ -36,7 +37,17 @@ export function Settings() {
   const refused = st?.ok ? st.is.refused : {};
   const why = refused[s.planner];
   const hurdle = useHurdle();
-  const field = { step: v?.step, gamma: v?.gamma, reach: v?.reach, epsilon: v?.epsilon, cell: v?.cell, speed: v?.speed, pace: v?.pace };
+  const field = {
+    step: v?.step,
+    gamma: v?.gamma,
+    reach: v?.reach,
+    epsilon: v?.epsilon,
+    cell: v?.cell,
+    speed: v?.speed,
+    pace: v?.pace,
+    radius: v?.turn_radius,
+    accel: v?.turn_accel,
+  };
   return (
     <section className="pane" aria-label={t("Planner")}>
       <div className="pane-head">
@@ -263,7 +274,7 @@ export function Settings() {
           {has("informed") && s.planner !== "informed-rrt-star" && (
             <Switch label={t("Sample only where a shorter path fits")} on={s.informed} onChange={(x) => set({ informed: x })} />
           )}
-          {has("prove") && (
+          {has("prove") && !s.turn && (
             <Switch
               label={t("Prove that no path is better")}
               on={s.prove}
@@ -272,6 +283,47 @@ export function Settings() {
             />
           )}
         </div>
+
+        {/* It stays where another planner was chosen that has no arcs: from here it can be given up. */}
+        {(has("turn") || s.turn) && (
+          <div className="part">
+            <h3 className="mb-2">{t("How the vehicle turns")}</h3>
+            <Segments
+              label={t("How the vehicle turns")}
+              value={s.turn ? "arcs" : "sharp"}
+              onChange={(x) => set({ turn: x === "arcs" })}
+              options={[
+                { value: "sharp", label: t("On the spot"), tip: t("The path has sharp corners, and is as short as it can be.") },
+                { value: "arcs", label: t("In arcs"), tip: t("Every corner of the path is an arc that the vehicle can fly.") },
+              ]}
+            />
+            {s.turn && (
+              <div className="mt-3 grid grid-cols-2 gap-x-3">
+                {changing(m) ? (
+                  <NumberField
+                    label={t("Acceleration")}
+                    unit={`${per(m)}²`}
+                    value={s.turn_accel}
+                    auto={field.accel}
+                    onChange={(turn_accel) => set({ turn_accel })}
+                    min={1e-9}
+                    tip={t("The most that an arc takes. The value in gray is the acceleration of the vehicle.")}
+                  />
+                ) : (
+                  <NumberField
+                    label={t("Turning radius")}
+                    unit={meters(m)}
+                    value={s.turn_radius}
+                    auto={field.radius}
+                    onChange={(turn_radius) => set({ turn_radius })}
+                    min={1e-9}
+                    tip={t("That of the tightest arc. The value in gray is what the vehicle needs at its top speed.")}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {s.planner !== "apex-rrt-star" && (
           <div className="part">

@@ -24,6 +24,7 @@ import {
   map,
   planners,
   seen,
+  sharply,
   showFlight,
   sorties,
   sortiesOf,
@@ -112,7 +113,7 @@ function Setup() {
   const now = use(flying);
   const name = useName();
   const hurdle = useHurdle();
-  const refused = st?.ok ? st.is.refused : {};
+  const refused = st?.ok ? sharply(st.is.refused) : {};
   const set = (x: Partial<typeof c>) => drills.set({ ...drills.get(), ...x });
   const some = ways.some((w) => c.list.includes(w.id) && !refused[w.planner]);
   return (
@@ -178,7 +179,7 @@ function Setup() {
           />
           <NumberField label={t("First seed")} value={c.first} onChange={(x) => set({ first: x! })} min={0} whole />
         </div>
-        <Shared ids={ways.filter((w) => c.list.includes(w.id) && !refused[w.planner]).map((w) => w.planner)} improve={false} />
+        <Shared ids={ways.filter((w) => c.list.includes(w.id) && !refused[w.planner]).map((w) => w.planner)} improve={false} arcs={false} />
       </div>
       <div className="pane-foot flex-col">
         {!now && <Hurdle />}
