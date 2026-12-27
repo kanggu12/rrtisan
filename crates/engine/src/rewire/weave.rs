@@ -891,7 +891,11 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         if self.watch {
             self.nodes.push(Node { up: 0, x: x.clone(), cost: cost(x), sees: [0.0; LOOK], body: None });
         }
-        for _ in 0..most {
+        for k in 0..most {
+            // Where thousands of obstacles are near, a draft takes a tenth of a millisecond.
+            if k % 8 == 7 && self.r.late() {
+                break;
+            }
             let Some(mut d) = next else { return (best, true) };
             if let Some(n) = self.ripen(&mut d, limit) {
                 let had = self.open.len();

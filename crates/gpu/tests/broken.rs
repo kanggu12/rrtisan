@@ -31,7 +31,7 @@ fn a_run_outlives_its_helper() {
     };
     let (first, ms) = plan();
     // It took part, and nobody waited for it when it was gone.
-    assert!(first.note.contains("and the graphics card"), "{}", first.note);
+    assert!(first.note.contains("and the graphics card, which failed"), "{}", first.note);
     assert!(ms < 1500.0 + 1500.0, "{ms} ms");
     // Then it rests, and the cores plan alone.
     let (second, ms) = plan();

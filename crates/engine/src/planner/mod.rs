@@ -139,6 +139,9 @@ impl Default for Settings {
     }
 }
 
+/// The most samples that a run can have. No limit of time that anyone waits for is enough for so many.
+pub const MANY: usize = 20_000_000;
+
 impl Settings {
     /// What is missing for a setting to change anything in this run: another setting, or nothing that has a name if the
     /// planner does not look at it at all. `moving` tells whether obstacles move.
@@ -185,10 +188,18 @@ impl Settings {
         list.join(" ")
     }
 
+    /// Leaves the end of the search to its limit of time, for whoever has not said a number of samples.
+    pub fn timed(mut self, said: bool) -> Self {
+        if self.time_ms.is_some() && !said {
+            self.samples = MANY;
+        }
+        self
+    }
+
     /// The first setting that no planner could work with, and whether start and goal are free.
     pub fn check(&self, w: &World) -> Result<(), String> {
         let whole = |name: &str, x: usize, most: usize| if (1..=most).contains(&x) { Ok(()) } else { Err(format!("{name} must lie between 1 and {most}")) };
-        whole("samples", self.samples, 20_000_000)?;
+        whole("samples", self.samples, MANY)?;
         whole("batch", self.batch, 4096)?;
         whole("per_batch", self.per_batch, 1_000_000)?;
         for (name, x) in [("guess", self.guess), ("edges", self.edges), ("goal_bias", self.goal_bias)] {
@@ -663,8 +674,9 @@ impl<'a> Ctx<'a> {
         if self.samples >= self.set.samples || self.stopped {
             return false;
         }
-        // Looking at the clock costs more than a small step of a planner.
-        if self.samples.is_multiple_of(64) && self.samples > 0 && !self.pause() {
+        // Looking at the clock costs more than a small step of a planner. On a large map no step is small.
+        let often = if self.w.parts.len() < 300 { 64 } else { 8 };
+        if self.samples.is_multiple_of(often) && self.samples > 0 && !self.pause() {
             return false;
         }
         if self.samples.is_multiple_of(16) {
@@ -1160,7 +1172,7 @@ pub fn run(s: &Scene, w: &World, set: &Settings, trace: bool, clock: &Clock, go:
     // A planner that was asked for by its old name is recorded under the new one.
     let set = &Settings { planner: p.id.into(), ..set.clone() };
     let val = Values::of(w, set)?;
-    let card = if p.id == apex_rrt::ID { apex_rrt::card(w, set, if set.threads == 0 { threads() } else { set.threads }, trace) } else { None };
+    let card = if p.id == apex_rrt::ID { apex_rrt::card(w, set, if set.threads == 0 { threads() } else { set.threads }, trace, go) } else { None };
     let mut c = Ctx::new(w, set.clone(), val, set.seed, trace, clock, go);
     c.card = card;
     if !w.moving && w.start.q == w.goal.q {

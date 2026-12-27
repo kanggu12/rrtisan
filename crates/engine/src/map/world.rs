@@ -431,17 +431,40 @@ impl World {
         self.order = items.iter().map(|i| i.1).collect();
     }
 
-    /// The map as plain numbers, as the graphics card takes it.
+    /// Where the graphics card has its origin. Single precision is fine near zero and coarse far from it, so a map that lies far away from
+    /// zero, such as one in the coordinates of a country, is moved there.
+    pub fn origin(&self) -> V3 {
+        let (size, far) = (self.hi - self.lo, |x: f64, y: f64| x.abs().max(y.abs()));
+        let most = size.x.max(size.y).max(size.z);
+        let one = |lo: f64, hi: f64| if far(lo, hi) > 16.0 * most { libm::round((lo + hi) / 2.0) } else { 0.0 };
+        v3(one(self.lo.x, self.hi.x), one(self.lo.y, self.hi.y), one(self.lo.z, self.hi.z))
+    }
+
+    /// The map as plain numbers, as the graphics card takes it: seen from its origin.
     pub fn flat(&self) -> rrtisan_gpu::Map {
-        let at = |q: V3, t: f64| [q.x, q.y, q.z, t];
+        let o = self.origin();
+        let at = |q: V3, t: f64| [q.x - o.x, q.y - o.y, q.z - o.z, t];
+        // A box stays as large as it was, or gets larger by the last digit.
+        let by = [o.x, o.y, o.z, 0.0];
+        let moved = |b: [[f32; 4]; 4], out: fn(f32) -> f32| {
+            std::array::from_fn(|k| b[k].map(|x| if by[k] == 0.0 || !x.is_finite() { x } else { out((x as f64 - by[k]) as f32) }))
+        };
         let mut faces = Vec::new();
         let parts = self
             .parts
             .iter()
             .map(|p| {
                 let from = faces.len() as u32;
-                faces.extend(p.planes.iter().zip(&p.hard).map(|(q, &hard)| rrtisan_gpu::Face { n: [q.n.x, q.n.y, q.n.z], d: q.d, hard }));
-                rrtisan_gpu::Part { c: [p.c.x, p.c.y, p.c.z], r: p.r, u: [p.u.x, p.u.y, p.u.z], t0: p.t0, t1: p.t1, from, n: p.planes.len() as u32 }
+                faces.extend(p.planes.iter().zip(&p.hard).map(|(q, &hard)| rrtisan_gpu::Face { n: [q.n.x, q.n.y, q.n.z], d: q.d - q.n.dot(o), hard }));
+                rrtisan_gpu::Part {
+                    c: [p.c.x - o.x, p.c.y - o.y, p.c.z - o.z],
+                    r: p.r,
+                    u: [p.u.x, p.u.y, p.u.z],
+                    t0: p.t0,
+                    t1: p.t1,
+                    from,
+                    n: p.planes.len() as u32,
+                }
             })
             .collect();
         rrtisan_gpu::Map {
@@ -453,7 +476,7 @@ impl World {
             goal: at(self.goal.q, self.goal.t),
             vmax: self.vmax,
             grow: MARGIN,
-            tree: self.tree.iter().map(|q| rrtisan_gpu::Four { lo: q.lo, hi: q.hi, to: q.to, n: q.n }).collect(),
+            tree: self.tree.iter().map(|q| rrtisan_gpu::Four { lo: moved(q.lo, f32::next_down), hi: moved(q.hi, f32::next_up), to: q.to, n: q.n }).collect(),
             order: self.order.clone(),
             parts,
             faces,

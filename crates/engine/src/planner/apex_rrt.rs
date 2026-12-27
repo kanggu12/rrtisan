@@ -33,6 +33,7 @@ use crate::rewire::swing::{LONG, Swinger};
 use crate::rewire::taut::{Chain, Rewirer, chain_of, events};
 use crate::rewire::weave::{Draft, Style, Weaver, cost, groups};
 use rrtisan_gpu::{Ask, Loan};
+use std::cell::Cell;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
 
@@ -156,22 +157,33 @@ fn restart(
     let path = if lone { rrt::lone(&mut c) } else { rrt::restart(&mut c) }.map(|p| {
         tell(c.samples, &p);
         let x = timed(&c, &p);
-        let (x, woven) = mend(&c.probe, x, yarn, &mut Rng::new(seed));
+        let (x, woven) = mend(&c, x, yarn, &mut Rng::new(seed));
         Found { raw: p, x, woven, lone, flies: true }
     });
     Restart { path, samples: c.samples, nodes: c.nodes, checks: c.probe.checks.get(), trace: c.trace.take() }
 }
 
-/// Makes a path of loose corners one of contacts, and tells whether they all came to their places.
-fn mend(probe: &Probe, mut x: Chain, yarn: &Yarn, rng: &mut Rng) -> (Chain, bool) {
-    let mut r = Rewirer::new(probe);
+/// Makes a path of loose corners one of contacts, and tells whether they all came to their places. At the end of the time it is left as
+/// it is then.
+fn mend(c: &Ctx, mut x: Chain, yarn: &Yarn, rng: &mut Rng) -> (Chain, bool) {
+    let left = || c.keep_going();
+    let mut r = Rewirer::new(&c.probe);
+    r.time = Some(&left);
     // Every corner is drawn tight by itself: that costs little, and the path stays free all the while.
     r.contract(&mut x, 1, 0.0, true);
-    level(probe.w, &mut x);
+    level(c.w, &mut x);
     match Weaver::new(&r, yarn).follow(&x, MEND, rng) {
         Some(y) => (y, true),
         None => (x, false),
     }
+}
+
+/// The same with the random numbers of the run.
+fn mended(c: &mut Ctx, x: Chain, yarn: &Yarn) -> (Chain, bool) {
+    let mut rng = c.rng.clone();
+    let y = mend(c, x, yarn, &mut rng);
+    c.rng = rng;
+    y
 }
 
 /// The time that all chains of a map take: on maps without motion that of the straight way at speed one.
@@ -289,7 +301,11 @@ fn weave(c: &mut Ctx, loom: &mut Loom, yarn: &Yarn, due: f64) {
     c.mark();
     let w = c.w;
     let probe = Probe::new(w);
-    let r = Rewirer::new(&probe);
+    // The run changes while this goes on, so what it is asked by knows only the best cost of it.
+    let (clock, end, go, samples, best) = (c.clock, c.set.time_ms.map(|m| c.born + m), c.go, c.samples, Cell::new(c.best_cost));
+    let left = || end.is_none_or(|e| clock() < e) && go(samples, best.get());
+    let mut r = Rewirer::new(&probe);
+    r.time = Some(&left);
     let mut full = Rewirer::new(&probe);
     let mut v = Weaver::new(&r, yarn);
     v.watch = c.trace.is_some();
@@ -318,6 +334,7 @@ fn weave(c: &mut Ctx, loom: &mut Loom, yarn: &Yarn, due: f64) {
             // Another one than the best may be the best one with arcs.
             swing(c, loom);
         }
+        best.set(c.best_cost);
     }
 }
 
@@ -347,12 +364,13 @@ impl Finish {
         let mut x = paced(c.w, &loom.pool[at].x);
         let probe = &c.probe;
         let before = probe.checks.get();
-        let go = || ((probe.checks.get() - before) as f64) < left;
+        let (go, time) = (|| ((probe.checks.get() - before) as f64) < left, || c.keep_going());
         let mut r = Rewirer::new(probe);
         r.go = Some(&go);
+        r.time = Some(&time);
         r.watch = c.trace.is_some();
         let out = r.rewire(&mut x, true);
-        let done = go();
+        let done = go() && time();
         self.need = if done { LEAST } else { 2.0 * self.need };
         self.spent += probe.checks.get() - before;
         self.taut += out.taut as usize;
@@ -367,7 +385,9 @@ impl Finish {
             take(c, loom, x, woven || out.taut, true);
         } else {
             // Now that it is tighter it may come together, and what is left of it takes the place of the old one.
-            let r = Rewirer::new(&c.probe);
+            let time = || c.keep_going();
+            let mut r = Rewirer::new(&c.probe);
+            r.time = Some(&time);
             let y = Weaver::new(&r, yarn).follow(&x, MEND, &mut loom.rng);
             let old = loom.pool.remove(at);
             post::steps(c, seen);
@@ -422,7 +442,7 @@ impl Sure {
         self.spent += work / FACES;
         if let Some(q) = best {
             let mut x = timed(c, &q);
-            let y = mend(&c.probe, x.clone(), yarn, &mut c.rng);
+            let y = mended(c, x.clone(), yarn);
             level(c.w, &mut x);
             put(c, loom, x, y);
         }
@@ -542,6 +562,8 @@ struct Common {
     /// The cost of the path, in the bits of the number: whoever has nothing better to tell or to take need not wait for the lock.
     least: AtomicU64,
     path: Mutex<(f64, Vec<Event>)>,
+    /// Why the graphics card gave up, if it did.
+    broke: Mutex<Option<String>>,
 }
 
 impl Common {
@@ -564,7 +586,7 @@ impl Common {
             // One with arcs is no chain of contacts, and only its cost is of use.
             if c.turn.is_none() {
                 let x = timed(c, &p);
-                let (x, good) = mend(&c.probe, x, yarn, &mut c.rng);
+                let (x, good) = mended(c, x, yarn);
                 take(c, loom, x, good, false);
             }
         }
@@ -613,7 +635,7 @@ impl Common {
             if let Some(p) = found {
                 c.offer(p.clone(), c.cost(&p));
                 let mut x = timed(c, &p);
-                let y = mend(&c.probe, x.clone(), yarn, &mut c.rng);
+                let y = mended(c, x.clone(), yarn);
                 level(c.w, &mut x);
                 put(c, loom, x, y);
                 sure.graph = Some(p);
@@ -639,13 +661,18 @@ const TIGHT: f64 = 1.2;
 
 /// The graphics card for a run with these settings, with the map on it. To bring it there is a part of making the map ready, so this
 /// comes before the clock of the run starts.
-pub(super) fn card(w: &World, set: &Settings, threads: usize, trace: bool) -> Option<Loan> {
+pub(super) fn card(w: &World, set: &Settings, threads: usize, trace: bool, go: &Go) -> Option<Loan> {
     // Its graphs know nothing of arcs.
     if !set.gpu || set.turn || many(set, threads, trace) < 2 || w.parts.len() < CARD {
         return None;
     }
-    let mut card = rrtisan_gpu::borrow()?;
-    card.hold(w.id, || w.flat()).is_ok().then_some(card)
+    // Nothing has to be searched where the straight way is the answer, or where there is none.
+    if !w.reachable(w.start, w.goal) || !w.hits(w.start, w.goal, -1e-9) {
+        return None;
+    }
+    let go = || go(0, f64::INFINITY);
+    let mut card = rrtisan_gpu::borrow(&go)?;
+    card.hold(w.id, || w.flat(), &go).is_ok().then_some(card)
 }
 
 /// Makes ever larger graphs on the graphics card, beside the searches of the cores, and pulls their paths tight.
@@ -659,37 +686,39 @@ fn deal(c: &mut Ctx, common: &Common, card: &mut Loan) {
     let mut loom = Loom::new(chain_of(&[w.start, Event { q: w.goal.q, t: span(w) }]), c.rng.bits());
     // How many states the next graph has, and how long the last one took for each.
     let (mut n, mut each, mut graphs, mut most) = (DEALT, 0.0, 0, rrtisan_gpu::MOST);
-    while c.samples < c.set.samples && c.keep_going() {
+    let origin = w.origin();
+    // The limit of samples is one for the searches of the cores: the card would be through with it in seconds.
+    while c.keep_going() {
         common.trade(c, &mut loom, &yarn);
         let left = c.set.time_ms.map_or(f64::INFINITY, |m| m - c.clock_ms());
         while each * n as f64 * TIGHT > left && n > DEALT {
             n /= 2;
         }
-        let samples = (c.set.samples - c.samples).min(n as usize) as u32;
         // Its paths have loose corners, so a longer one may still be the better one when it is pulled tight.
         let had = c.best_cost;
         if had.is_finite() {
             c.best_cost = had * LOOSE;
         }
         let dim = (w.dim + w.moving as usize) as f64;
-        let ask = Ask { samples, seed: c.rng.bits(), best: c.best_cost, reach: val.gamma * libm::pow(share(c), 1.0 / dim), pace: val.pace, left };
+        let ask = Ask { samples: n, seed: c.rng.bits(), best: c.best_cost, reach: val.gamma * libm::pow(share(c), 1.0 / dim), pace: val.pace, left };
         c.best_cost = had;
         let got = match card.round(&ask, &|| c.keep_going()) {
             Ok(g) => g,
             Err(e) => {
                 // The cores can grow a graph of their own now.
                 let _ = common.state.compare_exchange(DONE, NO_GRAPH, Relaxed, Relaxed);
-                c.note = format!("{graphs} graphs on the graphics card, which then failed ({e})");
-                return;
+                *common.broke.lock().unwrap() = Some(e.to_string());
+                break;
             }
         };
-        c.samples += samples as usize;
+        c.samples += n as usize;
         c.nodes += got.states as usize;
-        c.probe.checks.set(c.probe.checks.get() + samples as u64 + got.lines);
+        c.probe.checks.set(c.probe.checks.get() + n as u64 + got.lines);
         if got.full {
             // There is no room for so many on the card.
             (n, most) = (n / 2, n / 2);
             if n < DEALT {
+                let _ = common.state.compare_exchange(DONE, NO_GRAPH, Relaxed, Relaxed);
                 break;
             }
             continue;
@@ -698,9 +727,9 @@ fn deal(c: &mut Ctx, common: &Common, card: &mut Loan) {
             break;
         }
         graphs += 1;
-        each = got.ms / samples as f64;
+        each = got.ms / n as f64;
         n = n.saturating_mul(2).min(most);
-        let mut p: Vec<Event> = got.path.iter().map(|&[x, y, z, t]| ev(v3(x as f64, y as f64, z as f64), t as f64)).collect();
+        let mut p: Vec<Event> = got.path.iter().map(|&[x, y, z, t]| ev(v3(x as f64, y as f64, z as f64) + origin, t as f64)).collect();
         let Some(end) = p.len().checked_sub(1) else { continue };
         // Its ends were rounded there, and nothing is taken on trust.
         (p[0], p[end]) = (w.start, w.goal);
@@ -709,7 +738,7 @@ fn deal(c: &mut Ctx, common: &Common, card: &mut Loan) {
         }
         c.offer(p.clone(), c.cost(&p));
         let mut x = timed(c, &p);
-        let y = mend(&c.probe, x.clone(), &yarn, &mut c.rng);
+        let y = mended(c, x.clone(), &yarn);
         level(w, &mut x);
         put(c, &mut loom, x, y);
         common.trade(c, &mut loom, &yarn);
@@ -748,6 +777,7 @@ fn together(c: &mut Ctx, pool: &mut Vec<Chain>, many: usize) {
         state: AtomicUsize::new(if card.is_some() { DONE } else { NO_GRAPH }),
         least: AtomicU64::new(known.to_bits()),
         path: Mutex::new((known, had.clone())),
+        broke: Mutex::new(None),
     };
     let one = |at: usize| {
         // The first one is the search that there would be alone.
@@ -795,7 +825,12 @@ fn together(c: &mut Ctx, pool: &mut Vec<Chain>, many: usize) {
     if over.into_inner() {
         all.retain(|a| a.at == 0);
     }
-    let beside = if all.len() > many { " and the graphics card" } else { "" };
+    // That it failed is worth a word, whoever has the best path.
+    let beside = match common.broke.into_inner().unwrap() {
+        _ if all.len() <= many => String::new(),
+        Some(e) => format!(" and the graphics card, which failed ({e})"),
+        None => " and the graphics card".into(),
+    };
     let note = if all.len() > 1 { format!(", the best of {many} searches{beside}") } else { String::new() };
     all.sort_by(|a, b| a.cost.total_cmp(&b.cost).then(a.at.cmp(&b.at)));
     // What any of them had first, in the order of the clock.
@@ -876,7 +911,7 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>) {
         // The path of the beginning has its turn now, once.
         if let Some(p) = first.take() {
             let x = timed(c, &p);
-            let (x, good) = mend(&c.probe, x, &yarn, &mut c.rng);
+            let (x, good) = mended(c, x, &yarn);
             take(c, &mut loom, x, good, false);
             refine(c, &p, &mut later);
         }
@@ -957,7 +992,12 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>) {
         let patience = if best.is_finite() { PATIENCE } else { patience(rounds, arcs).min(half) };
         // Going through all edges of a large map takes time, and a better path only leaves fewer of them.
         if best.is_finite() {
-            let known = known.get_or_insert_with(|| Rewirer::new(&c.probe).promising(best));
+            let known = known.get_or_insert_with(|| {
+                let left = || c.keep_going();
+                let mut r = Rewirer::new(&c.probe);
+                r.time = Some(&left);
+                r.promising(best)
+            });
             known.retain(|h| h.0 < best);
         }
         let hints: Vec<Hint> = known.iter().flatten().map(|h| h.1).collect();
@@ -1089,7 +1129,7 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>) {
             refine(c, &p, &mut later);
             show(c, &p);
             let mut x = timed(c, &p);
-            let y = mend(&c.probe, x.clone(), &yarn, &mut c.rng);
+            let y = mended(c, x.clone(), &yarn);
             level(w, &mut x);
             put(c, &mut loom, x, y);
             *(if sure.graph.is_none() { &mut sure.graph } else { &mut sure.next }) = Some(p);

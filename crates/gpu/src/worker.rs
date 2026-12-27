@@ -30,7 +30,7 @@ const PIECE: usize = 1024;
 const BLOCK: u32 = 2048;
 
 /// The helper ends by itself after so long without a question.
-const IDLE: Duration = Duration::from_secs(300);
+pub const IDLE: Duration = Duration::from_secs(300);
 
 /// Nobody wants the round any more that is in the making.
 static OVER: AtomicBool = AtomicBool::new(false);
@@ -64,13 +64,13 @@ struct Net {
     seed: u64,
     dim: u32,
     moving: u32,
-    eps: f32,
     vmax: f32,
     pace: f32,
     r: f32,
     best: f32,
     lo: [f32; 4],
     hi: [f32; 4],
+    base: [f32; 4],
     start: State,
     goal: State,
     mid: [f32; 3],
@@ -81,12 +81,12 @@ struct Net {
     cells: [i32; 4],
 }
 
-/// A part in single precision, and its faces as they are seen from its center.
+/// A part in single precision, its faces as they are seen from its center, and how far those can be off.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct Soft {
     c: [f32; 3],
-    r: f32,
+    e: f32,
     u: [f32; 3],
     t0: f32,
     t1: f32,
@@ -230,15 +230,17 @@ impl Desk {
     fn take(&mut self, m: &Map) -> Result<(), String> {
         let g = &self.g;
         let far = (0..3).flat_map(|k| [m.lo[k].abs(), m.hi[k].abs()]).fold(1.0, f64::max);
-        let fast = m.parts.iter().flat_map(|p| p.u).fold(0.0, |a: f64, u| a.max(u.abs()));
         let mut side: Vec<[f32; 4]> = Vec::with_capacity(m.faces.len());
         let soft: Vec<Soft> = m
             .parts
             .iter()
             .map(|p| {
+                // A place is rounded once in every sum and product that leads to the distance from a face: less than ten times by 2^-24
+                // of the greatest number there. A part can be larger than the map, and lie far out of it.
+                let most = |x: [f64; 3]| x.iter().fold(0.0, |a: f64, x| a.max(x.abs()));
                 let s = Soft {
                     c: p.c.map(|x| x as f32),
-                    r: p.r as f32,
+                    e: (2e-6 * (far + most(p.u) * m.goal[3] + most(p.c) + p.r) + 1e-5 + m.grow) as f32,
                     u: p.u.map(|x| x as f32),
                     t0: p.t0 as f32,
                     t1: p.t1 as f32,
@@ -280,9 +282,6 @@ impl Desk {
             side: at(5),
             dim: m.dim,
             moving: m.moving as u32,
-            // A place is rounded once in every sum and product that leads to the distance from a face: less than ten times by 2^-24 of
-            // the greatest number there.
-            eps: (2e-6 * (far + fast * m.goal[3]) + 1e-5 + m.grow) as f32,
             vmax: if m.vmax.is_finite() { m.vmax as f32 } else { f32::MAX },
             lo: few(m.lo),
             hi: few(m.hi),
@@ -344,14 +343,29 @@ impl Desk {
         let n = self.number(few)?;
         got.states = n;
 
+        // Where the states can be: around the way there, if a path is known. Without this all could be in a few cells of a large map.
+        let mut hi = w.hi;
+        w.base = w.lo;
+        if best.is_finite() {
+            for k in 0..3 {
+                let (mid, wide) = if w.moving != 0 {
+                    ((s[k] + e[k]) / 2.0, (e[k] - s[k]).abs() / 2.0 + (e[3] * w.spare as f64 / 2.0).sqrt())
+                } else {
+                    let [a, b, c] = [0, 1, 2].map(|i| w.axes[i][k] as f64);
+                    let [long, thin] = w.half.map(|x| x as f64);
+                    (w.mid[k] as f64, ((a * long).powi(2) + (b * b + c * c) * thin * thin).sqrt())
+                };
+                (w.base[k], hi[k]) = (w.lo[k].max((mid - wide) as f32), w.hi[k].min((mid + wide) as f32).max(w.lo[k]));
+            }
+        }
         // Cells as wide as a state looks, but not many more of them than states.
         w.r = (ask.reach * ((n.max(2) as f64).ln() / n as f64).powf(1.0 / dim)) as f32;
-        let size = [0, 1, 2, 3].map(|k| (w.hi[k] - w.lo[k]) as f64);
+        let size = [0, 1, 2, 3].map(|k| (hi[k] - w.base[k]).max(0.0) as f64);
         let mut wide = w.r as f64 * 1.0001;
         loop {
             let cell = [wide, wide, wide, if w.moving != 0 { wide / w.pace as f64 } else { 1.0 }];
-            let many = [0, 1, 2, 3].map(|k| (size[k] / cell[k]) as i64 + 1);
-            if many.iter().product::<i64>() as f64 <= 4.0 * n as f64 + 64.0 {
+            let many = [0, 1, 2, 3].map(|k| (size[k] / cell[k]).floor() + 1.0);
+            if many.iter().product::<f64>() <= 4.0 * n as f64 + 64.0 {
                 w.cell = cell.map(|x| x as f32);
                 w.cells = many.map(|x| x as i32);
                 break;
@@ -594,7 +608,11 @@ fn serve(asked: &Receiver<Asked>, w: &mut impl Write) -> io::Result<()> {
     while let Ok(x) = asked.recv_timeout(IDLE) {
         let a = match x {
             Asked::Map(m) => desk.take(&m).map(|()| Answer::Good),
-            Asked::Round(ask) => desk.round(&ask).map(Answer::Got),
+            Asked::Round(ask) => match desk.round(&ask) {
+                // Others use the card too. A smaller graph may still have room.
+                Err(e) if e.contains("OUT_OF_MEMORY") => Ok(Answer::Got(Got { full: true, ..Got::default() })),
+                r => r.map(Answer::Got),
+            },
             Asked::Lines(x) => desk.free(&x).map(Answer::Free),
         };
         Answer::send(&a, w)?;

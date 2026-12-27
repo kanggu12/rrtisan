@@ -84,6 +84,8 @@ pub struct Rewirer<'a, 'b> {
     /// Asked at every corner whether to go on. Without it the work goes on to its end, which can take minutes on a path
     /// with many thousands of corners.
     pub go: Option<&'b dyn Fn() -> bool>,
+    /// Whether there is time left. This is asked within long steps too, where an end that depends on the work would change what comes out.
+    pub time: Option<&'b dyn Fn() -> bool>,
     lifts: Vec<V3>,
 }
 
@@ -93,7 +95,7 @@ impl<'a, 'b> Rewirer<'a, 'b> {
         let mut g = Rng::new(7);
         let n = if probe.w.dim == 2 { 16 } else { 40 };
         let lifts = (0..n).map(|_| g.ball(probe.w.dim).unit()).collect();
-        Rewirer { probe, watch: false, seen: Vec::new(), go: None, lifts }
+        Rewirer { probe, watch: false, seen: Vec::new(), go: None, time: None, lifts }
     }
 
     fn w(&self) -> &'a World {
@@ -102,7 +104,12 @@ impl<'a, 'b> Rewirer<'a, 'b> {
 
     /// Whether somebody has said that it is enough.
     fn over(&self) -> bool {
-        self.go.is_some_and(|go| !go())
+        self.go.is_some_and(|go| !go()) || self.late()
+    }
+
+    /// Whether the time is over.
+    pub(super) fn late(&self) -> bool {
+        self.time.is_some_and(|left| !left())
     }
 
     fn note(&mut self, x: &Chain) {
@@ -307,6 +314,10 @@ impl<'a, 'b> Rewirer<'a, 'b> {
         }
         let mut out = Vec::new();
         for (i, b) in w.bodies.iter().enumerate() {
+            // Among thousands of obstacles the time can be over before the last one.
+            if i % 64 == 63 && self.late() {
+                break;
+            }
             for j in 0..b.edges.len() {
                 if let Some((s, t)) = self.unfold(a, c, i, j) {
                     let y = w.on(i, j, s, t);
@@ -651,6 +662,9 @@ impl<'a, 'b> Rewirer<'a, 'b> {
             if k < 1 || x[1..=k].iter().all(|c| c.held || !c.touches()) || x.windows(2).any(|w| w[1].y.t <= w[0].y.t) {
                 return false;
             }
+            if self.late() {
+                return false;
+            }
             self.release(x);
             let worst = self.gradient(x, &mut g);
             if worst < 1e-10 {
@@ -883,6 +897,9 @@ impl<'a, 'b> Rewirer<'a, 'b> {
                         if len == 1 && sign < 0 {
                             continue;
                         }
+                        if self.late() {
+                            return done;
+                        }
                         let mut y = vec![x[m0 - 1]];
                         for k in 0..len {
                             let j = ring[(st + sign * k).rem_euclid(q) as usize];
@@ -932,6 +949,10 @@ impl<'a, 'b> Rewirer<'a, 'b> {
             let mut best = (action(a, y) + action(y, c) - 1e-9, None);
             for h in [0.2, 0.05, 0.01, 1e-3, 1e-4, 1e-5] {
                 for d in &self.lifts {
+                    // Among many obstacles one of these takes milliseconds.
+                    if self.late() {
+                        return done;
+                    }
                     let z = ev(y.q + *d * h, y.t);
                     if self.probe.hits(a, z, -TOUCH / 2.0) || self.probe.hits(z, c, -TOUCH / 2.0) {
                         continue;

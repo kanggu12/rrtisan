@@ -12,8 +12,8 @@ struct Four { float lo[4][4], hi[4][4]; unsigned to[4], n[4]; };
 // A convex part of an obstacle: the ball around it, its velocity, the time in which it is there, and its faces.
 struct Part { double c[3], r, u[3], t0, t1; unsigned from, n; };
 struct Face { double n[3], d, hard; };
-// The same in single precision, the faces as they are seen from the center.
-struct Soft { float c[3], r, u[3], t0, t1; unsigned from, n; };
+// The same in single precision, the faces as they are seen from the center, and how far those can be off.
+struct Soft { float c[3], e, u[3], t0, t1; unsigned from, n; };
 struct Side { float n[3], d; };
 // A state. Its numbers are of single precision, but they are the state itself and not a rounded one.
 struct State { float x, y, z, t; };
@@ -23,10 +23,10 @@ struct Net {
     const Four* tree; const unsigned* order; const Part* part; const Face* face; const Soft* soft; const Side* side;
     u64 seed;
     unsigned dim, moving;
-    float eps;                // how far a face can be off in single precision
     float vmax, pace;         // the speed limit, and what a second counts as in the distance of two states
     float r, best;            // how far a state looks, and what a path has to cost less than
     float lo[4], hi[4];       // the area and the time
+    float base[4];            // where the cells begin
     State start, goal;
     float mid[3], axes[3][3], half[2]; // the ellipsoid in which a better path lies, on a map where nothing moves
     float spare;              // what the best path costs more than the straight one, where something moves
@@ -82,7 +82,7 @@ __device__ __noinline__ bool holds(const Net& w, const Part& p, const State& a) 
 __device__ __forceinline__ int guess(const Net& w, const Soft& p, const State& a, const State& b) {
     const float ax = a.x - p.u[0] * a.t - p.c[0], ay = a.y - p.u[1] * a.t - p.c[1], az = a.z - p.u[2] * a.t - p.c[2];
     const float bx = b.x - p.u[0] * b.t - p.c[0], by = b.y - p.u[1] * b.t - p.c[1], bz = b.z - p.u[2] * b.t - p.c[2];
-    const float e = w.eps;
+    const float e = p.e;
     float lo = 0.0f, hi = 1.0f, li = 0.0f, hh = 1.0f;
     bool in = true;
     for (unsigned k = 0; k < p.n; k++) {
@@ -109,8 +109,8 @@ __device__ __forceinline__ int guess(const Net& w, const Soft& p, const State& a
     for (unsigned k = 0; k < p.n; k++) {
         const Side q = w.side[p.from + k];
         const float f = q.n[0] * x + q.n[1] * y + q.n[2] * z - q.d;
-        if (f > w.eps) return 0;
-        if (f > -w.eps) in = false;
+        if (f > p.e) return 0;
+        if (f > -p.e) in = false;
     }
     return in ? 1 : 2;
 }
@@ -224,7 +224,7 @@ extern "C" __global__ void draw(Net w, unsigned n, State* out, unsigned* count) 
 
 __device__ __forceinline__ unsigned cell(const Net& w, const State& p, int* c) {
     const float x[4] = {p.x, p.y, p.z, p.t};
-    for (int k = 0; k < 4; k++) c[k] = min(max((int)((x[k] - w.lo[k]) / w.cell[k]), 0), w.cells[k] - 1);
+    for (int k = 0; k < 4; k++) c[k] = min(max((int)((x[k] - w.base[k]) / w.cell[k]), 0), w.cells[k] - 1);
     return ((c[3] * w.cells[2] + c[2]) * w.cells[1] + c[1]) * w.cells[0] + c[0];
 }
 
@@ -378,7 +378,8 @@ extern "C" __global__ void relax(Net w, unsigned n, const State* q, const float2
                 // The goal itself may be reached at the limit, which is what it costs so far.
                 if (c + ends[j].y >= limit) continue;
                 const u64 v = (u64)__float_as_uint(c) << 32 | i;
-                if (v < *(volatile u64*)&best[j] && atomicMin(&best[j], v) > v) {
+                // Only what is cheaper counts: of two states at the same place each could else have the other one before it.
+                if (v >> 32 < *(volatile u64*)&best[j] >> 32 && atomicMin(&best[j], v) > v) {
                     __threadfence();
                     news[j] = 1;
                 }
