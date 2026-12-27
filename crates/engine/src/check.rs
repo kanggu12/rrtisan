@@ -25,6 +25,8 @@ pub struct Verdict {
     pub fault: String,
     /// Least distance between the surface of the vehicle and an obstacle; negative inside, absent on empty maps.
     pub clearance: Option<f64>,
+    /// The obstacle that the fault is about, counted from 0. In the words it is counted from 1, as on the pages.
+    pub fault_by: Option<usize>,
     /// Obstacle at the least distance.
     pub nearest: Option<usize>,
     /// Where along the path that is, as segment number plus share.
@@ -288,8 +290,8 @@ pub fn judge(s: &Scene, path: &[Event], turn: Option<Turn>) -> Verdict {
         // Whoever is early stays at the goal.
         let end = Event { t: s.duration.unwrap_or(0.0), ..z };
         if let Some(k) = (0..s.obstacles.len()).find(|&k| crossed(s, k, z, end)) {
-            let name = if s.obstacles[k].name.is_empty() { format!("obstacle {}", k + 1) } else { s.obstacles[k].name.clone() };
-            return fail(v, format!("{name} runs over the goal after the arrival"));
+            v.fault_by = Some(k);
+            return fail(v, format!("{} runs over the goal after the arrival", called(s, k)));
         }
     }
     let r = s.vehicle.radius;
@@ -299,6 +301,7 @@ pub fn judge(s: &Scene, path: &[Event], turn: Option<Turn>) -> Verdict {
     let mut worst = f64::INFINITY;
     for (k, o) in s.obstacles.iter().enumerate() {
         let Some(shape) = Shape::of(s, o) else {
+            v.fault_by = Some(k);
             return fail(v, format!("obstacle {} has no volume", k + 1));
         };
         let bounds = shape.bounds();
@@ -337,17 +340,59 @@ pub fn judge(s: &Scene, path: &[Event], turn: Option<Turn>) -> Verdict {
     if worst.is_finite() {
         v.clearance = Some(worst - r);
         if worst - r - s.vehicle.margin < -TOL {
-            let name = v.nearest.map(|k| if s.obstacles[k].name.is_empty() { format!("obstacle {}", k + 1) } else { s.obstacles[k].name.clone() });
+            let name = v.nearest.map(|k| called(s, k));
             let how = if worst - r < -TOL { "meets" } else { "comes too close to" };
+            v.fault_by = v.nearest;
             return fail(v, format!("the path {how} {}", name.unwrap_or_default()));
         }
     }
     if let Some((k, at)) = squeezed(s, path, &touches, limit) {
-        (v.nearest, v.at) = (Some(k), spot((at as usize).min(path.len() - 2), at - (at as usize).min(path.len() - 2) as f64));
+        (v.nearest, v.fault_by) = (Some(k), Some(k));
+        v.at = spot((at as usize).min(path.len() - 2), at - (at as usize).min(path.len() - 2) as f64);
         return fail(v, format!("the path runs through a gap without width at obstacle {}", k + 1));
     }
     v.ok = true;
     v
+}
+
+/// What an obstacle is called in the words of a fault.
+fn called(s: &Scene, k: usize) -> String {
+    if s.obstacles[k].name.is_empty() { format!("obstacle {}", k + 1) } else { s.obstacles[k].name.clone() }
+}
+
+/// The first place on a way at which the vehicle is closer to an obstacle than it may be, with that obstacle. The way leads from
+/// anywhere to anywhere; a single point is a place.
+pub fn blocked(s: &Scene, path: &[Event]) -> Option<(usize, Event)> {
+    let (moving, least) = (s.moving(), s.vehicle.radius + s.vehicle.margin - TOL);
+    let ends: Vec<[Event; 2]> = if let [e] = path { vec![[*e, *e]] } else { path.windows(2).map(|w| [w[0], w[1]]).collect() };
+    ends.iter().find_map(|&[a, b]| {
+        let mut first: Option<(usize, f64)> = None;
+        for (k, o) in s.obstacles.iter().enumerate() {
+            let Some(shape) = Shape::of(s, o) else { continue };
+            for (t0, t1, by, u) in o.legs() {
+                // The part of the segment in which the obstacle moves like this.
+                let (mut x, mut y) = (0.0f64, 1.0f64);
+                if moving && b.t > a.t {
+                    (x, y) = (((t0 - a.t) / (b.t - a.t)).max(0.0), ((t1 - a.t) / (b.t - a.t)).min(1.0));
+                } else if moving && !(t0..=t1).contains(&a.t) {
+                    continue;
+                }
+                if x > y {
+                    continue;
+                }
+                let see = |r: f64| {
+                    let e = a.lerp(b, r);
+                    e.q - by - if moving { u * e.t } else { V3::ZERO }
+                };
+                let (d, at) = shape.distance(see(x), see(y));
+                let at = x + (y - x) * at;
+                if d < least && first.is_none_or(|f| at < f.1) {
+                    first = Some((k, at));
+                }
+            }
+        }
+        first.map(|(k, at)| (k, a.lerp(b, at)))
+    })
 }
 
 /// Whether an obstacle comes too close to a vehicle that waits from one event to another at the same place.

@@ -1001,6 +1001,9 @@ pub struct Effort {
     pub gains: Vec<Gain>,
 }
 
+/// The note of a run that was not searched here.
+pub const ELSEWHERE: &str = "from another program";
+
 /// A path that another program has found, as a run: measured and checked like every other, and improved if `set` asks for
 /// it. The planner in `set` is the name of the program.
 pub fn adopt(s: &Scene, w: &World, mut path: Vec<Event>, set: Settings, by: Effort, clock: &Clock, go: &Go) -> Result<Run, String> {
@@ -1029,7 +1032,7 @@ pub fn adopt(s: &Scene, w: &World, mut path: Vec<Event>, set: Settings, by: Effo
     }
     let whole = c.turn.is_none_or(|t| t.has_room(&path));
     let cost = (!path.is_empty()).then(|| if whole { c.cost(&path) } else { w.path_cost(&path) }).filter(|c| c.is_finite());
-    (c.samples, c.nodes, c.note) = (by.samples, by.nodes, "from another program".into());
+    (c.samples, c.nodes, c.note) = (by.samples, by.nodes, ELSEWHERE.into());
     // The clock goes on from where the planner left it.
     c.born -= by.ms;
     if let Some(cost) = cost {

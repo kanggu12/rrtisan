@@ -263,33 +263,34 @@ fn shapes(r: Vec<Region>) -> Value {
     )
 }
 
+/// An error of the reader of JSON in words for the one who asks, to whom the names of types of this program mean nothing.
+pub fn plainly(e: &str) -> String {
+    let mut s = e.replace("internally tagged enum Ask", "an object with the name of an operation in \"op\"");
+    for (from, to) in [
+        ("unknown variant", "unknown name"),
+        ("variant identifier", "a name"),
+        ("struct Scene with 11 elements", "a map"),
+        ("struct Scene", "a map"),
+        ("struct Settings", "an object with settings"),
+        ("struct ", "an object with "),
+    ] {
+        s = s.replace(from, to);
+    }
+    // The kinds of numbers have names of their own there.
+    let word = |w: &str| match w.trim_end_matches([',', ';', ')']) {
+        "u8" | "u32" | "u64" | "usize" => Some("a whole number"),
+        "f32" | "f64" => Some("a number"),
+        _ => None,
+    };
+    s.split(' ')
+        .map(|w| word(w).map_or(w.to_string(), |to| to.to_string() + w.trim_start_matches(|c: char| c.is_ascii_alphanumeric())))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Answers a request. `bytes` follow the request where an operation takes them.
 pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, String> {
-    // Names of types of this program mean nothing to the one who asks.
-    let plainly = |e: serde_json::Error| {
-        let mut s = e.to_string().replace("internally tagged enum Ask", "an object with the name of an operation in \"op\"");
-        for (from, to) in [
-            ("unknown variant", "unknown name"),
-            ("variant identifier", "a name"),
-            ("struct Scene with 11 elements", "a map"),
-            ("struct Scene", "a map"),
-            ("struct Settings", "an object with settings"),
-            ("struct ", "an object with "),
-        ] {
-            s = s.replace(from, to);
-        }
-        // The kinds of numbers have names of their own there.
-        let word = |w: &str| match w.trim_end_matches([',', ';', ')']) {
-            "u8" | "u32" | "u64" | "usize" => Some("a whole number"),
-            "f32" | "f64" => Some("a number"),
-            _ => None,
-        };
-        s.split(' ')
-            .map(|w| word(w).map_or(w.to_string(), |to| to.to_string() + w.trim_start_matches(|c: char| c.is_ascii_alphanumeric())))
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    let ask: Ask = serde_json::from_str(text).map_err(|e| format!("not a request: {}", plainly(e)))?;
+    let ask: Ask = serde_json::from_str(text).map_err(|e| format!("not a request: {}", plainly(&e.to_string())))?;
     let plain = |json: Value| Ok(Reply { json, arrays: Vec::new() });
     match ask {
         Ask::Planners {} => plain(json!({ "planners": PLANNERS, "settings": Settings::default() })),
