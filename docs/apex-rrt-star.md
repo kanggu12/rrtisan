@@ -292,7 +292,7 @@ the time at which a way over this place at one speed would come by, give or take
 search a space of one dimension less, and in a city with thousands of obstacles that is the difference between a few of
 them and a lot of them near the best path.
 
-- Their share grows with the number of obstacles n, as 0.8 n / (n + 100): a third of the samples among 60 obstacles, and
+- Their share grows with the number of obstacles n, as 0.8 n / (n + 100): three in ten samples among 60 obstacles, and
   nearly four in five among thousands. Among few obstacles samples are not what a search lacks, and on a flat map, where
   no way leads over an obstacle, it can be right to wait for a gap.
 - One sample in five at least keeps a time drawn from all of it, so a way that has to wait is found as before, and [the
