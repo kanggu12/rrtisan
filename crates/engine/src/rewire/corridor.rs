@@ -12,6 +12,7 @@
 
 use crate::map::world::World;
 use crate::math::{Event, V3, ev, v3};
+use std::cell::Cell;
 
 /// An event in the units of the solver: place and time.
 type Y = [f64; 4];
@@ -72,19 +73,20 @@ pub struct Corridor {
     rim: Vec<Wall>,
     /// Events at which the path goes over from one piece to the next, with its ends.
     points: Vec<Y>,
-    /// The face of every obstacle that each piece is beyond.
-    cells: Vec<Vec<usize>>,
+    /// The face of every obstacle that each piece is beyond. With thousands of both, wide numbers would take a hundred megabytes.
+    cells: Vec<Vec<u32>>,
 }
 
 impl Corridor {
-    /// That of a path which must not touch anything. The times of `p` count, also on maps without motion. None if there is no room.
-    pub fn of(w: &World, p: &[Event]) -> Option<Corridor> {
+    /// That of a path which must not touch anything. The times of `p` count, also on maps without motion. None if there is no room, or if
+    /// it takes more than `most` looks at a face. How many it took is added to `work`.
+    pub fn of(w: &World, p: &[Event], most: f64, work: &mut f64) -> Option<Corridor> {
         let ends = [p[0], *p.last()?];
         // Lengths and times of about one.
         let (size, back) = ((w.hi - w.lo).len(), ends[1].t);
         let path: Vec<Y> = p.iter().map(|e| [e.q.x / size, e.q.y / size, e.q.z / size, e.t / back]).collect();
         let bodies = walls(w, p, size, back);
-        let (points, cells) = corridor(&path, &bodies)?;
+        let (points, cells) = corridor(&path, &bodies, most, work)?;
         let n = |k: usize, s: f64| std::array::from_fn(|i| if i == k { s } else { 0.0 });
         let rim = (0..w.dim).flat_map(|k| [Wall { n: n(k, 1.0), b: w.lo[k] / size }, Wall { n: n(k, -1.0), b: -w.hi[k] / size }]).collect();
         let fast = if w.moving { w.vmax * back / size } else { f64::INFINITY };
@@ -121,7 +123,7 @@ impl Corridor {
         // a solution that is beyond none of them is that of the whole problem.
         let all = |k: usize| {
             let (a, b) = (&self.cells[k], &self.cells[k + 1]);
-            let of = move |(j, f): (usize, &Vec<Wall>)| [Some((f[a[j]], a[j] != b[j])), (a[j] != b[j]).then(|| (f[b[j]], true))];
+            let of = move |(j, f): (usize, &Vec<Wall>)| [Some((f[a[j] as usize], a[j] != b[j])), (a[j] != b[j]).then(|| (f[b[j] as usize], true))];
             self.bodies.iter().enumerate().flat_map(of).flatten().chain(self.rim.iter().map(|w| (*w, false)))
         };
         let inner = &self.points[1..self.points.len() - 1];
@@ -185,11 +187,12 @@ fn walls(w: &World, p: &[Event], size: f64, back: f64) -> Vec<Vec<Wall>> {
 }
 
 /// How long a path stays on the free side of a face from the event at `k` of its piece `i` on, counted in pieces.
-fn stay(path: &[Y], f: &Wall, i: usize, k: f64) -> f64 {
+fn stay(path: &[Y], f: &Wall, i: usize, k: f64, looks: &Cell<f64>) -> f64 {
     let mut a = f.off(&between(&path[i], &path[i + 1], k));
     let mut from = k;
     for j in i..path.len() - 1 {
         let b = f.off(&path[j + 1]);
+        looks.set(looks.get() + 1.0);
         if b <= 0.0 {
             return j as f64 + from + (1.0 - from) * a / (a - b);
         }
@@ -201,15 +204,23 @@ fn stay(path: &[Y], f: &Wall, i: usize, k: f64) -> f64 {
 /// Events of a path at which it goes over from one convex piece of the free space to the next, with its start and its end, and the
 /// face of every obstacle that each piece is beyond.
 #[allow(clippy::type_complexity)]
-fn corridor(path: &[Y], bodies: &[Vec<Wall>]) -> Option<(Vec<Y>, Vec<Vec<usize>>)> {
+fn corridor(path: &[Y], bodies: &[Vec<Wall>], most: f64, work: &mut f64) -> Option<(Vec<Y>, Vec<Vec<u32>>)> {
+    let looks = Cell::new(0.0);
+    let out = pieces(path, bodies, most, &looks);
+    *work += looks.get();
+    out
+}
+
+#[allow(clippy::type_complexity)]
+fn pieces(path: &[Y], bodies: &[Vec<Wall>], most: f64, looks: &Cell<f64>) -> Option<(Vec<Y>, Vec<Vec<u32>>)> {
     let last = path.len() - 1;
     // The face that the path stays beyond for the longest time.
     let pick = |j: usize, i: usize, k: f64| {
         let y = between(&path[i], &path[i + 1], k);
         let ways = bodies[j].iter().enumerate().filter(|(_, f)| f.off(&y) > 0.0);
-        ways.map(|(n, f)| (stay(path, f, i, k), n)).max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1))).map(|x| x.1)
+        ways.map(|(n, f)| (stay(path, f, i, k, looks), n as u32)).max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1))).map(|x| x.1)
     };
-    let mut cell: Vec<usize> = (0..bodies.len()).map(|j| pick(j, 0, 0.0)).collect::<Option<_>>()?;
+    let mut cell: Vec<u32> = (0..bodies.len()).map(|j| pick(j, 0, 0.0)).collect::<Option<_>>()?;
     let (mut points, mut cells) = (vec![path[0]], vec![cell.clone()]);
     // Where the last event is.
     let (mut i, mut k) = (0usize, 0.0f64);
@@ -219,8 +230,10 @@ fn corridor(path: &[Y], bodies: &[Vec<Wall>]) -> Option<(Vec<Y>, Vec<Vec<usize>>
         for s in (i..last).rev() {
             let (a, b) = (&path[s], &path[s + 1]);
             let (mut lo, mut hi) = (if s == i { k } else { 0.0 }, 1.0f64);
+            let mut seen = 0;
             for (f, c) in bodies.iter().zip(&cell) {
-                let (x, y) = (f[*c].off(a), f[*c].off(b));
+                seen += 1;
+                let (x, y) = (f[*c as usize].off(a), f[*c as usize].off(b));
                 if x <= 0.0 && y <= 0.0 {
                     hi = -1.0;
                 } else if y <= 0.0 {
@@ -232,6 +245,7 @@ fn corridor(path: &[Y], bodies: &[Vec<Wall>]) -> Option<(Vec<Y>, Vec<Vec<usize>>
                     break;
                 }
             }
+            looks.set(looks.get() + seen as f64);
             if lo < hi {
                 found = Some((s, lo, hi));
                 break;
@@ -246,10 +260,10 @@ fn corridor(path: &[Y], bodies: &[Vec<Wall>]) -> Option<(Vec<Y>, Vec<Vec<usize>>
         let e = between(&path[s], &path[s + 1], hi);
         let mut change = false;
         for j in 0..bodies.len() {
-            let f = &bodies[j][cell[j]];
+            let f = &bodies[j][cell[j] as usize];
             if f.off(&e) <= 1e-12 {
                 let n = pick(j, s, hi)?;
-                let g = &bodies[j][n];
+                let g = &bodies[j][n as usize];
                 let (x, y) = (g.off(&path[s]), g.off(&e));
                 if x <= 0.0 {
                     lo = lo.max(hi * x / (x - y));
@@ -260,7 +274,8 @@ fn corridor(path: &[Y], bodies: &[Vec<Wall>]) -> Option<(Vec<Y>, Vec<Vec<usize>>
         }
         // It goes over a little earlier, where it is on the free side of the old and of the new ones.
         let at = 0.5 * (lo + hi);
-        if !change || lo >= hi || cells.len() > LONG {
+        looks.set(looks.get() + bodies.len() as f64);
+        if !change || lo >= hi || cells.len() > LONG || looks.get() > most {
             return None;
         }
         points.push(between(&path[s], &path[s + 1], at));
@@ -597,7 +612,7 @@ mod tests {
             for seed in 1..=5 {
                 for id in ["bit-star", "rrt", "rrt-connect"] {
                     let Some((p, cost)) = path(&map, &w, id, 500, seed).filter(|p| p.0.len() > 2) else { continue };
-                    let q = Corridor::of(&w, &p).and_then(|c| c.best(&mut 0.0)).unwrap_or_else(|| panic!("{name} {id} {seed}"));
+                    let q = Corridor::of(&w, &p, f64::INFINITY, &mut 0.0).and_then(|c| c.best(&mut 0.0)).unwrap_or_else(|| panic!("{name} {id} {seed}"));
                     assert!(w.path_free(&q, -1e-9) && w.path_cost(&q) <= cost * (1.0 + 1e-12), "{name} {id} {seed}");
                 }
             }
@@ -613,7 +628,7 @@ mod tests {
                 let w = World::new(&map).unwrap();
                 let best = path(&map, &w, "apex-rrt-star", 30_000, seed).unwrap().1;
                 let Some((p, cost)) = path(&map, &w, "bit-star", 3000, seed).filter(|p| p.0.len() > 2) else { continue };
-                let q = Corridor::of(&w, &p).and_then(|c| c.best(&mut 0.0)).unwrap_or_else(|| panic!("{kind} {moving} {seed}"));
+                let q = Corridor::of(&w, &p, f64::INFINITY, &mut 0.0).and_then(|c| c.best(&mut 0.0)).unwrap_or_else(|| panic!("{kind} {moving} {seed}"));
                 let c = w.path_cost(&q);
                 seen += 1;
                 // Free by a hair's breadth, not worse, and not better than the best path.

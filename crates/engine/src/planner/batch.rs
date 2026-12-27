@@ -86,9 +86,17 @@ pub struct Batches {
     near: Vec<u32>,
     /// Neighbors that were looked at. With the checks they are the work of this search.
     pub seen: u64,
-    /// Whether every batch ends with a path as good as any in the graph of all states so far. BIT* itself does not look at the lines
-    /// of a state again when the way to it gets shorter, and lets a later batch find what that brings.
+    /// Whether batches after the one with the first path end with a path as good as any in the graph of all states so far. BIT* itself
+    /// does not look at the lines of a state again when the way to it gets shorter, and lets a later batch find what that brings.
+    /// Until there is a path nobody can tell a good one from a bad one, and the plain search gets to the first one with half of the work.
     strict: bool,
+    /// Whether every batch is that strict, or only one each time the samples have doubled.
+    pub always: bool,
+    /// Whether this batch is.
+    sharp: bool,
+    /// The samples it has drawn, and how many they were at the last strict batch.
+    drawn: usize,
+    whole: usize,
     /// What the best path costs in the tree, which knows of no arcs.
     least: f64,
     /// The least radius so far, for strict searches: two old states that were near enough once count as looked at.
@@ -103,11 +111,24 @@ impl Batches {
         let mut tree = Tree::new(c, w.start, false);
         tree.id = id;
         // The tree writes down whose cost has changed.
-        tree.news = strict.then(Vec::new);
         s.add(c, w.start);
         s.node[0] = 0;
         s.add(c, w.goal);
-        Batches { s, tree, state: vec![0], pruned: f64::INFINITY, near: Vec::new(), seen: 0, strict, least: f64::INFINITY, reach: f64::INFINITY }
+        Batches {
+            s,
+            tree,
+            state: vec![0],
+            pruned: f64::INFINITY,
+            near: Vec::new(),
+            seen: 0,
+            strict,
+            always: true,
+            sharp: false,
+            drawn: 0,
+            whole: 0,
+            least: f64::INFINITY,
+            reach: f64::INFINITY,
+        }
     }
 
     /// Draws one batch and uses up what it gives. False when the run is over.
@@ -142,6 +163,7 @@ impl Batches {
             if !c.another() {
                 break;
             }
+            self.drawn += 1;
             let e = c.sample();
             if c.probe.free_at(e) && least(e) < c.best_cost {
                 s.add(c, e);
@@ -153,7 +175,20 @@ impl Batches {
         if lines {
             self.lines(c);
         } else {
+            // A strict batch after a plain one gives all lines that were passed over their turn, if a better path can come of them.
+            let sharp = self.strict && c.best_cost.is_finite() && (self.always || self.drawn >= 2 * self.whole);
+            if sharp != self.sharp {
+                self.tree.news = sharp.then(Vec::new);
+                self.reach = f64::INFINITY;
+                self.sharp = sharp;
+                if sharp {
+                    self.s.old.fill(false);
+                }
+            }
             self.search(c);
+            if sharp {
+                self.whole = self.drawn;
+            }
         }
         !(c.done() || c.stopped() || c.samples >= c.set.samples)
     }
@@ -177,11 +212,11 @@ impl Batches {
     /// Uses up everything that the present states can give.
     fn search(&mut self, c: &mut Ctx) {
         let w = c.w;
-        let Batches { s, tree, state, near, seen, strict, reach, least, .. } = self;
+        let Batches { s, tree, state, near, seen, sharp, reach, least, .. } = self;
         // Only states that a better path can pass count: the ellipsoid that the radius is made for holds no others.
         let useful = s.to.iter().zip(&s.rest).filter(|(a, b)| *a + *b < c.best_cost).count();
         let mut r = radius(c, useful);
-        if *strict {
+        if *sharp {
             r = (r * reserve(c, useful)).min(*reach);
             *reach = r;
         }
@@ -427,42 +462,53 @@ mod tests {
     }
 
     #[test]
-    fn a_strict_search_ends_every_batch_with_the_best_path_of_its_graph() {
+    fn a_strict_batch_ends_with_the_best_path_of_its_graph() {
         let clock: &Clock = &|| 0.0;
-        // How often each of the two kinds has less than its graph gives.
-        let mut short = [0, 0];
-        let mut seen = 0;
+        // How often each of the three kinds has less than its graph gives.
+        let mut short = [0; 3];
+        let mut seen = [0; 3];
         for (kind, moving) in [("clutter", 0.0), ("clutter", 1.0), ("traffic", 1.0), ("city", 1.0)] {
             for seed in 1..=8 {
                 let map = random(kind, seed, 40, moving).unwrap();
                 let w = World::new(&map).unwrap();
-                for (n, strict) in [true, false].into_iter().enumerate() {
+                // Strict in every batch, strict whenever the samples have doubled, and plain.
+                for (n, (strict, always)) in [(true, true), (true, false), (false, true)].into_iter().enumerate() {
                     let set = Settings { planner: "bit-star".into(), informed: true, samples: 1500, stop_at_goal: false, ..Default::default() };
                     let val = Values::of(&w, &set).unwrap();
                     let mut c = Ctx::new(&w, set, val, seed, false, clock, &|_, _| true);
                     let mut b = Batches::new(&mut c, 0, strict);
-                    let mut on = true;
+                    b.always = always;
+                    let mut last = 0;
+                    let (mut on, mut first) = (true, false);
                     while on {
                         // The radius of the batch is made before its search, when the best cost is still the old one.
                         let old = c.best_cost;
                         on = b.next(&mut c);
                         let useful = b.s.to.iter().zip(&b.s.rest).filter(|(a, b)| *a + *b < old).count();
                         let new = std::mem::replace(&mut c.best_cost, old);
-                        let r = if strict { b.reach } else { radius(&c, useful) };
+                        let r = if b.sharp { b.reach } else { radius(&c, useful) };
                         c.best_cost = new;
                         let graph = least(&c, &b.s, r);
                         let end = b.s.node[1];
                         let mine = if end == NONE { f64::INFINITY } else { b.tree.cost[end as usize] };
-                        short[n] += (graph.is_finite() && mine > graph * (1.0 + 1e-9)) as usize;
-                        seen += (strict && graph.is_finite()) as usize;
+                        // Both have a path as soon as their graph has one. How good it is counts from the next batch on.
+                        assert_eq!(mine.is_finite(), graph.is_finite() || first, "{kind} {seed}");
+                        if first && (b.sharp || !strict) {
+                            seen[n] += 1;
+                            short[n] += (mine > graph * (1.0 + 1e-9)) as usize;
+                        }
+                        // No more than twice the samples lie between two strict batches.
+                        assert!(!strict || !first || b.drawn < 2 * last.max(1) || b.sharp || last == 0, "{kind} {seed}");
+                        last = if b.sharp { b.drawn } else { last };
+                        first |= graph.is_finite();
                     }
                 }
             }
         }
-        println!("{seen} batches with a path; strict short in {}, plain in {}", short[0], short[1]);
-        assert!(seen > 60, "{seen}");
-        assert_eq!(short[0], 0);
+        println!("batches that count: {seen:?}, short of their graph: {short:?}");
+        assert!(seen[0] > 60 && seen[1] > 60 && seen[1] < seen[0] / 2, "{seen:?}");
+        assert_eq!(short[..2], [0, 0]);
         // Without it the test would tell nothing.
-        assert!(short[1] > 0);
+        assert!(short[2] > 0);
     }
 }

@@ -113,17 +113,55 @@ millionth of its cost, for 50 seeds on each of the 28 example maps. Every one of
 
 | | Median | Nine in ten | All |
 | :--- | ---: | ---: | ---: |
-| All 28 maps | 1.0 ms | 8.1 ms | 74 ms |
-| The five with moving obstacles | 1.4 ms | 5.5 ms | 14 ms |
-| City crossing | 0.28 ms | 1.3 ms | 1.9 ms |
-| Low-altitude traffic | 2.7 ms | 6.2 ms | 8.9 ms |
-| Air corridor | 1.2 ms | 5.2 ms | 14 ms |
-| Spiral in 3D, the slowest by its median | 23 ms | 43 ms | 74 ms |
+| All 28 maps | 1.0 ms | 7.5 ms | 61 ms |
+| The five with moving obstacles | 1.3 ms | 5.2 ms | 14 ms |
+| City crossing | 0.22 ms | 1.4 ms | 1.7 ms |
+| Low-altitude traffic | 2.3 ms | 5.9 ms | 7.2 ms |
+| Air corridor | 1.3 ms | 6.1 ms | 14 ms |
+| Spiral in 3D, the slowest by its median | 18 ms | 40 ms | 61 ms |
 
 That is one thread for each run, as in every comparison here. With eight threads for one run, `--set threads=8`, the
-slowest one on any map takes 14 ms, and [one run in ten more than 3.2 ms](apex-rrt-star.md#the-planner-around-it).
+slowest one on any map takes 18 ms, and [one run in ten more than 3.2 ms](apex-rrt-star.md#the-planner-around-it).
 
 `rrtisan bench` with `--json` writes when each run found a better path, and what it cost.
+
+### Maps with thousands of obstacles
+
+The example maps have 180 obstacles at most. These six are random ones with up to 5000, three flat ones without motion
+and three cities in which one obstacle in five moves. Each cell has the median cost after 0.1 s and after 1 s, and
+the median time to the first path, for 50 seeds on one thread each. A dash means that fewer than half of the runs had a
+path.
+
+| Flat, nothing moves | 1000 obstacles | 3000 | 5000 |
+| :--- | ---: | ---: | ---: |
+| ApexRRT\* | **887** / **886** / 1.5 ms | **1,291** / **929** / 37 ms | – / **1,351** / 212 ms |
+| BIT\* | 889 / 887 / 2.7 ms | 1,293 / 938 / **34 ms** | – / 1,357 / **199 ms** |
+| Informed RRT\* | 889 / 887 / 3.9 ms | – / 954 / 677 ms | – / – / – |
+| RRT\* | 896 / 890 / 3.5 ms | – / 970 / 703 ms | – / – / – |
+| RRT-Connect | 1,109 / 1,109 / **0.9 ms** | – / 1,364 / 168 ms | – / – / – |
+| Visibility Graph, the best there is | 886 | 916 | 1,073 |
+
+| City, one in five moves | 1000 obstacles | 3000 | 5000 |
+| :--- | ---: | ---: | ---: |
+| ApexRRT\* | **3,074** / **2,939** / 5.9 ms | **3,355** / **3,138** / 10 ms | **3,577** / **3,293** / 23 ms |
+| BIT\* | 3,379 / 3,237 / **1.3 ms** | 3,538 / 3,351 / **4.7 ms** | 3,700 / 3,521 / 11 ms |
+| Informed RRT\* | 3,417 / 3,246 / 20 ms | 3,626 / 3,360 / 64 ms | 3,766 / 3,518 / 57 ms |
+| RRT\* | 3,553 / 3,406 / 18 ms | 3,733 / 3,483 / 68 ms | 3,890 / 3,654 / 53 ms |
+| RRT-Connect | 4,288 / 4,218 / 2.7 ms | 4,370 / 4,257 / 6.5 ms | 4,459 / 4,379 / **9.9 ms** |
+
+- In the flat maps with 3000 and 5000 the obstacles are packed so closely that most branches of a tree end after a few
+  steps. What a graph of samples has found stays, so the two planners with one are far ahead. Which of the two is ahead
+  changes with the time: with 3000 obstacles BIT\* has 998 after 0.3 s and ApexRRT\* 1,037.
+- The visibility graph takes 0.05 s, 1.6 s and 7.8 s for the three flat maps, and has the best path then. It is the one to
+  take there, but it knows neither motion nor space.
+- In the city the first path of ApexRRT\* comes later than that of BIT\*, since it tries to weave one before
+  it draws many samples. After a tenth of a second its path is the better one.
+
+```bash
+rrtisan map random clutter flat-3000.rrtmap --count 3000 --seed 1
+rrtisan map random city city-3000.rrtmap --count 3000 --moving 0.2 --seed 1
+rrtisan bench flat-3000.rrtmap city-3000.rrtmap -r 50 -j 8 --time-ms 1000 --all-samples --samples 20000000 --set threads=1
+```
 
 ## Maps of two papers
 
@@ -169,7 +207,7 @@ seed, which is the shortest there is. In 3D it ends at the same length with ever
 ten maps that length is proven to be the shortest: all but the winding pass, the cobblestones and the spiral.
 
 **The spiral in 3D is the hardest for it.** The shortest way takes a narrow corridor under the bars. The median run finds
-it after 23 ms, and the slowest after 74 ms.
+it after 18 ms, and the slowest after 61 ms.
 
 ## Against other programs
 

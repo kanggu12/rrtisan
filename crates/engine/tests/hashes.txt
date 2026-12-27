@@ -11,7 +11,7 @@ clutter bit-star 7e6211a775a46c6a 8fe4ecf4ed62a512
 clutter visibility-graph 2f0830e606d35630 4dc920302ac2ad00
 clutter a-star f35ed643e837bbb3 24ee52374906da9d
 clutter theta-star 4cfa3279fa21da75 93c4ff3aab00c10c
-clutter apex-rrt-star c1cfccb9e5f82996 4dc920302ac2ad00
+clutter apex-rrt-star 684d2ec238c6165b 4dc920302ac2ad00
 clutter arcs rrt 0328b7d1d83eda8c -
 clutter arcs rrt-connect 6a4769febf65db95 -
 clutter arcs tri-rrt 1df81f96bc910571 -
@@ -22,7 +22,7 @@ clutter arcs quick-rrt-star bca738a259da9eaa 333aa5ffe7391968
 clutter arcs quick-rrt-star-connect bb3fd22cc34bd22d 536127cc6e12873e
 clutter arcs informed-rrt-star 537ba0db6f26eb2d 439946ffb5439c65
 clutter arcs bit-star 6caa377588e6ee33 a323c091cbfc0a36
-clutter arcs apex-rrt-star a3a5137e3f0c5488 1e401623e8c777ad
+clutter arcs apex-rrt-star 172821d2f844f01e f13e96692436983c
 forest rrt df20392457be0666 336a681adb4e382b
 forest rrt-connect c69e5708654eec98 0ba7245a6df264d8
 forest tri-rrt 39f97b62c2d5d243 4a2722cd617a633b
@@ -35,7 +35,7 @@ forest informed-rrt-star bb5f5128af4c6839 3ac7a6d0d921f3b1
 forest bit-star 45ae7718017c344b ce2435df8283e1c2
 forest a-star 98b3392638810d5f 4aa3b66957a731a9
 forest theta-star 7a6847f999f25dba 229e55e499dbe940
-forest apex-rrt-star 6e8048ebef800e12 8c9e5de6abecd9f7
+forest apex-rrt-star f9e7532fc0f568c5 8c9e5de6abecd9f7
 forest arcs rrt 60ffd886ae0753ff b0829ac7ea67ff03
 forest arcs rrt-connect 8c57be04d798d049 30348e27123b6b9d
 forest arcs tri-rrt 1408d5425aa105d6 -
@@ -46,7 +46,7 @@ forest arcs quick-rrt-star d5faa0d4a538a0df 3ad276bcdfb3134f
 forest arcs quick-rrt-star-connect 980ce1a80d6c0fbc fc4e618b66e415a2
 forest arcs informed-rrt-star 54e3d48a84c588c5 16ffac6ea15164e8
 forest arcs bit-star 2105a5dfa2de0742 fb12f9948a862f77
-forest arcs apex-rrt-star 063f77f7a6dc8a21 93c501591e7824db
+forest arcs apex-rrt-star c8e1cfc3566dc75d 93c501591e7824db
 city rrt fedd8802616ce608 aa653b95627b1f1a
 city rrt-connect b484404828716a70 8d19f78217f3fae6
 city tri-rrt aa210148977ec2f0 3298a62d78fb6e53
@@ -59,7 +59,7 @@ city informed-rrt-star 8a0caa05ecd387d3 95e5044b380338e7
 city bit-star 2ad4285a2fc11ddb c28025ebabb827d9
 city st-rrt-star 3e553414b3e778d5 64f751464bccdb4c
 city sipp c6ab82a779500ebe 527ada783c268622
-city apex-rrt-star ad3d69d178fb1334 173b2f52aee9240e
+city apex-rrt-star f5d82b895fe2c2c0 173b2f52aee9240e
 city arcs rrt 12d24ecf981a959d -
 city arcs rrt-connect 8a50f49591b3a068 -
 city arcs tri-rrt a7bd03ceb30c8761 -
@@ -71,7 +71,7 @@ city arcs quick-rrt-star-connect bad994704207f984 29a1b801ba43baae
 city arcs informed-rrt-star 635ab3829d1bd4a6 076bb880245166a8
 city arcs bit-star d4ee1af363d8a1b0 9df6d19ce6812e0e
 city arcs st-rrt-star 13a9b4688217f2de c64bb37483394f8a
-city arcs apex-rrt-star 082f81312315eaa0 a1e6c6a6a1d62840
+city arcs apex-rrt-star b03fa24f4f8b262a a1e6c6a6a1d62840
 lanes rrt 2de922dd5b900fce 9cd63d279918ccfa
 lanes rrt-connect e3131ad1ed36ad49 adcd5a6432bd903e
 lanes tri-rrt ccce74624316cd17 541b3c354e4d47bb
@@ -135,7 +135,7 @@ maze bit-star 2d4a4eaa32f2135d 674f7ae5bcd97bab
 maze visibility-graph 8732128a4d8c65c9 2b94e269e7290f63
 maze a-star baf5e5553ebda39f e56a8bf2714520bc
 maze theta-star 52b838220bbe5074 fdd4944b8a13c590
-maze apex-rrt-star e8e275ef2d39876a 2b94e269e7290f63
+maze apex-rrt-star d13547f0d80ece7d 2b94e269e7290f63
 maze arcs rrt 583bcb88b6dbfe75 -
 maze arcs rrt-connect b25d4b0fb90194f7 -
 maze arcs tri-rrt e39075c9e6670fb4 -
@@ -146,7 +146,7 @@ maze arcs quick-rrt-star e33ebafc8b00f39f 09a26c976f57dfd5
 maze arcs quick-rrt-star-connect eee01ba4ee228f63 -
 maze arcs informed-rrt-star 32df5324368f8d14 -
 maze arcs bit-star 75576fa7caa17ad3 -
-maze arcs apex-rrt-star 1899e7218d2da46d d2a28a68deb2e080
+maze arcs apex-rrt-star 84993179d9925263 d2a28a68deb2e080
 drifting-clutter rrt 08145b250e2b27b1 19db9f319b9dcff1
 drifting-clutter rrt-connect e52a9178f00ddde5 5e2fe202d5b87ace
 drifting-clutter tri-rrt c8b4cc8c58965e12 9fe2a0f92a92e3b0
@@ -159,7 +159,7 @@ drifting-clutter informed-rrt-star c32ed627236fd3a7 b14dc4e65fd2067c
 drifting-clutter bit-star 4c6c304111ce2a3d f29175ad1b127de1
 drifting-clutter st-rrt-star b180e18efd6fd621 4d9a2b6731d8a471
 drifting-clutter sipp 2f27ce4d3c1f63a8 e4d8f415c28b7862
-drifting-clutter apex-rrt-star 41debf91f3607686 05fc332e6466db5a
+drifting-clutter apex-rrt-star 26001aa2b5ba8da8 05fc332e6466db5a
 drifting-clutter arcs rrt 6fe070ed67a6e2b1 5cd50380580e54ca
 drifting-clutter arcs rrt-connect c18b2c18cffd7205 3ab63e2e57590751
 drifting-clutter arcs tri-rrt 4c9c81b7be4d70b6 80ed38cf628017fd
@@ -171,7 +171,7 @@ drifting-clutter arcs quick-rrt-star-connect c4c49c4da830e419 4042fc7c5b654b45
 drifting-clutter arcs informed-rrt-star 7fe425f4f7f83ffe c72b2099b0dbc181
 drifting-clutter arcs bit-star 20cc1b59c0dd4922 f3bbb11662509da7
 drifting-clutter arcs st-rrt-star 675e7cf95baafd46 e74df9203a10061a
-drifting-clutter arcs apex-rrt-star 896d69c55af1c15d 21856a80bd73fcb4
+drifting-clutter arcs apex-rrt-star 5f7e926877d8578d 21856a80bd73fcb4
 slit rrt 328790f870c93240 c506a6572a380223
 slit rrt-connect a955e4c79533e59d 619e79faf4e92747
 slit tri-rrt fe4e3b1c47f2158c f93cae4663b68a07
@@ -209,7 +209,7 @@ rubble-3d informed-rrt-star 85768fb733a0e4d8 b14f9ed5c2ed4a3d
 rubble-3d bit-star d47dc43624ee64ea 4220c7ad2d77bf45
 rubble-3d a-star 5a760231b7fca28a e07c21b4c33fa93d
 rubble-3d theta-star 5470f2ff969b0ea9 a3b3a064f3a4b4b5
-rubble-3d apex-rrt-star 8d552a7751e2076c 1fa8056bc3fe727f
+rubble-3d apex-rrt-star 4f5f9c653c03732a 1fa8056bc3fe727f
 rubble-3d arcs rrt 83ff12694e6a070f -
 rubble-3d arcs rrt-connect a7699999dc29b6a8 -
 rubble-3d arcs tri-rrt 3a554bbae9823717 -
@@ -220,7 +220,7 @@ rubble-3d arcs quick-rrt-star 5ae1045fe427f1e5 c77100cdb10b004c
 rubble-3d arcs quick-rrt-star-connect 16bf9cdd37972cb2 397729c2ea304b36
 rubble-3d arcs informed-rrt-star 8ba3f86fd596e4b9 b0c1ac07155baefc
 rubble-3d arcs bit-star 788ac6f9257d00e0 378d8feb739a0c9b
-rubble-3d arcs apex-rrt-star 9e275408934b2c83 0e6c47a6dd6c891a
+rubble-3d arcs apex-rrt-star a20b3d759d3e6bb0 0e6c47a6dd6c891a
 columns-3d rrt f3cdc2159985b306 56ee80a2ed3f1be9
 columns-3d rrt-connect 3adcbb80ab8b9e1c 14dc4b3299be6e25
 columns-3d tri-rrt 787dfde07c49aed2 3afa6005e96cc204
@@ -233,7 +233,7 @@ columns-3d informed-rrt-star ee2a5b98cd4dc22b 22ea77acecac1d3b
 columns-3d bit-star 3eb3d0f54149b7bd f61fe088c57fb416
 columns-3d a-star 01cacacd04133fee c2ff8cb6cabbc781
 columns-3d theta-star 1f8108dd51edb37e 11ed350907ff14a7
-columns-3d apex-rrt-star 837c33be1528de57 ae163e3fc3940261
+columns-3d apex-rrt-star cb8cb68b7cbd209e ae163e3fc3940261
 columns-3d arcs rrt fcaca23517323b14 -
 columns-3d arcs rrt-connect 8e204e0cac5925af -
 columns-3d arcs tri-rrt 382b98a9c80b151f -
@@ -244,4 +244,4 @@ columns-3d arcs quick-rrt-star 76503b0533b8b629 7b28b13eae7ad312
 columns-3d arcs quick-rrt-star-connect b2ac243852ad0fde a3b8156027123282
 columns-3d arcs informed-rrt-star 9cc2f845bfc5521b e39d8a1ece8e063c
 columns-3d arcs bit-star 0931f31a275abbc9 9d1004e897f7f6f1
-columns-3d arcs apex-rrt-star 11001df50beb90d7 92a70b7530f917b6
+columns-3d arcs apex-rrt-star c8205bf9afdebcb0 92a70b7530f917b6

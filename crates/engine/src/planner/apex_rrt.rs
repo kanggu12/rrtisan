@@ -33,8 +33,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 pub const ID: &str = "apex-rrt-star";
 
 /// Samples of the short restart that a run begins with. Where a way is easy to find, a few are enough, and there is a path at once.
-/// More would only keep the weaving waiting, which finds a way through most mazes sooner.
-const OPEN: usize = 100;
+/// More would only keep the weaving waiting, which finds a way through most mazes sooner. But among many obstacles weaving takes long,
+/// and a sample hardly longer than elsewhere: there it is half as many samples as there are obstacles, up to the second number.
+const OPEN: [usize; 2] = [100, 500];
 
 /// So often the beginning is tried again, each time with twice the samples, where a vehicle needs room to turn. Trees that heed that
 /// are quick, and to give arcs to a path that was made without them is not.
@@ -68,10 +69,29 @@ const FACES: f64 = 100.0;
 /// best one of its corridor. With that each of them has the same chance of the exact optimum, which comes after a finite time.
 const LONE: usize = 8;
 
-/// As long as there is no path, the restarts of a round search this long, and those of the next one so many times longer: a maze needs
-/// long trees, but the graph has its turn in between.
+/// As long as there is no path, the restarts of the first round search this long, and those of the second one so many times longer: a
+/// maze needs long trees, but the graph has its turn in between.
 const FRESH: usize = 3_000;
 const LONGER: usize = 4;
+
+/// Where restarts have found nothing after so many rounds, the graph has so many times their work. A map full of small obstacles has
+/// so many dead ends that a tree which begins anew needs ten times the work of a graph that keeps what it has.
+const DENSE: usize = 1;
+const DEEPER: f64 = 8.0;
+
+/// Weaving that finds no way at all has only so much of its turn in the next round, with sharp corners and with arcs. Arcs need room, so
+/// there a later way may still be one that can be flown.
+const VAIN: [f64; 2] = [0.1, 0.5];
+
+/// With a path it is the same: if no restart finds another one, the graph has up to so many times their work.
+const LOST: f64 = 8.0;
+/// Weaving goes from one body in the way to the next, of which such a map has hundreds. Down to this share of its turn is left then.
+const LESS: f64 = 0.5;
+/// Where more of the restarts than this find a path, every batch of the graph is searched to the end. Where fewer do, a batch adds far
+/// more lines that are blocked than it shortens the path, so that is done only when the samples have doubled.
+const FAIR: f64 = 0.5;
+/// What the restarts of one round count for in the share of those that find a path.
+const FADE: f64 = 0.3;
 
 /// Once a path is known, a single restart does not search longer than this; the next one may be luckier.
 const PATIENCE: usize = 1000;
@@ -379,15 +399,18 @@ impl Sure {
         }
         let tree = self.tree.is_some() && (self.turn || self.graph.is_none());
         let Some(p) = (if tree { &self.tree } else { &self.graph }) else { return };
-        let way = Corridor::of(c.w, &events(&timed(c, p)));
-        // Another look at the size of the same one would tell nothing new.
-        self.left = way.as_ref().map_or(0.0, Corridor::work);
+        let mut work = 0.0;
+        let way = Corridor::of(c.w, &events(&timed(c, p)), left, &mut work);
+        self.spent += work / FACES;
+        // Among thousands of obstacles even that can take longer than there is time. Then it has another try when there is twice as much.
+        // Otherwise another look at the size of the same one would tell nothing new.
+        self.left = if work > left { 2.0 * left } else { way.as_ref().map_or(0.0, Corridor::work) };
         if self.left > left {
             return;
         }
         (self.left, self.turn) = (0.0, !tree);
         *(if tree { &mut self.tree } else { &mut self.graph }) = if tree { None } else { self.next.take() };
-        let mut work = 0.0;
+        work = 0.0;
         let best = way.and_then(|w| w.best(&mut work));
         self.spent += work / FACES;
         if let Some(q) = best {
@@ -434,8 +457,8 @@ impl<'a> Beside<'a> {
     fn turn(&mut self, best: f64, due: f64) {
         self.c.best_cost = self.own.min(best * LOOSE);
         let had = self.c.gains.len();
-        // A turn without an end is over with the first path.
-        while (self.work() as f64) < due && self.b.next(&mut self.c) && (due.is_finite() || self.c.gains.len() == had) {}
+        // As long as the run has no path, the turn is over with the first one: the others can do more with it.
+        while (self.work() as f64) < due && self.b.next(&mut self.c) && (best.is_finite() || self.c.gains.len() == had) {}
         if self.c.gains.len() > had {
             self.own = self.c.best_cost;
         }
@@ -548,9 +571,17 @@ fn together(c: &mut Ctx, pool: &mut Vec<Chain>, many: usize) {
     pool.extend(all.into_iter().flat_map(|a| a.pool));
 }
 
+/// How long the restarts of a round search without a path. From the second round on the graph does most of the work, and they only
+/// double. With arcs they go on as they began: there it is a long tree that finds the way with room enough.
+fn patience(rounds: usize, arcs: bool) -> usize {
+    let quick = if arcs { rounds } else { rounds.min(DENSE) };
+    FRESH.saturating_mul(LONGER.saturating_pow(quick as u32)).saturating_mul(1 << (rounds - quick).min(30))
+}
+
 /// One search on its own.
 fn alone(c: &mut Ctx, pool: &mut Vec<Chain>) {
     let w = c.w;
+    let arcs = c.turn.is_some();
     // Samples of restarts while there was no path. The other half of all samples is that of the graph then.
     let mut vain = 0;
     // Restarts look for ways that can still be better; nothing else is worth a sample.
@@ -568,6 +599,8 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>) {
     if c.turn.is_some() {
         loom.room = WIDE;
     }
+    // The work that is due to the graph, that of the others which has been counted for it, and the share of the restarts that find a path.
+    let (mut owed, mut paid, mut luck) = (0.0, 0, 1.0f64);
     // What the last round of restarts and graph took, in checks.
     let mut other = FIRST / woven.max(1e-9);
     let old = std::mem::take(pool);
@@ -584,14 +617,15 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>) {
     let mut first = None;
     if loom.pool.is_empty() {
         let tries = if c.turn.is_some() { AGAIN } else { 1 };
-        first = (0..tries).find_map(|k| open(c, OPEN << k));
+        let most = OPEN[0].max(OPEN[1].min(w.parts.len() / 2));
+        first = (0..tries).find_map(|k| open(c, most << k));
     }
     // A proof needs its part of the time, once there is a path to prove something about.
     let limit = |c: &Ctx| c.set.time_ms.map(|m| if c.set.prove && !c.best.is_empty() { m / 2.0 } else { m });
     while c.samples < c.set.samples && limit(c).is_none_or(|m| c.clock_ms() < m) && c.pause() {
         // In a large maze weaving finds no way at all: as long as there is no path its turn gets shorter from round to round.
-        let vainly = if c.best.is_empty() { 0.5f64.powi(rounds.min(60) as i32) } else { 1.0 };
-        weave(c, &mut loom, &yarn, woven * other * vainly);
+        let vainly = if c.best.is_empty() { VAIN[arcs as usize].powi(rounds.min(60) as i32) } else { 1.0 };
+        weave(c, &mut loom, &yarn, woven * other * vainly * (LESS + (1.0 - LESS) * luck));
         // The path of the beginning has its turn now, once.
         if let Some(p) = first.take() {
             let x = timed(c, &p);
@@ -629,10 +663,23 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>) {
             done = b.c.probe.checks.get();
         }
         // The work of the last rounds decides, not that of this one: so both can go on at the same time.
-        let mut due = if vain >= c.set.samples / 2 { f64::INFINITY } else { share * (start - done) as f64 };
-        // A vehicle that needs room to turn is one for the graph: as long as there is no path that has most of the work.
-        if c.turn.is_some() && !best.is_finite() {
-            due *= 8.0;
+        let mut ratio = share;
+        // A vehicle that needs room to turn is one for the graph: as long as there is no path that has most of the work. So is a map on
+        // which no path is found for long.
+        if !best.is_finite() {
+            if c.turn.is_some() {
+                ratio *= 8.0;
+            } else if rounds >= DENSE && share > 0.0 {
+                ratio = ratio.max(DEEPER);
+            }
+        } else if share > 0.0 {
+            ratio += LOST * (1.0 - luck).powi(2);
+        }
+        owed += ratio * (start - done - paid) as f64;
+        paid = start - done;
+        let due = if vain >= c.set.samples / 2 { f64::INFINITY } else { owed };
+        if let Some(b) = &mut beside {
+            b.b.always = luck > FAIR;
         }
         // One after the other, the restarts have what the graph has left of the samples.
         if threads < 2
@@ -640,10 +687,15 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>) {
         {
             b.turn(best, due);
         }
+        // Once the graph has the first path, a long search for one is of no use any more. On several threads the restarts have begun by
+        // then: they stop, and count as not done, so the run is the same.
+        let moot = AtomicBool::new(false);
+        let has = |b: &Beside| !best.is_finite() && !b.c.best.is_empty();
+        moot.store(threads < 2 && beside.as_ref().is_some_and(has), Relaxed);
         let left = c.set.samples - if threads < 2 { beside.as_ref().map_or(c.samples, |b| b.c.samples) } else { c.samples };
         // Without a path one restart has no more than half of the samples of the run, for the graph may be the one that finds a way.
         let half = c.set.samples.div_ceil(2);
-        let patience = if best.is_finite() { PATIENCE } else { FRESH.saturating_mul(LONGER.saturating_pow(rounds as u32)).min(half) };
+        let patience = if best.is_finite() { PATIENCE } else { patience(rounds, arcs).min(half) };
         // Going through all edges of a large map takes time, and a better path only leaves fewer of them.
         if best.is_finite() {
             let known = known.get_or_insert_with(|| Rewirer::new(&c.probe).promising(best));
@@ -654,7 +706,7 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>) {
         // one of them would use up all samples.
         let (clock, go, before) = (c.clock, c.go, c.samples);
         let end = limit(c).map(|m| m - c.clock_ms() + clock());
-        let go = |n: usize, _: f64| go(before + n, best);
+        let go = |n: usize, _: f64| !moot.load(Relaxed) && go(before + n, best);
         // One after the other, each restart has what the ones before it have left.
         let one = |(s, lone): (u64, Option<usize>), most: usize, tell: Tell| {
             // Where the vehicle needs room to turn, one half of the restarts heeds that in its trees and has a path that can be flown. The
@@ -671,7 +723,13 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>) {
         };
         let all = if threads > 1 {
             std::thread::scope(|s| {
-                let turn = beside.as_mut().map(|b| s.spawn(move || b.turn(best, due)));
+                let moot = &moot;
+                let turn = beside.as_mut().map(|b| {
+                    s.spawn(move || {
+                        b.turn(best, due);
+                        moot.store(has(b), Relaxed);
+                    })
+                });
                 let all = each(&seeds, threads, |&s| one(s, left, &mut |_, _| {}));
                 if let Some(Err(e)) = turn.map(|t| t.join()) {
                     std::panic::resume_unwind(e);
@@ -683,7 +741,7 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>) {
             let mut used = 0;
             let mut all = Vec::new();
             for &s in &seeds {
-                if used >= left {
+                if used >= left || moot.load(Relaxed) {
                     break;
                 }
                 // Before the first round is over there is an answer already: whoever waits for one has it at once.
@@ -718,8 +776,13 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>) {
             c.probe.checks.set(c.probe.checks.get() + b.c.probe.checks.get() - done);
             // Its last path is its best one.
             found = (!b.c.best.is_empty()).then(|| std::mem::take(&mut b.c.best));
+            if found.is_some() && !best.is_finite() {
+                // It has stopped with the first path. What was still due then was for finding one.
+                owed = b.work() as f64;
+            }
         }
         let mut all_found: Vec<Found> = Vec::new();
+        let all = if moot.load(Relaxed) { Vec::new() } else { all };
         for (mut r, &s) in all.into_iter().zip(&seeds) {
             // Restarts beyond the limit of samples count as not done, whoever computed them, and one that went past it
             // is done again up to there.
@@ -757,6 +820,9 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>) {
             }
             all_found.push(f);
         }
+        if best.is_finite() {
+            luck += (all_found.len() as f64 / many as f64 - luck) * FADE;
+        }
         rounds += 1;
         if let Some(p) = found {
             // It counts as it is, whatever comes of pulling it tight: with ever more samples it goes to the best path there is.
@@ -770,6 +836,10 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>) {
             *(if sure.graph.is_none() { &mut sure.graph } else { &mut sure.next }) = Some(p);
         }
         other = (c.probe.checks.get() - start) as f64;
+        // After a long search the first path is worth no longer turn than that of any other run.
+        if rounds > DENSE && !best.is_finite() && !c.best.is_empty() {
+            other = other.min(FIRST / woven.max(1e-9));
+        }
         // How the best of them came out is worth showing.
         let least = |f: &Found| w.path_cost(&events(&f.x));
         if let Some(f) = all_found.iter().min_by(|a, b| least(a).total_cmp(&least(b)))

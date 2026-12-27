@@ -105,6 +105,20 @@ BIT\*. It connects samples to ever better paths and forgets none, so it also fin
 It follows no way that is longer than the best path by more than a tenth. One that is longer by less may still become the
 best one when it is pulled tight.
 
+**Who leads depends on the map.** Among thousands of small obstacles nearly every restart ends in a dead end, and weaving
+goes from one of them to the next without end. The graph forgets nothing, so there it is far ahead of both. The planner
+sees which case it has by the restarts that find a path:
+
+- If the first round finds none, the graph has eight times the work of the restarts until there is a path. The turn of
+  weaving gets shorter from round to round.
+- With a path, the graph has more work the fewer restarts find another one: from half of theirs, if all do, up to eight
+  times as much, if none does. The turn of weaving gets shorter by half.
+- BIT\* does not look at a line again after the way to it got shorter. This graph does, so its path is as good as any in it,
+  but that takes two to three times the checks. Where most restarts fail it is done only when the samples have doubled.
+
+[On such maps](measuring.md#maps-with-thousands-of-obstacles) it has the first path about as soon as BIT\*, and after a
+second one that costs no more.
+
 **Corridors.** The last path of the graph, and now and then that of a restart, is made the best one of its corridor: the
 planner notes on which side the path passes each obstacle, and finds the best path that keeps to these sides. That is a
 convex problem, which is solved to ten digits in about a tenth of a millisecond.
@@ -119,10 +133,10 @@ as others. With several at once it is rare that all of them are slow:
 
 | Time to the best path, on the 28 example maps | One core | Eight |
 | :--- | ---: | ---: |
-| Median | 1.0 ms | 0.7 ms |
-| Nine runs in ten | 8.1 ms | 3.2 ms |
-| The slowest run | 74 ms | 14 ms |
-| Median on the spiral in 3D, the hardest map | 23 ms | 8.0 ms |
+| Median | 1.0 ms | 0.6 ms |
+| Nine runs in ten | 7.5 ms | 3.2 ms |
+| The slowest run | 61 ms | 18 ms |
+| Median on the spiral in 3D, the hardest map | 18 ms | 8.6 ms |
 
 A run that ends with its samples or with its first path is one search, and gives the same path on any number of cores.
 
@@ -167,7 +181,8 @@ makes it exact.
 **The graph gets near.** Its cost goes to that of the best path with probability one, for the length and for the action
 among moving obstacles. For the action no radius has been published, so this one shrinks a little more slowly than that
 of BIT\*, by a further power of the logarithm: with enough samples it is larger than any constant times the published
-one, and no constant has to be known. That needs one thing of the map: that the best path does not lead through a gap of
+one, and no constant has to be known. That its path is not the best one of the graph after every batch, but whenever the
+samples have doubled, changes nothing about where the cost goes. All of this needs one thing of the map: that the best path does not lead through a gap of
 no width at all, or at the top speed throughout.
 
 **Together** they reach, with probability one, the best path around the grown outlines after a finite number of samples.
@@ -230,8 +245,8 @@ On the 28 [example maps](measuring.md#results), on one thread:
 
 - **No planner in the program finds a lower cost on any of them**, and it ends there with every one of 50 seeds.
 - **It is there in a millisecond.** The median of [the time to the best path](measuring.md#time-to-the-best-path) is
-  1.0 ms, nine runs in ten need no more than 8.1 ms, and the slowest of 1400 runs took 74 ms. With eight cores the
-  slowest took 14 ms.
+  1.0 ms, nine runs in ten need no more than 7.5 ms, and the slowest of 1400 runs took 61 ms. With eight cores the
+  slowest took 18 ms.
 - **On 22 of them that cost is [proven](#the-proof) to be the lowest there is.** No planner can do better there. On the
   others the proof was not finished in two minutes or gave up.
 - **Its first path is as quick** as that of RRT-Connect where the way is open.
@@ -252,7 +267,8 @@ of OMPL, 0.66 %. Where obstacles move, the other planners of rrtisan come closes
   moving one in eight.
 - It does not know when it is done. That the best path comes after a finite number of samples says nothing about how
   many they are, and only the proof tells whether there is a better one.
-- In a flat maze of two thousand boxes the best path is out of reach within a second. There ApexRRT\* and BIT\* are about
-  as good as each other, and the visibility graph has the best path after a tenth of a second.
+- Among [thousands of obstacles](measuring.md#maps-with-thousands-of-obstacles) the best path is out of reach within a
+  second. On flat maps with 3000 and more that are packed closely, ApexRRT\* and BIT\* are about as good as each other
+  there. If nothing moves, the visibility graph finds the best path of such a map in a few seconds.
 - No planner is the best at everything. Finding the shortest path among obstacles in space is a hard problem (NP-hard),
   so there are maps on which this one takes long as well. Arms with many joints are not its field.
