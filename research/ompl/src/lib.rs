@@ -72,7 +72,7 @@ pub extern "C" fn rr_point(m: &Map, a: *const f64) -> bool {
 
 /// What a path costs that passes the check: its action where things move and its length elsewhere. Infinity if it does not pass.
 fn cost(m: &Map, p: &[Event]) -> f64 {
-    let v = judge(&m.s, p);
+    let v = judge(&m.s, p, None);
     if v.ok { v.action.unwrap_or(v.length) } else { f64::INFINITY }
 }
 

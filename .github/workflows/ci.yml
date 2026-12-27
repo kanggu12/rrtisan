@@ -96,6 +96,9 @@ jobs:
           checksum-policy: required
       - run: sh scripts/release/chart.sh
       - run: node scripts/docs/links.mjs
+      # Only its container builds this otherwise, and nobody makes that one for every change.
+      - name: the comparison with OMPL still fits the engine
+        run: cd crates && cargo check --manifest-path ../research/ompl/Cargo.toml --target-dir ../target/ompl
       - name: the notices name what is built in now
         run: |
           (cd web && npm ci --no-audit --no-fund)

@@ -36,6 +36,7 @@ ApexRRT\* uses an NVIDIA graphics card beside the cores on large maps, and a sea
 
 - ApexRRT\* keeps to its limit of time among thousands of obstacles too. In a city with 5000 buildings a search of 0.1 s
   could go on for twice as long; now it is over within 0.02 s after the limit.
+- The [comparison with OMPL](docs/measuring.md#against-other-programs) can be built again. That had failed since 0.9.0.
 
 ## [0.9.0] - 2026-12-27
 
