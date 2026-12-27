@@ -119,6 +119,19 @@ export const ko: Record<string, string> = {
   "Acceleration in turns": "회전 가속도",
   "The most that an arc takes. The value in gray is the acceleration of the vehicle.": "원호에서 쓰는 가장 큰 가속도입니다. 회색 값은 기체의 가속도입니다.",
   "Arcs at corners": "꺾임점을 원호로",
+  "The search ends": "탐색을 끝내는 조건",
+  "After samples": "샘플 수",
+  "After a time": "시간",
+  "How far the search gets depends on the machine.": "탐색을 얼마나 하는지는 컴퓨터에 따라 다릅니다.",
+  "ApexRRT* searches on every core at once then. There is no record of that to play, and no two runs are the same.":
+    "ApexRRT*가 모든 코어에서 한꺼번에 탐색합니다. 이때는 재생할 탐색 기록이 없고, 실행할 때마다 결과가 조금씩 다릅니다.",
+  "The search ends after this time. To start it and to check the path comes on top.":
+    "탐색을 이 시간이 지나면 끝냅니다. 준비와 경로 검사에 드는 시간은 따로입니다.",
+  "Graphics card": "그래픽카드",
+  "{0} makes graphs beside the searches of the cores, on maps of 300 convex parts and more.":
+    "코어들이 탐색하는 동안 {0}이(가) 그래프를 만듭니다. 볼록 조각이 300개 이상인 지도에서 쓰입니다.",
+  "Searches at once": "동시 탐색",
+  "{0} and graphics card": "{0}개와 그래픽카드",
   Samples: "샘플 수",
   "The search ends after this many random points.": "무작위 점을 이만큼 뽑으면 탐색을 끝냅니다.",
   Seed: "시드",
@@ -891,6 +904,14 @@ export const ko: Record<string, string> = {
 // What the engine says has numbers and names in it: a pattern, and the Korean with its groups.
 export const faults: [RegExp, string][] = [
   [/^the straight way is free$/, "직선으로 갈 수 있습니다"],
+  [/^there is no NVIDIA (driver|card)$/, "쓸 수 있는 NVIDIA 그래픽카드가 없습니다."],
+  [/^the driver of (.*) is for CUDA ([\d.]+), and ([\d.]+) is needed$/, "$1의 드라이버가 오래됐습니다(CUDA $2). $3 이상이 필요합니다."],
+  [/^the NVIDIA driver is too old: .*$/, "NVIDIA 드라이버가 너무 오래됐습니다."],
+  [/^(.*) is older than the cards that can be used, .*$/, "$1은(는) 쓸 수 없습니다. GeForce GTX 16, RTX 20 이후의 카드가 필요합니다."],
+  [/^(.*) has failed: .*$/, "$1에 오류가 나서 잠시 쓰지 않습니다."],
+  [/^the helper for the graphics card .*$/, "그래픽카드를 쓰는 도우미가 시작되지 않습니다."],
+  [/^the graphics card does not answer$/, "그래픽카드가 응답하지 않습니다."],
+  [/^this build does not use graphics cards$/, "이 빌드는 그래픽카드를 쓰지 않습니다."],
   [/^the planner failed$/, "실행하는 중에 엔진이 멈췄습니다."],
   [/^there is no path$/, "경로가 없습니다."],
   [/^the path meets (.*)$/, "경로가 장애물과 충돌합니다: $1"],

@@ -9,6 +9,7 @@ import {
   alike,
   changing,
   clock,
+  crowd,
   dirty,
   fresh,
   map,
@@ -147,7 +148,7 @@ async function show(a: Show) {
     const { path, by = t("path"), ms, turn, settings: how, hash } = a.run;
     const of = other ?? map.get();
     // One that this program has planned is made again, so that its search can be watched too.
-    if (how && hash) made = await redone(of, how, hash).catch(() => null);
+    if (how && hash && !crowd(how)) made = await redone(of, how, hash).catch(() => null);
     made ??= await measured(of, path, by, ms, turn ?? undefined);
   }
   // One message for all of it.

@@ -88,7 +88,7 @@ pub struct Settings {
     pub per_batch: usize,
     /// Threads for one run; 0 takes all. The result does not depend on it, the time does.
     pub threads: usize,
-    /// Whether a run of ApexRRT* on several threads may use the graphics card as well.
+    /// Whether a run of ApexRRT* that a limit of time ends uses the graphics card beside the cores, if there is one.
     pub gpu: bool,
     /// Share of the work of ApexRRT* that goes into weaving paths from contacts alone.
     pub weave: f64,
@@ -152,6 +152,11 @@ impl Settings {
             "epsilon" => (!["midpoint", "bisect"].contains(&self.post.as_str())).then_some("post=midpoint or post=bisect"),
             _ if !uses(&self.planner).contains(&name) => Some(""),
             "guess" => (self.weave == 0.0).then_some("weave"),
+            // The card stands beside the searches of several cores, and those there are only for as long as a time says.
+            "gpu" if self.time_ms.is_none() => Some("a limit of time"),
+            "gpu" if self.stop_at_goal => Some("a search that goes on after the first path"),
+            "gpu" if self.threads == 1 => Some("several threads"),
+            "gpu" => self.turn.then_some("turn=false"),
             "pace" => (!moving).then_some("moving obstacles"),
             "turn_radius" => moving.then_some("a map that stands still; where obstacles move it is turn_accel").or((!self.turn).then_some("turn")),
             "turn_accel" => (!moving).then_some("moving obstacles; where nothing moves it is turn_radius").or((!self.turn).then_some("turn")),
@@ -578,6 +583,20 @@ pub struct Ctx<'a> {
 /// How sharp the vehicle can turn, if these settings ask for that.
 pub fn turn_of(w: &World, set: &Settings, val: &Values) -> Option<Turn> {
     set.turn.then_some(if w.moving { Turn::Accel(val.turn_accel) } else { Turn::Radius(val.turn_radius) })
+}
+
+/// What runs have on this machine.
+#[derive(Serialize)]
+pub struct Machine {
+    pub threads: usize,
+    /// The name of the graphics card, or why none is used.
+    pub gpu: Option<String>,
+    pub why: Option<String>,
+}
+
+pub fn machine() -> Machine {
+    let card = rrtisan_gpu::look();
+    Machine { threads: threads(), why: card.as_ref().err().cloned(), gpu: card.ok() }
 }
 
 /// Threads of this machine.

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Curves, Figure, Histogram, Scatter, Split } from "../parts/Chart";
 import { least, quantile } from "../state/stats";
 import { About } from "../parts/paper";
-import { changing, clock, type Done, endStand, map, moment, show, stand, standing, stoodOf, tint, use } from "../state/store";
+import { changing, clock, type Done, endStand, map, moment, mute, show, stand, standing, stoodOf, tint, use } from "../state/store";
 import { rounded } from "../view/arcs";
 import { bar, stage, stride } from "../view/Canvas";
 import { fixed, int, meters, ms, num, per, t } from "../words/words";
@@ -15,7 +15,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
   const at = use(moment);
   // Of a path that was not searched here only the way is known.
   const chosen = use(bar);
-  const which = d.file ? "flight" : chosen;
+  const which = mute(d) ? "flight" : chosen;
   const s = use(stage);
   const { run, trace, flight } = d;
   const cost = run.verdict.action !== null ? t("action") : t("length");

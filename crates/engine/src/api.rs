@@ -12,7 +12,7 @@ use crate::map::scene::{Obstacle, Scene};
 use crate::map::world::{Probe, TOUCH, World};
 use crate::math::{Event, ev, v3};
 use crate::planner::cycle::{Drill, drill};
-use crate::planner::{Clock, Effort, Gain, Go, PLANNERS, Settings, Values, adopt, graph, refuses, run, stiff};
+use crate::planner::{Clock, Effort, Gain, Go, PLANNERS, Settings, Values, adopt, graph, machine, refuses, run, stiff};
 use crate::rewire::arcs::Turn;
 use crate::{geometry::hull, map::examples, map::image, map::random, record::table, rewire::taut};
 use serde::Deserialize;
@@ -30,6 +30,8 @@ pub struct Reply {
 enum Ask {
     /// The list of planners, and the settings that they have if nothing is said.
     Planners {},
+    /// The threads and the graphics card of this machine.
+    Machine {},
     /// The example maps, or one of them.
     Examples {
         id: Option<String>,
@@ -294,6 +296,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
     let plain = |json: Value| Ok(Reply { json, arrays: Vec::new() });
     match ask {
         Ask::Planners {} => plain(json!({ "planners": PLANNERS, "settings": Settings::default() })),
+        Ask::Machine {} => plain(json!(machine())),
         Ask::Examples { id: Some(id) } => plain(json!({ "map": example(&id)?.1 })),
         Ask::Examples { id: None } => plain(json!({ "examples": examples::names().iter().map(|n| Ok(example(n)?.0)).collect::<Result<Vec<_>, String>>()? })),
         Ask::Read { text } => plain(json!({ "map": Scene::read(&text)? })),

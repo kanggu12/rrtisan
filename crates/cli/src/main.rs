@@ -75,6 +75,12 @@ enum What {
         #[arg(long)]
         json: bool,
     },
+    /// Tell how many threads there are, and which graphics card
+    Machine {
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Check, make or convert maps, and list the examples
     Map {
         #[command(subcommand)]
@@ -416,6 +422,7 @@ fn main() -> ExitCode {
         Some(What::Lessons(l)) => lessons::write(&l),
         Some(What::Page(p)) => page::page(&p),
         Some(What::Mcp { at }) => mcp::serve(at),
+        Some(What::Machine { json }) => machine(json),
         Some(What::Planners { json }) => planners(json),
         Some(What::Map { what }) => map(&what),
     };
@@ -468,6 +475,16 @@ fn write(to: &Path, text: &str) -> Result<(), String> {
         return Ok(());
     }
     std::fs::write(to, text).map_err(|e| format!("{}: {e}", to.display()))
+}
+
+fn machine(json: bool) -> Result<bool, String> {
+    let m = rrtisan_engine::planner::machine();
+    say(&if json {
+        format!("{}\n", serde_json::to_string_pretty(&m).map_err(|e| e.to_string())?)
+    } else {
+        format!("threads     {}\ngraphics    {}\n", m.threads, m.gpu.or(m.why.map(|w| format!("none: {w}"))).unwrap_or_default())
+    });
+    Ok(true)
 }
 
 fn planners(json: bool) -> Result<bool, String> {

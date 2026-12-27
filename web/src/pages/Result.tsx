@@ -230,6 +230,8 @@ function Numbers({ d, group }: { d: Done; group: Done["run"][] }) {
   const r = d.run;
   const c = r.counts;
   const exact = isExact(r);
+  // How many searches there were at once, and whether the graphics card was beside them.
+  const at = /the best of (\d+) searches( and the graphics card)?/.exec(r.note);
   const m = use(map);
   const over = r.cost && r.bound > 0 ? (r.cost / r.bound - 1) * 100 : 0;
   return (
@@ -244,6 +246,7 @@ function Numbers({ d, group }: { d: Done; group: Done["run"][] }) {
         )}
         {(!d.file || c.plan_ms > 0) && <Row k={t("Planning time")} v={ms(c.plan_ms + c.post_ms)} />}
         {c.first_ms !== null && !d.file && <Row k={t("First path after")} v={ms(c.first_ms)} />}
+        {at && <Row k={t("Searches at once")} v={at[2] ? t("{0} and graphics card", at[1]!) : at[1]!} />}
         {c.samples > 0 && <Row k={t("Samples")} v={int(c.samples)} />}
         {!d.file && <Row k={t("Nodes")} v={int(c.nodes)} />}
         {!d.file && <Row k={t("Collision checks")} v={int(c.checks)} />}

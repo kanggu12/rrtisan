@@ -3,7 +3,7 @@ import { ArrowUpRight, RotateCcw, Square, X } from "lucide-react";
 import type { Flight, Map, Obstacle, Run, Settings } from "../engine/types";
 import { reveal } from "../parts/Columns";
 import type { Cell } from "../state/cell";
-import { alike, apart, changing, fresh, late, map, mode, moment, plan, planners, repeat, settings, state, use, usual, wind } from "../state/store";
+import { alike, apart, changing, crowd, fresh, late, MANY, map, mode, moment, plan, planners, repeat, settings, state, use, usual, wind } from "../state/store";
 import { far, fixed, int, ms, num, per, t, told as fault } from "../words/words";
 
 // Why no planner can find a path on the map as it is now; empty if nothing is known against one. Asked by every page.
@@ -174,6 +174,7 @@ const knobs: [keyof Settings, string, (x: unknown, m: Map) => string][] = [
   ["guess", "Network's share", percent],
   ["edges", "Samples at edges", percent],
   ["graph", "Work on the graph", percent],
+  ["gpu", "Graphics card", () => ""],
   ["unlimited", "No limit on steps and radius", () => ""],
   ["mutual", "Neighbors rewire each other", () => ""],
   ["skip_blocked", "Skip samples inside obstacles", () => ""],
@@ -184,7 +185,7 @@ const knobs: [keyof Settings, string, (x: unknown, m: Map) => string][] = [
 ];
 // Whether a setting that a planner knows says anything on this map, and beside the others.
 const says = (k: string, s: Settings, moving: boolean) =>
-  k === "pace" ? moving : k === "turn_radius" ? s.turn && !moving : k === "turn_accel" ? s.turn && moving : true;
+  k === "pace" ? moving : k === "gpu" ? crowd(s) && !s.turn : k === "turn_radius" ? s.turn && !moving : k === "turn_accel" ? s.turn && moving : true;
 
 // A name, a dotted line and a number, whose unit steps back.
 export const Row = ({ k, v, tip }: { k: string; v: string; tip?: string }) => {
@@ -256,7 +257,7 @@ export function madeWith(r: Run, uses: string[], m: Map): [string, string][] {
   const moving = changing(m);
   const free = uses.includes("unlimited") && s.unlimited;
   const all: [string, string][] = [];
-  if (uses.includes("samples")) all.push([t("Samples"), int(s.samples)]);
+  if (uses.includes("samples") && !(s.time_ms && s.samples >= MANY)) all.push([t("Samples"), int(s.samples)]);
   if (s.time_ms) all.push([t("Time limit"), ms(s.time_ms)]);
   if (uses.includes("seed")) all.push([t("Seed"), String(s.seed)]);
   if (uses.includes("stop_at_goal") && s.stop_at_goal) all.push([t("Stop at the first path"), t("yes")]);

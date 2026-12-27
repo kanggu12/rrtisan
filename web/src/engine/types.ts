@@ -59,6 +59,7 @@ export type Settings = {
   edges: number;
   // Share of the work that goes into a graph beside the restarts.
   graph: number;
+  gpu: boolean;
 };
 export type Values = {
   step: number;

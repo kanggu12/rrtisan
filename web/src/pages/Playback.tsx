@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Keyboa
 import { Dial, Drop, NumberField, Segments } from "../parts/controls";
 import { useWidth } from "../parts/Chart";
 import { free } from "../parts/keys";
-import { alike, changing, clock, type Done, gale, held, map, mode, moment, seen, shown, sortiesOf, trial, trialOf, use, wind } from "../state/store";
+import { alike, changing, clock, type Done, gale, held, map, mode, moment, mute, seen, shown, sortiesOf, trial, trialOf, use, wind } from "../state/store";
 import type { Flight } from "../engine/types";
 import { bar, known, stage, stride } from "../view/Canvas";
 import { step as graduation } from "../view/scales";
@@ -146,14 +146,14 @@ export function Playback() {
   if (!plan && !moving && !other) return null;
   // Without a run there is only the time of the map.
   // A path that was not searched here has nothing to show of a search.
-  const flight = !plan || which === "flight" || !!d.file;
+  const flight = !plan || which === "flight" || mute(d);
   return (
     <Bar>
       {(w) => (
         <>
           {/* In a narrow window the scale and its numbers get a row of their own, over the keys: those stay where they are. */}
           <div className="flex flex-wrap-reverse items-center gap-x-3 gap-y-2 px-3 py-2">
-            {plan && !d.file && (
+            {plan && !mute(d) && (
               <div className="w-40 flex-none">
                 <Segments
                   label={t("Time bar")}

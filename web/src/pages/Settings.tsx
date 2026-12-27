@@ -3,7 +3,7 @@ import { Play, Shuffle, Square } from "lucide-react";
 import type { Post, Settings as Set } from "../engine/types";
 import { reveal } from "../parts/Columns";
 import { NumberField, Segments, Select, Switch } from "../parts/controls";
-import { changing, kinds, map, plan, planners, repeat, settings, state, stop, use, work } from "../state/store";
+import { changing, crowd, kinds, machine, map, plan, planners, repeat, settings, state, stop, use, work } from "../state/store";
 import { meters, num, per, t, told, lang } from "../words/words";
 import { Hurdle, modes, posts, useHurdle } from "./shared";
 
@@ -24,6 +24,7 @@ export function Settings() {
   const st = use(state);
   const n = use(repeat);
   const w = use(work);
+  const pc = use(machine);
   // One that takes longer than a moment has said how far it is.
   const long = w?.of === 1 && w.share > 0;
   const percent = Math.floor((w?.share ?? 0) * 100);
@@ -68,8 +69,41 @@ export function Settings() {
           </p>
         )}
 
-        <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3">
-          {has("samples") && (
+        {has("samples") && (
+          <div className="mt-4">
+            <h3 className="mb-2">{t("The search ends")}</h3>
+            <Segments
+              label={t("The search ends")}
+              value={s.time_ms ? "time" : "samples"}
+              onChange={(x) => set(x === "time" ? { time_ms: s.time_ms ?? 100 } : { time_ms: undefined, samples: Math.min(s.samples, 5_000_000) })}
+              options={[
+                { value: "samples", label: t("After samples"), tip: t("Equal seeds give equal runs, on every machine.") },
+                {
+                  value: "time",
+                  label: t("After a time"),
+                  tip:
+                    s.planner === "apex-rrt-star"
+                      ? t("ApexRRT* searches on every core at once then. There is no record of that to play, and no two runs are the same.")
+                      : t("How far the search gets depends on the machine."),
+                },
+              ]}
+            />
+          </div>
+        )}
+        <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3">
+          {has("samples") && !!s.time_ms && (
+            <NumberField
+              label={t("Time limit")}
+              unit="ms"
+              value={s.time_ms}
+              onChange={(time_ms) => set({ time_ms })}
+              min={1}
+              max={60_000}
+              step={10}
+              tip={t("The search ends after this time. To start it and to check the path comes on top.")}
+            />
+          )}
+          {has("samples") && !s.time_ms && (
             <NumberField
               label={t("Samples")}
               value={s.samples}
@@ -251,6 +285,21 @@ export function Settings() {
           )}
         </div>
         <div className="mt-2">
+          {has("gpu") && crowd({ ...s, threads: n > 1 ? 1 : 0 }) && !s.turn && (
+            <Switch
+              label={t("Graphics card")}
+              on={s.gpu && !!pc?.gpu}
+              onChange={(gpu) => set({ gpu })}
+              disabled={!pc?.gpu}
+              tip={
+                pc?.gpu
+                  ? t("{0} makes graphs beside the searches of the cores, on maps of 300 convex parts and more.", pc.gpu)
+                  : pc?.why
+                    ? told(pc.why)
+                    : undefined
+              }
+            />
+          )}
           {has("stop_at_goal") && <Switch label={t("Stop at the first path")} on={s.stop_at_goal} onChange={(x) => set({ stop_at_goal: x })} />}
           {has("skip_blocked") && <Switch label={t("Skip samples inside obstacles")} on={s.skip_blocked} onChange={(x) => set({ skip_blocked: x })} />}
           {has("unlimited") && (

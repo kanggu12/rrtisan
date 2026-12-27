@@ -10,6 +10,7 @@ import {
   map,
   mode,
   moment,
+  mute,
   opened,
   whole,
   picked,
@@ -330,7 +331,7 @@ export function Canvas() {
     };
     const drawFlight = () => {
       const d = shown.get();
-      s.setFlight((bar.get() === "flight" || d?.file) && mode.get() === "plan" ? (d?.flight ?? null) : null);
+      s.setFlight((bar.get() === "flight" || (d && mute(d))) && mode.get() === "plan" ? (d?.flight ?? null) : null);
     };
     s.theme(theme.get());
     s.setCut(cut.get());

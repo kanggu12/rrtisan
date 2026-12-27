@@ -195,6 +195,11 @@ void ask<{ planners: Info[]; settings: Settings }>({ op: "planners" }).then(
   (e: Error) => say(e.message, true),
 );
 
+// The threads of the computer that the engine runs on, and its graphics card or why there is none.
+export type Machine = { threads: number; gpu: string | null; why: string | null };
+export const machine = cell<Machine | null>(null);
+void ask<Machine>({ op: "machine" }).then(machine.set, () => {});
+
 export const fresh: Settings = {
   planner: "apex-rrt-star",
   seed: 1,
@@ -215,12 +220,21 @@ export const fresh: Settings = {
   per_batch: 100,
   edges: 0.5,
   graph: 0.33,
+  gpu: true,
   weave: 0.5,
   guess: 0.5,
 };
 export const settings = kept<Settings>("settings", fresh, {
   numbers: ["time_ms", "step", "gamma", "reach", "epsilon", "cell", "speed", "pace", "turn_radius", "turn_accel"],
 });
+// More samples than any time is enough for: where a time ends the search, the samples do not.
+export const MANY = 20_000_000;
+const asked = (s: Settings): Settings => (s.time_ms ? { ...s, samples: MANY } : s);
+// Whether a run is one of many searches at once, on every core and on the graphics card. There is no record of those, and no
+// two of them are the same.
+export const crowd = (s: Settings) => s.planner === "apex-rrt-star" && !!s.time_ms && !s.stop_at_goal && s.threads !== 1;
+// Whether there is no search that could be played.
+export const mute = (d: Done) => !!d.file || crowd(d.run.settings);
 // Runs with seeds one after the other.
 export const repeat = kept("repeat", 1);
 export const live = kept("live", true);
@@ -343,7 +357,7 @@ export async function plan(): Promise<string | undefined> {
   stopper?.abort();
   const mine = (stopper = new AbortController());
   const of = map.get();
-  const set = settings.get();
+  const set = asked(settings.get());
   const group = ++groups;
   const n = usesSeed(set.planner) ? Math.max(1, repeat.get()) : 1;
   let done = 0;
@@ -359,11 +373,11 @@ export async function plan(): Promise<string | undefined> {
     // The record of the first run comes with it; of a repetition only the paths are drawn, and the record of one
     // is fetched when it is looked at.
     const r = await ask<{ run: Run }>(
-      { op: "run", map: of, settings: { ...set, seed: set.seed + i, threads: n > 1 ? 1 : 0 }, trace: n === 1 },
+      { op: "run", map: of, settings: { ...set, seed: set.seed + i, threads: n > 1 ? 1 : 0 }, trace: n === 1 && !crowd(set) },
       { signal: mine.signal, enough: enough.signal, progress: (p) => n === 1 && work.set({ share: share(p.samples), best: p.best, done, of: n }) },
     );
     // With as many samples as it had come to, the same run can be had again.
-    if (ended && r.run.counts.samples) r.run.settings.samples = Math.min(r.run.settings.samples, r.run.counts.samples);
+    if (ended && r.run.counts.samples && !set.time_ms) r.run.settings.samples = Math.min(r.run.settings.samples, r.run.counts.samples);
     got.push({ id: ++ids, run: r.run, trace: r.trace, of, group });
     work.set({ share: 0, best: Infinity, done: ++done, of: n });
   };
@@ -380,7 +394,7 @@ export async function plan(): Promise<string | undefined> {
     got.sort((a, b) => a.run.settings.seed - b.run.settings.seed);
     const best = got.reduce((a, b) => ((b.run.cost ?? Infinity) < (a.run.cost ?? Infinity) ? b : a));
     // The same run once more takes the place of the first one: only its time may differ.
-    const id = (d: Done) => d.run.hash + JSON.stringify(d.run.settings);
+    const id = (d: Done) => (crowd(d.run.settings) ? "" : d.run.hash) + JSON.stringify(d.run.settings);
     const again = new Set(got.map(id));
     runs.set(lighter([...runs.get().filter((d) => !again.has(id(d))), ...got].slice(-600)));
     moment.set(Infinity);
@@ -456,7 +470,12 @@ export async function show(d: Done) {
   shown.set(d);
   const add = (x: Partial<Done>) => put(d, x);
   try {
-    if (!d.trace && !d.file) add({ trace: (await ask<{ run: Run }>({ op: "run", map: d.of, settings: d.run.settings, trace: true })).trace });
+    if (!d.trace && !mute(d)) {
+      // One that a limit of time has ended is had again with as many samples as it had come to.
+      const { settings: s, counts } = d.run;
+      const again = s.time_ms ? { ...s, time_ms: undefined, samples: counts.samples } : s;
+      add({ trace: (await ask<{ run: Run }>({ op: "run", map: d.of, settings: again, trace: true })).trace });
+    }
     if (!d.flight && d.run.path.length > 1) add({ flight: await fly(d.of, d.run.path, d.run.turn) });
   } catch (e) {
     say((e as Error).message, true);
@@ -505,7 +524,7 @@ export async function follow() {
   try {
     for (;;) {
       const of = map.get();
-      const set = settings.get();
+      const set = asked(settings.get());
       const s = state.get();
       const no = planners.get().find((p) => p.id === set.planner) && s?.ok && s.is.refused[set.planner];
       let got: Done | null = null;
@@ -614,8 +633,8 @@ export async function race() {
   const s = state.get();
   const refused = s?.ok ? s.is.refused : {};
   const list = order.filter((id) => c.list.includes(id) && !refused[id] && planners.get().some((p) => p.id === id));
-  // As they are now: what is changed on the Plan page while this runs is for the next one.
-  const shared = settings.get();
+  // As they are now: what is changed on the Plan page while this runs is for the next one. The samples end every run here.
+  const shared = { ...settings.get(), time_ms: undefined };
   const got: Racer[] = [];
   raced.set(of);
   racers.set([]);
@@ -633,9 +652,7 @@ export async function race() {
       for (let sum = 0; all.length < 24 && sum < 60; sum += took(all[all.length - 1]!))
         all.push((await ask<{ run: Run }>({ op: "run", map: of, settings: set }, { signal: mine.signal })).run);
       const run = middling(all);
-      // A limit of time would end the slower run with a record earlier; its samples end it at the same point.
-      const again = set.time_ms ? { ...set, time_ms: undefined, samples: run.counts.samples } : set;
-      const t = (await ask({ op: "run", map: of, settings: again, trace: true }, { signal: mine.signal })).trace!;
+      const t = (await ask({ op: "run", map: of, settings: set, trace: true }, { signal: mine.signal })).trace!;
       // Only what a race shows is kept: the checks of ten planners would fill the memory.
       const none = new Float32Array(0);
       const trace: Trace = {
@@ -744,7 +761,7 @@ export async function compare(same: (a: Run, b: Run) => boolean) {
   jobs.sort((a, b) => a.seed - b.seed);
   // Of the list as it is now: the jobs are taken out of it.
   const total = jobs.length;
-  const shared = settings.get();
+  const shared = { ...settings.get(), time_ms: undefined };
   let done = 0;
   compared.set(of);
   pinned.set(null);
@@ -857,7 +874,7 @@ export async function flyAll() {
   const rows = ways.filter((w) => c.list.includes(w.id) && !refused[w.planner]).map((w) => ({ w, way: w.id, runs: [] as Sortie[], of: c.seeds }));
   const jobs = Array.from({ length: c.seeds }, (_, i) => rows.map((r) => ({ r, seed: c.first + i }))).flat();
   const total = jobs.length;
-  const shared = settings.get();
+  const shared = { ...settings.get(), time_ms: undefined };
   let done = 0;
   const draw = () => {
     if (land !== mine) return;
@@ -987,7 +1004,7 @@ export async function blow() {
   const list = order.filter((id) => chosen.get().list.includes(id) && !refused[id] && planners.get().some((p) => p.id === id));
   const rows = list.map((planner) => ({ planner, tried: 0, paths: 0, runs: [] as Blown[], lost: [] as Wind[] }));
   const total = list.length * c.flights * speeds.length;
-  const set: Settings = { ...settings.get(), samples: c.samples, stop_at_goal: false, prove: false, threads: 1 };
+  const set: Settings = { ...settings.get(), time_ms: undefined, samples: c.samples, stop_at_goal: false, prove: false, threads: 1 };
   let done = 0;
   const draw = () => {
     if (calm !== mine) return;

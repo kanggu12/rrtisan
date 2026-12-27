@@ -12,7 +12,7 @@ pub fn known(name: &str, files: bool) -> bool {
 /// What each setting means, for `list_planners`.
 pub const SETTINGS: &[(&str, &str)] = &[
     ("samples", "the search ends after this many samples"),
-    ("time_ms", "the search ends after this time in milliseconds; a run is the same every time only without it"),
+    ("time_ms", "the search ends after this time in milliseconds, or earlier if its samples are used up, so give it many; ApexRRT* then uses all cores and the graphics card; a run is the same every time only without it"),
     ("stop_at_goal", "end at the first path"),
     ("step", "greatest length of a new branch"),
     ("gamma", "factor of the search radius of RRT* and its relatives"),
@@ -40,6 +40,7 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ("guess", "share of the weaving in which its network says which way comes first"),
     ("edges", "share of the restarts of ApexRRT* that sample beside edges"),
     ("graph", "share of the work of ApexRRT* that goes into a graph beside the restarts"),
+    ("gpu", "use the graphics card beside the cores; counts for ApexRRT* with time_ms, on maps of 300 convex parts and more"),
 ];
 
 /// The list, in an order that stays the same.
@@ -129,7 +130,7 @@ pub fn list(files: bool) -> Vec<Value> {
         tool(
             "list_planners",
             "Planners",
-            "Lists the planners, how they work, the settings that each one uses, and what every setting means. With a map it says which of them cannot take it. One that is not random gives the same path for every seed.",
+            "Lists the planners, how they work, the settings that each one uses, and what every setting means. Under machine are the threads and the graphics card that runs have. With a map it says which of them cannot take it. One that is not random gives the same path for every seed.",
             json!({ "map": map }),
             &[],
             true,
@@ -137,7 +138,7 @@ pub fn list(files: bool) -> Vec<Value> {
         tool(
             "plan",
             "Plan a path",
-            "Plans one path and checks it. Gives a summary and the name of the run. The same seed gives the same path. Cost is what the planner makes small, clearance the least distance between the vehicle and an obstacle, and above_bound_percent how much more than the straight way it costs.",
+            "Plans one path and checks it. Gives a summary and the name of the run. The same seed gives the same path, unless time_ms ends the search. Cost is what the planner makes small, clearance the least distance between the vehicle and an obstacle, and above_bound_percent how much more than the straight way it costs.",
             json!({ "map": map, "planner": planner, "seed": whole("Another seed gives another run; without it 1"), "settings": settings }),
             &["map"],
             false,

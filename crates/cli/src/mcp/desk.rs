@@ -394,7 +394,7 @@ impl Desk {
                 (k.to_string(), format!("{what}; {usually}").into())
             })
             .collect();
-        Ok(json!({ "planners": PLANNERS.iter().map(one).collect::<Vec<_>>(), "settings": mean }))
+        Ok(json!({ "planners": PLANNERS.iter().map(one).collect::<Vec<_>>(), "settings": mean, "machine": rrtisan_engine::planner::machine() }))
     }
 
     fn plan(&self, a: Plan, tell: &Tell, wanted: &Wanted) -> Result<Value, String> {
