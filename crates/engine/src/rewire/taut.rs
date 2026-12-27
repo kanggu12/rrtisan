@@ -297,9 +297,9 @@ impl<'a, 'b> Rewirer<'a, 'b> {
         Some((s, goal, e.len, e.e, b.u))
     }
 
-    /// Edges at which a path from start to goal can bend and still cost less than `limit`, with the best place and
-    /// time on each.
-    pub fn promising(&self, limit: f64) -> Vec<Hint> {
+    /// Edges at which a path from start to goal can bend and still cost less than `limit`, with the least cost of such a path, and the
+    /// best place and time on each. For a smaller limit they are those of this list that cost less.
+    pub fn promising(&self, limit: f64) -> Vec<(f64, Hint)> {
         let w = self.w();
         let (a, mut c) = (w.start, w.goal);
         if !w.moving {
@@ -310,8 +310,9 @@ impl<'a, 'b> Rewirer<'a, 'b> {
             for j in 0..b.edges.len() {
                 if let Some((s, t)) = self.unfold(a, c, i, j) {
                     let y = w.on(i, j, s, t);
-                    if w.cost(a, y) + w.cost(y, w.goal) < limit {
-                        out.push(Hint { body: i, edge: j, s, t });
+                    let cost = w.cost(a, y) + w.cost(y, w.goal);
+                    if cost < limit {
+                        out.push((cost, Hint { body: i, edge: j, s, t }));
                     }
                 }
             }

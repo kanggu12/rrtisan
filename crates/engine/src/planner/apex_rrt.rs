@@ -578,6 +578,8 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>) {
     }
     // Long paths that may be worth the time to make them better.
     let mut later: Vec<Vec<Event>> = Vec::new();
+    // Edges at which a better path can bend, once there is one.
+    let mut known: Option<Vec<(f64, Hint)>> = None;
     // Whoever has a path needs none to begin with.
     let mut first = None;
     if loom.pool.is_empty() {
@@ -642,7 +644,12 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>) {
         // Without a path one restart has no more than half of the samples of the run, for the graph may be the one that finds a way.
         let half = c.set.samples.div_ceil(2);
         let patience = if best.is_finite() { PATIENCE } else { FRESH.saturating_mul(LONGER.saturating_pow(rounds as u32)).min(half) };
-        let hints = if best.is_finite() { Rewirer::new(&c.probe).promising(best) } else { Vec::new() };
+        // Going through all edges of a large map takes time, and a better path only leaves fewer of them.
+        if best.is_finite() {
+            let known = known.get_or_insert_with(|| Rewirer::new(&c.probe).promising(best));
+            known.retain(|h| h.0 < best);
+        }
+        let hints: Vec<Hint> = known.iter().flatten().map(|h| h.1).collect();
         // What is left of the time, and what the outside says, count for the restarts too: on a map without a way
         // one of them would use up all samples.
         let (clock, go, before) = (c.clock, c.go, c.samples);

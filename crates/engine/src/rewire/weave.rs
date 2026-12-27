@@ -250,17 +250,14 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
 
     /// The part that a side runs into first.
     fn first(&self, a: Event, b: Event) -> Option<(usize, f64)> {
-        let mut best = (f64::INFINITY, usize::MAX);
         self.r.probe.checks.set(self.r.probe.checks.get() + 1);
-        self.w.near(a, b, |i| {
-            if let Some((lo, _)) = self.w.parts[i].cut(a, b, -GRAZE)
-                && (lo, i) < best
-            {
-                best = (lo, i);
-            }
-            false
-        });
-        (best.1 != usize::MAX).then_some((best.1, best.0))
+        self.w.first(a, b, -GRAZE)
+    }
+
+    /// Whether a side runs into anything.
+    fn shut(&self, a: Event, b: Event) -> bool {
+        self.r.probe.checks.set(self.r.probe.checks.get() + 1);
+        self.w.near(a, b, |i| self.w.parts[i].cut(a, b, -GRAZE).is_some())
     }
 
     /// The best place for a contact on a piece of an edge between two events: what it adds to the straight way, the place, the
@@ -723,7 +720,7 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         let last = z.new.1.clamp(first, end);
         // Sides at the new contacts that are not free either.
         let ways = first - 1..last;
-        let shut = ways.clone().filter(|&k| self.first(z.x[k].y, z.x[k + 1].y).is_some()).count();
+        let shut = ways.clone().filter(|&k| self.shut(z.x[k].y, z.x[k + 1].y)).count();
         let (a, c, y) = (x[p].y.q, x[q].y.q, z.x[first.min(end - 1)].y.q);
         let whole = (x[x.len() - 1].y.q - x[0].y.q).len();
         let sees = [

@@ -69,12 +69,65 @@ pub struct Part {
     pub pts: Vec<V3>,
 }
 
+/// A node of the tree while it is made.
 struct Node {
     b: Box4,
     /// Children for an inner node, a range of `World::order` for a leaf.
     a: u32,
     z: u32,
     leaf: bool,
+}
+
+/// Four boxes of the tree side by side, for the processor compares four numbers as fast as one. They are in single precision, and
+/// larger by more than that can be wrong.
+struct Four {
+    /// By axis, and then by box.
+    lo: [[f32; 4]; 4],
+    hi: [[f32; 4]; 4],
+    /// What is in a box: other boxes, or `n` numbers of parts from here on in `World::order`.
+    to: [u32; 4],
+    n: [u32; 4],
+}
+
+/// Boxes grow by this share of the greatest coordinate. Single precision is wrong by less than a fifth of it.
+const COARSE: f64 = 2e-6;
+/// More nodes than ever wait: the tree is balanced, so it has at most 32 levels, and each leaves up to three.
+const WAIT: usize = 96;
+/// Marks the number of a box with parts among those that wait.
+const LEAF: u32 = 1 << 31;
+
+/// A segment in single precision, as the tree is asked about it.
+struct Ray {
+    p: [f32; 4],
+    inv: [f32; 4],
+    /// Whether it goes up along an axis: then it enters a box at the lower end.
+    up: [bool; 4],
+    axes: usize,
+}
+
+impl Ray {
+    fn new(w: &World, a: Event, b: Event) -> Ray {
+        let p = [a.q.x, a.q.y, a.q.z, a.t];
+        let inv = [b.q.x - a.q.x, b.q.y - a.q.y, b.q.z - a.q.z, b.t - a.t].map(|d| (1.0 / d) as f32);
+        // The sign is that of the inverse: a length of zero can have either one, and it decides which end is infinitely far behind.
+        Ray { p: p.map(|x| x as f32), inv, up: inv.map(|x| x >= 0.0), axes: w.axes() }
+    }
+
+    /// The share of the segment at which it enters each of four boxes, and whether it does so before `most`.
+    #[inline(always)]
+    fn enters(&self, q: &Four, most: f32) -> ([f32; 4], [bool; 4]) {
+        let (mut lo, mut hi) = ([0.0f32; 4], [most; 4]);
+        for k in 0..self.axes {
+            let (near, far) = if self.up[k] { (&q.lo[k], &q.hi[k]) } else { (&q.hi[k], &q.lo[k]) };
+            // Along an axis on which it stands still, both are endless: of different signs if it is between the ends of the box.
+            for j in 0..4 {
+                let (x, y) = ((near[j] - self.p[k]) * self.inv[k], (far[j] - self.p[k]) * self.inv[k]);
+                lo[j] = if x > lo[j] { x } else { lo[j] };
+                hi[j] = if y < hi[j] { y } else { hi[j] };
+            }
+        }
+        (lo, [0, 1, 2, 3].map(|j| lo[j] <= hi[j]))
+    }
 }
 
 pub struct World {
@@ -91,7 +144,7 @@ pub struct World {
     pub tightest: f64,
     pub bodies: Vec<Body>,
     pub parts: Vec<Part>,
-    nodes: Vec<Node>,
+    tree: Vec<Four>,
     order: Vec<u32>,
     /// Volume of the space in which samples fall.
     pub volume: f64,
@@ -193,7 +246,7 @@ impl World {
             tightest: s.vehicle.speed * s.vehicle.speed / s.vehicle.accel,
             bodies: Vec::new(),
             parts: Vec::new(),
-            nodes: Vec::new(),
+            tree: Vec::new(),
             order: Vec::new(),
             grown: s.vehicle.radius + s.vehicle.margin > 0.0,
             volume: d.x * d.y * if s.dim == 3 { d.z } else { 1.0 } * if moving { t } else { 1.0 },
@@ -363,29 +416,76 @@ impl World {
                 items.push((q, i as u32));
             }
         }
-        self.nodes.clear();
+        self.tree.clear();
         if !items.is_empty() {
-            self.split(&mut items);
+            let nodes = self.split(&mut items);
+            self.join(&nodes);
         }
         self.order = items.iter().map(|i| i.1).collect();
     }
 
-    fn split(&mut self, items: &mut [(Box4, u32)]) {
+    /// The axes that count: in the plane the third one is empty, but time comes after it.
+    fn axes(&self) -> usize {
+        if self.moving { 4 } else { 3 }
+    }
+
+    /// Makes a tree of four boxes per node out of one of two. The parts keep their order.
+    fn join(&mut self, nodes: &[Node]) {
+        // How far single precision has to reach along each axis.
+        let far = |k: usize| {
+            let ends = [self.lo[k.min(2)], self.hi[k.min(2)]].map(|x| if k == 3 { self.goal.t } else { x });
+            [nodes[0].b.lo[k], nodes[0].b.hi[k], ends[0], ends[1]].into_iter().filter(|x| x.is_finite()).fold(1e-3, |m: f64, x| m.max(x.abs()))
+        };
+        let more = [0, 1, 2, 3].map(|k| far(k) * COARSE);
+        let area = |i: usize| (0..3).map(|k| (nodes[i].b.hi[k] - nodes[i].b.lo[k]).max(0.0)).sum::<f64>();
+        let mut tree: Vec<Four> = Vec::with_capacity(nodes.len() / 2 + 1);
+        let none = || Four { lo: [[f32::INFINITY; 4]; 4], hi: [[f32::NEG_INFINITY; 4]; 4], to: [0; 4], n: [0; 4] };
+        tree.push(none());
+        let mut todo = vec![(0usize, 0usize)];
+        while let Some((i, at)) = todo.pop() {
+            // The largest of the boxes gives way to its two halves, which stand where it stood, until there are four.
+            let mut kids = vec![i];
+            while kids.len() < 4 {
+                let open = (0..kids.len()).filter(|&j| !nodes[kids[j]].leaf).max_by(|&p, &q| area(kids[p]).total_cmp(&area(kids[q])).then(q.cmp(&p)));
+                let Some(j) = open else { break };
+                let k = &nodes[kids[j]];
+                kids.splice(j..=j, [k.a as usize, k.z as usize]);
+            }
+            for (j, &k) in kids.iter().enumerate() {
+                let q = &nodes[k];
+                for x in 0..4 {
+                    tree[at].lo[x][j] = (q.b.lo[x] - more[x]) as f32;
+                    tree[at].hi[x][j] = (q.b.hi[x] + more[x]) as f32;
+                }
+                if q.leaf {
+                    (tree[at].to[j], tree[at].n[j]) = (q.a, q.z - q.a);
+                } else {
+                    tree[at].to[j] = tree.len() as u32;
+                    todo.push((k, tree.len()));
+                    tree.push(none());
+                }
+            }
+        }
+        self.tree = tree;
+    }
+
+    fn split(&self, items: &mut [(Box4, u32)]) -> Vec<Node> {
         // An explicit stack of ranges: the depth depends on the map.
         let n = items.len();
-        self.nodes.push(Node { b: Box4::EMPTY, a: 0, z: n as u32, leaf: true });
+        let mut nodes: Vec<Node> = Vec::with_capacity(n);
+        nodes.push(Node { b: Box4::EMPTY, a: 0, z: n as u32, leaf: true });
         let mut todo = vec![0usize];
         let span: f64 = (0..3).map(|k| (self.hi[k] - self.lo[k]).max(0.0)).fold(0.0, f64::max);
         let tw = if self.goal.t > 0.0 { span / self.goal.t } else { 0.0 };
         while let Some(i) = todo.pop() {
-            let (a, z) = (self.nodes[i].a as usize, self.nodes[i].z as usize);
+            let (a, z) = (nodes[i].a as usize, nodes[i].z as usize);
             let mut b = Box4::EMPTY;
             let mut mid = Box4::EMPTY;
             for (q, _) in &items[a..z] {
                 b.join(q);
                 mid.add([0, 1, 2, 3].map(|k| (q.lo[k] + q.hi[k]) * 0.5));
             }
-            self.nodes[i].b = b;
+            nodes[i].b = b;
             if z - a <= 2 {
                 continue;
             }
@@ -396,92 +496,126 @@ impl World {
             }
             let m = (z - a) / 2;
             items[a..z].select_nth_unstable_by(m, |p, q| (p.0.lo[axis] + p.0.hi[axis]).total_cmp(&(q.0.lo[axis] + q.0.hi[axis])).then(p.1.cmp(&q.1)));
-            let l = self.nodes.len();
-            self.nodes.push(Node { b, a: a as u32, z: (a + m) as u32, leaf: true });
-            self.nodes.push(Node { b, a: (a + m) as u32, z: z as u32, leaf: true });
-            self.nodes[i].a = l as u32;
-            self.nodes[i].z = l as u32 + 1;
-            self.nodes[i].leaf = false;
+            let l = nodes.len();
+            nodes.push(Node { b, a: a as u32, z: (a + m) as u32, leaf: true });
+            nodes.push(Node { b, a: (a + m) as u32, z: z as u32, leaf: true });
+            nodes[i].a = l as u32;
+            nodes[i].z = l as u32 + 1;
+            nodes[i].leaf = false;
             todo.extend([l, l + 1]);
         }
+        nodes
     }
 
-    /// Calls `f` with the parts whose box the segment meets, until it returns true.
-    #[inline]
-    pub fn near(&self, a: Event, b: Event, mut f: impl FnMut(usize) -> bool) -> bool {
-        if self.nodes.is_empty() {
+    /// Goes through the tree: `pick` tells which of four boxes to open, and `f` has the parts in them, in the order of the tree, until it
+    /// returns true.
+    #[inline(always)]
+    fn walk(&self, pick: impl Fn(&Four) -> [bool; 4], mut f: impl FnMut(usize) -> bool) -> bool {
+        if self.tree.is_empty() {
             return false;
         }
-        let p = [a.q.x, a.q.y, a.q.z, a.t];
-        let d = [b.q.x - a.q.x, b.q.y - a.q.y, b.q.z - a.q.z, b.t - a.t];
-        let inv = d.map(|x| 1.0 / x);
-        let axes = if self.moving { 4 } else { 3 };
-        let meets = |q: &Box4| {
-            let (mut lo, mut hi) = (0.0f64, 1.0f64);
-            for k in 0..axes {
-                if d[k] == 0.0 {
-                    if p[k] < q.lo[k] || p[k] > q.hi[k] {
-                        return false;
-                    }
-                } else {
-                    let (x, y) = ((q.lo[k] - p[k]) * inv[k], (q.hi[k] - p[k]) * inv[k]);
-                    let (x, y) = if x < y { (x, y) } else { (y, x) };
-                    lo = if x > lo { x } else { lo };
-                    hi = if y < hi { y } else { hi };
-                }
-            }
-            lo <= hi
-        };
-        let mut stack = [0u32; 64];
+        let mut stack = [0u32; WAIT];
         let mut n = 1;
         while n > 0 {
             n -= 1;
-            let q = &self.nodes[stack[n] as usize];
-            if !meets(&q.b) {
-                continue;
-            }
-            if q.leaf {
-                for &i in &self.order[q.a as usize..q.z as usize] {
+            let at = stack[n];
+            if at & LEAF != 0 {
+                let at = (at & !LEAF) as usize;
+                let (q, j) = (&self.tree[at / 4], at % 4);
+                for &i in &self.order[q.to[j] as usize..(q.to[j] + q.n[j]) as usize] {
                     if f(i as usize) {
                         return true;
                     }
                 }
-            } else {
-                stack[n] = q.z;
-                stack[n + 1] = q.a;
-                n += 2;
+                continue;
+            }
+            let q = &self.tree[at as usize];
+            let good = pick(q);
+            // The first one is on top.
+            for j in (0..4).rev() {
+                if good[j] {
+                    stack[n] = if q.n[j] > 0 { LEAF | (at * 4 + j as u32) } else { q.to[j] };
+                    n += 1;
+                }
             }
         }
         false
     }
 
-    /// Calls `f` with the parts whose box meets the box around three events.
-    pub fn near_three(&self, e: [Event; 3], mut f: impl FnMut(usize)) {
-        if self.nodes.is_empty() {
-            return;
+    /// Calls `f` with the parts whose box the segment meets, until it returns true. A few more may come, so `f` has to look itself.
+    #[inline]
+    pub fn near(&self, a: Event, b: Event, f: impl FnMut(usize) -> bool) -> bool {
+        let ray = Ray::new(self, a, b);
+        self.walk(|q| ray.enters(q, 1.0).1, f)
+    }
+
+    /// The part that the segment enters first, and after which share of it. Of two at the same place it is the one with the lower
+    /// number. Boxes that begin behind the best one so far are left out, so a long segment through a full map costs little.
+    pub fn first(&self, a: Event, b: Event, grow: f64) -> Option<(usize, f64)> {
+        if self.tree.is_empty() {
+            return None;
         }
+        let ray = Ray::new(self, a, b);
+        let mut best = (f64::INFINITY, usize::MAX);
+        let mut stack = [(0u32, 0.0f32); WAIT];
+        let mut n = 1;
+        while n > 0 {
+            n -= 1;
+            let (at, from) = stack[n];
+            if from as f64 > best.0 {
+                continue;
+            }
+            if at & LEAF != 0 {
+                let at = (at & !LEAF) as usize;
+                let (q, j) = (&self.tree[at / 4], at % 4);
+                for &i in &self.order[q.to[j] as usize..(q.to[j] + q.n[j]) as usize] {
+                    if let Some((lo, _)) = self.parts[i as usize].cut(a, b, grow)
+                        && (lo, i as usize) < best
+                    {
+                        best = (lo, i as usize);
+                    }
+                }
+                continue;
+            }
+            let q = &self.tree[at as usize];
+            let (from, good) = ray.enters(q, best.0.min(1.0) as f32);
+            let had = n;
+            for j in 0..4 {
+                if good[j] {
+                    // Those that are entered late lie deeper.
+                    let mut k = n;
+                    while k > had && stack[k - 1].1 < from[j] {
+                        stack[k] = stack[k - 1];
+                        k -= 1;
+                    }
+                    stack[k] = (if q.n[j] > 0 { LEAF | (at * 4 + j as u32) } else { q.to[j] }, from[j]);
+                    n += 1;
+                }
+            }
+        }
+        (best.1 != usize::MAX).then_some((best.1, best.0))
+    }
+
+    /// Calls `f` with the parts whose box meets the box around three events. A few more may come.
+    pub fn near_three(&self, e: [Event; 3], mut f: impl FnMut(usize)) {
         let mut b = Box4::EMPTY;
         for p in e {
             b.add([p.q.x, p.q.y, p.q.z, p.t]);
         }
-        let axes = if self.moving { 4 } else { 3 };
-        let meets = |q: &Box4| (0..axes).all(|k| b.lo[k] <= q.hi[k] && b.hi[k] >= q.lo[k]);
-        let mut stack = [0u32; 64];
-        let mut n = 1;
-        while n > 0 {
-            n -= 1;
-            let q = &self.nodes[stack[n] as usize];
-            if !meets(&q.b) {
-                continue;
+        let (lo, hi, axes) = (b.lo.map(|x| x as f32), b.hi.map(|x| x as f32), self.axes());
+        let meets = |q: &Four| {
+            let mut good = [true; 4];
+            for k in 0..axes {
+                for j in 0..4 {
+                    good[j] &= lo[k] <= q.hi[k][j] && hi[k] >= q.lo[k][j];
+                }
             }
-            if q.leaf {
-                self.order[q.a as usize..q.z as usize].iter().for_each(|&i| f(i as usize));
-            } else {
-                stack[n] = q.z;
-                stack[n + 1] = q.a;
-                n += 2;
-            }
-        }
+            good
+        };
+        self.walk(meets, |i| {
+            f(i);
+            false
+        });
     }
 
     pub fn inside(&self, q: V3, tol: f64) -> bool {
@@ -913,24 +1047,49 @@ mod tests {
         vec![[x, y], [x + s, y], [x + s, y + s], [x, y + s]]
     }
 
+    /// Not on a map of any size either, for the boxes are coarser than the parts.
     #[test]
     fn the_tree_of_boxes_misses_nothing() {
         let mut g = Rng::new(8);
-        for dim in [2, 3] {
-            let mut s = Scene::empty(dim, v3(100.0, 100.0, 40.0));
+        for (dim, size) in [(2, 1.0), (3, 1.0), (3, 1e4), (3, 0.05)] {
+            let mut s = Scene::empty(dim, v3(100.0, 100.0, 40.0) * size);
             s.duration = Some(6.0);
             for k in 0..60 {
-                let motion = (k % 3 == 0).then(|| Motion::Velocity(Pt(v3(g.range(-9.0, 9.0), g.range(-9.0, 9.0), 0.0))));
-                let o = square(g.range(0.0, 90.0), g.range(0.0, 90.0), g.range(1.0, 9.0));
-                s.obstacles.push(Obstacle { outline: o, z: (dim == 3).then_some([0.0, 25.0]), motion, ..Default::default() });
+                let motion = (k % 3 == 0).then(|| Motion::Velocity(Pt(v3(g.range(-9.0, 9.0), g.range(-9.0, 9.0), 0.0) * size)));
+                let o = square(g.range(0.0, 90.0) * size, g.range(0.0, 90.0) * size, g.range(1.0, 9.0) * size);
+                s.obstacles.push(Obstacle { outline: o, z: (dim == 3).then_some([0.0, 25.0 * size]), motion, ..Default::default() });
             }
             let w = World::new(&s).unwrap();
-            for _ in 0..4000 {
-                let mut p = |t| ev(v3(g.range(0.0, 100.0), g.range(0.0, 100.0), if dim == 3 { g.range(0.0, 40.0) } else { 0.0 }), t);
-                let (a, b) = (p(1.0), p(4.5));
-                let slow = w.parts.iter().any(|q| q.cut(a, b, 0.0).is_some());
-                assert_eq!(w.hits(a, b, 0.0), slow);
-                assert_eq!(w.free_at(a, 0.0), !w.parts.iter().any(|q| q.holds(a, 0.0)));
+            for k in 0..4000 {
+                let mut p = |t| ev(v3(g.range(0.0, 100.0), g.range(0.0, 100.0), if dim == 3 { g.range(0.0, 40.0) } else { 0.0 }) * size, t);
+                let (mut a, mut b) = (p(0.0), p(6.0));
+                // Some stand still along an axis or altogether, and some are short.
+                match k % 5 {
+                    0 => b.q.x = a.q.x,
+                    1 => b.q = a.q,
+                    2 => b = a.lerp(b, 0.01),
+                    // On the ground, once with the zero that has a sign.
+                    3 => (a.q.z, b.q.z) = (0.0, -0.0),
+                    _ => {}
+                }
+                let cut = |i: usize| w.parts[i].cut(a, b, 0.0);
+                let all: Vec<(usize, f64)> = (0..w.parts.len()).filter_map(|i| cut(i).map(|c| (i, c.0))).collect();
+                let mut near = Vec::new();
+                w.near(a, b, |i| {
+                    near.extend(cut(i).map(|_| i));
+                    false
+                });
+                // A long motion has several boxes.
+                near.sort_unstable();
+                near.dedup();
+                assert_eq!(near, all.iter().map(|x| x.0).collect::<Vec<_>>(), "{size}: {a:?} {b:?}");
+                assert_eq!(w.hits(a, b, 0.0), !all.is_empty());
+                assert_eq!(w.first(a, b, 0.0), all.into_iter().min_by(|x, y| x.1.total_cmp(&y.1).then(x.0.cmp(&y.0))));
+                // Around three events there are those that any segment between them meets.
+                let c = a.lerp(b, 0.5);
+                let mut three = Vec::new();
+                w.near_three([a, c, b], |i| three.push(i));
+                assert!(near.iter().all(|i| three.contains(i)));
             }
         }
     }
