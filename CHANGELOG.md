@@ -22,6 +22,7 @@ ApexRRT\* finds good paths several times sooner among thousands of moving obstac
   best path.
 - Finding out where the edges of an obstacle are open takes a third of the time in 3D, and the searches of a run share
   what they find. Fewer obstacles are looked at when a corner is pulled tight.
+- The program that [compares with OMPL](docs/measuring.md#against-other-programs) prints the paths as well, if asked to.
 - Runs of ApexRRT\* give other paths than those of 0.10.0 for the same seed. Those of all other planners are the same.
 
 ## [0.10.0] - 2026-12-28
