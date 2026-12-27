@@ -8,6 +8,7 @@ use rrtisan_engine::planner::{Settings, Values, run};
 use rrtisan_engine::map::scene::Scene;
 use rrtisan_engine::rewire::taut::Rewirer;
 use rrtisan_engine::map::world::{Probe, World};
+use std::cell::RefCell;
 use std::ffi::{CStr, c_char};
 use std::time::Instant;
 
@@ -99,6 +100,22 @@ pub extern "C" fn rr_tight(m: &Map, p: *const f64, n: usize, took: &mut f64) -> 
     cost(m, &q)
 }
 
+thread_local! {
+    // The corners of the path of the last run, four numbers for each.
+    static LAST: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Copies the first `most` numbers of the path of the last `rr_run` and returns how many there are; none if it found no path.
+#[unsafe(no_mangle)]
+pub extern "C" fn rr_path(out: *mut f64, most: usize) -> usize {
+    LAST.with_borrow(|p| {
+        for (k, x) in p.iter().take(most).enumerate() {
+            unsafe { *out.add(k) = *x };
+        }
+        p.len()
+    })
+}
+
 /// Runs a planner of rrtisan on one thread for some milliseconds; the time of its first path goes to `first`.
 #[unsafe(no_mangle)]
 pub extern "C" fn rr_run(m: &Map, planner: *const c_char, seed: u64, limit: f64, first: &mut f64) -> f64 {
@@ -112,11 +129,13 @@ pub extern "C" fn rr_run(m: &Map, planner: *const c_char, seed: u64, limit: f64,
         threads: 1,
         ..Default::default()
     };
+    LAST.with_borrow_mut(|p| p.clear());
     let t = Instant::now();
     let r = run(&m.s, m.w, &set, false, &|| t.elapsed().as_secs_f64() * 1e3, &|_, _| true);
     match r {
         Ok((r, _)) => {
             *first = r.counts.first_ms.unwrap_or(f64::INFINITY);
+            LAST.with_borrow_mut(|p| p.extend(r.path.iter().flat_map(|e| [e.q.x, e.q.y, e.q.z, e.t])));
             if r.verdict.ok { r.verdict.action.unwrap_or(r.verdict.length) } else { f64::INFINITY }
         }
         Err(e) => {

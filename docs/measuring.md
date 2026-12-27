@@ -344,8 +344,8 @@ docker run --rm rrtisan-ompl traffic:1:40:0.6 apex-rrt-star,bit-star,STRRTstar,A
 
 A random map is written as its kind, its seed, the number of obstacles and the share of them that moves: here `traffic`,
 `city` and `clutter` with the seeds 1 to 8. Each line of the output has the map, the planner, the limit, the seed, the
-cost, the cost after the path was pulled tight, and the time which that took. EIT\* gets a small patch, without which it
-tests points along a line instead of the line.
+cost, the cost after the path was pulled tight, and the time which that took. With `paths` as a fifth word the corners of
+the path follow. EIT\* gets a small patch, without which it tests points along a line instead of the line.
 
 ## The search radius
 

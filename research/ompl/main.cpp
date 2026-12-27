@@ -1,6 +1,7 @@
 // Planners of OMPL and of rrtisan on the same maps, with the same test of a line, the same time and one thread each.
-//   compare <map> <planner,...> <milliseconds,...> <seeds>
-// A line of the output: map, planner, limit, seed, cost, cost after it was pulled tight, milliseconds for that.
+//   compare <map> <planner,...> <milliseconds,...> <seeds> [paths]
+// A line of the output: map, planner, limit, seed, cost, cost after it was pulled tight, milliseconds for that. With the word
+// `paths` one more: the corners of the path, each with x, y, z and time.
 //
 // Where nothing moves the cost is the length. On a map on which something moves, a state has the time as one more number, a line has to
 // lead forward in time within the greatest speed, and the cost is the kinetic action. ST-RRT* has a space of its own and looks for the
@@ -41,6 +42,7 @@ bool rr_point(const Map *, const double *a);
 double rr_judge(const Map *, const double *p, size_t n);
 double rr_tight(const Map *, const double *p, size_t n, double *took);
 double rr_run(const Map *, const char *planner, unsigned long long seed, double limit, double *first);
+size_t rr_path(double *out, size_t most);
 }
 
 static int dim;
@@ -127,8 +129,17 @@ static std::vector<std::string> words(const std::string &s) {
     return v;
 }
 
+// Ends a line of the output, with the path in it if paths are asked for.
+static void ending(bool paths, const std::vector<double> &p) {
+    if (paths) std::cout << ",";
+    // A space between the numbers of a corner, and a semicolon between corners.
+    for (size_t i = 0; paths && i < p.size(); i++) std::cout << (i == 0 ? "" : i % 4 ? " " : ";") << p[i];
+    std::cout << "\n" << std::flush;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 5) return std::cerr << "compare <map> <planner,...> <milliseconds,...> <seeds>\n", 2;
+    const bool paths = argc == 6 && std::string(argv[5]) == "paths";
+    if (argc != 5 && !paths) return std::cerr << "compare <map> <planner,...> <milliseconds,...> <seeds> [paths]\n", 2;
     ompl::msg::setLogLevel(ompl::msg::LOG_NONE);
     // One seed for all: a run takes its numbers where the one before has stopped.
     ompl::RNG::setSeed(1);
@@ -146,7 +157,11 @@ int main(int argc, char **argv) {
                 // Small letters are planners of rrtisan.
                 if (std::islower(name[0])) {
                     double first;
-                    std::cout << rr_run(m, name.c_str(), seed, ms, &first) << ",,\n" << std::flush;
+                    std::cout << rr_run(m, name.c_str(), seed, ms, &first) << ",,";
+                    // The corners of that path: how many numbers there are, and then the numbers.
+                    std::vector<double> p(rr_path(nullptr, 0));
+                    rr_path(p.data(), p.size());
+                    ending(paths, p);
                     continue;
                 }
                 pairs = name == "STRRTstar";
@@ -187,8 +202,8 @@ int main(int argc, char **argv) {
                 const double spent = std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count();
                 setup.solve(std::max(0.0, ms / 1e3 - spent));
                 double cost = INFINITY, tight = INFINITY, took = 0;
+                std::vector<double> p;
                 if (setup.haveExactSolutionPath()) {
-                    std::vector<double> p;
                     for (const auto *q : setup.getSolutionPath().getStates()) {
                         double v[4];
                         read(q, v);
@@ -199,6 +214,7 @@ int main(int argc, char **argv) {
                     cost = rr_judge(m, p.data(), p.size() / 4);
                     tight = rr_tight(m, p.data(), p.size() / 4, &took);
                 }
-                std::cout << cost << "," << tight << "," << took << "\n" << std::flush;
+                std::cout << cost << "," << tight << "," << took;
+                ending(paths, p);
             }
 }
