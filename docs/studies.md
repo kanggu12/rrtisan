@@ -241,21 +241,23 @@ the path.
 
 ```console
 $ rrtisan study ways low-altitude-traffic --margin 0 --samples 60000
-cost 456.430510 after 8 tries and 34 drafts; of 18 choices the cheapest way was the right one 17 times, and that of the network 13 times
+cost 456.430510 after 12 tries and 68 drafts; of 24 choices the cheapest way was the right one 21 times, and that of the network 21 times
 
 try  drafts  woven    choices  cheapest  network        cost  % over best
   1       7  whole          6         6        5  460.443981        0.879
-  5      16  stretch        6         6        5  459.631829        0.701
-  8      34  stretch        6         5        3  456.430510        0.000
+  3      16  stretch        1         1        1  459.649481        0.705
+  4      28  stretch        7         6        6  457.229387        0.175
+  9      61  stretch        6         5        5  456.807842        0.083
+ 12      68  stretch        4         3        4  456.430510        0.000
 ```
 
-<img alt="Left: the cost over the tries, a staircase that falls from 0.9 percent over the best to zero at the eighth try. Right: the chance that the network gives to every way at each choice, with the way that led to the path in gold." src="assets/study-ways-dark.webp" width="100%">
+<img alt="Left: the cost over the tries, a staircase that falls from 0.9 percent over the best to zero at the twelfth try. Right: the chance that the network gives to every way at each choice, with the way that led to the path in gold." src="assets/study-ways-dark.webp" width="100%">
 
-The first try is less than a percent over the best path after seven drafts, and two stretches that are woven anew take
+The first try is less than a percent over the best path after seven drafts, and four stretches that are woven anew take
 the rest away. `cheapest` and `network` count how often the way that costs least so far, or the one that the network
 finds most likely, was the right one. A choice with one way only does not count.
 
-Neither rule is the better one everywhere. Here the cheapest way is. On the eight lanes, also with a margin of 0, the
+Neither rule is the better one everywhere. Here both are right equally often. On the eight lanes, also with a margin of 0, the
 network is right in nine of ten choices, and the cheapest way in six. That is why the planner asks the network in half of its tries.
 
 On the page, a press on a path of the table opens its choices, and a press on a choice shows the draft and all its ways

@@ -146,9 +146,9 @@ Sixty flights on each of three maps, with the medians of the cost over that in h
 
 | | City crossing | Low-altitude traffic | Eight lanes |
 | :--- | ---: | ---: | ---: |
-| Interval Rewiring (`apex-rrt-star`) | 0.00 %, 60 of 60 | 0.84 %, 60 of 60 | 0.15 %, 60 of 60 |
-| ApexRRT\* (`apex-rrt-star:again`) | 0.00 %, 60 of 60 | 2.41 %, 60 of 60 | 0.91 %, 60 of 60 |
-| Without replanning (`apex-rrt-star:once`) | 0.00 %, 60 of 60 | 2.06 %, 42 of 60 | 4.18 %, 5 of 60 |
+| Interval Rewiring (`apex-rrt-star`) | 0.00 %, 60 of 60 | 0.92 %, 60 of 60 | 0.39 %, 60 of 60 |
+| ApexRRT\* (`apex-rrt-star:again`) | 0.00 %, 60 of 60 | 1.90 %, 60 of 60 | 0.90 %, 60 of 60 |
+| Without replanning (`apex-rrt-star:once`) | 0.00 %, 60 of 60 | 1.65 %, 43 of 60 | 4.70 %, 4 of 60 |
 | RRT-Connect | 53.79 %, 60 of 60 | 140.44 %, 60 of 60 | 87.08 %, 60 of 60 |
 
 ```bash

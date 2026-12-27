@@ -136,8 +136,8 @@ as others. With several at once it is rare that all of them are slow:
 | Time to the best path, on the 28 example maps | One core | Eight |
 | :--- | ---: | ---: |
 | Median | 0.8 ms | 0.6 ms |
-| Nine runs in ten | 7.2 ms | 2.5 ms |
-| The slowest run | 97 ms | 13 ms |
+| Nine runs in ten | 6.4 ms | 2.5 ms |
+| The slowest run | 73 ms | 13 ms |
 | Median on the spiral in 3D, the hardest map | 18 ms | 7.2 ms |
 
 Where obstacles are packed so closely that none of the searches finds a way, all cores grow one graph instead. Each
@@ -287,12 +287,15 @@ this length. The planner draws its samples from the balls, and the button **Radi
 
 **And when.** Among moving obstacles a sample is a place and a time, and most times are of no use: to be close to the
 goal after a second, or still at the start when half of the time is over, takes a detour in time that costs more than any
-detour in space. A good path bends in three directions and hardly ever hurries or waits. So the planner gives four of
-five samples the time at which a way over this place at one speed would come by, give or take 2 % of the whole time.
-These samples search a space of one dimension less, and in a city with thousands of obstacles that is the difference
-between a few of them and a lot of them near the best path.
+detour in space. A good path bends in three directions and hardly ever hurries or waits. So the planner gives many samples
+the time at which a way over this place at one speed would come by, give or take 2 % of the whole time. These samples
+search a space of one dimension less, and in a city with thousands of obstacles that is the difference between a few of
+them and a lot of them near the best path.
 
-- One sample in five keeps a time drawn from all of it, so a way that has to wait is found as before, and [the
+- Their share grows with the number of obstacles n, as 0.8 n / (n + 100): a third of the samples among 60 obstacles, and
+  nearly four in five among thousands. Among few obstacles samples are not what a search lacks, and on a flat map, where
+  no way leads over an obstacle, it can be right to wait for a gap.
+- One sample in five at least keeps a time drawn from all of it, so a way that has to wait is found as before, and [the
   proof](#why-it-reaches-the-best-path) needs no more than such a fixed share. The trees that are made for the proof draw
   all their samples that way.
 - Around a sample there are more others now, so among moving obstacles the graph joins those within 0.8 times the usual
@@ -325,10 +328,10 @@ On the 28 [example maps](measuring.md#results), on one thread:
 
 - **No planner in the program finds a lower cost on any of them**, and it ends there with every one of 50 seeds.
 - **It is there in a millisecond.** The median of [the time to the best path](measuring.md#time-to-the-best-path) is
-  0.8 ms, nine runs in ten need no more than 7.2 ms, and the slowest of 1400 runs took 97 ms. With eight cores the
+  0.8 ms, nine runs in ten need no more than 6.4 ms, and the slowest of 1400 runs took 73 ms. With eight cores the
   slowest took 13 ms.
-- **Among thousands of moving obstacles** the first path is there after 1 to 4 ms, and after a tenth of a second [it lies
-  1 to 5 % above the best one known](measuring.md#maps-with-thousands-of-obstacles), on one thread.
+- **In cities with thousands of obstacles** the first path is there after 1 to 4 ms, and after a tenth of a second [it lies
+  2 to 6 % above the best one known](measuring.md#maps-with-thousands-of-obstacles), on one thread.
 - **On 22 of them that cost is [proven](#the-proof) to be the lowest there is.** No planner can do better there. On the
   others the proof was not finished in two minutes or gave up.
 - **Its first path is as quick** as that of RRT-Connect where the way is open.

@@ -13,8 +13,11 @@ ApexRRT\* finds good paths several times sooner among thousands of moving obstac
 ### Changed
 
 - **Samples at an even speed.** Among moving obstacles most samples of ApexRRT\* now have [the time at which a good way
-  would come by](docs/apex-rrt-star.md#where-a-better-path-can-be), and not just any time. One in five keeps a time drawn
-  from all of it, so no way is lost and the proof holds as before. The graphs on the graphics card do the same.
+  would come by](docs/apex-rrt-star.md#where-a-better-path-can-be), and not just any time. One in five at least keeps a
+  time drawn from all of it, so no way is lost and the proof holds as before. The graphs on the graphics card do the same.
+  In a city with 5000 obstacles the first path comes after 4 ms instead of 27, and after 0.1 s [it is 6 % above the best
+  one known](docs/measuring.md#maps-with-thousands-of-obstacles) instead of 13, on one thread. On a flat map with 3000
+  obstacles, of which three in ten move, a path comes after 0.2 s, where there was none after a second.
 - Weaving takes out those stretches of a path more often that cost much, and the graph draws some of its states near the
   best path.
 - Finding out where the edges of an obstacle are open takes a third of the time in 3D, and the searches of a run share

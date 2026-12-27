@@ -73,7 +73,7 @@ rrtisan bench clutter maze forest city low-altitude-traffic air-corridor lanes d
 | A\* | 962.8 / 0.316 | 1,258.9 / 0.199 | 153.9 / 0.764 |
 | Theta\* | 904.4 / 0.416 | 1,206.3 / 0.213 | 149.6 / 0.814 |
 | Visibility Graph | **894.9** / 0.431 | **1,192.5** / 0.060 | |
-| ApexRRT\* | **894.9** / 0.021 | **1,192.5** / 0.363 | **148.5** / 0.034 |
+| ApexRRT\* | **894.9** / 0.022 | **1,192.5** / 0.354 | **148.5** / 0.035 |
 
 **Obstacles move.** The cost is the action.
 
@@ -91,7 +91,7 @@ rrtisan bench clutter maze forest city low-altitude-traffic air-corridor lanes d
 | BIT\* | 2,766.4 / 0.425 | 488.5 / 0.069 | 306.3 / 0.083 | 2,464.7 / 0.383 | 42,262.9 / 0.442 |
 | ST-RRT\* | 4,106.5 / 0.055 | 1,047.1 / 0.028 | 732.8 / 0.028 | 4,911.0 / 0.112 | 89,308.4 / 0.071 |
 | SIPP | 3,554.3 / 1.971 | 626.4 / 0.772 | 416.7 / 2.391 | 3,328.3 / 5.660 | 55,440.7 / 0.508 |
-| ApexRRT\* | **2,670.0** / 0.045 | **471.2** / 0.022 | **299.8** / 0.014 | **2,405.3** / 0.288 | **40,728.5** / 0.045 |
+| ApexRRT\* | **2,670.0** / 0.091 | **471.2** / 0.016 | **299.8** / 0.014 | **2,405.3** / 0.261 | **40,728.5** / 0.051 |
 
 Every planner solved all its runs.
 
@@ -113,12 +113,12 @@ millionth of its cost, for 50 seeds on each of the 28 example maps. Every one of
 
 | | Median | Nine in ten | All |
 | :--- | ---: | ---: | ---: |
-| All 28 maps | 0.8 ms | 7.2 ms | 97 ms |
-| The five with moving obstacles | 1.2 ms | 5.5 ms | 15 ms |
-| City crossing | 0.21 ms | 0.60 ms | 2.3 ms |
-| Low-altitude traffic | 2.5 ms | 6.8 ms | 9.2 ms |
-| Air corridor | 1.3 ms | 3.8 ms | 5.5 ms |
-| Spiral in 3D, the slowest by its median | 18 ms | 44 ms | 97 ms |
+| All 28 maps | 0.8 ms | 6.4 ms | 73 ms |
+| The five with moving obstacles | 1.1 ms | 4.8 ms | 25 ms |
+| City crossing | 0.18 ms | 0.45 ms | 1.7 ms |
+| Low-altitude traffic | 3.0 ms | 6.5 ms | 12 ms |
+| Air corridor | 1.2 ms | 3.9 ms | 25 ms |
+| Spiral in 3D, the slowest by its median | 18 ms | 40 ms | 73 ms |
 
 That is one thread for each run, as in every comparison here. With eight threads for one run, `--set threads=8`, the
 slowest one on any map takes 13 ms, and [one run in ten more than 2.5 ms](apex-rrt-star.md#the-planner-around-it).
@@ -143,7 +143,7 @@ path.
 
 | City, one in five moves | 1000 obstacles | 3000 | 5000 |
 | :--- | ---: | ---: | ---: |
-| ApexRRT\* | **3,059** / **2,960** / **0.5 ms** | **3,229** / **3,126** / **3.1 ms** | **3,384** / **3,277** / **4.0 ms** |
+| ApexRRT\* | **3,059** / 2,986 / **0.4 ms** | **3,230** / **3,126** / **2.7 ms** | **3,394** / **3,275** / **3.8 ms** |
 | ApexRRT\* before 0.11.0 | 3,074 / **2,939** / 5.9 ms | 3,355 / 3,138 / 10 ms | 3,577 / 3,293 / 23 ms |
 | BIT\* | 3,379 / 3,237 / 1.3 ms | 3,538 / 3,351 / 4.7 ms | 3,700 / 3,521 / 11 ms |
 | Informed RRT\* | 3,417 / 3,246 / 20 ms | 3,626 / 3,360 / 64 ms | 3,766 / 3,518 / 57 ms |
@@ -158,21 +158,25 @@ path.
 - In the city most samples of ApexRRT\* have had [a time that fits an even
   speed](apex-rrt-star.md#where-a-better-path-can-be) since 0.11.0, and its first path is the earliest of all.
 - With 1000 obstacles about half of the runs have the best path that anyone has found on that map after a second, before
-  and after the change, and the others lie 2 to 5 % above it. So the median there is a matter of a few runs, and the next
+  and after the change, and most others lie 2 to 5 % above it. So the median there is a matter of a few runs, and the next
   table has more of them.
 
-Nine such cities, three of each size with the seeds 1 to 3, and 24 runs on each. The runs of the two versions took turns.
-Each cell says how many percent a path lies above the best one that anyone has found on its map, as the geometric mean
-over the runs.
+Such cities and flat maps on which three obstacles in ten move, three of each size with the seeds 1 to 3, and 24 runs on
+each. The runs of the two versions took turns. Each cell says how many percent a path lies above the best one that anyone
+has found on its map, as the geometric mean over the runs. A dash means that fewer than half of the runs had a path.
 
 | ApexRRT\* on one thread | First path | 10 ms | 30 ms | 100 ms | 300 ms | 1 s |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1000 obstacles | **0.6 ms** | **15** | **4.0** | **1.1** | **0.45** | **0.11** |
-| before 0.11.0 | 5.6 ms | 24 | 7.8 | 2.5 | 1.1 | 0.40 |
-| 3000 obstacles | **2.4 ms** | **20** | **10** | **4.5** | **2.1** | 0.83 |
-| before 0.11.0 | 9.9 ms | 120 | 21 | 9.3 | 4.1 | **0.74** |
-| 5000 obstacles | **3.6 ms** | **25** | **17** | **4.7** | **1.7** | **0.48** |
-| before 0.11.0 | 26 ms | 273 | 47 | 11 | 5.2 | 1.2 |
+| City, 1000 obstacles | **0.9 ms** | **14** | **4.7** | **1.6** | **0.54** | **0.19** |
+| before 0.11.0 | 5.5 ms | 22 | 7.4 | 2.4 | 0.98 | 0.36 |
+| City, 3000 | **2.8 ms** | **22** | **13** | **5.4** | **2.5** | 1.2 |
+| before 0.11.0 | 12 ms | 181 | 28 | 11 | 5.0 | **0.94** |
+| City, 5000 | **4.0 ms** | **34** | **18** | **5.8** | **2.3** | **0.59** |
+| before 0.11.0 | 27 ms | – | 70 | 13 | 6.0 | 1.6 |
+| Flat, 1000 obstacles | **2.9 ms** | **53** | **15** | **0.99** | **0.09** | **0.02** |
+| before 0.11.0 | 9.2 ms | 98 | 18 | 2.2 | 0.26 | 0.05 |
+| Flat, 3000 | **167 ms** | – | – | – | **28** | **5.9** |
+| before 0.11.0 | – | – | – | – | – | – |
 
 ```bash
 rrtisan map random clutter flat-3000.rrtmap --count 3000 --seed 1
@@ -219,12 +223,12 @@ for 30 seeds each.
 | without the card | – | 1,382 | 1,179 | 78 ms | |
 | Maze of 2500 cells | **1,872** | **1,872** | **1,872** | **12 ms** | 1,872 |
 | without the card | – | **1,872** | **1,872** | 36 ms | |
-| City, 1000 obstacles, one in five moves | 3,035 | 2,929 | **2,928** | **0.5 ms** | |
-| without the card | **3,000** | **2,928** | **2,928** | **0.5 ms** | |
-| City, 3000 obstacles | **3,199** | **3,140** | **3,108** | **1.0 ms** | |
-| without the card | 3,311 | 3,150 | 3,132 | 1.2 ms | |
-| City, 5000 obstacles | **3,367** | **3,305** | **3,263** | **1.6 ms** | |
-| without the card | 3,633 | 3,336 | 3,271 | 1.7 ms | |
+| City, 1000 obstacles, one in five moves | 3,000 | **2,928** | **2,928** | **0.5 ms** | |
+| without the card | **2,989** | **2,928** | **2,928** | **0.5 ms** | |
+| City, 3000 obstacles | **3,215** | **3,140** | **3,108** | **1.0 ms** | |
+| without the card | 3,274 | 3,148 | 3,111 | **1.0 ms** | |
+| City, 5000 obstacles | **3,376** | **3,309** | **3,261** | **1.5 ms** | |
+| without the card | 3,585 | 3,331 | 3,272 | 1.6 ms | |
 
 In the cities the first path comes from the cores, and since 0.11.0 it is there before the card has made a graph. What
 the card adds is better paths in the first tenth of a second, and the more so the more obstacles there are.
@@ -283,7 +287,7 @@ seed, which is the shortest there is. In 3D it ends at the same length with ever
 ten maps that length is proven to be the shortest: all but the winding pass, the cobblestones and the spiral.
 
 **The spiral in 3D is the hardest for it.** The shortest way takes a narrow corridor under the bars. The median run finds
-it after 18 ms, and the slowest after 97 ms.
+it after 18 ms, and the slowest after 73 ms.
 
 ## Against other programs
 

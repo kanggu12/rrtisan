@@ -22,9 +22,9 @@ clearance   3.0761
 turns       in arcs with a radius of 100 or more
 check       passed
 time        23.992 ms, first path after 9.835 ms
-effort      5000 samples, 1433 nodes, 24404 collision checks
-note        5 rounds, 1 path pulled tight
-run         571c70a664bdc6b1
+effort      5000 samples, 1377 nodes, 27431 collision checks
+note        6 rounds, 1 path pulled tight
+run         a551ebed5acabbe2
 ```
 
 ## What an arc is

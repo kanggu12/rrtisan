@@ -54,13 +54,13 @@ action      2669.9603
 bound       2482.3333
 clearance   0.8000
 check       passed
-time        10.702 ms, first path after 0.565 ms
-effort      5000 samples, 284 nodes, 5710 collision checks
-note        5 rounds, 3 paths pulled tight
+time        10.836 ms, first path after 0.057 ms
+effort      5000 samples, 546 nodes, 7592 collision checks
+note        4 rounds, 1 path pulled tight
 flight      12.00 s, up to 1.8640 off the path, clearance 0.5455 at 11.06 s
             tilted by up to 79.1 degrees, 17.0 kJ
             arrived, 0 contacts
-run         f41a304a33ce2ec1
+run         e8c971f07676192d
 ```
 
 | Line | What it says |
@@ -256,8 +256,8 @@ Flies a map whose obstacles change their course, and plans again at every cycle.
 ```console
 $ rrtisan fly lanes -r 10 --samples 3000
 planner                        cost % over best   ms/cycle   longest ms    rewired   arrived
-ApexRRT*                    2314.83        0.07       0.38         1.61       75 %     10/10
-ApexRRT*:again              2342.56        0.45       0.45         4.36          -     10/10
+ApexRRT*                    2314.83        0.21       0.33         1.33       73 %     10/10
+ApexRRT*:again              2359.21        0.64       0.33         3.39          -     10/10
 RRT-Connect                 4217.96       84.16       0.02         0.24          -     10/10
 ```
 
