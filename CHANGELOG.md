@@ -6,6 +6,27 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-27
+
+Paths for vehicles that need room to turn: every corner can be an arc that the vehicle can fly.
+
+### Added
+
+- **Turns.** With **In arcs** on the pages or `--set turn=true` every corner of a path is an arc: a part of a circle with
+  at least the turning radius, and where obstacles move a stretch of even acceleration. Twelve planners plan this way, the
+  improvement of finished paths keeps the arcs, and the check, the cost and the flight take them as they are.
+  [Turns](docs/turns.md) has how it works and results.
+- ApexRRT\* finds the best arcs for a path all at once, and ways that only exist with arcs. With 50 ms and the usual turns it
+  has the lowest cost on all eleven maps that were compared.
+- A run with arcs has them in the API as `turn` and `curve`, and `judge` and `fly` take `turn` beside a path. A planner from
+  outside is told how sharp the vehicle turns.
+
+### Fixed
+
+- The drawings of the documents have their logo, their letters and their dark background again.
+- The program sends its answer to a request that is too large before it closes the connection, also on a slow machine. There
+  the answer could be lost.
+
 ## [0.6.1] - 2026-12-27
 
 The pages work in browsers without a graphics card, and say what is missing where one cannot show them.
@@ -362,7 +383,8 @@ move.
   OMPL logs.
 - The pages in English and Korean, dark and light.
 
-[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/kanggu12/rrtisan/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/kanggu12/rrtisan/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/kanggu12/rrtisan/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/kanggu12/rrtisan/compare/v0.5.0...v0.5.1
