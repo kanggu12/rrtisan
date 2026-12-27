@@ -17,6 +17,10 @@ fullnameOverride: ""
 names: []
 #  - lab.example.org
 
+# Serves agents at /mcp, and lets them and scripts see and change the pages that are open. Everybody who reaches the address
+# then shares them, so this is for one person or a group that works together.
+agents: false
+
 service:
   type: ClusterIP
   port: 8797

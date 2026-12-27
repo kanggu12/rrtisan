@@ -27,6 +27,7 @@ cluster, and is allowed under the Pod Security Standard `restricted`.
 | `nameOverride` | | In place of `rrtisan` in the names and labels. |
 | `fullnameOverride` | | The whole name of everything the chart makes. |
 | `names` | `[]` | More names under which rrtisan is reached. Those of the Service, the Ingress and the route are known. |
+| `agents` | `false` | Serves AI agents at `/mcp`, and lets them see and change the open pages, which everybody then shares. |
 | `service.type` | `ClusterIP` | Or `NodePort` or `LoadBalancer`. |
 | `service.port` | `8797` | The port of the Service. |
 | `service.nodePort` | | The port of the nodes. Empty lets Kubernetes choose. |

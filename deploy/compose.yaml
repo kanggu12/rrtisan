@@ -4,9 +4,10 @@
 #
 # The variables come from the shell or from a file named .env beside this one:
 #
-#   RRTISAN_VERSION=0.7.0            the release, without a v; the newest by default
+#   RRTISAN_VERSION=0.8.0            the release, without a v; the newest by default
 #   RRTISAN_LISTEN=0.0.0.0:8797      address and port here; without it only this computer reaches the pages
 #   RRTISAN_NAME=lab.example.org     the name under which other computers open them
+#   RRTISAN_AGENTS=true              serve agents at /mcp, and let them see and change the pages that are open
 #   RRTISAN_CPUS=8                   the processors that a comparison may use; all by default
 
 # What the container is named after, whatever the folder of this file is called.
@@ -24,6 +25,7 @@ services:
       # it at http://rrtisan:8797/api.
       - --name=rrtisan
       - --name=${RRTISAN_NAME:-localhost}
+      - --agents=${RRTISAN_AGENTS:-false}
     ports:
       # There are no accounts, and Docker would open the port to every network.
       - "${RRTISAN_LISTEN:-127.0.0.1:8797}:8797"

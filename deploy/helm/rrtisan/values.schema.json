@@ -22,6 +22,7 @@
     "nameOverride": { "type": "string" },
     "fullnameOverride": { "type": "string" },
     "names": { "$ref": "#/definitions/hosts" },
+    "agents": { "type": "boolean" },
     "service": {
       "type": "object",
       "additionalProperties": false,

@@ -46,6 +46,7 @@ spec:
             {{- range include "rrtisan.names" . | splitList "\n" }}
             - {{ printf "--name=%s" . | quote }}
             {{- end }}
+            - --agents={{ .Values.agents }}
           ports:
             - name: http
               containerPort: 8797
