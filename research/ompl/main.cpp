@@ -141,6 +141,8 @@ int main(int argc, char **argv) {
     const bool paths = argc == 6 && std::string(argv[5]) == "paths";
     if (argc != 5 && !paths) return std::cerr << "compare <map> <planner,...> <milliseconds,...> <seeds> [paths]\n", 2;
     ompl::msg::setLogLevel(ompl::msg::LOG_NONE);
+    // Six digits, which is what a stream gives by itself, are too few to tell the best path from one that is almost as good.
+    std::cout.precision(12);
     // One seed for all: a run takes its numbers where the one before has stopped.
     ompl::RNG::setSeed(1);
     const Map *m = rr_open(argv[1]);
@@ -156,11 +158,14 @@ int main(int argc, char **argv) {
                 std::cout << argv[1] << "," << name << "," << limit << "," << seed << ",";
                 // Small letters are planners of rrtisan.
                 if (std::islower(name[0])) {
-                    double first;
-                    std::cout << rr_run(m, name.c_str(), seed, ms, &first) << ",,";
+                    double first, took = 0;
+                    const double cost = rr_run(m, name.c_str(), seed, ms, &first);
                     // The corners of that path: how many numbers there are, and then the numbers.
                     std::vector<double> p(rr_path(nullptr, 0));
                     rr_path(p.data(), p.size());
+                    // Pulled tight in the same way as the paths of the others.
+                    const double tight = p.empty() ? INFINITY : rr_tight(m, p.data(), p.size() / 4, &took);
+                    std::cout << cost << "," << tight << "," << took;
                     ending(paths, p);
                     continue;
                 }

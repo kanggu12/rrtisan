@@ -36,6 +36,13 @@ for (const f of files) {
     else if (anchor && statSync(join(root, at)).isFile() && !anchors(at).has(anchor)) (bad++, console.log(`${f}: ${l} has no such heading`));
   }
 }
+// The headings of the changelog are links by their names: each needs its line at the end, and what is not released yet begins at the
+// newest release.
+const log = text("CHANGELOG.md");
+const names = [...log.matchAll(/^## \[([^\]]+)\]/gm)].map((m) => m[1]);
+const newest = names.find((n) => /^\d/.test(n));
+for (const n of names) if (!log.includes(`\n[${n}]: https://`)) (bad++, console.log(`CHANGELOG.md: [${n}] has no address`));
+if (!log.includes(`/compare/v${newest}...HEAD`)) (bad++, console.log(`CHANGELOG.md: [Unreleased] does not begin at ${newest}`));
 // The drawings of the documents: without its letters or its background one is still a picture, and nobody would be told.
 const drawings = "scripts/docs/figures";
 for (const f of readdirSync(join(root, drawings)))
