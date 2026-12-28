@@ -104,6 +104,18 @@ const LESS: f64 = 0.5;
 /// Where more of the restarts than this find a path, every batch of the graph is searched to the end. Where fewer do, a batch adds far
 /// more lines that are blocked than it shortens the path, so that is done only when the samples have doubled.
 const FAIR: f64 = 0.5;
+
+/// Weaving has up to so many times less of the work, and the graph so many times more, while all but weaving bring more for the same work.
+const TURNS: [f64; 2] = [8.0, 5.0];
+/// What was brought and done fades by this much per round, and gains below this, as a share of the cost, count as none.
+const LATELY: f64 = 0.7;
+const SMALL: f64 = 0.01;
+/// On a map with many parts the others are believed to bring so much, for so much work, until it is known. Weaving is slow to begin there.
+const PRIOR: [f64; 2] = [0.5, 5_000.0];
+
+/// For a vehicle that needs room to turn the trees matter more: restarts per round, the share of the graph, and that of weaving are so
+/// many times what they are else.
+const ARCS: (usize, f64, f64) = (2, 4.5, 0.25);
 /// What the restarts of one round count for in the share of those that find a path.
 const FADE: f64 = 0.3;
 
@@ -885,8 +897,9 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>, y
     // Threads cost about as much as a small restart, so the first round tells whether they pay.
     let mut threads = 1;
     // Per work of the restarts that of the graph, and per work of both that of weaving.
-    let share = c.set.graph / (1.0 - c.set.graph);
-    let woven = c.set.weave / (1.0 - c.set.weave) * RATE;
+    let by = if arcs { ARCS } else { (1, 1.0, 1.0) };
+    let share = c.set.graph / (1.0 - c.set.graph) * by.1;
+    let woven = c.set.weave / (1.0 - c.set.weave) * RATE * by.2;
     let mut beside: Option<Beside> = None;
     let mut loom = Loom::new(chain_of(&[w.start, Event { q: w.goal.q, t: span(w) }]), c.rng.bits());
     if c.turn.is_some() {
@@ -896,6 +909,10 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>, y
     let (mut owed, mut paid, mut luck) = (0.0, 0, 1.0f64);
     // What the last round of restarts and graph took, in checks.
     let mut other = FIRST / woven.max(1e-9);
+    // What weaving and all the others have brought lately and for what work, the best cost after weaving, and what weaving brings for
+    // the same work as the others, if it is less.
+    let (mut earns, mut pays) = ([0.0; 2], if w.parts.len() >= FEW { PRIOR } else { [0.0; 2] });
+    let (mut after, mut worth) = (f64::INFINITY, 1.0f64);
     let old = std::mem::take(pool);
     for mut x in old {
         level(w, &mut x);
@@ -945,7 +962,21 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>, y
         }
         // In a large maze weaving finds no way at all: as long as there is no path its turn gets shorter from round to round.
         let vainly = if c.best.is_empty() { VAIN[arcs as usize].powi(rounds.min(60) as i32) } else { 1.0 };
-        weave(c, &mut loom, yarn, woven * other * vainly * (LESS + (1.0 - LESS) * luck));
+        let gain = |from: f64, to: f64| if from.is_finite() { libm::log(from / to).max(0.0) } else { 0.0 };
+        if after.is_finite() {
+            pays = [LATELY * pays[0] + gain(after, loom.best()), LATELY * pays[1] + RATE * other];
+        }
+        if pays[1] > 0.0 && woven > 0.0 && !arcs {
+            let none = SMALL / (pays[1] + earns[1]);
+            worth = ((earns[0] / earns[1].max(1.0) + none) / (pays[0] / pays[1] + none)).min(1.0);
+        }
+        let was = loom.best();
+        let due = woven * other * vainly * (LESS + (1.0 - LESS) * luck) * worth.max(1.0 / TURNS[0]);
+        weave(c, &mut loom, yarn, due);
+        after = loom.best();
+        if was.is_finite() {
+            earns = [LATELY * earns[0] + gain(was, after), LATELY * earns[1] + due];
+        }
         // The path of the beginning has its turn now, once.
         if let Some(p) = first.take() {
             let x = timed(c, &p);
@@ -971,7 +1002,7 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>, y
         if c.set.stop_at_goal && !c.best.is_empty() {
             break;
         }
-        let many = if opening.is_some() && c.best.is_empty() { 0 } else { c.set.batch.max(1).min(1 + rounds / GROW) };
+        let many = if opening.is_some() && c.best.is_empty() { 0 } else { (c.set.batch * by.0).max(1).min(1 + rounds / GROW) };
         // The seed of every restart, and the length of one that is made for the proof: one of a round at most.
         let turn = sure.tree.is_none().then(|| (started..started + many).find(|n| n % LONE == LONE - 1)).flatten();
         let mut seeds: Vec<(u64, Option<usize>)> = (0..many).map(|_| (c.rng.bits(), None)).collect();
@@ -1007,7 +1038,7 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>, y
                 ratio = ratio.max(if fair { (vain as f64 / TIRED).clamp(1.0, DEEPER) } else { DEEPER });
             }
         } else if share > 0.0 {
-            ratio += LOST * (1.0 - luck).powi(2);
+            ratio = ratio * (1.0 / worth).min(TURNS[1]) + LOST * (1.0 - luck).powi(2);
         }
         owed += ratio * (start - done - paid) as f64;
         paid = start - done;

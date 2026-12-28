@@ -45,11 +45,14 @@ pub struct Style {
     pub joint: bool,
     /// Whether the network says which way comes first, or what it costs.
     pub wise: bool,
+    /// How far below its beginning a search may fall, as a share of the way from there up to the limit. A draft that falls deeper has
+    /// lost contacts that nobody wanted to change, and most of the path would have to be found again.
+    pub drop: f64,
 }
 
 impl Default for Style {
     fn default() -> Style {
-        Style { wide: 4, close: 2, look: 5, near: 0.7, noise: 0.0, joint: true, wise: false }
+        Style { wide: 4, close: 2, look: 5, near: 0.7, noise: 0.0, joint: true, wise: false, drop: f64::INFINITY }
     }
 }
 
@@ -58,13 +61,14 @@ impl Style {
     /// the tries.
     pub fn draw(rng: &mut Rng, guess: f64) -> Style {
         Style {
-            wide: [2, 3, 4, 6][rng.below(4)],
-            look: [2, 3, 5, 8][rng.below(4)],
+            wide: [3, 4, 6][rng.below(3)],
+            look: [3, 5, 8][rng.below(3)],
             near: [0.4, 0.7, 0.85][rng.below(3)],
             noise: [0.0, 0.5, 1.5][rng.below(3)],
             close: 1 + rng.below(2),
             joint: rng.unit() < 0.4,
             wise: rng.unit() < guess,
+            drop: f64::INFINITY,
         }
     }
 }
@@ -140,6 +144,9 @@ pub struct Weaver<'a, 'b, 'c> {
     /// Drafts that wait, the next one last, and the orders of edges that were there already.
     open: Vec<Draft>,
     past: HashSet<u64>,
+    /// Those that a draft had at its turn, with what it cost, for contacts may have gone since it was made. And the cost of the first.
+    met: HashSet<(u64, u64)>,
+    base: f64,
     /// A free way to follow: what is in the way of a chain is passed on the side on which this one passes it.
     guide: Vec<Event>,
     /// Whether this way only tells which side was the right one. And where the last draft was hit.
@@ -180,6 +187,8 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
             won: 0,
             open: Vec::new(),
             past: HashSet::new(),
+            met: HashSet::new(),
+            base: f64::INFINITY,
             guide: Vec::new(),
             judge: false,
             hit: None,
@@ -618,6 +627,24 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
         let body = &self.w.bodies[b];
         self.steps += 1;
         let was = cost(x);
+        // Pulled tight as a whole it may cost more than its new contacts alone had told.
+        if was >= limit {
+            return true;
+        }
+        // With a way to follow there is only one draft at a time.
+        if self.guide.is_empty() {
+            // The same path once more, up to the last digits, has nothing new to say.
+            if !self.met.insert((name(x), was.to_bits() >> 24)) {
+                return true;
+            }
+            // The first draft tells where the search begins.
+            if self.base == f64::INFINITY {
+                self.base = was;
+            }
+            if was < self.base - self.style.drop * (limit - self.base) {
+                return true;
+            }
+        }
         // The contact at the end of this side may itself have slid into the body. Then the way around can also come after it, or in
         // its place.
         let deep = n + 2 < x.len() && self.w.parts[part].holds(x[n + 1].y, -GRAZE);
@@ -881,6 +908,8 @@ impl<'a, 'b, 'c> Weaver<'a, 'b, 'c> {
     /// says whether these were all.
     pub fn explore(&mut self, x: &Chain, mut limit: f64, most: usize, rng: &mut Rng) -> (Option<Chain>, bool) {
         self.past.clear();
+        self.met.clear();
+        self.base = f64::INFINITY;
         self.clear();
         self.nodes.clear();
         let mut best: Option<Chain> = None;

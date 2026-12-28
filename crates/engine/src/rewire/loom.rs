@@ -3,7 +3,8 @@
 //! A try takes a stretch out of a path of the pool, some obstacles long, and weaves it anew below the cost of what it was. Most
 //! mistakes of a path are of that kind: one obstacle passed on the wrong side, whatever the rest does. So the parts of a path that
 //! have nothing to do with each other get better one by one, where a restart would have to get all of them right at once. Now and
-//! then a try weaves a whole path from nothing, so that no way stays out of reach.
+//! then a try weaves a whole path from nothing, so that no way stays out of reach. And some tries join the beginning of one path of
+//! the pool to the end of another: what each of them has got right comes together.
 //!
 //! How long a try may take follows the sequence of Luby, Sinclair and Zuckerman: whatever the law of the steps that a try needs,
 //! this is within a logarithm of the best plan for it. And every try draws its own style, for no one style is best on every map.
@@ -13,7 +14,7 @@ use super::weave::{Style, Weaver, cost, groups};
 use crate::math::{Rng, action};
 
 /// Steps of the shortest tries.
-const UNIT: usize = 10;
+const UNIT: usize = 20;
 
 /// Share of the tries from nothing.
 const WHOLE: f64 = 0.1;
@@ -25,7 +26,13 @@ const SPAN: f64 = 0.5;
 const GREEDY: f64 = 0.5;
 
 /// Paths that are kept.
-const POOL: usize = 8;
+const POOL: usize = 24;
+
+/// Share of the tries that join two paths.
+const JOIN: f64 = 0.3;
+
+/// How far a search may fall below its beginning: each try draws one of these.
+const DROP: [f64; 3] = [0.25, 0.5, 1.0];
 
 /// Two costs that are this near to each other are those of the same path.
 const SAME: f64 = 1e-9;
@@ -52,13 +59,13 @@ pub struct Loom {
     pub most: f64,
     /// The straight way.
     line: Chain,
-    /// Tries from nothing and of stretches so far, for their lengths.
-    count: [u64; 2],
+    /// Tries from nothing, of stretches and of two paths joined so far, for their lengths.
+    count: [u64; 3],
 }
 
 impl Loom {
     pub fn new(line: Chain, seed: u64) -> Loom {
-        Loom { rng: Rng::new(seed), pool: Vec::new(), room: POOL, most: f64::INFINITY, line, count: [0; 2] }
+        Loom { rng: Rng::new(seed), pool: Vec::new(), room: POOL, most: f64::INFINITY, line, count: [0; 3] }
     }
 
     /// The cost of the best path.
@@ -86,10 +93,20 @@ impl Loom {
         let best = self.best();
         let rng = &mut self.rng;
         v.style = Style::draw(rng, guess);
-        // The better a path the more often it is taken up.
+        // The better a path the more often it is taken up. But the way to the best one often leads over one that is not among the first.
         let ripe: Vec<usize> = (0..self.pool.len()).filter(|&k| self.pool[k].woven).collect();
-        let one = ripe.get((rng.unit() * rng.unit() * ripe.len() as f64) as usize).copied();
+        let u = rng.unit();
+        let one = ripe.get((u * libm::sqrt(u) * ripe.len() as f64) as usize).copied();
         let one = if rng.unit() < WHOLE { None } else { one };
+        // One to go on with, if this is to be a try with two.
+        let other = one.filter(|_| ripe.len() > 1 && rng.unit() < JOIN).map(|a| {
+            let k = rng.below(ripe.len() - 1);
+            if ripe[k] < a { ripe[k] } else { ripe[k + 1] }
+        });
+        // Where the best path without arcs is not the one that is wanted, a search may go as far as it likes.
+        if one.is_some() && self.room == POOL {
+            v.style.drop = DROP[rng.below(DROP.len())];
+        }
         let (x, limit) = match one {
             None => {
                 // From nothing: the limit is drawn over all scales, for a low one keeps the search near the straight way.
@@ -97,6 +114,10 @@ impl Loom {
                 // As long as the pool has room a path may be longer than the best one.
                 let most = if self.pool.len() < self.room { best * 1.5 } else { self.pool[self.room - 1].cost };
                 (self.line.clone(), some.min(most).min(self.most))
+            }
+            Some(a) if let Some(b) = other => {
+                let (p, q) = if rng.unit() < 0.5 { (a, b) } else { (b, a) };
+                (join(&self.pool[p].x, &self.pool[q].x, rng.unit()), self.pool[a].cost)
             }
             Some(a) => {
                 let g = groups(&self.pool[a].x);
@@ -112,7 +133,7 @@ impl Loom {
                 (x, self.pool[a].cost)
             }
         };
-        let kind = one.is_some() as usize;
+        let kind = one.is_some() as usize + other.is_some() as usize;
         self.count[kind] += 1;
         let steps = UNIT * luby(self.count[kind]) as usize;
         let (Some(x), _) = v.explore(&x, limit * (1.0 - SAME), steps, rng) else { return false };
@@ -126,6 +147,26 @@ impl Loom {
         self.offer(x, true, false);
         self.best() < best * (1.0 - SAME)
     }
+}
+
+/// The beginning of one path up to a share of the time, and the end of another from there on. If both touch the same edge, the one
+/// before that time and the other after it, they meet there.
+fn join(p: &[Contact], q: &[Contact], share: f64) -> Chain {
+    let t = p[p.len() - 1].y.t * share;
+    let end = q.len() - 1;
+    let mut x: Chain = p.iter().filter(|c| c.y.t < t).copied().collect();
+    let mut from = q.iter().position(|c| c.y.t >= t).unwrap_or(end).max(1);
+    let same = |c: &Contact, d: &Contact| c.touches() && d.touches() && (c.body, c.piece) == (d.body, d.piece);
+    if let Some((i, j)) = (from..end).find_map(|j| x.iter().position(|c| same(c, &q[j])).map(|i| (i, j))) {
+        x.truncate(i);
+        from = j;
+    }
+    // Everything in the order of time, or the first path stays what it is.
+    if x.last().is_none_or(|c| c.y.t >= q[from].y.t) {
+        return p.to_vec();
+    }
+    x.extend_from_slice(&q[from..]);
+    x
 }
 
 /// Draws one of the stretches of so many obstacles, each as often as what it costs more than the straight way past them: no try can save
@@ -167,6 +208,27 @@ mod tests {
     fn the_sequence_is_that_of_luby() {
         let first: Vec<u64> = (1..=15).map(luby).collect();
         assert_eq!(first, [1, 1, 2, 1, 1, 2, 4, 1, 1, 2, 1, 1, 2, 4, 8]);
+    }
+
+    #[test]
+    fn joined_paths_meet_on_an_edge_of_both() {
+        // Contacts by body and place on the way; all of the first path lie at y = 0 and all of the second at y = 1.
+        let path = |bodies: &[usize], y: f64| -> Chain {
+            let mut x = chain_of(&(0..bodies.len() + 2).map(|i| ev(v3(i as f64, y, 0.0), i as f64)).collect::<Vec<_>>());
+            x.iter_mut().skip(1).zip(bodies).for_each(|(c, &b)| c.body = b);
+            x
+        };
+        let (p, q) = (path(&[1, 2, 3, 4], 0.0), path(&[5, 6, 2, 7], 1.0));
+        let bodies = |x: &Chain| x[1..x.len() - 1].iter().map(|c| c.body).collect::<Vec<_>>();
+        // Early on nothing is shared: the first contact of the one, and all of the other from there on.
+        assert_eq!(bodies(&join(&p, &q, 0.3)), [1, 6, 2, 7]);
+        // After the contact on the second body the other path comes to it as well, and it is taken once.
+        assert_eq!(bodies(&join(&p, &q, 0.5)), [1, 2, 7]);
+        // Whatever comes out begins and ends where both do, in the order of time.
+        for k in 0..=20 {
+            let x = join(&p, &q, k as f64 / 20.0);
+            assert!(x.windows(2).all(|w| w[0].y.t < w[1].y.t) && x[0].y.t == 0.0 && x[x.len() - 1].y.t == 5.0);
+        }
     }
 
     #[test]

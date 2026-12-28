@@ -110,10 +110,10 @@ planner uses which.
 | `per_batch` | Samples per batch of BIT\*. | 100 |
 | `cell` | Size of a cell for A\*, Theta\* and SIPP. | an 80th of the longer side, in space a 40th |
 | `speed` | Speed of the vehicle on the grid of SIPP and in the trees of SI-RRT. | enough for a detour of a third of the way; from the second pair of trees on SI-RRT draws it |
-| `batch` | Restarts of ApexRRT\* in one round, at most. | 8 |
-| `weave` | Share of its work that goes into [weaving](apex-rrt-star.md#the-planner-around-it). | 0.5 |
+| `batch` | Restarts of ApexRRT\* in one round, at most, and twice as many where the vehicle needs room to turn. | 4 |
+| `weave` | Share of its work that goes into [weaving](apex-rrt-star.md#the-planner-around-it), as long as that brings more than the rest. | 0.8 |
 | `guess` | Share of the tries at weaving in which [the network](apex-rrt-star.md#which-way-first) says which way comes first. | 0.5 |
-| `graph` | Share of the work of a round that goes into [a graph beside the restarts](apex-rrt-star.md#the-planner-around-it). | 0.33 |
+| `graph` | Share of the rest that goes into [a graph beside the restarts](apex-rrt-star.md#the-planner-around-it), as long as that brings less. | 0.1 |
 | `gpu` | With a limit of time, [graphs on an NVIDIA graphics card](apex-rrt-star.md#on-a-graphics-card) beside the searches of ApexRRT\*, if there is one, the map has 300 convex parts or more, and the vehicle turns on the spot. | yes |
 | `edges` | Share of the restarts that sample beside the edges at which a better path can bend. | 0.5 |
 | `prove` | Then searches for a proof that no better path exists. | no |

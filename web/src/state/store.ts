@@ -215,13 +215,13 @@ export const fresh: Settings = {
   post_mode: "repeat",
   prove: false,
   turn: false,
-  batch: 8,
+  batch: 4,
   threads: 0,
   per_batch: 100,
   edges: 0.5,
-  graph: 0.33,
+  graph: 0.1,
   gpu: true,
-  weave: 0.5,
+  weave: 0.8,
   guess: 0.5,
 };
 export const settings = kept<Settings>("settings", fresh, {

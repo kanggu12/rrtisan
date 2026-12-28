@@ -130,14 +130,14 @@ impl Default for Settings {
             turn_radius: None,
             turn_accel: None,
             prove: false,
-            batch: 8,
+            batch: 4,
             per_batch: 100,
             threads: 0,
             gpu: true,
-            weave: 0.5,
+            weave: 0.8,
             guess: 0.5,
             edges: 0.5,
-            graph: 0.33,
+            graph: 0.1,
         }
     }
 }
