@@ -90,10 +90,11 @@ for that.
   map is like, this is within a logarithmic factor of the best plan for it.
 
 **Restarts.** RRT-Connect finds a path from nothing, and the path is mended by the same steps. Restarts are quick, and
-different: each may find another way. There is one in the first round, and up to eight in the later ones. The very first
-one is short and its path is told at once, so on an open map there is an answer as soon as RRT-Connect alone would have
-one. Where the way is hard to find it takes longer: up to half a millisecond on the flat maps, and one or two
-milliseconds in 3D.
+different: each may find another way. There is one in the first round, and up to eight in the later ones. The path of
+the very first one is told at once, so there is an answer as soon as RRT-Connect alone would have one. Where nothing moves
+it is a short one, for weaving is sooner to find a way that is hard to find. There an answer takes longer: up to half a
+millisecond on the flat maps, and one or two milliseconds in 3D. Among moving obstacles it goes on until it has a path, for
+3000 samples at most, and every sample has a time at which the vehicle can be there and still arrive, as in ST-RRT\*.
 
 - They sample only [where a better path can pass](#where-a-better-path-can-be), and half of them beside the edges at
   which such a path can bend.

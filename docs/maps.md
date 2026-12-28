@@ -136,6 +136,7 @@ Start and goal are always free. Whether a way leads from one to the other is for
 | Clutter | 2D | 46 | 0 | 20.3 % | 27.4 % |
 | Maze | 2D | 7 | 0 | 15.3 % | 27.0 % |
 | Forest | 3D | 130 | 0 | 10.6 % | 63.3 % |
+| Drones in a forest | 3D | 145 | 15 | 10.1 % | 64.1 % |
 | City crossing | 3D | 48 | 14 | 18.5 % | 67.6 % |
 | Low-altitude traffic | 3D | 15 | 12 | 0.4 % | 97.8 % |
 | Air corridor | 3D | 28 | 13 | 3.7 % | 91.4 % |
@@ -149,9 +150,10 @@ AvoidBench ([Yu, de Croon and De Wagter 2023](https://arxiv.org/abs/2301.07430))
 
 ## Maps of two papers
 
-Ten more of the examples are the maps of two papers, each of them twice: flat as in the paper, and in 3D as a place that
-was built for rrtisan on the same ground plan. In the list of the pages every one has a button for either. The commands
-take the names in the second column, with `-3d` for the one with height, such as `spiral` and `spiral-3d`.
+Ten more of the examples are the maps of two papers, each of them three times: flat as in the paper, in 3D as a place that
+was built for rrtisan on the same ground plan, and in 3D [among drones](#among-drones). In the list of the pages every one
+has a button for each. The commands take the names in the second column, with `-3d` for the one with height and `-moving`
+for the one with drones, such as `spiral`, `spiral-3d` and `spiral-moving`.
 
 <img alt="Ten pairs of maps, each flat and in 3D with the same ground plan and a golden path through both: a winding pass with cliffs in steps, a box as a hall with a barred roof, walls with hooks and windows, rocks, cobblestones, rubble, a narrow slit in a dam, a spiral under bars, rooms, and round columns as tanks." src="assets/maps-of-the-papers-dark.webp" width="100%">
 
@@ -177,8 +179,8 @@ the number of the map in it:
   planning. Sensors 21(21), 7425. [doi:10.3390/s21217425](https://doi.org/10.3390/s21217425)
 
 The flat maps measure 600 × 600 pixels, and the robot is a point. The papers plan with steps of 30, draw no samples at
-the goal, and stop at the first path. As one command, in which `papers` stands for all ten flat maps and `papers-3d` for
-those in 3D:
+the goal, and stop at the first path. As one command, in which `papers` stands for all ten flat maps, `papers-3d` for
+those in 3D and `papers-moving` for those with drones:
 
 ```bash
 rrtisan bench papers -p rrt,tri-rrt,rrt-connect,tri-rrt-connect -r 50 --step 30 --set goal_bias=0 --samples 200000
@@ -189,3 +191,25 @@ It ends with [what the ten maps have in common](commands.md#several-maps), and `
 In 3D a pixel is 0.2 m, which makes 120 × 120 m under a ceiling of 14 to 34 m. The vehicle has a radius of 0.4 m and a
 margin of 0.3 m, and wherever a gap is too narrow for it, as between the bars of the roofs, it has to find another way.
 [Measuring](measuring.md#maps-of-two-papers) has the results of the planners on all twenty.
+
+### Among drones
+
+A map with `-moving` at its name is the one in 3D with up to sixteen drones in it, which fly straight on at a steady speed.
+They are where it hurts: each one was put into the best way that ApexRRT\* had found among those before it, so that this way
+is blocked and a new one has to be found. None of them ever comes near the start or the goal, another drone, or anything
+that stands.
+
+| Map | Name | Obstacles | Moving | Time | Blocked | Mean free way |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| Winding pass | `pass-moving` | 29 | 16 | 25.5 s | 63.0 % | 48.5 % |
+| Box trap | `trap-moving` | 57 | 16 | 12.5 s | 6.8 % | 79.3 % |
+| Hooked walls | `hooks-moving` | 32 | 16 | 24 s | 12.4 % | 61.7 % |
+| Scattered rocks | `rocks-moving` | 49 | 16 | 14.5 s | 8.3 % | 67.5 % |
+| Cobblestones | `cobbles-moving` | 189 | 9 | 11 s | 38.3 % | 36.0 % |
+| Rubble | `rubble-moving` | 70 | 16 | 17 s | 11.7 % | 69.6 % |
+| Narrow slit | `slit-moving` | 31 | 16 | 14.5 s | 16.4 % | 70.7 % |
+| Spiral | `spiral-moving` | 44 | 10 | 29 s | 17.9 % | 63.2 % |
+| Rooms | `rooms-moving` | 33 | 16 | 13.5 s | 21.7 % | 57.3 % |
+| Round columns | `columns-moving` | 56 | 13 | 14 s | 43.7 % | 45.6 % |
+
+**Time** is what the vehicle has from start to goal, enough for a flight at a little less than half of its top speed.

@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <b>Draw a map, and watch sixteen planners find their way through it.</b><br>
+  <b>Draw a map, and watch eighteen planners find their way through it.</b><br>
   A path planning simulator for RRT and its relatives, in the plane, in space, and among obstacles that move.
 </p>
 
@@ -111,15 +111,15 @@ Rotors, drag, gusts and collisions show which paths a vehicle can follow.
 </tr>
 </table>
 
-- **Sixteen planners.** RRT, RRT-Connect, RRT\*, Quick-RRT\*, Informed RRT\*, BIT\*, ST-RRT\*, SIPP, A\*, Theta\*, the
-  visibility graph and more, [each with its source](docs/planners.md). A program of yours that speaks JSON [takes part
-  like them](docs/api.md#a-planner-of-your-own).
+- **Eighteen planners.** RRT, RRT-Connect, RRT\*, Quick-RRT\*, Informed RRT\*, RRTX, BIT\*, ST-RRT\*, SI-RRT, SIPP, A\*,
+  Theta\*, the visibility graph and more, [each with its source](docs/planners.md). A program of yours that speaks JSON
+  [takes part like them](docs/api.md#a-planner-of-your-own).
 - **A race.** The planners search side by side, at the same moment or after the same number of samples.
 - **Obstacles that move.** They can change their course in flight, and the vehicle plans again at every cycle.
 - **Vehicles that need room to turn.** Twelve of the planners give a path [an arc at every corner](docs/turns.md), no
   tighter than the vehicle can fly.
 - **Maps to begin with.** A city, a forest, traffic and a maze, and [the ten maps of two
-  papers](docs/maps.md#maps-of-two-papers), flat as they were published and in 3D.
+  papers](docs/maps.md#maps-of-two-papers), flat as they were published, in 3D, and in 3D among drones.
 - **Checked twice.** Separate code measures every path against the shapes as they were drawn.
 - **Runs that repeat.** The same seed gives the same path on every system, to the last bit, unless a time limit ends
   the search.

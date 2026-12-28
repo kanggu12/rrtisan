@@ -39,6 +39,7 @@ their numbers say what an early arrival costs in action, and nothing about how e
 | Quick-RRT\* | 2D, 3D, moving | RRT\* that also tries the ancestors of the neighbors as parents. | Jeong, Lee and Kim 2019 |
 | Quick-RRT\*-Connect | 2D, 3D, moving | The same with two trees. | Jeong, Lee and Kim 2019; Klemm et al. 2015 |
 | Informed RRT\* | 2D, 3D, moving | RRT\* that samples only where a better path can pass. | Gammell et al. 2014 |
+| RRTX | 2D, 3D, moving | Hangs a graph from the goal, and repairs it where obstacles change instead of building it again. | Otte and Frazzoli 2016 |
 | BIT\* | 2D, 3D, moving | Draws samples in batches and checks their lines in the order of the cost they promise. | Gammell et al. 2015 |
 
 Most of these were published for spaces without time. Here a node is an event, a place with a time, and a line is
@@ -47,11 +48,23 @@ The nearest node is found in a k-d tree over place and time, in which one second
 vehicle makes in it at top speed, or at three times the speed of the straight way if that is less. The setting `pace`
 changes that.
 
+RRTX was made for obstacles that change while the vehicle is on its way. In [a flight with changes of
+course](flight.md#replanning) it keeps its graph from cycle to cycle: the lines that a change blocks lose what hangs from
+them, those that it opens come back, and only the nodes for which the news matters hear of it. On a map that stays as it is
+it works much like RRT\*. `--set informed=true` lets it draw only samples that can shorten the best path, which helps it a
+lot where obstacles move.
+
 ## Trees in space-time
 
 | Planner | Works on | How | Source |
 | :--- | :--- | :--- | :--- |
 | ST-RRT\* | moving | Two trees in space-time that look for the earliest arrival. | Grothe et al. 2022 |
+| SI-RRT | moving | RRT-Connect over the periods in which places stay free, from one after the other. | Kerimov et al. 2024 |
+
+A node of SI-RRT is a place with a period in which nothing passes over it, so it stands for all moments of that period at
+once. The vehicle flies at one speed and waits where it has to. The published planner ends with its first path. Here it
+begins again with new trees as long as samples and time are left, each time at another speed, since a slower flight costs
+less action, and the best path of all counts. `speed` holds it to one speed.
 
 ## Graphs and grids
 
@@ -85,7 +98,7 @@ planner uses which.
 | `time_ms` | The search ends after this time. | no limit |
 | `stop_at_goal` | Ends at the first path. | yes; `--all-samples` turns it off |
 | `step` | Greatest length of a new branch. | 5 % of the longer side of the map |
-| `gamma` | Factor of the search radius γ (log n / n)^(1/d). | 1.1 times the published bound; twice that for four planners where obstacles move, see below |
+| `gamma` | Factor of the search radius γ (log n / n)^(1/d). | 1.1 times the published bound; twice that for five planners where obstacles move, see below |
 | `reach` | Upper limit of that radius. | twice `step`; four times for the same planners |
 | `unlimited` | Branches reach all the way to their sample, and every node counts as a neighbor. `step`, `gamma` and `reach` then have no effect. | no |
 | `mutual` | After every new node the neighbors also try each other as parents, in RRT\* and its relatives. Paths get shorter and collision checks more. | no |
@@ -96,7 +109,7 @@ planner uses which.
 | `informed` | Draws only samples that can shorten the best path. | no; always on in Informed RRT\*, BIT\* and ApexRRT\* |
 | `per_batch` | Samples per batch of BIT\*. | 100 |
 | `cell` | Size of a cell for A\*, Theta\* and SIPP. | an 80th of the longer side, in space a 40th |
-| `speed` | Speed of the vehicle on the grid of SIPP. | enough for a detour of a third of the way |
+| `speed` | Speed of the vehicle on the grid of SIPP and in the trees of SI-RRT. | enough for a detour of a third of the way; from the second pair of trees on SI-RRT draws it |
 | `batch` | Restarts of ApexRRT\* in one round, at most. | 8 |
 | `weave` | Share of its work that goes into [weaving](apex-rrt-star.md#the-planner-around-it). | 0.5 |
 | `guess` | Share of the tries at weaving in which [the network](apex-rrt-star.md#which-way-first) says which way comes first. | 0.5 |
@@ -118,8 +131,8 @@ the map in which a better path can pass.
 - Solovey et al. (2020) found a gap in the proof of 2011 and show that the exponent should be 1/(d + 1); rrtisan keeps
   the published 1/d.
 - Both bounds were proven for the length of a path in a space without time. For the action among moving obstacles
-  nothing is proven of them, and there RRT\*, RRT\*-Connect, Informed RRT\* and BIT\* find much better paths with twice the
-  radius, so that is what they have. Quick-RRT\* looks at ancestors as well and gains nothing from it.
+  nothing is proven of them, and there RRT\*, RRT\*-Connect, Informed RRT\*, BIT\* and RRTX find much better paths with twice
+  the radius, so that is what they have. Quick-RRT\* looks at ancestors as well and gains nothing from it.
   [Measuring](measuring.md#the-search-radius) has the numbers.
 
 ### Where the pages differ
@@ -180,6 +193,8 @@ file](commands.md#path).
   method, the law at a contact and the proof.
 - Karaman and Frazzoli 2011. Sampling-based algorithms for optimal motion planning. The International Journal of
   Robotics Research 30(7). [doi:10.1177/0278364911406761](https://doi.org/10.1177/0278364911406761)
+- Kerimov, Onegin and Yakovlev 2024. Safe interval randomized path planning for manipulators.
+  [arXiv:2412.19567](https://arxiv.org/abs/2412.19567)
 - Klemm et al. 2015. RRT\*-Connect: faster, asymptotically optimal motion planning. ROBIO.
   [doi:10.1109/ROBIO.2015.7419012](https://doi.org/10.1109/ROBIO.2015.7419012)
 - Kuffner and LaValle 2000. RRT-Connect: an efficient approach to single-query path planning. ICRA.
@@ -190,6 +205,9 @@ file](commands.md#path).
 - Luby, Sinclair and Zuckerman 1993. Optimal speedup of Las Vegas algorithms. Information Processing Letters 47(4).
   [doi:10.1016/0020-0190(93)90029-9](https://doi.org/10.1016/0020-0190%2893%2990029-9)
 - Nash, Daniel, Koenig and Felner 2007. Theta\*: any-angle path planning on grids. AAAI.
+- Otte and Frazzoli 2016. RRTX: asymptotically optimal single-query sampling-based motion planning with quick
+  replanning. International Journal of Robotics Research 35(7).
+  [doi:10.1177/0278364915594679](https://doi.org/10.1177/0278364915594679)
 - Phillips and Likhachev 2011. SIPP: safe interval path planning for dynamic environments. ICRA.
   [doi:10.1109/ICRA.2011.5980306](https://doi.org/10.1109/ICRA.2011.5980306)
 - Solovey, Janson, Schmerling, Frazzoli and Pavone 2020. Revisiting the asymptotic optimality of RRT\*. ICRA.

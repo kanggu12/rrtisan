@@ -102,6 +102,7 @@ In `crates/engine/src`, in the order in which a map goes through them:
 | `planner/mod.rs` | `PLANNERS`, `Settings`, `Values`, and `Ctx`, which all planners share: samples, tests, the best path |
 | `planner/rrt.rs` | The planners with one or two trees, and ST-RRT\* |
 | `planner/batch.rs`, `planner/graph.rs` | BIT\*; the visibility graph, A\*, Theta\* and SIPP |
+| `planner/si.rs`, `planner/rrtx.rs` | SI-RRT; RRTX, whose graph a flight keeps from cycle to cycle |
 | `planner/bulk.rs` | The graph that all cores grow together on a crowded map |
 | `planner/apex_rrt.rs` | ApexRRT\*, with the graph of `planner/batch.rs` and what is in `rewire` |
 | `planner/cycle.rs`, `planner/post.rs` | Planning again in flight; improving a finished path |
@@ -344,8 +345,8 @@ that look at it. `--set` then takes it, and tables name it. It also needs:
 3. Its row in the table of planners.md.
 
 **An example** is a file in `examples`. The commands, the API and the pages find it there when the program is built. Its
-name goes into `titles` in `web/src/state/files.ts`, or into `papers` for a pair of maps from a paper, and into `ko.ts`;
-the names behind `papers` and `papers-3d` are in `examples.rs`. [maps.md](maps.md#the-examples) has its row.
+name goes into `titles` in `web/src/state/files.ts`, or into `papers` for the three maps that belong to one of a paper, and into
+`ko.ts`; the names behind `papers`, `papers-3d` and `papers-moving` are in `examples.rs`. [maps.md](maps.md#the-examples) has its row.
 
 **An operation of the API** is a variant of `Ask` and an arm in `call`, both in `api.rs`, with a row in [api.md](api.md)
 and a command for people who work in the shell.

@@ -94,8 +94,8 @@ planner does not use has no effect.
 
 `wind.speed` is in units of the map per second, and `wind.to` the direction in which it blows, in degrees
 counterclockwise from the x axis. `drill.how` is `again` for a new plan at every cycle, `once` for the first path to the
-end, or `cycle` for ApexRRT\* that keeps its paths; left out it is `cycle` for that planner and `again` for the
-others. `drill.change` is six hundredths of the top speed. The planner is the one in `settings`.
+end, or `cycle` for ApexRRT\* that keeps its paths and RRTX that keeps its graph; left out it is `cycle` for these two
+and `again` for the others. `drill.change` is six hundredths of the top speed. The planner is the one in `settings`.
 
 `planners` of `ompl_log` is a list of pairs, the name of a planner and its runs. A run has `ok`, `cost`, `length`,
 `clearance`, `plan_ms`, `post_ms`, `first_ms`, `samples`, `nodes`, `checks`, `segments`, and `gains`, a list of

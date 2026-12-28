@@ -6,10 +6,36 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
+Two more planners for moving obstacles, and the maps of the papers with drones in them.
+
+### Added
+
+- **SI-RRT and RRTX.** [SI-RRT](docs/planners.md#trees-in-space-time) of 2024 grows two trees over the periods in which a
+  place stays free. [RRTX](docs/planners.md#trees) hangs a graph from the goal and, in [a flight with changes of
+  course](docs/flight.md#replanning), repairs it from cycle to cycle instead of building it again. That makes eighteen
+  planners.
+- **[Maps among drones](docs/maps.md#among-drones).** The ten maps of the papers in 3D and the forest, with up to sixteen
+  drones, each in the best way that there was before it. The list of maps has a button **3D+t** for them, and
+  `papers-moving` stands for the ten in `rrtisan bench`.
+
 ### Changed
 
+- **The first path of ApexRRT\* comes sooner where obstacles move**, in @firstnew@ instead of @firstold@ ms in the middle of the
+  runs on [the maps with drones](docs/measuring.md#among-drones). Its first pair of trees goes on until it has a path, and
+  gives every sample a time at which the vehicle can be there and still arrive. On such maps equal seeds give other
+  paths than before; on maps at rest, and with all other planners, they give the same ones.
+- In the list of maps **3D+t** and **2D+t** tell where something moves.
 - The [comparison with OMPL](docs/measuring.md#against-other-programs) pulls the paths of all planners tight, also those of
   rrtisan, and prints twelve digits.
+
+### Fixed
+
+- **ApexRRT\* could end in an error in a flight with changes of course**, when an obstacle had covered the edge that one of
+  its kept paths touched. The other kept paths could be woven on at a wrong part of their edge.
+- In a flight every planner but ApexRRT\* gave up with "stopped" as soon as the limit of time ended a cycle.
+- With a limit of time the kept paths of a cycle could take several times as long as the whole cycle has. Now they have
+  half of it at most.
+- In a race with many planners the boxes no longer change their places when the last planner is done.
 
 ## [0.11.0] - 2026-12-28
 

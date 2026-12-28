@@ -132,8 +132,12 @@ planners get the same changes.
 | Way | On the page | What it does |
 | :--- | :--- | :--- |
 | `apex-rrt-star` | Interval Rewiring | Keeps its paths from cycle to cycle, rewires what a change has reached, and begins the next search with them. |
-| `apex-rrt-star:again` | ApexRRT\* | Plans from nothing at every cycle, as all other planners do. |
+| `apex-rrt-star:again` | ApexRRT\* | Plans from nothing at every cycle, as all other planners but RRTX do. |
 | `apex-rrt-star:once` | Without replanning | Flies the first path to the end. |
+| `rrtx` | RRTX | Keeps its graph from cycle to cycle and repairs it where a change has reached it. |
+
+All others take `:again` and `:once` too. With a limit of time, `--time-ms`, every cycle has that much, and what is kept
+from the last one takes no more than half of it.
 
 <img alt="A flight among obstacles that change their course: the way that was flown in gold, the plan of the cycle that is shown, and at the right the flights of each planner with their costs over that in hindsight." src="assets/screen-flight-dark.webp" width="100%">
 

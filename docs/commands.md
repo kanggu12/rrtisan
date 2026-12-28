@@ -164,7 +164,8 @@ path is left out.
 ### Several maps
 
 After several maps comes what they have in common. `papers` stands for [the ten maps of two
-papers](maps.md#maps-of-two-papers) and `papers-3d` for the same ten in 3D, unless a file has that name:
+papers](maps.md#maps-of-two-papers), `papers-3d` for the same ten in 3D and `papers-moving` for those [among
+drones](maps.md#among-drones), unless a file has that name:
 
 ```console
 $ rrtisan bench papers -p rrt,rrt-connect,tri-rrt,tri-rrt-connect -r 50 --step 30 --set goal_bias=0 --samples 200000
