@@ -7,6 +7,7 @@ What a comparison in rrtisan says, how it is made, and results on the example ma
 - [The charts](#the-charts)
 - [Results](#results)
 - [Maps of two papers](#maps-of-two-papers)
+- [Among drones](#among-drones)
 - [Against other programs](#against-other-programs)
 - [The search radius](#the-search-radius)
 - [What the results do not say](#what-the-results-do-not-say)
@@ -69,11 +70,12 @@ rrtisan bench clutter maze forest city low-altitude-traffic air-corridor lanes d
 | Quick-RRT\* | 896.2 / 0.110 | 1,197.8 / 0.203 | 149.3 / 0.231 |
 | Quick-RRT\*-Connect | 896.7 / 0.049 | 1,199.9 / 0.236 | 149.3 / 0.078 |
 | Informed RRT\* | 895.6 / 0.100 | 1,198.5 / 0.159 | 148.8 / 0.147 |
+| RRTX | 897.6 / 0.122 | 1,202.8 / 1.079 | 153.0 / 0.172 |
 | BIT\* | 895.9 / 0.105 | 1,197.2 / 0.112 | 149.2 / 0.113 |
 | A\* | 962.8 / 0.316 | 1,258.9 / 0.199 | 153.9 / 0.764 |
 | Theta\* | 904.4 / 0.416 | 1,206.3 / 0.213 | 149.6 / 0.814 |
 | Visibility Graph | **894.9** / 0.431 | **1,192.5** / 0.060 | |
-| ApexRRT\* | **894.9** / 0.022 | **1,192.5** / 0.354 | **148.5** / 0.035 |
+| ApexRRT\* | **894.9** / 0.021 | **1,192.5** / 0.389 | **148.5** / 0.033 |
 
 **Obstacles move.** The cost is the action.
 
@@ -88,10 +90,12 @@ rrtisan bench clutter maze forest city low-altitude-traffic air-corridor lanes d
 | Quick-RRT\* | 2,836.0 / 4.492 | 546.3 / 0.972 | 311.9 / 0.537 | 2,503.0 / 1.372 | 43,744.0 / 1.093 |
 | Quick-RRT\*-Connect | 2,801.6 / 0.161 | 536.3 / 0.036 | 309.7 / 0.050 | 2,500.0 / 0.179 | 43,860.9 / 0.113 |
 | Informed RRT\* | 2,780.4 / 5.396 | 490.5 / 1.182 | 304.3 / 0.660 | 2,467.1 / 1.647 | 42,215.1 / 1.150 |
+| RRTX | 2,949.6 / 2.789 | 560.8 / 0.138 | 320.1 / 0.342 | 2,544.4 / 0.997 | 44,554.8 / 0.697 |
 | BIT\* | 2,766.4 / 0.425 | 488.5 / 0.069 | 306.3 / 0.083 | 2,464.7 / 0.383 | 42,262.9 / 0.442 |
 | ST-RRT\* | 4,106.5 / 0.055 | 1,047.1 / 0.028 | 732.8 / 0.028 | 4,911.0 / 0.112 | 89,308.4 / 0.071 |
+| SI-RRT | 2,879.1 / 0.125 | 526.3 / 0.078 | 313.2 / 0.406 | 2,689.0 / 1.529 | 45,160.8 / 0.070 |
 | SIPP | 3,554.3 / 1.971 | 626.4 / 0.772 | 416.7 / 2.391 | 3,328.3 / 5.660 | 55,440.7 / 0.508 |
-| ApexRRT\* | **2,670.0** / 0.091 | **471.2** / 0.016 | **299.8** / 0.014 | **2,405.3** / 0.261 | **40,728.5** / 0.051 |
+| ApexRRT\* | **2,670.0** / 0.039 | **471.2** / 0.018 | **299.8** / 0.016 | **2,405.3** / 0.050 | **40,728.5** / 0.041 |
 
 Every planner solved all its runs.
 
@@ -108,20 +112,22 @@ millisecond later on the flat maps, and one or two milliseconds later in 3D.
 
 ### Time to the best path
 
-200 ms is more than it needs. This is the time until a run has the best path that anyone has found on the map, within a
-millionth of its cost, for 50 seeds on each of the 28 example maps. Every one of the 1400 runs gets there.
+On most maps 200 ms is more than it needs. This is the time until a run has the best path that anyone has found on the map,
+within a millionth of its cost, for 50 seeds on each of the 39 example maps. Every one of the 1950 runs gets there.
 
 | | Median | Nine in ten | All |
 | :--- | ---: | ---: | ---: |
-| All 28 maps | 0.8 ms | 6.4 ms | 73 ms |
-| The five with moving obstacles | 1.1 ms | 4.8 ms | 25 ms |
-| City crossing | 0.18 ms | 0.45 ms | 1.7 ms |
-| Low-altitude traffic | 3.0 ms | 6.5 ms | 12 ms |
-| Air corridor | 1.2 ms | 3.9 ms | 25 ms |
-| Spiral in 3D, the slowest by its median | 18 ms | 40 ms | 73 ms |
+| The 28 maps without crossing drones | 0.7 ms | 5.3 ms | 79 ms |
+| The five of them with moving obstacles | 1.1 ms | 3.9 ms | 13 ms |
+| City crossing | 0.23 ms | 1.2 ms | 2.8 ms |
+| Low-altitude traffic | 2.6 ms | 5.3 ms | 13 ms |
+| Air corridor | 1.2 ms | 2.9 ms | 7.7 ms |
+| Cobblestones in 3D, the slowest of the 28 | 20 ms | 36 ms | 79 ms |
+| The eleven maps [among drones](#among-drones) | 53 ms | 220 ms | 1.2 s |
+| Round columns among drones, the slowest of all | 280 ms | 830 ms | 1.2 s |
 
 That is one thread for each run, as in every comparison here. With eight threads for one run, `--set threads=8`, the
-slowest one on any map takes 13 ms, and [one run in ten more than 2.5 ms](apex-rrt-star.md#the-planner-around-it).
+slowest one takes 12 ms on the 28 maps and 0.23 s [among the drones](apex-rrt-star.md#the-planner-around-it).
 
 `rrtisan bench` with `--json` writes when each run found a better path, and what it cost.
 
@@ -134,17 +140,16 @@ path.
 
 | Flat, nothing moves | 1000 obstacles | 3000 | 5000 |
 | :--- | ---: | ---: | ---: |
-| ApexRRT\* | **887** / **886** / 1.5 ms | **1,291** / **929** / 37 ms | – / **1,351** / 212 ms |
-| BIT\* | 889 / 887 / 2.7 ms | 1,293 / 938 / **34 ms** | – / 1,357 / **199 ms** |
-| Informed RRT\* | 889 / 887 / 3.9 ms | – / 954 / 677 ms | – / – / – |
+| ApexRRT\* | **889** / **886** / **0.9 ms** | **1,260** / **928** / **27 ms** | – / **1,346** / **170 ms** |
+| BIT\* | **889** / 887 / 2.7 ms | 1,293 / 938 / 34 ms | – / 1,357 / 199 ms |
+| Informed RRT\* | **889** / 887 / 3.9 ms | – / 954 / 677 ms | – / – / – |
 | RRT\* | 896 / 890 / 3.5 ms | – / 970 / 703 ms | – / – / – |
 | RRT-Connect | 1,109 / 1,109 / **0.9 ms** | – / 1,364 / 168 ms | – / – / – |
 | Visibility Graph, the best there is | 886 | 916 | 1,073 |
 
 | City, one in five moves | 1000 obstacles | 3000 | 5000 |
 | :--- | ---: | ---: | ---: |
-| ApexRRT\* | **3,059** / 2,986 / **0.4 ms** | **3,230** / **3,126** / **2.7 ms** | **3,394** / **3,275** / **3.8 ms** |
-| ApexRRT\* before 0.11.0 | 3,074 / **2,939** / 5.9 ms | 3,355 / 3,138 / 10 ms | 3,577 / 3,293 / 23 ms |
+| ApexRRT\* | **3,059** / **3,038** / **0.8 ms** | **3,197** / **3,093** / **1.9 ms** | **3,388** / **3,272** / **3.3 ms** |
 | BIT\* | 3,379 / 3,237 / 1.3 ms | 3,538 / 3,351 / 4.7 ms | 3,700 / 3,521 / 11 ms |
 | Informed RRT\* | 3,417 / 3,246 / 20 ms | 3,626 / 3,360 / 64 ms | 3,766 / 3,518 / 57 ms |
 | RRT\* | 3,553 / 3,406 / 18 ms | 3,733 / 3,483 / 68 ms | 3,890 / 3,654 / 53 ms |
@@ -152,31 +157,33 @@ path.
 
 - In the flat maps with 3000 and 5000 the obstacles are packed so closely that most branches of a tree end after a few
   steps. What a graph of samples has found stays, so the two planners with one are far ahead. Which of the two is ahead
-  changes with the time: with 3000 obstacles BIT\* has 998 after 0.3 s and ApexRRT\* 1,037.
+  changes with the time: with 3000 obstacles BIT\* has 998 after 0.3 s and ApexRRT\* 1,076.
 - The visibility graph takes 0.05 s, 1.6 s and 7.8 s for the three flat maps, and has the best path then. It is the one to
   take there, but it knows neither motion nor space.
-- In the city most samples of ApexRRT\* have had [a time that fits an even
-  speed](apex-rrt-star.md#where-a-better-path-can-be) since 0.11.0, and its first path is the earliest of all.
-- With 1000 obstacles about half of the runs have the best path that anyone has found on that map after a second, before
-  and after the change, and most others lie 2 to 5 % above it. So the median there is a matter of a few runs, and the next
-  table has more of them.
+- In the city most samples of ApexRRT\* have [a time that fits an even speed](apex-rrt-star.md#where-a-better-path-can-be),
+  and its first path is the earliest of all.
+- With 1000 obstacles about a third of the runs have the best path that anyone has found on that map after a second, and
+  most others lie 4 to 5 % above it. So the median there is a matter of a few runs, and the next table has more of them.
 
-Such cities and flat maps on which three obstacles in ten move, three of each size with the seeds 1 to 3, and 24 runs on
+Such cities and flat maps on which three obstacles in ten move, three of each size with the seeds 1 to 3, and 32 runs on
 each. The runs of the two versions took turns. Each cell says how many percent a path lies above the best one that anyone
 has found on its map, as the geometric mean over the runs. A dash means that fewer than half of the runs had a path.
 
 | ApexRRT\* on one thread | First path | 10 ms | 30 ms | 100 ms | 300 ms | 1 s |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| City, 1000 obstacles | **0.9 ms** | **14** | **4.7** | **1.6** | **0.54** | **0.19** |
-| before 0.11.0 | 5.5 ms | 22 | 7.4 | 2.4 | 0.98 | 0.36 |
-| City, 3000 | **2.8 ms** | **22** | **13** | **5.4** | **2.5** | 1.2 |
-| before 0.11.0 | 12 ms | 181 | 28 | 11 | 5.0 | **0.94** |
-| City, 5000 | **4.0 ms** | **34** | **18** | **5.8** | **2.3** | **0.59** |
-| before 0.11.0 | 27 ms | – | 70 | 13 | 6.0 | 1.6 |
-| Flat, 1000 obstacles | **2.9 ms** | **53** | **15** | **0.99** | **0.09** | **0.02** |
-| before 0.11.0 | 9.2 ms | 98 | 18 | 2.2 | 0.26 | 0.05 |
-| Flat, 3000 | **167 ms** | – | – | – | **28** | **5.9** |
-| before 0.11.0 | – | – | – | – | – | – |
+| City, 1000 obstacles | 1.0 ms | **13** | **5.1** | **2.3** | **1.6** | 1.2 |
+| in 0.11.0 | **0.6 ms** | 16 | 5.9 | 2.5 | 1.7 | **1.0** |
+| City, 3000 | **1.9 ms** | **20** | **11** | **4.9** | **2.7** | **1.4** |
+| in 0.11.0 | 2.5 ms | 21 | 12 | 5.3 | 2.8 | 1.7 |
+| City, 5000 | **3.1 ms** | **28** | **15** | **4.8** | **2.4** | 1.3 |
+| in 0.11.0 | 3.7 ms | 29 | 19 | 5.4 | **2.4** | **1.1** |
+| Flat, 1000 obstacles | **1.2 ms** | 38 | 18 | 3.5 | 0.5 | 0.04 |
+| in 0.11.0 | 2.5 ms | **35** | **15** | **2.2** | **0.2** | **0.01** |
+| Flat, 3000 | 170 ms | – | – | – | 25 | 11 |
+| in 0.11.0 | **140 ms** | – | – | – | **24** | **7.1** |
+
+The changes of 0.12.0 are for ways [among drones](#among-drones). In the cities they help within the first tenth of a second
+and make no clear difference later, and on the flat maps they cost something.
 
 ```bash
 rrtisan map random clutter flat-3000.rrtmap --count 3000 --seed 1
@@ -185,63 +192,43 @@ rrtisan bench flat-3000.rrtmap city-3000.rrtmap \
   -r 50 -j 8 --time-ms 1000 --all-samples --set threads=1
 ```
 
-#### On eight cores
+#### On eight cores and a graphics card
 
 With a limit of time ApexRRT\* takes all cores for one run. Where no search finds a way they [grow one graph
-together](apex-rrt-star.md#the-planner-around-it). Median cost after 0.03, 0.1 and 0.3 s, and the median time to the
-first path, for 30 seeds on eight cores each. Before 0.9.0 every core had a graph of its own.
+together](apex-rrt-star.md#the-planner-around-it), and a card [makes graphs beside
+them](apex-rrt-star.md#on-a-graphics-card). Median cost after 0.03, 0.1 and 0.3 s, and the median time to the first path,
+for 30 seeds on eight cores each, with and without an RTX 4090.
 
 | | 0.03 s | 0.1 s | 0.3 s | First path | The best there is |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Flat, 3000 obstacles | **1,057** | **936** | **924** | **15 ms** | 916 |
-| before 0.9.0 | 1,339 | 1,064 | 957 | 24 ms | |
-| Flat, 5000 obstacles | – | **1,338** | **1,178** | **74 ms** | 1,073 |
-| before 0.9.0 | – | – | 1,384 | 124 ms | |
-| Maze of 2500 cells | **2,210** | **1,872** | **1,872** | **25 ms** | 1,872 |
-| before 0.9.0 | – | 1,952 | **1,872** | 43 ms | |
+| Flat, 3000 obstacles | 1,040 | 930 | 923 | **12 ms** | 916 |
+| with the card | **930** | **919** | **917** | **12 ms** | |
+| Flat, 5000 obstacles | – | 1,314 | 1,154 | 57 ms | 1,073 |
+| with the card | **1,246** | **1,081** | **1,077** | **21 ms** | |
+| Maze of 2500 cells | 2,196 | **1,872** | **1,872** | 22 ms | 1,872 |
+| with the card | **1,872** | **1,872** | **1,872** | **16 ms** | |
+| City, 1000 obstacles, one in five moves | **3,032** | **2,928** | **2,928** | **0.7 ms** | |
+| with the card | 3,054 | **2,928** | **2,928** | 0.8 ms | |
+| City, 3000 obstacles | 3,258 | **3,141** | **3,102** | **1.5 ms** | |
+| with the card | **3,209** | 3,148 | **3,102** | **1.5 ms** | |
+| City, 5000 obstacles | 3,434 | 3,328 | 3,272 | **2.3 ms** | |
+| with the card | **3,375** | **3,305** | **3,265** | 2.4 ms | |
 
-Other programs were running on the computer, so the times are upper estimates. On the example maps, in the cities and
-with 1000 obstacles a way is found at once, and nothing has changed there.
+- In the cities the first path comes from the cores, before the card has made a graph. What the card adds is better paths
+  in the first tenth of a second, and the more so the more obstacles there are.
+- On maps with fewer than 300 convex parts the card has nothing to do, since the cores have the best path there before it
+  has made one graph.
+- To bring a map to the card takes less than 20 ms, which come before the time of the run, like the rest of what makes a
+  map ready.
+- Other programs were running on the computer in most of the measurements on this page, so the times are upper estimates.
 
 ```bash
 rrtisan map random maze maze-2500.rrtmap --count 2500 --seed 1
-rrtisan bench flat-3000.rrtmap maze-2500.rrtmap -p apex-rrt-star \
-  -r 30 -j 1 --time-ms 300 --all-samples --set threads=8 --set gpu=false
-```
-
-#### With a graphics card
-
-The same runs on eight cores with and without an RTX 4090, which [makes graphs beside
-them](apex-rrt-star.md#on-a-graphics-card). Median cost after 0.03, 0.1 and 0.3 s, and the median time to the first path,
-for 30 seeds each.
-
-| | 0.03 s | 0.1 s | 0.3 s | First path | The best there is |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| Flat, 3000 obstacles | **928** | **919** | **917** | **8.5 ms** | 916 |
-| without the card | 1,065 | 937 | 924 | 17 ms | |
-| Flat, 5000 obstacles | **1,198** | **1,080** | **1,077** | **15 ms** | 1,073 |
-| without the card | – | 1,382 | 1,179 | 78 ms | |
-| Maze of 2500 cells | **1,872** | **1,872** | **1,872** | **12 ms** | 1,872 |
-| without the card | – | **1,872** | **1,872** | 36 ms | |
-| City, 1000 obstacles, one in five moves | 3,000 | **2,928** | **2,928** | **0.5 ms** | |
-| without the card | **2,989** | **2,928** | **2,928** | **0.5 ms** | |
-| City, 3000 obstacles | **3,215** | **3,140** | **3,108** | **1.0 ms** | |
-| without the card | 3,274 | 3,148 | 3,111 | **1.0 ms** | |
-| City, 5000 obstacles | **3,376** | **3,309** | **3,261** | **1.5 ms** | |
-| without the card | 3,585 | 3,331 | 3,272 | 1.6 ms | |
-
-In the cities the first path comes from the cores, and since 0.11.0 it is there before the card has made a graph. What
-the card adds is better paths in the first tenth of a second, and the more so the more obstacles there are.
-
-The runs of the two tables were made at different times, both while other programs were running on the computer. On maps
-with fewer than 300 convex parts the card has nothing to do, since the cores have the best path there before it has made
-one graph. To bring a map to the card takes less than 20 ms, which come before the time of the run, like the rest of
-what makes a map ready.
-
-```bash
 rrtisan bench flat-3000.rrtmap maze-2500.rrtmap city-3000.rrtmap -p apex-rrt-star \
   -r 30 -j 1 --time-ms 300 --all-samples --set threads=8
 ```
+
+`--set gpu=false` leaves the card out.
 
 ## Maps of two papers
 
@@ -286,8 +273,42 @@ Every planner solved all its runs. On the flat maps ApexRRT\* ends at the length
 seed, which is the shortest there is. In 3D it ends at the same length with every seed as well, and on seven of the
 ten maps that length is proven to be the shortest: all but the winding pass, the cobblestones and the spiral.
 
-**The spiral in 3D is the hardest for it.** The shortest way takes a narrow corridor under the bars. The median run finds
-it after 18 ms, and the slowest after 73 ms.
+**The cobblestones and the spiral in 3D are the hardest for it.** Among the cobblestones there are many ways of nearly the
+same length, and the median run has the best one after 20 ms, the slowest after 79 ms. In the spiral the shortest way
+takes a narrow corridor under the bars, and that takes 9 ms and 42 ms.
+
+## Among drones
+
+The ten maps in 3D and the forest with [drones that cross the way](maps.md#among-drones): the median action of 50 seeds
+after 200 ms. A dash means that fewer than half of the runs found a path. ST-RRT\* and SIPP make the vehicle arrive as
+early as it can, so their action says nothing about how good they are at that.
+
+```bash
+rrtisan bench papers-moving forest-moving -r 50 -j 8 --time-ms 200 --all-samples
+```
+
+| | RRT-Connect | RRT\* | Informed RRT\* | RRTX | BIT\* | SI-RRT | ST-RRT\* | SIPP | ApexRRT\* |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Winding pass | 1,172.8 | 677.4 | 665.8 | 702.6 | 685.3 | 777.9 | 1,397.0 | 860.9 | **584.3** |
+| Box trap | 546.2 | 345.7 | 319.1 | 351.1 | 306.2 | 357.3 | 656.3 | 383.7 | **285.8** |
+| Hooked walls | 1,047.6 | 665.9 | 644.5 | 684.2 | 661.6 | 725.5 | 1,292.4 | 884.2 | **555.4** |
+| Scattered rocks | 559.4 | 368.7 | 345.1 | 373.4 | 348.0 | 358.5 | 744.9 | 497.2 | **340.0** |
+| Cobblestones | 462.6 | 310.8 | 281.7 | 328.2 | 276.5 | 316.4 | 580.5 | 366.2 | **255.2** |
+| Rubble | 680.4 | 435.6 | 410.6 | 438.6 | 411.3 | 436.9 | 884.1 | 567.0 | **400.0** |
+| Narrow slit | 728.6 | 488.9 | 456.5 | 526.1 | 420.6 | 502.3 | 854.2 | 516.2 | **332.6** |
+| Spiral | 1,707.9 | – | – | 1,403.6 | 1,014.1 | 1,594.8 | 1,928.6 | 1,138.1 | **663.6** |
+| Rooms | 594.5 | 379.0 | 337.0 | 372.4 | 336.0 | 375.9 | 709.8 | 994.1 | **303.8** |
+| Round columns | 538.0 | 362.6 | 341.2 | 368.9 | 339.4 | 366.6 | 724.5 | 427.4 | **322.6** |
+| Drones in a forest | 665.8 | 447.6 | 407.1 | 450.9 | 408.8 | 436.5 | 894.4 | 559.3 | **402.1** |
+
+- The drones fly where the best way would be without them, one after the other, so going around the walls is only one part
+  of the task. In the spiral RRT\* and Informed RRT\* found no path in this time, RRTX found one in 70 % of its runs and
+  SI-RRT in 64 %. Everywhere else nine runs in ten or more found one.
+- The median time to the first path over all these maps is 0.25 ms for ApexRRT\*, 0.37 ms for ST-RRT\*, 0.52 ms for
+  RRT-Connect, 0.58 ms for BIT\*, 1.7 ms for SI-RRT and 2.7 ms for RRTX.
+- SI-RRT ends with its first path. Here it begins again until the time is over and keeps the best path.
+- RRTX looks at every sample of its map, since it is made for a goal that stays while the map changes. In a comparison of
+  single runs `--set informed=true` helps it. [Flights](flight.md) are what it is for.
 
 ## Against other programs
 
@@ -310,42 +331,45 @@ of the runs that found a path, and how many percent the median run lies above th
 | EIT\* of OMPL | 91 % / 7.38 % | 98 % / 4.65 % | 100 % / 3.37 % |
 | AORRTC of OMPL | 92 % / 2.46 % | 98 % / 1.74 % | 100 % / 1.05 % |
 
-**Obstacles move.** The five example maps with motion and 24 random ones with about 40 obstacles, 10 seeds on each. The
-cost is the action. A dash means that fewer than half of the runs found a path.
+**Obstacles move.** The three example maps in 3D with motion, the eleven [among drones](#among-drones) and 16 random cities
+with 40 obstacles, 24 of which move: 30 maps, 10 seeds on each. The cost is the action. A dash means that fewer than half
+of the runs found a path.
 
 | | 30 ms | 100 ms | 1 s |
 | :--- | ---: | ---: | ---: |
-| ApexRRT\* | 100 % / 0.00 % | 100 % / 0.00 % | 100 % / 0.00 % |
-| BIT\* of rrtisan | 100 % / 3.28 % | 100 % / 2.43 % | 100 % / 1.46 % |
-| Informed RRT\* of rrtisan | 100 % / 3.63 % | 100 % / 2.54 % | 100 % / 1.20 % |
-| Informed RRT\* of OMPL | 72 % / 32.81 % | 68 % / 27.02 % | 85 % / 17.16 % |
-| BIT\* of OMPL | 59 % / 60.04 % | 68 % / 39.10 % | 70 % / 29.25 % |
-| ABIT\* of OMPL | 56 % / 74.52 % | 69 % / 40.60 % | 72 % / 27.20 % |
-| RRT\* of OMPL | 22 % / – | 20 % / – | 28 % / – |
-| SIPP of rrtisan | 100 % / 38.38 % | 100 % / 38.38 % | 100 % / 38.38 % |
-| ST-RRT\* of OMPL | 93 % / 112.20 % | 93 % / 111.13 % | 93 % / 109.34 % |
+| ApexRRT\* | 99 % / 0.00 % | 100 % / 0.00 % | 100 % / 0.00 % |
+| BIT\* of rrtisan | 97 % / 4.59 % | 100 % / 3.58 % | 100 % / 2.41 % |
+| Informed RRT\* of rrtisan | 89 % / 5.90 % | 94 % / 4.23 % | 97 % / 2.60 % |
+| RRTX of rrtisan, `informed=true` | 97 % / 8.17 % | 98 % / 5.42 % | 100 % / 3.29 % |
+| SI-RRT of rrtisan | 98 % / 19.48 % | 99 % / 13.90 % | 100 % / 6.77 % |
+| Informed RRT\* of OMPL | 62 % / 44.53 % | 61 % / 39.19 % | 75 % / 25.22 % |
+| BIT\* of OMPL | 27 % / – | 23 % / – | 32 % / – |
+| ABIT\* of OMPL | 24 % / – | 27 % / – | 34 % / – |
+| RRT\* of OMPL | 8 % / – | 9 % / – | 8 % / – |
+| SIPP of rrtisan | 94 % / 36.56 % | 99 % / 36.56 % | 100 % / 36.56 % |
+| ST-RRT\* of OMPL | 94 % / 57.78 % | 96 % / 54.93 % | 100 % / 53.91 % |
 
-- After 30 ms, 99 % of the runs of ApexRRT\* are within a millionth of the best cost, and after 100 ms all of them.
-  No other planner does so in a single run, because their corners lie where samples fell.
+- Among moving obstacles 76 % of the runs of ApexRRT\* are within a millionth of the best cost after 30 ms, 90 % after
+  100 ms and all of them after a second. No run of another planner is, because their corners lie where samples fell.
 - **Two of them look for something else.** ST-RRT\* and SIPP make the vehicle arrive as early as it can, so their action
   says nothing about how good they are at that.
 - **The other planners of OMPL are not made for time.** To them it is one more coordinate, and a line that leads back in
   time is as blocked as one through a wall. That is why many of their runs find nothing where obstacles move. AIT\*,
   EIT\* and AORRTC take a line for free in both directions, so they are not in that table.
 - Pulling a path tight helps the others as well. With it 81 % of the runs of Informed RRT\* of OMPL end at the best
-  length after a second where nothing moves, and 67 % of those of AORRTC. Among moving obstacles it is 31 % at most, for
-  ABIT\*.
+  length after a second where nothing moves, and 67 % of those of AORRTC. Among moving obstacles it is half of the runs of
+  Informed RRT\* and BIT\* of rrtisan, and a quarter at most for the planners of OMPL.
 
 ```bash
 tar c crates examples research/ompl | docker build -t rrtisan-ompl -f research/ompl/Dockerfile -
 docker run --rm rrtisan-ompl spiral-3d apex-rrt-star,bit-star,AORRTC,EITstar 30,100,1000 16
-docker run --rm rrtisan-ompl traffic:1:40:0.6 apex-rrt-star,bit-star,STRRTstar,ABITstar 30,100,1000 10
+docker run --rm rrtisan-ompl city:1:40:0.6 apex-rrt-star,bit-star,si-rrt,STRRTstar,ABITstar 30,100,1000 10
 ```
 
-A random map is written as its kind, its seed, the number of obstacles and the share of them that moves: here `traffic`,
-`city` and `clutter` with the seeds 1 to 8. Each line of the output has the map, the planner, the limit, the seed, the
-cost, the cost after the path was pulled tight, and the time which that took. With `paths` as a fifth word the corners of
-the path follow. EIT\* gets a small patch, without which it tests points along a line instead of the line.
+A random map is written as its kind, its seed, the number of obstacles and the share of them that moves: here `city` with
+the seeds 1 to 16. A planner of rrtisan has its own name, and `+informed` behind it stands for that setting. Each line of
+the output has the map, the planner, the limit, the seed, the cost, the cost after the path was pulled tight, and the time
+which that took. With `paths` as a fifth word the corners of the path follow. EIT\* gets a small patch, without which it tests points along a line instead of the line.
 
 ## The search radius
 
@@ -378,11 +402,11 @@ rrtisan bench lanes -p rrt-star -r 50 --time-ms 200 --all-samples --set gamma=39
 
 - They describe these implementations with settings that suit many maps. Tuned for one map, each planner can do better,
   and other implementations have other times.
-- They are about a round vehicle that can change its course at once, in the plane and in space. [Turns](turns.md#results) has
-  the results for one that needs room to turn. Arms with many joints and vehicles that have to arrive with a heading are
-  other problems, and ApexRRT\* does not solve them.
+- They are about a round vehicle that can change its course at once, in the plane and in space.
+  [Turns](turns.md#results) has the results for one that needs room to turn. Arms with many joints and vehicles that
+  have to arrive with a heading are other problems, and ApexRRT\* does not solve them.
 - Planners that test many lines at once, on a graphics card or with vector instructions, are not among them.
-- Twenty-eight maps are few, and all but the ten flat ones of the papers were made for this program. `rrtisan map
+- Thirty-nine maps are few, and all but the ten flat ones of the papers were made for this program. `rrtisan map
   random` makes as many as you like.
 - ST-RRT\* and SIPP look for the earliest arrival. The action is not what they lower.
 - After 200 ms the planners that improve with time are still improving. With more time the differences shrink on flat

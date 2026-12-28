@@ -54,13 +54,13 @@ action      2669.9603
 bound       2482.3333
 clearance   0.8000
 check       passed
-time        10.836 ms, first path after 0.057 ms
-effort      5000 samples, 546 nodes, 7592 collision checks
-note        4 rounds, 1 path pulled tight
+time        19.257 ms, first path after 0.074 ms
+effort      5000 samples, 473 nodes, 7470 collision checks
+note        4 rounds, 2 paths pulled tight
 flight      12.00 s, up to 1.8640 off the path, clearance 0.5455 at 11.06 s
             tilted by up to 79.1 degrees, 17.0 kJ
             arrived, 0 contacts
-run         e8c971f07676192d
+run         a2977340afb14dfd
 ```
 
 | Line | What it says |
@@ -257,9 +257,9 @@ Flies a map whose obstacles change their course, and plans again at every cycle.
 ```console
 $ rrtisan fly lanes -r 10 --samples 3000
 planner                        cost % over best   ms/cycle   longest ms    rewired   arrived
-ApexRRT*                    2314.83        0.21       0.33         1.33       73 %     10/10
-ApexRRT*:again              2359.21        0.64       0.33         3.39          -     10/10
-RRT-Connect                 4217.96       84.16       0.02         0.24          -     10/10
+ApexRRT*                    2333.05        0.60       0.27         0.92       76 %     10/10
+ApexRRT*:again              2357.53        0.38       0.31         1.32          -     10/10
+RRT-Connect                 4217.96       84.16       0.01         0.17          -     10/10
 ```
 
 `% over best` compares with [the best path in hindsight](flight.md#replanning). `ms/cycle` is the median time to plan in
@@ -267,7 +267,7 @@ a cycle and `longest ms` the longest one. `rewired` is the share of the corners 
 and that were set anew.
 
 `--every` sets the seconds between changes, `--share` how many of the moving obstacles change, and `--change` by how
-much. [Replanning](flight.md#replanning) explains the three ways.
+much. [Replanning](flight.md#replanning) explains `:again`, `:once` and what RRTX does.
 
 `--csv` prints one line for each flight: `planner`, `seed`, `changes`, `arrived`, `cost`, `hindsight`, `clearance`,
 `cycles`, `cycle_ms`, `longest_ms`, `rewired`, `corners`, `settings`. `changes` is the seed of the changes. `--json` has

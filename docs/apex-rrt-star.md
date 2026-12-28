@@ -72,25 +72,32 @@ finding it is the task of the planner.
 Four parts work side by side and put what they find into one pool of paths. The settings say how the first three share
 the work, and corridors take a twentieth at most.
 
-**Weaving** has half of it. A try begins with the straight way and looks at the first obstacle in it. There are only a
-few ways around that obstacle: over one of its edges or another. The path takes one of them, comes to rest there as a
-taut path, and the next obstacle in its way is the next question. Each path on the way, with one more obstacle passed,
-is a draft. When nothing is in the way any more, the path is free and bends only where it touches. No sample is drawn
-for that.
+**Weaving** has four fifths of it, or less where the others bring more. A try begins with the straight way and looks at
+the first obstacle in it. There are only a few ways around that obstacle: over one of its edges or another. The path
+takes one of them, comes to rest there as a taut path, and the next obstacle in its way is the next question. Each path
+on the way, with one more obstacle passed, is a draft. When nothing is in the way any more, the path is free and bends
+only where it touches. No sample is drawn for that.
 
 - Most tries weave only a stretch of a path that is there already, some obstacles long, and leave the rest as it is.
   Most mistakes of a path are of that kind: one obstacle passed on the wrong side. Two of them that are far from each
   other are put right one after the other, where a restart would have to get both right at once. On a way through
-  sixteen groups of nine obstacles that takes about 35 ms, and ten times as long with whole paths only. Restarts alone
-  seldom get through six such groups in two seconds.
+  sixteen groups of nine obstacles that takes about 12 ms, and twenty times as long with whole paths only. Restarts alone
+  did not get past six such groups in two seconds.
 - Half of these tries take the stretch by what it can save. The straight way past its obstacles would cost least, so what
   the stretch costs more than that is the most that any try can win there. The other half take any stretch.
+- A draft of such a try that suddenly costs much less has let go of obstacles beyond the stretch, and would have to find
+  the rest of the path anew. The try leaves it there and looks at the next one. With that it sees all ways through a
+  stretch in some hundred steps, where it would take ten thousand.
+- One try in four joins the beginning of one path to the end of another, on an edge that both touch if there is one. What
+  each of the two has got right comes together, and the try only has to mend the place where they meet.
 - One try in ten weaves a whole path from nothing, so that no way stays out of reach.
+- The pool keeps 24 paths, and the tries begin with any of them, a little more often with the better ones. The way to the
+  best path often leads over one that is not among the first.
 - A try ends after some steps, and how many follows the sequence of Luby, Sinclair and Zuckerman (1993). Whatever the
   map is like, this is within a logarithmic factor of the best plan for it.
 
 **Restarts.** RRT-Connect finds a path from nothing, and the path is mended by the same steps. Restarts are quick, and
-different: each may find another way. There is one in the first round, and up to eight in the later ones. The path of
+different: each may find another way. There is one in the first round, and up to four in the later ones. The path of
 the very first one is told at once, so there is an answer as soon as RRT-Connect alone would have one. Where nothing moves
 it is a short one, for weaving is sooner to find a way that is hard to find. There an answer takes longer: up to half a
 millisecond on the flat maps, and one or two milliseconds in 3D. Among moving obstacles its two
@@ -105,22 +112,27 @@ ST-RRT\*. After 3000 samples the other parts begin as well, and the trees have 1
 - As long as there is no path, restarts have half of the samples of a run, and the graph has the other half. Among moving
   obstacles the first two trees have that half, since a narrow way that is long needs large trees.
 
-**A graph.** From the second round on, a third of the work of a round goes into one graph that stays, built like that of
-BIT\*. It connects samples to ever better paths and forgets none, so it also finds a way that is short but hard to hit.
-It follows no way that is longer than the best path by more than a tenth. One that is longer by less may still become the
-best one when it is pulled tight.
+**A graph.** From the second round on, one graph that stays has a tenth of what weaving leaves, or more. It is built
+like that of BIT\*. It connects samples to ever better paths and forgets none, so it also finds a way that is short but
+hard to hit. It follows no way that is longer than the best path by more than a tenth. One that is longer by less may
+still become the best one when it is pulled tight.
 
 **Who leads depends on the map.** Among thousands of small obstacles nearly every restart ends in a dead end, and weaving
 goes from one of them to the next without end. The graph forgets nothing, so there it is far ahead of both. The planner
-sees which case it has by the restarts that find a path:
+sees which case it has by what each part brings:
 
+- After every round it compares how much weaving and the others have lately taken off the cost for the same work. Where
+  the others bring more, weaving has down to an eighth of its turn, and the graph up to five times its share. On a map
+  with 300 parts or more that is how it begins.
 - If the first round finds none, the graph has eight times the work of the restarts until there is a path. The turn of
   weaving gets shorter from round to round. Among fewer than 300 parts, some of which move, the graph has as much work as
   the two trees at first, and up to eight times as much when they have found nothing for long.
-- With a path, the graph has more work the fewer restarts find another one: from half of theirs, if all do, up to eight
+- With a path, the graph has more work the fewer restarts find another one: from a tenth of theirs, if all do, up to eight
   times as much, if none does. The turn of weaving gets shorter by half.
 - BIT\* does not look at a line again after the way to it got shorter. This graph does, so its path is as good as any in it,
   but that takes two to three times the checks. Where most restarts fail it is done only when the samples have doubled.
+- A vehicle that needs room to turn has more use for trees: up to eight restarts in a round, a third of the work of a round
+  for the graph, and half of all work for weaving, on any map.
 
 [On such maps](measuring.md#maps-with-thousands-of-obstacles) it has the first path about as soon as BIT\*, and after a
 second one that costs no more.
@@ -131,26 +143,29 @@ convex problem, which is solved to ten digits in about a tenth of a millisecond.
 
 Besides that, the best path of the pool is [pulled tight](#pulling-a-path-tight) with every kind of corner, whenever a
 tenth of the work allows it. It goes on until the samples or the time are used up. `--set weave=0` leaves weaving out,
-`--set graph=0` the graph, and `--set batch=16` makes up to sixteen restarts in each round.
+`--set graph=0` the graph, and `--set batch=16` makes up to sixteen restarts in each round, or 32 for a vehicle that
+needs room to turn.
 
 **Several cores.** With a limit of time, `--time-ms`, every core searches on its own with other random numbers, and the
 best path of all counts. How long a search takes to the best path is a matter of luck, and some take ten times as long
 as others. With several at once it is rare that all of them are slow:
 
-| Time to the best path, on the 28 example maps | One core | Eight |
+| Time to the best path | One core | Eight |
 | :--- | ---: | ---: |
-| Median | 0.8 ms | 0.6 ms |
-| Nine runs in ten | 6.4 ms | 2.5 ms |
-| The slowest run | 73 ms | 13 ms |
-| Median on the spiral in 3D, the hardest map | 18 ms | 7.2 ms |
+| The 28 example maps without crossing drones, median | 0.7 ms | 0.6 ms |
+| Nine runs in ten | 5.3 ms | 1.7 ms |
+| The slowest run | 79 ms | 12 ms |
+| The eleven [among drones](measuring.md#among-drones), median | 53 ms | 12 ms |
+| Nine runs in ten | 220 ms | 54 ms |
+| The slowest run | 1.2 s | 0.23 s |
 
 Where obstacles are packed so closely that none of the searches finds a way, all cores grow one graph instead. Each
 round draws half as many samples as there are, and the cores check the lines together, spreading from the start and from
 the goal like water: most samples there lie in gaps that nothing leads to, and their lines need no check. Then the best
-path of the graph is pulled tight. With eight cores the first path among 3000 obstacles comes after 15 ms instead of 24,
-and what it costs after 0.1 s is 2 % above the optimum instead of 16. This takes at least four cores, a map on which
+path of the graph is pulled tight. With eight cores the first path among 3000 obstacles comes after 12 ms, and what it
+costs after 0.1 s is 2 % above the optimum. This takes at least four cores, a map on which
 nothing moves, and about a thousand obstacles or a large maze. A graphics card, if there is one, makes such graphs in
-their place. [Measuring](measuring.md#on-eight-cores) has the numbers.
+their place. [Measuring](measuring.md#on-eight-cores-and-a-graphics-card) has the numbers.
 
 A run that ends with its samples or with its first path is one search, and gives the same path on any number of cores.
 
@@ -200,7 +215,7 @@ nothing is taken on trust: a path from the card is checked by a core before it c
 **When it fails.** The driver runs in a process of its own. If that ends, or does not answer in time, the run goes on with
 the cores and says so in its note, and the card is left alone for a minute. If it fails again soon after, this doubles.
 
-[Measuring](measuring.md#with-a-graphics-card) has the numbers.
+[Measuring](measuring.md#on-eight-cores-and-a-graphics-card) has the numbers.
 
 ## Which way first
 
@@ -215,18 +230,16 @@ was used to train it.
 
 | On 366 random maps | Drafts until the best path, median | nine in ten need less than |
 | :--- | ---: | ---: |
-| Cheapest way first | 18 | 377 |
-| Network without attention | 15 | 154 |
-| Transformer | 9 | 124 |
+| Cheapest way first | 21 | 408 |
+| Transformer | 11 | 127 |
 
 - It has 2,481 weights, which are part of the program, and one answer takes about a microsecond. It needs no graphics
   card and no other library.
 - It has its say in half of the tries (`guess`). In the others the cheapest way comes first, because on some maps that
-  is the better rule: the network alone makes the narrow slit in 3D and the eight lanes about twice as fast, and the
-  round columns slower.
-- In whole runs its gain does not show. On 14 maps in 3D half of 700 runs have the best path after 2.5 ms with the
-  network and after 2.3 ms without it, which is the same within what can be measured: weaving is through with most of these
-  maps before the order of the ways matters.
+  is the better rule.
+- In whole runs its gain does not show. On 14 maps in 3D with motion half of 700 runs have the best path after 35 ms with
+  the network and after 36 ms without it, which is the same within what can be measured: most tries weave a short stretch
+  anew, where there are few ways to choose from.
 - It learned from maps with 180 obstacles at most. With hundreds or thousands it is right in 84 % of the choices. Trained
   on such maps too (`rrtisan lessons --crowded 0.3`) it is right in 88 % there and as good as before on the small ones,
   but no run got faster by that. So the weights stayed as they were.
@@ -331,21 +344,21 @@ other ways of choosing the corners lose. They work on any map.
 
 ## How good it is
 
-On the 28 [example maps](measuring.md#results), on one thread:
+On the 39 [example maps](measuring.md#results), on one thread:
 
 - **No planner in the program finds a lower cost on any of them**, and it ends there with every one of 50 seeds.
-- **It is there in a millisecond.** The median of [the time to the best path](measuring.md#time-to-the-best-path) is
-  0.8 ms, nine runs in ten need no more than 6.4 ms, and the slowest of 1400 runs took 73 ms. With eight cores the
-  slowest took 13 ms.
+- **It is there in milliseconds.** On the 28 maps without crossing drones the median of [the time to the best
+  path](measuring.md#time-to-the-best-path) is 0.7 ms, and nine runs in ten need no more than 5.3 ms. On the eleven
+  [among drones](measuring.md#among-drones) it is 53 ms and 220 ms, and the slowest of all runs took 1.2 s.
 - **In cities with thousands of obstacles** the first path is there after 1 to 4 ms, and after a tenth of a second [it lies
   2 to 6 % above the best one known](measuring.md#maps-with-thousands-of-obstacles), on one thread.
-- **On 22 of them that cost is [proven](#the-proof) to be the lowest there is.** No planner can do better there. On the
+- **On 22 of the 28 that cost is [proven](#the-proof) to be the lowest there is.** No planner can do better there. On the
   others the proof was not finished in two minutes or gave up.
 - **Its first path is as quick** as that of RRT-Connect where the way is open.
 
 Against [the planners of OMPL](measuring.md#against-other-programs) it is the only one whose runs end at the best path
 at all. Where nothing moves, the next best ones after a second are BIT\* of rrtisan, 0.50 % over it, and Informed RRT\*
-of OMPL, 0.66 %. Where obstacles move, the other planners of rrtisan come closest, 1.2 % over it.
+of OMPL, 0.66 %. Where obstacles move, BIT\* of rrtisan comes closest, 2.4 % over it.
 
 ## What it does not do
 

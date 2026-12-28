@@ -150,17 +150,18 @@ Sixty flights on each of three maps, with the medians of the cost over that in h
 
 | | City crossing | Low-altitude traffic | Eight lanes |
 | :--- | ---: | ---: | ---: |
-| Interval Rewiring (`apex-rrt-star`) | 0.00 %, 60 of 60 | 0.92 %, 60 of 60 | 0.39 %, 60 of 60 |
-| ApexRRT\* (`apex-rrt-star:again`) | 0.00 %, 60 of 60 | 1.90 %, 60 of 60 | 0.90 %, 60 of 60 |
-| Without replanning (`apex-rrt-star:once`) | 0.00 %, 60 of 60 | 1.65 %, 43 of 60 | 4.70 %, 4 of 60 |
+| Interval Rewiring (`apex-rrt-star`) | 0.00 %, 60 of 60 | 0.62 %, 60 of 60 | 0.69 %, 60 of 60 |
+| ApexRRT\* (`apex-rrt-star:again`) | 0.00 %, 60 of 60 | 1.14 %, 60 of 60 | 2.13 %, 60 of 60 |
+| Without replanning (`apex-rrt-star:once`) | 0.00 %, 60 of 60 | 1.07 %, 47 of 60 | 5.15 %, 3 of 60 |
 | RRT-Connect | 53.79 %, 60 of 60 | 140.44 %, 60 of 60 | 87.08 %, 60 of 60 |
 
 ```bash
 rrtisan fly lanes -r 60 --samples 3000 -p apex-rrt-star,apex-rrt-star:again,apex-rrt-star:once,rrt-connect
 ```
 
-In the city the best way bends at buildings only, so no change reaches it. ApexRRT\* needs about half a
-millisecond for a cycle, with its old paths and without them.
+In the city the best way bends at buildings only, so no change reaches it. Every cycle ends with the first path here, so
+ApexRRT\* needs less than a millisecond for it, with its old paths and without them. `--all-samples` or a limit of time
+lets it go on.
 
 ## Limits
 

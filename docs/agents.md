@@ -77,8 +77,8 @@ Answers are short. A run comes as its numbers, and its points only when the agen
 
 ```json
 { "run": "r1", "map": "city", "planner": "ApexRRT*", "found": true, "check": "passed", "cost": 2669.96, "length": 253.138,
-  "above_bound_percent": 7.55849, "clearance": 0.8, "corners": 3, "samples": 5000, "seed": 1, "time_ms": 12.8187,
-  "first_path_ms": 0.119234, "note": "5 rounds, 3 paths pulled tight" }
+  "above_bound_percent": 7.55849, "clearance": 0.8, "corners": 3, "samples": 5000, "seed": 1, "time_ms": 20.602,
+  "first_path_ms": 0.07738, "note": "4 rounds, 2 paths pulled tight" }
 ```
 
 ## Maps and runs have names
