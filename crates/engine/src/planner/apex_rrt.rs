@@ -30,7 +30,7 @@ use crate::rewire::loom::{Loom, luby};
 use crate::rewire::rails::Yarn;
 use crate::rewire::sides::LOOK;
 use crate::rewire::swing::{LONG, Swinger};
-use crate::rewire::taut::{Chain, Rewirer, chain_of, events};
+use crate::rewire::taut::{Chain, Contact, Rewirer, chain_of, events};
 use crate::rewire::weave::{Draft, Style, Weaver, cost, groups};
 use rrtisan_gpu::{Ask, Loan};
 use std::cell::Cell;
@@ -893,8 +893,12 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>, y
     let old = std::mem::take(pool);
     for mut x in old {
         level(w, &mut x);
-        // They touch where they should already, but only where something has changed they were pulled tight again.
-        take(c, &mut loom, x, true, false);
+        // They touch where they should already, but only where something has changed they were pulled tight again. What of their edges is
+        // open is another matter: the obstacles beside them may have moved.
+        let r = Rewirer::new(&c.probe);
+        Weaver::new(&r, yarn).place_on(&mut x);
+        let woven = x[1..x.len() - 1].iter().all(Contact::touches);
+        take(c, &mut loom, x, woven, false);
     }
     // Long paths that may be worth the time to make them better.
     let mut later: Vec<Vec<Event>> = Vec::new();

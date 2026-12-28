@@ -1,6 +1,7 @@
 //! Contact rewiring on many random maps: its result must always be free, and tight nearly always.
 
 use rrtisan_engine::map::random::random;
+use rrtisan_engine::map::scene::Scene;
 use rrtisan_engine::map::world::{Probe, TOUCH, World};
 use rrtisan_engine::planner::{self, Settings};
 use rrtisan_engine::rewire::taut::{Rewirer, chain_of, events};
@@ -139,4 +140,16 @@ fn a_flight_with_changes() {
             assert!(a.steps.iter().any(|s| s.kept > 0 && s.rewired < s.corners), "nothing was kept");
         }
     }
+}
+
+/// The obstacles beside an edge move, so what is open of it changes from cycle to cycle. A kept path has to be told: this flight
+/// ended in a panic because a contact was on a part of its edge that was gone.
+#[test]
+fn kept_paths_know_what_is_open_now() {
+    use rrtisan_engine::planner::cycle::{Drill, drill};
+    let s = Scene::read(include_str!("../../../examples/spiral-moving.rrtmap")).unwrap();
+    let set = Settings { planner: "apex-rrt-star".into(), samples: 1500, threads: 1, stop_at_goal: false, ..Default::default() };
+    let f = drill(&s, &set, &Drill::default(), &|| 0.0, &|_, _| true).unwrap();
+    assert!(f.verdict.ok, "{}", f.verdict.fault);
+    assert!(f.steps.iter().filter(|s| s.kept > 0).count() > f.steps.len() / 2, "hardly anything was kept");
 }

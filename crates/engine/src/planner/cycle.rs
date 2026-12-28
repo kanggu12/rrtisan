@@ -90,6 +90,9 @@ pub fn keeps(id: &str) -> bool {
 /// Paths that are kept from cycle to cycle.
 const POOL: usize = 8;
 
+/// Share of a limit of time that goes at most into what is kept.
+const MENDING: f64 = 0.5;
+
 pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Result<Flown, String> {
     let p = info(&set.planner).ok_or_else(|| format!("there is no planner \"{}\"", set.planner))?;
     // The vehicle would be on an arc when it hears of a change.
@@ -194,8 +197,14 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
             smooth(&mut c);
         } else if d.how == "cycle" {
             let mut chains: Vec<(f64, Chain, bool)> = Vec::new();
+            // The search has at least half of the time, however long the kept paths take. They come in the order of their costs.
+            let left = || c.set.time_ms.is_none_or(|m| c.clock_ms() < MENDING * m) && c.keep_going();
             for x in &pool {
+                if !chains.is_empty() && !left() {
+                    break;
+                }
                 let mut r = Rewirer::new(&c.probe);
+                r.time = Some(&left);
                 let Some(mut y) = carry(&r, x, &before, &truth, here, t) else { continue };
                 match r.interval(&mut y, &|q| changed.contains(&w.bodies[q.body].obstacle)) {
                     Some(n) if usable(&w, &events(&y)) => {
