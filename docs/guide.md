@@ -102,7 +102,7 @@ the steps [as a table](commands.md#run).
 **The search ends** after a number of samples, or after a time. With samples the run is recorded and can be played, and it
 is the same on every machine. With a time ApexRRT\* shows what it can do:
 
-<img alt="The page Plan with a flat map of 2500 small obstacles and a golden path through the gaps between them. At the left the search ends after a time of 100 milliseconds, and the switch for the graphics card is on. At the right the first path came after 8.7 milliseconds, there were 16 searches at once and the graphics card, and 17 million collision checks." src="assets/screen-cores-dark.webp" width="100%">
+<img alt="The page Plan with a flat map of 2500 small obstacles and a golden path through the gaps between them. At the left the search ends after a time of 100 milliseconds, and the switch for the graphics card is on. At the right the first path came after 6.9 milliseconds, there were 16 searches at once and the graphics card, and 36 million collision checks." src="assets/screen-cores-dark.webp" width="100%">
 
 It searches on every core at once, and on large maps makes graphs on [an NVIDIA graphics
 card](apex-rrt-star.md#on-a-graphics-card), if there is one. **Searches at once** says how many there were. There is no
