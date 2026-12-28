@@ -43,7 +43,7 @@ case $1 in
     export RRTISAN_HELPER
     ;;
 esac
-(cd crates && cargo build --release --locked -p rrtisan --target "$target" --config 'profile.release.strip=true')
+(cd crates && cargo build --release --locked -p rrtisan --target "$target")
 
 name=rrtisan-$version-$1
 rm -rf "dist/$name"

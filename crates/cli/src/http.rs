@@ -110,6 +110,8 @@ pub struct Reply {
     pub kind: Cow<'static, str>,
     /// For the header Cache-Control.
     pub keep: &'static str,
+    /// The body is packed with gzip, which every browser unpacks.
+    pub packed: bool,
     pub body: Cow<'static, [u8]>,
     /// The key for a client whose connection becomes a WebSocket, and who takes it over.
     pub socket: Option<(String, Host)>,
@@ -120,7 +122,7 @@ pub type Host = fn(BufReader<TcpStream>);
 
 impl Reply {
     pub fn new(status: u16, kind: impl Into<Cow<'static, str>>, body: impl Into<Cow<'static, [u8]>>) -> Reply {
-        Reply { status, kind: kind.into(), keep: "no-store", body: body.into(), socket: None }
+        Reply { status, kind: kind.into(), keep: "no-store", packed: false, body: body.into(), socket: None }
     }
 
     pub fn text(status: u16, t: &'static str) -> Reply {
@@ -296,6 +298,9 @@ fn send(to: &mut TcpStream, r: &Reply, only_head: bool, go_on: bool) -> io::Resu
     // An answer without content has neither a length nor a kind.
     if r.status != 204 {
         b += &format!("Content-Length: {}\r\nContent-Type: {}\r\nCache-Control: {}\r\nX-Content-Type-Options: nosniff\r\n", r.body.len(), r.kind, r.keep);
+        if r.packed {
+            b += "Content-Encoding: gzip\r\n";
+        }
     }
     b += if go_on { "\r\n" } else { "Connection: close\r\n\r\n" };
     let mut b = b.into_bytes();

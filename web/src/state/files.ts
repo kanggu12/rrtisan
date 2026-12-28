@@ -193,12 +193,12 @@ async function trace(f: File) {
   say(obstacles.length === 1 ? t("One obstacle from the picture") : t("{0} obstacles from the picture", obstacles.length));
 }
 
-// In the page itself: they are small, and choosing one works without asking for a file.
-const files = import.meta.glob<string>("../../../examples/*.rrtmap", { query: "?raw", import: "default", eager: true });
-export const examples = Object.keys(files).map((path) => ({ id: path.replace(/^.*\/|\.rrtmap$/g, ""), text: files[path]! }));
-export const dimOf = (id: string) => Number(/"dim":\s*(\d)/.exec(examples.find((e) => e.id === id)?.text ?? "")?.[1]);
+// What the list says about each of them, from vite.config.ts.
+declare const __EXAMPLES__: { id: string; dim: number; moving: boolean }[];
+const examples = __EXAMPLES__;
+export const dimOf = (id: string) => examples.find((e) => e.id === id)?.dim;
 // "3D", or "3D+t" where something moves.
-export const kindOf = (id: string) => `${dimOf(id)}D${examples.find((e) => e.id === id)?.text.includes('"motion"') ? "+t" : ""}`;
+export const kindOf = (id: string) => `${dimOf(id)}D${examples.find((e) => e.id === id)?.moving ? "+t" : ""}`;
 export const titles: Record<string, string> = {
   city: "City crossing",
   "low-altitude-traffic": "Low-altitude traffic",
@@ -248,10 +248,8 @@ function enough(id: string) {
 }
 // Under its name in the language of the page, which is from then on the name of the map.
 export async function example(id: string) {
-  const e = examples.find((x) => x.id === id);
-  if (!e) return;
   try {
-    const { map: m } = await ask<{ map: Map }>({ op: "read", text: e.text });
+    const { map: m } = await ask<{ map: Map }>({ op: "examples", id });
     enough(id);
     open({ ...m, name: named(m.name ?? id) });
   } catch (why) {

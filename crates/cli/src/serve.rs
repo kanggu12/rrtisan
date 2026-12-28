@@ -249,13 +249,19 @@ fn api(r: &mut Request) -> Reply {
 
 fn page(name: &str) -> Reply {
     let name = if name.is_empty() { "index.html" } else { name };
-    match App::get(name) {
+    // Scripts and styles are there in packed form only.
+    let whole = App::get(name).map(|f| (f, false));
+    match whole.or_else(|| App::get(&format!("{name}.gz")).map(|f| (f, true))) {
         // Files with a hash in their name never change.
-        Some(f) => {
+        Some((f, packed)) => {
             let keep = if name.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
-            let kind = f.metadata.mimetype();
+            let kind = match name.rsplit('.').next() {
+                Some("js") => "text/javascript",
+                Some("css") => "text/css",
+                _ => f.metadata.mimetype(),
+            };
             let kind = if kind.starts_with("text/") { format!("{kind}; charset=utf-8") } else { kind.into() };
-            Reply { keep, ..Reply::new(200, kind, f.data) }
+            Reply { keep, packed, ..Reply::new(200, kind, f.data) }
         }
         None => Reply::text(404, "not found"),
     }
