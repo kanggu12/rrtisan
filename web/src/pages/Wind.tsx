@@ -231,6 +231,7 @@ export function WindReport() {
           name: name(r.planner),
           ...face(r.planner),
           dots: true,
+          smooth: true,
           p: p.map((q) => [q[0], q[1]] as [number, number]),
           band: p.map((q) => [q[0], q[2], q[3]] as [number, number, number]),
         };
@@ -334,7 +335,7 @@ export function WindReport() {
             {solid(g.of) && (
               <Figure
                 title={t("Closest to an obstacle")}
-                note={t("Median of the flights, with the middle half as a band. At zero the vehicle touches.")}
+                note={t("Median of the flights. The band is the middle half: point at a planner for its own. At zero the vehicle touches.")}
                 keys={keys}
                 on={on}
                 onKey={(k) => lone.set(k)}
@@ -355,7 +356,7 @@ export function WindReport() {
             )}
             <Figure
               title={t("Farthest off the path")}
-              note={t("Median of the flights that arrive, with the middle half as a band.")}
+              note={t("Median of the flights that arrive. The band is the middle half: point at a planner for its own.")}
               keys={keys}
               on={on}
               onKey={(k) => lone.set(k)}
@@ -375,7 +376,7 @@ export function WindReport() {
             {!flat && energy.length > 0 && (
               <Figure
                 title={t("Energy of the rotors")}
-                note={t("Median of the flights that arrive, with the middle half as a band.")}
+                note={t("Median of the flights that arrive. The band is the middle half: point at a planner for its own.")}
                 keys={keys}
                 on={on}
                 onKey={(k) => lone.set(k)}
@@ -437,11 +438,13 @@ function Ends({
   lines: { key: string; name: string; color: string; style?: number; tried: number; runs: Blown[] }[];
   on: string | null;
 }) {
+  // What went well steps back, so that the rest is seen.
+  const calm = "color-mix(in oklab, var(--ok-dot) 58%, var(--panel))";
   const kinds: { name: string; color: string; is: (b: Blown) => boolean }[] = [
     ...(point
-      ? [{ name: t("arrived"), color: "var(--ok-dot)", is: flew }]
+      ? [{ name: t("arrived"), color: calm, is: flew }]
       : [
-          { name: t("arrived without a touch"), color: "var(--ok-dot)", is: (b: Blown) => flew(b) && !b.flight.hit },
+          { name: t("arrived without a touch"), color: calm, is: (b: Blown) => flew(b) && !b.flight.hit },
           { name: t("touched and went on"), color: "var(--warn-dot)", is: (b: Blown) => flew(b) && b.flight.hit },
         ]),
     { name: t("missed the goal"), color: "var(--ink-3)", is: (b) => !flew(b) && b.flight.broken === null },

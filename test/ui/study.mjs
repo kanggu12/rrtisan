@@ -74,7 +74,7 @@ await rows.nth(4).click();
 is("a row shows its contact on the map", (await tour.innerText()).includes("5 / 13"), await tour.innerText());
 
 const charts = {
-  "Rules of improvement": "Paths within a loss",
+  "Rules of improvement": "Loss after each rule",
   "Size of the proof": "Orders of contacts",
   "Cost of a contact": "Cost over the place",
   "Change of course": "How far each contact moves",

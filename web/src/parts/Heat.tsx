@@ -77,7 +77,8 @@ export function Land({
           onPointerLeave={() => setOver(null)}
         >
           <clipPath id={clip}>
-            <rect x={l} y={top} width={Math.max(0, w - l - 1)} height={height - b - top} />
+            {/* The rings run along the edge of the field, where nothing is to be seen of them. */}
+            <rect x={l + 0.8} y={top + 0.8} width={Math.max(0, w - l - 2.6)} height={height - b - top - 1.6} />
           </clipPath>
           <Axes x={x} y={y} ax={ax} ay={ay} w={w} h={height} l={l} b={b} up={up} />
           <g clipPath={`url(#${clip})`}>

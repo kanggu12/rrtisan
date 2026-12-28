@@ -15,8 +15,9 @@ export type Print = {
   named?: boolean;
 };
 export const Paper = createContext<Print | null>(null);
-// A chart that has found room for all names tells it to the figure around it.
-export const Named = createContext<((all: boolean) => void) | null>(null);
+// A chart tells the figure around it which of the keys, one on each line, have their name beside the curve, and which of
+// them is pointed at.
+export const Named = createContext<{ tell: (keys: string) => void; point: (key: string | null) => void } | null>(null);
 // What the figures of a pane are about, for the names of their files.
 export const About = createContext("");
 
@@ -106,6 +107,8 @@ function drawing(svg: SVGSVGElement, font: string): SVGSVGElement {
   from.forEach((e, i) => {
     const [s, o] = [getComputedStyle(e), to[i]!];
     for (const k of ["class", "style", "role", "aria-label", "aria-hidden", "data-tip", "data-chart", "tabindex", "aria-selected"]) o.removeAttribute(k);
+    // A color that fades has its own colors at its ends.
+    if (e instanceof SVGStopElement) return o.setAttribute("stop-color", hex(rgba(s.stopColor)));
     // A part of a word says itself in what it differs from the rest, and a photograph has no lines.
     if (e.tagName === "tspan" || e.tagName === "image") return;
     if (e instanceof SVGGraphicsElement && e !== svg) {
@@ -202,6 +205,7 @@ export function figure(root: HTMLElement, { mm, pad = 12, letters = "sans" }: Si
     if (+s.opacity < 1) into.append((g = node("g", { opacity: round(+s.opacity) })));
     if (rgba(s.backgroundColor)[3] > 0 && r.width && r.height) {
       const b = node("rect", { x: round(r.left - left), y: round(r.top - top), width: round(r.width), height: round(r.height) });
+      if (parseFloat(s.borderTopLeftRadius)) b.setAttribute("rx", String(parseFloat(s.borderTopLeftRadius)));
       paint(b, "fill", s.backgroundColor);
       g.append(b);
     }

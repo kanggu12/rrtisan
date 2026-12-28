@@ -3,7 +3,7 @@ import { Play, Square, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Map } from "../engine/types";
 import { save } from "../state/files";
-import { Curves, Figure, useTall, type Curve } from "../parts/Chart";
+import { Column, Curves, Figure, useTall, type Curve } from "../parts/Chart";
 import { Columns, reveal } from "../parts/Columns";
 import { NumberField, Select, Tick } from "../parts/controls";
 import { About } from "../parts/paper";
@@ -246,7 +246,7 @@ function Report() {
             p.push([x, quantile(v, 0.5)]);
             band.push([x, quantile(v, 0.25), quantile(v, 0.75)]);
           }
-          return { key: r.key, name: r.name, color: r.color, style: r.style, p, band };
+          return { key: r.key, name: r.name, color: r.color, style: r.style, p, band, smooth: true };
         })
         .filter((c) => c.p.length && c.key !== "apex-rrt-star:once"),
     [rows, speech],
@@ -330,13 +330,13 @@ function Report() {
                   on={on}
                   at={at}
                   onPick={(x) => clock.set(x)}
-                  lines={least ? [{ y: least, label: "", name: t("in hindsight {0}", num(least, 6)) }] : []}
+                  lines={least ? [{ y: least, label: "", name: t("in hindsight {0}", num(least, 6)), key: "least" }] : []}
                 />
               </Figure>
             )}
             <Figure
               title={t("Planning time")}
-              note={t("Median of all flights at each cycle, with the middle half as a band.")}
+              note={t("Median of all flights at each cycle. The band is the middle half: point at a planner for its own.")}
               keys={keys.filter((k) => k.key !== "apex-rrt-star:once")}
               on={on}
               onKey={setKey}
@@ -472,8 +472,9 @@ function Bars({ of, end, at }: { of: Sortie; end: number; at: number }) {
               onClick={() => clock.set(s.t)}
             >
               <rect x={x(s.t) - each / 2 - 1} y={top} width={each + 2} height={h - b - top} fill="transparent" />
-              <rect x={x(s.t) - each / 2} y={y(s.corners)} width={each} height={y(0) - y(s.corners)} fill="var(--data-rest)" />
-              <rect x={x(s.t) - each / 2} y={y(s.rewired)} width={each} height={y(0) - y(s.rewired)} fill="var(--data)" />
+              {/* All corners as one column, of which the lower part is what was rewired. */}
+              {s.corners > 0 && <Column x={x(s.t) - each / 2} y={y(s.corners)} w={each} h={y(0) - y(s.corners)} color="var(--data-rest)" full />}
+              {s.rewired > 0 && <Column x={x(s.t) - each / 2} y={y(s.rewired)} w={each} h={y(0) - y(s.rewired)} color="var(--data)" full />}
             </g>
           ))}
           <text x={0} y={9} className={text}>

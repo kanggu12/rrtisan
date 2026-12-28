@@ -1,13 +1,13 @@
 // Tables of runs as pictures: every row a planner, every mark a run.
 import { X } from "lucide-react";
-import { useContext, useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useContext, useId, useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { kept, use } from "../state/cell";
-import { average, duel, labels, least, most, quantile, ticks, type Seen } from "../state/stats";
+import { average, density, duel, labels, least, most, quantile, ticks, type Seen } from "../state/stats";
 import { fixed, t } from "../words/words";
-import { Figure, useWidth } from "./Chart";
+import { Fade, Figure, Ring, useWidth } from "./Chart";
 import { Segments } from "./controls";
 import { Paper, useInk } from "./paper";
-import { Swatch } from "./Swatch";
+import { Swatch, leads } from "./Swatch";
 
 // What can be read off a run: its name, its value, whether less is better, and whether it spans decades.
 export type Measure<T> = {
@@ -33,8 +33,9 @@ export const middleName = (some: boolean, solved = t("solved")) => {
   return some ? t("{0}, {1} only", name, solved) : name;
 };
 
-// Each planner as a line of runs on one axis: where they lie, their middle half and their median. A press on a run
-// holds it, and the map shows it from then on. The arrow keys go from run to run.
+// Each planner as a line of runs on one axis: a ridge that is high where most of them lie, a mark for each below it, the
+// middle half as a bar on the line and the median as a ring. A press on a run holds it, and the map shows it from then on.
+// The arrow keys go from run to run.
 export function Rows<T>({
   rows,
   by,
@@ -87,6 +88,7 @@ export function Rows<T>({
 
 function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, solved }: Omit<Parameters<typeof Rows<T>>[0], "head">) {
   const [box, w] = useWidth();
+  const id = useId();
   const paper = useContext(Paper);
   const on = paper ? null : lit;
   use(middle);
@@ -94,7 +96,8 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
   const flat = all.flatMap((a) => a.v).filter((x) => !by.log || x > 0);
   const [lo, hi] = flat.length ? [least(flat), most(flat)] : [0, 1];
   const f = by.log ? (x: number) => Math.log10(Math.max(x, 1e-9)) : (x: number) => x;
-  const at = (x: number) => 6 + (hi > lo ? (f(x) - f(lo)) / (f(hi) - f(lo)) : 0.5) * Math.max(1, w - 12);
+  // The ridges run out at both sides of the runs.
+  const at = (x: number) => 12 + (hi > lo ? (f(x) - f(lo)) / (f(hi) - f(lo)) : 0.5) * Math.max(1, w - 24);
   // The best one stands out. A planner that hardly ever arrives has only its lucky runs to show, and does not count.
   const some = all.filter((a) => a.v.length && a.r.runs.filter(good).length * 2 >= a.r.runs.length).map((a) => middleOf(a.v));
   const top = some.length ? by.say(by.more ? most(some) : least(some)) : null;
@@ -131,6 +134,8 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
         const ok = r.runs.filter((q) => good(q)).length;
         const best = v.length > 0 && by.say(m!) === top && some.includes(m!);
         const one = held?.key === r.key ? r.runs.find((q) => seed(q) === held.seed) : undefined;
+        const ridge = v.length > 1 && w > 24 ? density(v.filter((x) => !by.log || x > 0).map(at), [3, w / 16]) : [];
+        const edge = ridge.map(([x, y], k) => `${k ? "L" : "M"}${x.toFixed(1)} ${(BASE - y * (BASE - 4)).toFixed(1)}`).join("");
         return (
           <div
             key={r.key}
@@ -160,18 +165,25 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
                 </button>
               )}
             </span>
-            <div ref={i ? undefined : box} className={`h-[30px] ${strip}`}>
+            <div ref={i ? undefined : box} className={`h-[36px] ${strip}`}>
               <svg
                 width={w}
-                height="30"
+                height="36"
                 className="block"
                 role="listbox"
                 aria-label={[r.name, r.sub].filter(Boolean).join(", ") + (v.length ? `: ${by.say(m!)}` : "")}
                 tabIndex={paper || !v.length ? undefined : 0}
                 onKeyDown={(e) => step(r, e)}
               >
-                <path d={`M0 15.5H${w}`} className="stroke-[var(--line)]" />
-                {v.length > 1 && <rect x={at(a!)} y="10" width={Math.max(1, at(b!) - at(a!))} height="11" fill={r.color} opacity="0.3" />}
+                <path d={`M0 ${BASE}H${w}`} className="stroke-[var(--line)]" />
+                {edge && (
+                  <>
+                    <Fade id={`${id}-${i}`} color={r.color} top={4} low={BASE} full={0.45} />
+                    <path d={`${edge}V${BASE}H${ridge[0]![0].toFixed(1)}Z`} fill={`url(#${id}-${i})`} />
+                    <path d={edge} fill="none" stroke={r.color} strokeWidth={leads(r.color) ? 2 : 1.5} strokeLinejoin="round" />
+                    <path d={`M${at(a!).toFixed(1)} ${BASE}H${at(b!).toFixed(1)}`} stroke={r.color} strokeWidth="3.5" opacity="0.7" />
+                  </>
+                )}
                 {r.runs.length > MANY && !paper ? (
                   <Crowd {...{ r, by, seed, at, w, pick }} peek={(q) => peek?.(q)} leave={() => peek && onKey(r.key)} />
                 ) : (
@@ -189,18 +201,22 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
                         onPointerLeave={() => peek && onKey(r.key)}
                         onClick={() => pick(q)}
                       >
-                        <rect x={at(x) - 3} y="4" width="6" height="22" fill="transparent" />
-                        <path d={`M${at(x).toFixed(1)} 8V23`} stroke={r.color} strokeWidth="1.5" opacity={v.length > 60 ? 0.45 : 0.75} />
+                        <rect x={at(x) - 3} y="4" width="6" height="31" fill="transparent" />
+                        <path d={`M${at(x).toFixed(1)} ${BASE + 4}v5.5`} stroke={r.color} strokeWidth="1.5" opacity={v.length > 60 ? 0.45 : 0.75} />
                       </g>
                     );
                   })
                 )}
-                {v.length > 0 && <path d={`M${at(m!)} 5V26`} className="pointer-events-none stroke-[var(--ink)]" strokeWidth="2.5" />}
+                {v.length > 0 && (
+                  <g className="pointer-events-none">
+                    <Ring x={at(m!)} y={BASE} color={r.color} />
+                  </g>
+                )}
                 {/* The run that is held, as a flag over its mark. */}
                 {one && by.of(one) !== null && (
                   <path
                     data-live
-                    d={`M${at(by.of(one)!)} 29V7m-4.5 -6h9l-4.5 7z`}
+                    d={`M${at(by.of(one)!)} 35V7m-4.5 -6h9l-4.5 7z`}
                     className="pointer-events-none fill-[var(--accent)] stroke-[var(--accent)]"
                     strokeWidth="1.5"
                   />
@@ -233,6 +249,8 @@ function Body<T>({ rows, by, seed, ok: good, on: lit, onKey, peek, pick, held, s
   );
 }
 
+// The line on which the runs of a planner stand.
+const BASE = 25.5;
 // More runs than these are one line of marks: a page with thousands of elements would answer slowly.
 const MANY = 150;
 
@@ -259,7 +277,7 @@ function Crowd<T>({
   const [near, setNear] = useState<T | null>(null);
   const list = useMemo(() => r.runs.filter((q) => by.of(q) !== null && !(by.log && by.of(q)! <= 0)).map((q) => ({ q, x: at(by.of(q)!) })), [r.runs, by, w]);
   // Marks in the same place are one.
-  const d = useMemo(() => [...new Set(list.map((m) => m.x.toFixed(1)))].map((x) => `M${x} 8V23`).join(""), [list]);
+  const d = useMemo(() => [...new Set(list.map((m) => m.x.toFixed(1)))].map((x) => `M${x} ${BASE + 4}v5.5`).join(""), [list]);
   const find = (e: PointerEvent<SVGElement>) => {
     const x = e.clientX - e.currentTarget.querySelector("[data-field]")!.getBoundingClientRect().left;
     let best = list[0];
@@ -271,13 +289,13 @@ function Crowd<T>({
   const x = near === null ? null : by.of(near);
   return (
     <g className="cursor-pointer" onPointerMove={find} onPointerLeave={() => (setNear(null), leave())} onClick={() => near !== null && pick(near)}>
-      <rect data-field y="4" width={w} height="22" fill="transparent" />
+      <rect data-field y="4" width={w} height="31" fill="transparent" />
       <path d={d} stroke={r.color} strokeWidth="1.5" opacity="0.45" />
       {/* A new element for each run, which the pointer enters: that is when its words are shown. */}
       {near !== null && x !== null && (
         <g key={seed(near)} data-tip={`#${seed(near)}: ${by.say(x)}`}>
-          <path d={`M${at(x)} 6V25`} stroke={r.color} strokeWidth="2.5" />
-          <rect x={at(x) - 3} y="4" width="6" height="22" fill="transparent" />
+          <path d={`M${at(x)} ${BASE - 8}V35`} stroke={r.color} strokeWidth="2.5" />
+          <rect x={at(x) - 3} y="4" width="6" height="31" fill="transparent" />
         </g>
       )}
     </g>
@@ -335,7 +353,7 @@ function Field({ rows, on: lit }: { rows: Side[]; on: string | null }) {
               return (
                 <span
                   key={b.key}
-                  className="grid h-7 place-items-center tabular-nums"
+                  className="grid h-7 place-items-center rounded-[3px] tabular-nums"
                   style={{
                     background: v === null ? "transparent" : ground,
                     color: v === null ? undefined : ink(ground),

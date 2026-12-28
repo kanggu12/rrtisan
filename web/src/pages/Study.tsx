@@ -21,12 +21,12 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Map } from "../engine/types";
 import { save } from "../state/files";
 import { Bends, Unfolded, type Bend } from "../parts/Bends";
-import { Curves, Figure, Scatter, type Curve, type Key } from "../parts/Chart";
+import { Curves, Figure, Ridges, Scatter, type Curve, type Key } from "../parts/Chart";
 import { Columns, reveal } from "../parts/Columns";
 import { NumberField, Segments, Switch } from "../parts/controls";
 import { Land } from "../parts/Heat";
 import { About } from "../parts/paper";
-import { quantile } from "../state/stats";
+import { labels, quantile } from "../state/stats";
 import { alike, changing, clock, map, mode, moment, say, shown, state, use } from "../state/store";
 import {
   asking,
@@ -591,7 +591,7 @@ const rules = [
   { key: "first", name: "First path", color: "var(--ink-3)" },
   { key: "shortcut", name: "Random shortcuts", color: "var(--p2)" },
   { key: "contracted", name: "Contraction", color: "var(--p3)" },
-  { key: "tight", name: "Contact rewiring", color: "var(--data)" },
+  { key: "tight", name: "Contact rewiring", color: "var(--gold)" },
 ] as const;
 // Below this a loss is none: the chart has no place for zero.
 const NONE = 0.01;
@@ -600,31 +600,25 @@ function Rules({ r, m }: { r: Answers["rules"]; m: Map }) {
   const [key, setKey] = useState<string | null>(null);
   const [on, setOn] = useState(0);
   const loss = (x: number) => (x / r.best - 1) * 100;
-  const keys: Key[] = rules.map((q) => ({ key: q.key, name: t(q.name), color: q.color }));
-  const all = rules.map((q) => ({ ...q, v: r.runs.map((x) => loss(x[q.key])).sort((a, b) => a - b) }));
+  const all = rules.map((q) => ({ ...q, name: t(q.name), v: r.runs.map((x) => loss(x[q.key])).sort((a, b) => a - b) }));
   const top = Math.max(...all[0]!.v, 1);
-  const curves: Curve[] = all.map((q) => {
-    const n = q.v.length;
-    const p: [number, number][] = [[NONE, (q.v.filter((x) => x <= NONE).length / n) * 100]];
-    q.v.forEach((x, i) => x > NONE && p.push([x, ((i + 1) / n) * 100]));
-    return { key: q.key, name: t(q.name), color: q.color, step: true, p };
-  });
   return (
     <>
-      <Figure
-        title={t("Paths within a loss")}
-        note={t("Share of the first paths that are no further over the best one, for each rule.")}
-        keys={keys}
-        on={key}
-        onKey={setKey}
-      >
-        <Curves
-          name={t("Paths within a loss")}
-          height={240}
-          curves={curves}
+      <Figure title={t("Loss after each rule")} note={t("How far the same first paths are over the best one after each rule. The ring is the median.")}>
+        <Ridges
+          name={t("Loss after each rule")}
+          height={230}
+          lots={all}
           on={key}
-          ax={{ label: t("over the best path"), unit: "%", log: true, from: NONE, to: top }}
-          ay={{ label: t("paths"), unit: "%", from: 0, to: 100 }}
+          onKey={setKey}
+          ax={{
+            label: t("over the best path"),
+            unit: "%",
+            log: true,
+            from: NONE,
+            to: 1.7 * top,
+            say: (x) => (x <= NONE ? `≤${labels([x], true)[0]}` : labels([x], true)[0]!),
+          }}
         />
       </Figure>
       <Grid
@@ -632,7 +626,7 @@ function Rules({ r, m }: { r: Answers["rules"]; m: Map }) {
         first={(i) => (
           <span className="flex items-center gap-1.5">
             <span className="size-2" style={{ background: all[i]!.color }} />
-            {t(all[i]!.name)}
+            {all[i]!.name}
           </span>
         )}
         rows={all.map((q) => [
@@ -756,8 +750,8 @@ function Change({ r }: { r: Answers["change"] }) {
   const m = r.map;
   const spots = (k: "moved" | "bound") => r.contacts.map((c, i): [number, number] => [i + 1, Math.max(c[k], 1e-6)]);
   const curves: Curve[] = [
-    { key: "bound", name: t("at most"), color: "var(--ink-3)", p: spots("bound"), dash: true },
-    { key: "moved", name: t("moved"), color: "var(--data)", p: spots("moved"), form: "stems", hot: r.contact },
+    { key: "bound", name: t("at most"), color: "var(--ink-3)", p: spots("bound"), smooth: true, dash: true },
+    { key: "moved", name: t("moved"), color: "var(--data)", p: spots("moved"), smooth: true, dots: true, fill: true, hot: r.contact },
   ];
   const n = r.contacts.length;
   const whole = { label: t("number of the contact"), from: 0.4, to: n + 0.6, whole: true };
@@ -779,7 +773,7 @@ function Change({ r }: { r: Answers["change"] }) {
           title={t("How far each contact moves")}
           note={t("It falls off to both sides of the contact whose obstacle has changed.")}
           keys={[
-            { key: "moved", name: t("moved"), color: "var(--data)", box: true },
+            { key: "moved", name: t("moved"), color: "var(--data)" },
             { key: "hot", name: t("the changed obstacle"), color: "var(--gold)", box: true },
             { key: "bound", name: t("at most"), color: "var(--ink-3)", dash: true },
           ]}
@@ -814,13 +808,13 @@ function Change({ r }: { r: Answers["change"] }) {
                 name: t("share of the gain"),
                 color: "var(--data)",
                 form: "columns",
+                full: 100,
                 hot: part,
                 p: r.intervals.map((q): [number, number] => [q.contacts, q.share]),
               },
             ]}
             ax={{ ...whole, label: t("contacts rewired"), on: r.intervals.map((q) => q.contacts) }}
             ay={{ label: t("share of the gain"), unit: "%", from: 0, to: 105 }}
-            lines={[{ y: 100, label: "" }]}
           />
         </Figure>
       </div>
@@ -981,13 +975,16 @@ function Ways({ r, m }: { r: Answers["ways"]; m: Map }) {
         <Figure
           title={t("Which way was the right one")}
           note={t("The chance that the network gives to every way around what is in the path. Press on one to see all ways of its choice.")}
+          keys={[
+            { key: "no", name: t("other ways"), color: "var(--data)", box: true },
+            { key: "yes", name: t("led to the path"), color: "var(--gold)", box: true },
+          ]}
         >
           <Scatter
             name={t("Which way was the right one")}
             height={240}
             ax={{ label: t("choice"), whole: true, from: 0, to: Math.max(2, turn.rows.length) + 0.5 }}
-            // The legend stands over the most that a chance can be.
-            ay={{ label: t("chance"), unit: "%", from: 0, to: 112 }}
+            ay={{ label: t("chance"), unit: "%", from: 0, to: 105 }}
             clouds={[
               { key: "no", name: t("other ways"), color: "var(--data)", p: dots(false) },
               { key: "yes", name: t("led to the path"), color: "var(--gold)", p: dots(true) },

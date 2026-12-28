@@ -518,12 +518,12 @@ export const ko: Record<string, string> = {
   solved: "성공",
   samples: "샘플 수",
   "Cost against planning time": "계획 시간과 비용",
-  "Every run as a dot, the medians as larger ones. Down and to the left is better.": "작은 점은 실행 하나, 큰 점은 중앙값입니다. 왼쪽 아래일수록 좋습니다.",
+  "Every run as a dot, the medians as rings. Down and to the left is better.": "점은 실행 하나, 고리는 중앙값입니다. 왼쪽 아래일수록 좋습니다.",
   "Cost over the search": "탐색이 진행될 때의 비용",
   "Cost over time": "시간에 따른 비용",
   "Cost over samples": "샘플 수에 따른 비용",
-  "Median of all runs, with the middle half as a band. It begins where half of the runs have a path.":
-    "모든 실행의 중앙값이고, 띠는 가운데 절반의 범위입니다. 실행의 절반이 경로를 찾은 시점부터 그립니다.",
+  "Median of all runs, from where half of them have a path. The band is the middle half: point at a planner for its own.":
+    "모든 실행의 중앙값이며, 절반이 경로를 찾은 시점부터 그립니다. 띠는 가운데 절반이고, 플래너를 가리키면 그 플래너의 띠가 보입니다.",
   Over: "가로축",
   "best of all {0}": "전체 최소 {0}",
   "Share of runs with a path": "경로를 찾은 실행의 비율",
@@ -621,7 +621,8 @@ export const ko: Record<string, string> = {
   "What has been flown and what is planned from there on. A step up is a change that made the way longer, a step down a better path.":
     "지금까지 날아온 비용과 남은 계획의 비용을 더한 값입니다. 장애물이 길을 막으면 올라가고, 더 나은 경로를 찾으면 내려갑니다.",
   "in hindsight {0}": "사후 최적 {0}",
-  "Median of all flights at each cycle, with the middle half as a band.": "주기마다 모든 비행의 중앙값이며, 띠는 가운데 절반입니다.",
+  "Median of all flights at each cycle. The band is the middle half: point at a planner for its own.":
+    "주기마다 모든 비행의 중앙값입니다. 띠는 가운데 절반이고, 플래너를 가리키면 그 플래너의 띠가 보입니다.",
   "Corners that were rewired": "다시 배선한 꺾임점",
   corners: "꺾임점",
   "Corners that were rewired, flight {0}": "다시 배선한 꺾임점, {0}번 비행",
@@ -688,8 +689,10 @@ export const ko: Record<string, string> = {
   "Share of all paths that were asked for. A planner that finds no path, a crash and a goal that is missed all count against it. Press on a speed to look at it below.":
     "요청한 경로 전체에 대한 비율입니다. 경로를 찾지 못하거나, 추락하거나, 목표점을 놓치면 모두 빠집니다. 풍속을 누르면 아래에서 자세히 봅니다.",
   "In wind of {0}": "풍속 {0}에서",
-  "Median of the flights, with the middle half as a band. At zero the vehicle touches.": "비행들의 중앙값이며, 띠는 가운데 절반입니다. 0이면 닿은 것입니다.",
-  "Median of the flights that arrive, with the middle half as a band.": "도착한 비행들의 중앙값이며, 띠는 가운데 절반입니다.",
+  "Median of the flights. The band is the middle half: point at a planner for its own. At zero the vehicle touches.":
+    "비행들의 중앙값입니다. 띠는 가운데 절반이고, 플래너를 가리키면 그 플래너의 띠가 보입니다. 0이면 닿은 것입니다.",
+  "Median of the flights that arrive. The band is the middle half: point at a planner for its own.":
+    "도착한 비행들의 중앙값입니다. 띠는 가운데 절반이고, 플래너를 가리키면 그 플래너의 띠가 보입니다.",
   "arrived without a touch": "닿지 않고 도착",
   "touched and went on": "닿았지만 도착",
   "missed the goal": "목표점 놓침",
@@ -801,8 +804,10 @@ export const ko: Record<string, string> = {
   "Random shortcuts": "무작위 지름길",
   Contraction: "수축",
   "Contact rewiring": "접점 재배선",
-  "Paths within a loss": "손실별 경로 비율",
-  "Share of the first paths that are no further over the best one, for each rule.": "최적 경로보다 비싼 정도가 가로축 값 이하인 경로의 비율입니다.",
+  "Loss after each rule": "규칙별 손실",
+  "How far the same first paths are over the best one after each rule. The ring is the median.":
+    "같은 처음 경로들이 규칙마다 최적 경로보다 얼마나 비싼지 보여 줍니다. 고리는 중앙값입니다.",
+  "within {0}": "{0} 이내",
   "over the best path": "최적 경로 대비 초과",
   paths: "경로",
   Rule: "규칙",

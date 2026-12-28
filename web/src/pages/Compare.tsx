@@ -245,8 +245,9 @@ function Report({ rows }: { rows: Table[] }) {
       }),
     [rows, list, held],
   );
-  const curves = useMemo(() => some.map((r) => progress(r, name(r), x)).filter((c) => c.p.length), [rows, list, x]);
-  const share = useMemo(() => some.map((r) => solved(r, name(r), x)), [rows, list, x]);
+  const when = useMemo(() => moments(some, x), [rows, x]);
+  const curves = useMemo(() => some.map((r) => progress(r, name(r), x, when)).filter((c) => c.p.length), [rows, list, when]);
+  const share = useMemo(() => some.map((r) => solved(r, name(r), x, when)), [rows, list, when]);
   const axis: Axis = x === "ms" ? { label: t("planning time"), unit: "ms", log: true } : { label: t("samples"), log: true };
   const keys = some.map((r) => ({ key: r.key, name: name(r), ...lookOf(r) }));
   // With first paths only nothing falls but the share of runs without one, and that has a chart of its own.
@@ -337,16 +338,16 @@ function Report({ rows }: { rows: Table[] }) {
             />
           )}
           <div className="mt-6 grid gap-x-7 gap-y-6 @[640px]:grid-cols-2">
-            {/* The dots are named where they are, so this one has no key. Its height is that of the next with its key. */}
+            {/* The dots are named where they are, so this one has no key. */}
             <Figure
               title={t("Cost against planning time")}
-              note={t("Every run as a dot, the medians as larger ones. Down and to the left is better.")}
+              note={t("Every run as a dot, the medians as rings. Down and to the left is better.")}
               on={on}
               onKey={setOn}
             >
               <Scatter
                 name={t("Cost against planning time")}
-                height={Math.max(190, 230 - 20 * Math.ceil((keys.length + 1) / 3)) + 18 * Math.ceil((keys.length + 1) / 3)}
+                height={210}
                 clouds={clouds}
                 ax={{ label: t("planning time"), unit: "ms", log: true }}
                 ay={cost}
@@ -358,7 +359,7 @@ function Report({ rows }: { rows: Table[] }) {
             {better && (
               <Figure
                 title={`${x === "ms" ? t("Cost over time") : t("Cost over samples")}${all ? "" : `, ${t("all runs")}`}`}
-                note={t("Median of all runs, with the middle half as a band. It begins where half of the runs have a path.")}
+                note={t("Median of all runs, from where half of them have a path. The band is the middle half: point at a planner for its own.")}
                 keys={[...keys, ...(line ? [{ key: "best", name: t("best of all {0}", n6(line)), color: "var(--ink-2)", dash: true }] : [])]}
                 on={on}
                 onKey={setOn}
@@ -367,12 +368,12 @@ function Report({ rows }: { rows: Table[] }) {
                 <Curves
                   name={t("Cost over the search")}
                   grow
-                  height={Math.max(190, 230 - 20 * Math.ceil((keys.length + 1) / 3))}
+                  height={210}
                   curves={curves}
                   ax={axis}
                   ay={cost}
                   on={on}
-                  lines={line ? [{ y: line, label: "", name: t("best of all {0}", n6(line)) }] : []}
+                  lines={line ? [{ y: line, label: "", name: t("best of all {0}", n6(line)), key: "best" }] : []}
                 />
               </Figure>
             )}
@@ -427,19 +428,25 @@ function Report({ rows }: { rows: Table[] }) {
 
 const best = (r: Run[]) => r.reduce<Run | null>((a, b) => (b.cost !== null && (a === null || b.cost < a.cost!) ? b : a), null);
 
+// The moments at which all planners are compared, from the first path of any of them to the end of the last run, equally far
+// from each other on a scale of powers. The curves go smoothly through what was measured then.
+function moments(rows: Table[], x: "ms" | "samples"): number[] {
+  const all = rows.flatMap((r) => r.runs);
+  const from = least(all.flatMap((q) => (q.gains[0] ? [Math.max(x === "ms" ? 1e-3 : 1, q.gains[0][x])] : [])));
+  if (!Number.isFinite(from)) return [];
+  const end = Math.max(most(all.map((q) => (x === "ms" ? q.counts.plan_ms : q.counts.samples))), from);
+  const n = 32;
+  return end > from ? Array.from({ length: n + 1 }, (_, i) => from * (end / from) ** (i / n)) : [from];
+}
+
 // The cost of the path that each run holds at a moment, over all runs: the median, and the middle half.
-function progress(r: Table, name: string, x: "ms" | "samples"): Curve {
+function progress(r: Table, name: string, x: "ms" | "samples", when: number[]): Curve {
   const g = r.runs.map((q) => q.gains.map((k) => [Math.max(x === "ms" ? 1e-3 : 1, k[x]), k.cost] as const));
-  const end = Math.max(most(r.runs.map((q) => (x === "ms" ? q.counts.plan_ms : q.counts.samples))), 1e-3);
-  const from = least(g.flatMap((k) => (k[0] ? [k[0][0]] : [])));
-  const out: Curve = { key: r.key, name, ...lookOf(r), p: [], band: [], step: true };
-  if (!Number.isFinite(from)) return out;
-  const n = 140;
+  const out: Curve = { key: r.key, name, ...lookOf(r), p: [], band: [], smooth: true };
   // How many of its paths each run has had, and what the last of them costs. Moments only go forward, so nothing is read twice.
   const had = new Uint32Array(g.length);
   const holds = new Float64Array(g.length).fill(Infinity);
-  for (let i = 0; i <= n; i++) {
-    const at = from * (Math.max(end, from) / from) ** (i / n);
+  for (const at of when) {
     // The path it holds then, which is not always the cheapest so far: some planners look for the earliest arrival.
     g.forEach((k, j) => {
       while (had[j]! < k.length && k[had[j]!]![0] <= at * (1 + 1e-9)) holds[j] = k[had[j]++]![1];
@@ -454,9 +461,12 @@ function progress(r: Table, name: string, x: "ms" | "samples"): Curve {
   return out;
 }
 
-function solved(r: Table, name: string, x: "ms" | "samples"): Curve {
-  const v = r.runs.flatMap((q) => (q.gains[0] ? [Math.max(x === "ms" ? 1e-3 : 1, q.gains[0][x])] : [])).sort((a, b) => a - b);
-  return { key: r.key, name, ...lookOf(r), step: true, p: v.map((a, i) => [a, ((i + 1) / r.runs.length) * 100]) };
+function solved(r: Table, name: string, x: "ms" | "samples", when: number[]): Curve {
+  const v = r.runs.flatMap((q) => (q.gains[0] ? [Math.max(x === "ms" ? 1e-3 : 1, q.gains[0][x])] : []));
+  const p = when.map((at): [number, number] => [at, (v.filter((a) => a <= at * (1 + 1e-9)).length / r.runs.length) * 100]);
+  // From the last moment at which it had none.
+  const from = p.findIndex((q) => q[1] > 0);
+  return { key: r.key, name, ...lookOf(r), smooth: true, p: from < 0 ? [] : p.slice(Math.max(0, from - 1)) };
 }
 
 // What the engine counts of the runs, for each planner under its name.
