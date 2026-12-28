@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/kanggu12/rrtisan/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/kanggu12/rrtisan/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/kanggu12/rrtisan/releases"><img alt="Release v0.12.0" src="docs/assets/badges/release.svg"></a>
+  <a href="https://github.com/kanggu12/rrtisan/releases"><img alt="Release v0.13.0" src="docs/assets/badges/release.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="docs/assets/badges/license.svg"></a>
   <img alt="Runs on Linux, macOS and Windows" src="docs/assets/badges/runs-on.svg">
 </p>
@@ -47,12 +47,12 @@ Paste the line for your system. It installs rrtisan and opens it in your browser
 
 ```bash
 # Linux and macOS
-curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.12.0/rrtisan-0.12.0-installer.sh | sh
+curl -fsSL https://github.com/kanggu12/rrtisan/releases/download/v0.13.0/rrtisan-0.13.0-installer.sh | sh
 ```
 
 ```powershell
 # Windows (PowerShell)
-irm https://github.com/kanggu12/rrtisan/releases/download/v0.12.0/rrtisan-0.12.0-installer.ps1 | iex
+irm https://github.com/kanggu12/rrtisan/releases/download/v0.13.0/rrtisan-0.13.0-installer.ps1 | iex
 ```
 
 ```bash
@@ -92,7 +92,7 @@ One sample forward or back, with what it changed in the tree.
 Obstacles with height and motion, and the path follows while you edit.
 </td>
 <td width="50%" valign="top">
-<img alt="Statistics of several planners over many seeds: costs as one mark per run, solved runs, and the cost over time with the middle half as a band." src="docs/assets/screen-compare-dark.webp" width="100%"><br>
+<img alt="Statistics of several planners over many seeds: the costs of the runs as a hill for each planner with a ring at the median, the share of runs with a path, and the cost over time, with the names at the ends of the curves." src="docs/assets/screen-compare-dark.webp" width="100%"><br>
 <b>Compare planners</b><br>
 Many seeds of each, as distributions, curves and who beats whom.
 </td>

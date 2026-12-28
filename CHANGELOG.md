@@ -6,6 +6,27 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-29
+
+The charts are drawn anew. What the planners do has not changed: equal seeds give the same paths as with 0.12.
+
+### Changed
+
+- **Names stand at the ends of the curves**, each with a line to its curve, and none lies on another. A key over the chart
+  remains for columns, and where the window is too narrow.
+- **ApexRRT\* is gold in every chart**, like the path on the map, and is drawn on top of the others. The six colors of the
+  other planners are calmer, and those who see red and green alike can still tell them apart.
+- **[Many runs are a hill](docs/measuring.md#the-charts)**, high where many of them lie, with a ring at the median and a
+  mark for every run below. **Loss after each rule** on the page **Study** shows its four rules in the same way, in place
+  of four curves.
+- Curves through few points are smooth, with a ring at every number that was measured. Steps remain where a value stays
+  until the next change.
+- **Cost over time** and **Share of runs with a path** take all planners at the same moments. The middle half is a band
+  for one planner at a time, the one that you point at, and ApexRRT\* before that.
+- In **Cost against planning time** the names keep off the dots and off each other.
+- Columns and bars have round ends, and a surface under a curve fades to the ground. Pictures saved as PNG, SVG and PDF
+  have all of this.
+
 ## [0.12.0] - 2026-12-28
 
 A faster ApexRRT\* among moving obstacles, two more planners for them, the maps of the papers with drones, and a lighter
@@ -553,7 +574,8 @@ move.
   OMPL logs.
 - The pages in English and Korean, dark and light.
 
-[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/kanggu12/rrtisan/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/kanggu12/rrtisan/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/kanggu12/rrtisan/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/kanggu12/rrtisan/compare/v0.9.0...v0.10.0
