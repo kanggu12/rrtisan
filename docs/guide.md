@@ -171,7 +171,7 @@ goal are moved with the mouse or by their numbers, in space with their height.
 ## Compare
 
 **Statistics** runs every chosen planner with many seeds, with the settings from the page **Plan**. Each run is a mark
-in the row of its planner, so you see the spread as well as the median.
+in the row of its planner, under a hill that is high where many runs lie. A ring is the median, and a bar the middle half.
 
 | Below | |
 | :--- | :--- |
@@ -245,7 +245,7 @@ as well.
   Charts and pictures of the map change together. **Serif** gives it the letters of most journals.
 - **Side by side** says how many panels a row has. Press on a panel to give it another title, more columns, another
   height or another place, or to take it out.
-- Panels are called (a), (b), (c). With **Names at the curves** the names stand beside the curves where there is room,
+- Panels are called (a), (b), (c). With **Names at the curves** the names stand at the ends of the curves where there is room,
   in place of a key over the chart.
 - PDF and SVG are drawings in the true size, ready for LaTeX and Word. **PDF** opens the print window of the browser
   with a page as large as the figure; choose to save it there. PNG has the number of dots that you set.

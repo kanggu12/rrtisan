@@ -98,7 +98,7 @@ contact rewiring           1.68    2.96    4.13          8.0         40.1
 […]
 ```
 
-<img alt="Four rising curves: the share of paths over how far they are above the best one, in percent. First paths rise near 100, random shortcuts and contraction near 10, and contact rewiring in steps from 1 to 4, since many of its paths end in the same order." src="assets/study-rules-dark.webp" width="100%">
+<img alt="Four hills, one under the other, over how far the paths are above the best one, in percent: first paths near 100, random shortcuts and contraction near 10, and contact rewiring in gold with two peaks between 1 and 5, since many of its paths end in the same order. A ring marks each median." src="assets/study-rules-dark.webp" width="100%">
 
 What contact rewiring leaves is no matter of polish any more. Such a path is the best one for the order in which it
 touches the edges, and the rest is the price of that order. The table below it on the page lists the orders in which the

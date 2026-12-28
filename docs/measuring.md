@@ -37,9 +37,9 @@ What a comparison in rrtisan says, how it is made, and results on the example ma
 
 | Chart | Question |
 | :--- | :--- |
-| Every run as a mark, by planner | How good are the runs, and how much do they differ? |
-| Time and cost | What does a better path cost? |
-| Cost over time or samples | How does a path get better? The median, with the middle half as a band. The curve begins where half of the runs have a path. |
+| Every run as a mark under a hill, by planner | How good are the runs, and how much do they differ? The hill is high where many runs lie, the ring is the median, and the bar the middle half. |
+| Time and cost | What does a better path cost? A dot for every run, and a ring at the medians. |
+| Cost over time or samples | How does a path get better? The median of all runs at the same moments, with the middle half of ApexRRT\* as a band. Point at another planner for its band. The curve begins where half of the runs have a path. |
 | Share of runs with a path | How likely is a planner to have a path after a given time? |
 | Who beats whom | On how many of the same seeds does one planner find the better path? A draw counts half, and a seed on which neither has a path does not count. |
 

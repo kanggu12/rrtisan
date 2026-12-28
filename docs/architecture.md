@@ -265,10 +265,17 @@ card does not, since the canvas is two to four times as fast as WebGL on the pro
 **Before the page** two small scripts in the oldest JavaScript run on their own. `public/theme.js` sets the theme and the
 language, and `public/able.js` says what is missing where the browser is too old or a part of the page did not come.
 
-**The charts** are drawings in SVG, written here and not taken from a library. All of them have one look: what is measured
-is ice blue, what the chart is about is gold, a dotted line stands at each number and a solid one only on the ground.
-Planners that are compared have six colors that also differ for those who see red and green alike, and from the seventh on
-another style of line. The colors stand at the top of `styles/app.css`, for the dark and for white.
+**The charts** are drawings in SVG, written here and not taken from a library. All of them have one look:
+
+- What is measured is ice blue. What the chart is about is gold and drawn last, on top of the rest.
+- ApexRRT\* is gold in every chart. The other planners have six colors that also differ for those who see red and green
+  alike, and from the seventh on another style of line. The colors stand at the top of `styles/app.css`, for the dark and
+  for white.
+- A name stands at the end of its curve, where there is room, and not in a key over the chart. `state/stats.ts` moves the
+  names apart that would lie on each other.
+- Many runs of a planner are a hill, high where many of them lie, with a ring at the median. A ring is always a number
+  that was measured, and what runs between two rings is only drawn.
+- A dotted line stands at each number of a scale, and a solid one only on the ground.
 
 A chart that is saved is drawn once more, without what answers the pointer, and `parts/paper.ts` writes that drawing down
 with plain colors. This is why it can be on white while the pages are dark. The map is taken in both sets of colors for a
