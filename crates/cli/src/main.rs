@@ -650,7 +650,11 @@ fn map(w: &MapWhat) -> Result<bool, String> {
                 let moving = if s.moving() { ", moving" } else { "" };
                 say(&format!("{:24}{} ({}D, {}{moving})\n", name, s.name, s.dim, count(s.obstacles.len(), "obstacle")));
             }
-            for (name, what) in [("papers", "the ten flat maps of two papers, for bench"), ("papers-3d", "the ten in 3D"), ("papers-moving", "the ten in 3D among obstacles that move")] {
+            for (name, what) in [
+                ("papers", "the ten flat maps of two papers, for bench"),
+                ("papers-3d", "the ten in 3D"),
+                ("papers-moving", "the ten in 3D among obstacles that move"),
+            ] {
                 say(&format!("{name:24}{what}\n"));
             }
             Ok(true)
