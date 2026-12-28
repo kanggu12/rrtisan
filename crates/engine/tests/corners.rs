@@ -382,6 +382,18 @@ fn hindsight_is_not_beaten() {
     assert!(f.cost >= f.hindsight.unwrap(), "{} {:?}", f.cost, f.hindsight);
 }
 
+/// A long and narrow way has a reference as well: the usual number of samples finds none in the spiral.
+#[test]
+fn a_flight_through_the_spiral_has_a_reference() {
+    let s = Scene::read(include_str!("../../../examples/spiral-moving.rrtmap")).unwrap();
+    let set = Settings { samples: 40_000, stop_at_goal: true, ..contact(false) };
+    // The obstacles keep their course, and the first path is flown to its end.
+    let d = Drill { how: "once".into(), every: 100.0, change: None, share: 0.0, seed: 1 };
+    let f = drill(&s, &set, &d, &|| 0.0, &|_, _| true).unwrap();
+    assert!(f.verdict.ok, "{:?}", f.verdict);
+    assert!(f.cost >= f.hindsight.expect("no reference"), "{} {:?}", f.cost, f.hindsight);
+}
+
 #[test]
 fn a_thin_post_far_from_the_origin_is_an_obstacle() {
     // Five centimeters in the coordinates of a web map, where the products of two of them have fourteen digits.

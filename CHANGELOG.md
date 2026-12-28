@@ -37,6 +37,8 @@ Two more planners for moving obstacles, and the maps of the papers with drones i
 - In a flight every planner but ApexRRT\* gave up with "stopped" as soon as the limit of time ended a cycle.
 - With a limit of time the kept paths of a cycle could take several times as long as the whole cycle has. Now they have
   half of it at most.
+- A flight through long and narrow ways had no best path in hindsight to compare with. It is now searched with more samples
+  if the usual number finds none.
 - Pulling a finished path tight could take minutes where a corner between two bodies kept moving by next to nothing. It now
   ends there after some hundredths of a second, with a path at most 0.3% longer in nearly all of 226 such cases.
 - In a race with many planners the boxes no longer change their places when the last planner is done.

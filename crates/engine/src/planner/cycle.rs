@@ -282,13 +282,15 @@ pub fn drill(s: &Scene, set: &Settings, d: &Drill, clock: &Clock, go: &Go) -> Re
     let verdict = judge(&bare, &path, None);
     let best = World::new(&truth).ok().filter(|w| w.free_at(w.goal, -1e-6)).and_then(|w| {
         // One search can end in the second best way around; several of them seldom do.
-        let cost = |seed: u64| {
-            let set = Settings { planner: apex_rrt::ID.into(), stop_at_goal: false, samples: 4000, seed, ..Settings::default() };
+        let cost = |samples: usize, seed: u64| {
+            let set = Settings { planner: apex_rrt::ID.into(), stop_at_goal: false, samples, seed, ..Settings::default() };
             let mut c = Ctx::new(&w, set.clone(), Values::of(&w, &set).ok()?, seed, false, clock, go);
             apex_rrt::plan(&mut c);
             Some(c.best_cost)
         };
-        (1..=6).filter_map(cost).min_by(f64::total_cmp).filter(|c| c.is_finite())
+        let of = |samples: usize| (1..=6).filter_map(|seed| cost(samples, seed)).min_by(f64::total_cmp).filter(|c| c.is_finite());
+        // Long and narrow ways, as in a spiral, take more samples than that.
+        of(4000).or_else(|| of(40_000))
     });
     let cost: f64 = path.windows(2).map(|w| action(w[0], w[1])).sum();
     // What was flown counts as well, if it kept the margin that the others keep.
