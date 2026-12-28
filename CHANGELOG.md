@@ -6,7 +6,10 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
-Two more planners for moving obstacles, and the maps of the papers with drones in them.
+## [0.12.0] - 2026-12-28
+
+A faster ApexRRT\* among moving obstacles, two more planners for them, the maps of the papers with drones, and a lighter
+program.
 
 ### Added
 
@@ -21,12 +24,25 @@ Two more planners for moving obstacles, and the maps of the papers with drones i
 
 ### Changed
 
-- **The first path of ApexRRT\* comes sooner where obstacles move**, in @firstnew@ instead of @firstold@ ms in the middle of the
-  runs on [the maps with drones](docs/measuring.md#among-drones). Its first pair of trees goes on until it has a path, instead
-  of making room for new ones, and gives every sample a time at which the vehicle can be there and still arrive. In the
-  spiral among drones that takes a third of the time. On such maps equal seeds give other paths than before; on maps at
-  rest, and with all other planners, they give the same ones.
+- **ApexRRT\* reaches the best path among moving obstacles sooner**: in 35 ms instead of 44 in the middle of the runs on
+  [fourteen maps](docs/measuring.md#among-drones), and nine runs in ten do in 0.21 s instead of 0.40, on one thread. A try
+  that weaves a stretch of a path anew no longer wanders off into the rest of it, some tries join two paths, and the shares
+  of the work [follow what each part brings](docs/apex-rrt-star.md#the-planner-around-it). The settings `weave`, `graph` and
+  `batch` have new defaults. On flat maps with a thousand obstacles and more it is [somewhat slower than
+  before](docs/measuring.md#maps-with-thousands-of-obstacles).
+- **The first path of ApexRRT\* comes sooner where obstacles move**, in 0.7 ms instead of 1.4 in the middle of the runs on
+  the same maps. Its first pair of trees goes on until it has a path, instead of making room for new ones, and gives every
+  sample a time at which the vehicle can be there and still arrive. In the spiral among drones that takes a third of the
+  time.
+- Equal seeds give other runs of ApexRRT\* than before, and the same number of samples takes it up to three times as long,
+  since more of its work needs none. With all other planners nothing changes.
 - In the list of maps **3D+t** and **2D+t** tell where something moves.
+- **The program is a quarter smaller, and the pages come with half the data.** For Linux on x64 the archive has 5.8 MB
+  instead of 8.1 and the program in it 11.3 MB instead of 14.7. The first visit of the pages takes 1.5 MB instead of 3.0.
+  Scripts and styles are kept packed and sent that way, the example maps are no longer in the pages a second time, and of
+  the Korean font the program has the files with letters that the pages write.
+- **The server gives memory back.** Two seconds after the last request it has about 20 MB again. It used to keep the 100 MB
+  and more that a large run takes.
 - The [comparison with OMPL](docs/measuring.md#against-other-programs) pulls the paths of all planners tight, also those of
   rrtisan, and prints twelve digits.
 
@@ -71,7 +87,7 @@ ApexRRT\* uses an NVIDIA graphics card beside the cores on large maps, and a sea
 - **Graphs on the graphics card.** With a limit of time and on maps with 300 convex parts or more, [an NVIDIA
   card](docs/apex-rrt-star.md#on-a-graphics-card) from 2018 or newer makes one graph after the other while the cores
   search. Among 5000 obstacles on a flat map the first path comes after 15 ms, where eight cores alone take 78. After 0.1 s
-  it is within 1 % of the shortest one, where it was 29 % above it. [Measuring](docs/measuring.md#with-a-graphics-card)
+  it is within 1 % of the shortest one, where it was 29 % above it. [Measuring](docs/measuring.md#on-eight-cores-and-a-graphics-card)
   has the numbers for six maps.
 - There is [nothing to install](docs/install.md#with-a-graphics-card) but the driver. The archives for Linux and Windows
   and the container image have all it takes, Compose takes the card with `RRTISAN_RUNTIME=nvidia`, and the Helm chart has
@@ -106,7 +122,7 @@ ApexRRT\* uses all cores for one graph on crowded maps, and finds its way there 
   cells after 25 instead of 43.
 - After 0.3 s the path among 5000 obstacles is 15 % shorter than in 0.8.1. Among 3000 it is within 1 % of the best there
   is, and in the maze it is the best one after 0.1 s.
-- [Measuring](docs/measuring.md#on-eight-cores) has the numbers for eight cores.
+- [Measuring](docs/measuring.md#on-eight-cores-and-a-graphics-card) has the numbers for eight cores.
 
 ### Changed
 
@@ -537,7 +553,8 @@ move.
   OMPL logs.
 - The pages in English and Korean, dark and light.
 
-[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/kanggu12/rrtisan/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/kanggu12/rrtisan/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/kanggu12/rrtisan/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/kanggu12/rrtisan/compare/v0.8.1...v0.9.0
