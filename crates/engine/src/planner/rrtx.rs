@@ -172,11 +172,7 @@ impl Web {
                 t.check(a, b, free);
             }
             // Which obstacle it is matters only if one of them can leave.
-            let state = if free {
-                FREE
-            } else {
-                c.w.first(a, b, MARGIN).map_or(u32::MAX, |(p, _)| FIRST + c.w.bodies[c.w.parts[p].body].obstacle as u32)
-            };
+            let state = if free { FREE } else { c.w.first(a, b, MARGIN).map_or(u32::MAX, |(p, _)| FIRST + c.w.bodies[c.w.parts[p].body].obstacle as u32) };
             self.ways[y as usize].state = state;
         }
         self.ways[y as usize].state == FREE

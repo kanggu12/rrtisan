@@ -383,25 +383,42 @@ pub const CONNECT: Kind = Kind { pair: true, star: false, up: 0 };
 /// for a parent from which it can be flown to.
 const WIDE: Kind = Kind { pair: true, star: true, up: 1 };
 
+/// Two trees that grow toward each other until they meet. They can stop on the way and go on later.
+pub struct Pair {
+    a: Tree,
+    b: Tree,
+    /// Whether the tree of the start has its turn.
+    forward: bool,
+}
+
 /// One fresh pair of trees, grown until they meet. The path is returned and not offered.
 pub fn restart(c: &mut Ctx) -> Option<Vec<Event>> {
-    let kind = if c.turn.is_some() { WIDE } else { CONNECT };
     // Long branches leave the most room for an arc, and in narrow ways short ones find more places for it. Neither is always better.
     if c.turn.is_some() && c.rng.unit() < 0.5 {
         c.boundless();
     }
-    let mut a = Tree::new(c, c.w.start, false);
-    let mut b = Tree::new(c, c.w.goal, true);
-    let mut forward = true;
+    let mut p = pair(c);
+    meet(c, &mut p)
+}
+
+/// The roots of a pair.
+pub fn pair(c: &mut Ctx) -> Pair {
+    Pair { a: Tree::new(c, c.w.start, false), b: Tree::new(c, c.w.goal, true), forward: true }
+}
+
+/// Grows a pair until its trees meet or the samples of the search are used up.
+pub fn meet(c: &mut Ctx, p: &mut Pair) -> Option<Vec<Event>> {
+    let kind = if c.turn.is_some() { WIDE } else { CONNECT };
+    let Pair { a, b, forward } = p;
     while c.another() {
         let to = c.sample();
-        let (t, o) = if forward { (&mut a, &mut b) } else { (&mut b, &mut a) };
+        let (t, o) = if *forward { (&mut *a, &mut *b) } else { (&mut *b, &mut *a) };
         if let Some((new, _)) = extend(c, t, kind, to) {
             let e = t.e[new as usize];
             if let Some(m) = run_to(c, o, e, |c, o, near| branch(c, o, kind, near, e)) {
-                let (i, j) = if forward { (new, m) } else { (m, new) };
-                if !joint(c, &a, &b, (i, j)) {
-                    forward = !forward;
+                let (i, j) = if *forward { (new, m) } else { (m, new) };
+                if !joint(c, a, b, (i, j)) {
+                    *forward = !*forward;
                     continue;
                 }
                 let mut p = a.trail(i);
@@ -410,7 +427,7 @@ pub fn restart(c: &mut Ctx) -> Option<Vec<Event>> {
                 return Some(p);
             }
         }
-        forward = !forward;
+        *forward = !*forward;
     }
     None
 }

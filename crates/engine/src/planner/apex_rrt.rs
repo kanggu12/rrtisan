@@ -87,6 +87,12 @@ const LONGER: usize = 4;
 const DENSE: usize = 1;
 const DEEPER: f64 = 8.0;
 
+/// Among moving obstacles the first pair of trees goes on in every round without a path, by so many samples. On a map with fewer parts
+/// than this the graph has only as much work as the pair until that has drawn so many samples in vain, and then more and more.
+const SLICE: usize = 1_500;
+const FEW: usize = 300;
+const TIRED: f64 = 10_000.0;
+
 /// Weaving that finds no way at all has only so much of its turn in the next round, with sharp corners and with arcs. Arcs need room, so
 /// there a later way may still be one that can be flown.
 const VAIN: [f64; 2] = [0.1, 0.5];
@@ -909,15 +915,34 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>, y
     let (mut hints, mut hinted): (Arc<Vec<Hint>>, f64) = (Arc::default(), f64::INFINITY);
     // Whoever has a path needs none to begin with.
     let mut first = None;
+    let mut opening: Option<Opening> = None;
     if loom.pool.is_empty() {
         let tries = if c.turn.is_some() { AGAIN } else { 1 };
         // Among moving obstacles weaving is slower to find a way at all, and there this restart may go on until it has one.
-        let most = if w.moving && !arcs { FRESH } else { OPEN[0].max(OPEN[1].min(w.parts.len() / 2)) };
-        first = (0..tries).find_map(|k| open(c, most << k));
+        if w.moving && !arcs {
+            let mut o = Opening::new(c);
+            first = o.turn(c, FRESH);
+            opening = Some(o);
+        } else {
+            let most = OPEN[0].max(OPEN[1].min(w.parts.len() / 2));
+            first = (0..tries).find_map(|k| open(c, most << k));
+        }
     }
     // A proof needs its part of the time, once there is a path to prove something about.
     let limit = |c: &Ctx| c.set.time_ms.map(|m| if c.set.prove && !c.best.is_empty() { m / 2.0 } else { m });
     while c.samples < c.set.samples && limit(c).is_none_or(|m| c.clock_ms() < m) && c.pause() {
+        // The first pair of trees goes on as long as there is no path, beside the graph. A narrow way that is long needs large trees, and
+        // new ones would have to grow all of it again.
+        if !c.best.is_empty() {
+            opening = None;
+        } else if rounds > 0
+            && let Some(o) = &mut opening
+        {
+            let most = SLICE.min((c.set.samples / 2).saturating_sub(vain));
+            let had = c.samples;
+            first = o.turn(c, most);
+            vain += c.samples - had;
+        }
         // In a large maze weaving finds no way at all: as long as there is no path its turn gets shorter from round to round.
         let vainly = if c.best.is_empty() { VAIN[arcs as usize].powi(rounds.min(60) as i32) } else { 1.0 };
         weave(c, &mut loom, yarn, woven * other * vainly * (LESS + (1.0 - LESS) * luck));
@@ -946,7 +971,7 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>, y
         if c.set.stop_at_goal && !c.best.is_empty() {
             break;
         }
-        let many = c.set.batch.max(1).min(1 + rounds / GROW);
+        let many = if opening.is_some() && c.best.is_empty() { 0 } else { c.set.batch.max(1).min(1 + rounds / GROW) };
         // The seed of every restart, and the length of one that is made for the proof: one of a round at most.
         let turn = sure.tree.is_none().then(|| (started..started + many).find(|n| n % LONE == LONE - 1)).flatten();
         let mut seeds: Vec<(u64, Option<usize>)> = (0..many).map(|_| (c.rng.bits(), None)).collect();
@@ -977,7 +1002,9 @@ fn alone(c: &mut Ctx, pool: &mut Vec<Chain>, common: Option<(usize, &Common)>, y
             if c.turn.is_some() {
                 ratio *= 8.0;
             } else if rounds >= DENSE && share > 0.0 {
-                ratio = ratio.max(DEEPER);
+                // The pair that goes on has a fair chance at first, and less of it the longer it has found nothing.
+                let fair = opening.is_some() && w.parts.len() < FEW;
+                ratio = ratio.max(if fair { (vain as f64 / TIRED).clamp(1.0, DEEPER) } else { DEEPER });
             }
         } else if share > 0.0 {
             ratio += LOST * (1.0 - luck).powi(2);
@@ -1210,6 +1237,52 @@ fn proof(c: &mut Ctx) {
         c.note = proof.note;
     }
     c.note = format!("{note}; {}", c.note);
+}
+
+/// The pair of trees that a search among moving obstacles begins with. It can stop on the way and go on later.
+struct Opening<'a> {
+    c: Ctx<'a>,
+    t: rrt::Pair,
+}
+
+impl<'a> Opening<'a> {
+    fn new(c: &mut Ctx<'a>) -> Opening<'a> {
+        let seed = c.rng.bits();
+        let mut mine = Ctx::new(c.w, c.set.clone(), c.val, seed, false, c.clock, c.go);
+        // An even speed is good for a cheap path, but the first one is there sooner with any speed that is possible.
+        (mine.born, mine.window) = (c.born, true);
+        let t = rrt::pair(&mut mine);
+        // The two roots.
+        c.nodes += mine.nodes;
+        Opening { c: mine, t }
+    }
+
+    /// Goes on for `most` samples. The path goes to whoever waits for one as it is, and comes back to be mended later: the weaving that
+    /// comes first often finds a much better one in less time than that takes.
+    fn turn(&mut self, c: &mut Ctx<'a>, most: usize) -> Option<Vec<Event>> {
+        // Nothing to spend, or the run is over before it begins. Half of a small number of samples is for what comes after it.
+        let left = (c.set.samples - c.samples).div_ceil(2);
+        if most.min(left) == 0 || !c.pause() {
+            return None;
+        }
+        c.mark();
+        // It counts on where the run stands, and writes into the same record.
+        (self.c.samples, self.c.trace) = (c.samples, c.trace.take());
+        self.c.set.samples = c.samples + most.min(left);
+        let (nodes, checks) = (self.c.nodes, self.c.probe.checks.get());
+        let path = rrt::meet(&mut self.c, &mut self.t);
+        (c.samples, c.trace) = (self.c.samples, self.c.trace.take());
+        c.nodes += self.c.nodes - nodes;
+        c.probe.checks.set(c.probe.checks.get() + self.c.probe.checks.get() - checks);
+        let raw = path?;
+        let cost = c.cost(&raw);
+        if let Some(t) = &mut c.trace {
+            t.path(&raw, cost, CANDIDATE);
+        }
+        c.offer(raw.clone(), cost);
+        show(c, &raw);
+        Some(raw)
+    }
 }
 
 /// One short restart, for a path to begin with. It goes to whoever waits for one as it is, and comes back to be mended later: the
