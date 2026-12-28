@@ -212,4 +212,6 @@ that stands.
 | Rooms | `rooms-moving` | 33 | 16 | 13.5 s | 21.7 % | 57.3 % |
 | Round columns | `columns-moving` | 56 | 13 | 14 s | 43.7 % | 45.6 % |
 
-**Time** is what the vehicle has from start to goal, enough for a flight at a little less than half of its top speed.
+**Time** is what the vehicle has from start to goal, enough for a flight at a little less than half of its top speed. In the
+spiral, between the hooked walls and in the rooms a first path takes ApexRRT\* some thousand samples, and the other planners
+more. When such a map is opened from the list of the pages, a run has 40,000 samples unless you have set a number.

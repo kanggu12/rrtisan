@@ -16,14 +16,16 @@ Two more planners for moving obstacles, and the maps of the papers with drones i
   planners.
 - **[Maps among drones](docs/maps.md#among-drones).** The ten maps of the papers in 3D and the forest, with up to sixteen
   drones, each in the best way that there was before it. The list of maps has a button **3D+t** for them, and
-  `papers-moving` stands for the ten in `rrtisan bench`.
+  `papers-moving` stands for the ten in `rrtisan bench`. Opened from that list, they are searched with 40,000 samples, as
+  many ways there are long and narrow.
 
 ### Changed
 
 - **The first path of ApexRRT\* comes sooner where obstacles move**, in @firstnew@ instead of @firstold@ ms in the middle of the
-  runs on [the maps with drones](docs/measuring.md#among-drones). Its first pair of trees goes on until it has a path, and
-  gives every sample a time at which the vehicle can be there and still arrive. On such maps equal seeds give other
-  paths than before; on maps at rest, and with all other planners, they give the same ones.
+  runs on [the maps with drones](docs/measuring.md#among-drones). Its first pair of trees goes on until it has a path, instead
+  of making room for new ones, and gives every sample a time at which the vehicle can be there and still arrive. In the
+  spiral among drones that takes a third of the time. On such maps equal seeds give other paths than before; on maps at
+  rest, and with all other planners, they give the same ones.
 - In the list of maps **3D+t** and **2D+t** tell where something moves.
 - The [comparison with OMPL](docs/measuring.md#against-other-programs) pulls the paths of all planners tight, also those of
   rrtisan, and prints twelve digits.

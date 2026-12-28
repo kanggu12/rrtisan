@@ -93,15 +93,17 @@ for that.
 different: each may find another way. There is one in the first round, and up to eight in the later ones. The path of
 the very first one is told at once, so there is an answer as soon as RRT-Connect alone would have one. Where nothing moves
 it is a short one, for weaving is sooner to find a way that is hard to find. There an answer takes longer: up to half a
-millisecond on the flat maps, and one or two milliseconds in 3D. Among moving obstacles it goes on until it has a path, for
-3000 samples at most, and every sample has a time at which the vehicle can be there and still arrive, as in ST-RRT\*.
+millisecond on the flat maps, and one or two milliseconds in 3D. Among moving obstacles its two
+trees go on until they meet, and every sample has a time at which the vehicle can be there and still arrive, as in
+ST-RRT\*. After 3000 samples the other parts begin as well, and the trees have 1500 samples in every round.
 
 - They sample only [where a better path can pass](#where-a-better-path-can-be), and half of them beside the edges at
   which such a path can bend.
 - Once there is a path, a restart gives up after 1000 samples, since the next one may be luckier.
 - One in eight is made [for the proof](#why-it-reaches-the-best-path) and not for speed: it grows a single tree over the
   whole map, and its path becomes the best one of its corridor.
-- As long as there is no path, restarts have half of the samples of a run, and the graph has the other half.
+- As long as there is no path, restarts have half of the samples of a run, and the graph has the other half. Among moving
+  obstacles the first two trees have that half, since a narrow way that is long needs large trees.
 
 **A graph.** From the second round on, a third of the work of a round goes into one graph that stays, built like that of
 BIT\*. It connects samples to ever better paths and forgets none, so it also finds a way that is short but hard to hit.
@@ -113,7 +115,8 @@ goes from one of them to the next without end. The graph forgets nothing, so the
 sees which case it has by the restarts that find a path:
 
 - If the first round finds none, the graph has eight times the work of the restarts until there is a path. The turn of
-  weaving gets shorter from round to round.
+  weaving gets shorter from round to round. Among fewer than 300 parts, some of which move, the graph has as much work as
+  the two trees at first, and up to eight times as much when they have found nothing for long.
 - With a path, the graph has more work the fewer restarts find another one: from half of theirs, if all do, up to eight
   times as much, if none does. The turn of weaving gets shorter by half.
 - BIT\* does not look at a line again after the way to it got shorter. This graph does, so its path is as good as any in it,

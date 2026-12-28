@@ -2,7 +2,7 @@
 import { ask } from "../engine/client";
 import type { Map, Obstacle, Turn } from "../engine/types";
 import { askUser } from "../parts/controls";
-import { adopt, dirty, map, mark, mode, open, opened, rename, say, stored, type Mode } from "./store";
+import { adopt, dirty, fresh, map, mark, mode, open, opened, rename, say, settings, stored, type Mode } from "./store";
 import { setLang, t, type Lang } from "../words/words";
 
 export function save(name: string, data: string | Blob, type = "application/octet-stream") {
@@ -237,12 +237,22 @@ export function speak(l: Lang) {
   setLang(l);
   if (mine) rename(t(mine) + tail);
 }
+// The maps of the papers among drones have ways that are long and narrow, and with the usual number of samples many searches end
+// before they are through. Whoever has set a number keeps it.
+const LONG = 40_000;
+let usual = fresh.samples;
+function enough(id: string) {
+  const wants = id.endsWith("-moving") ? LONG : fresh.samples;
+  if (settings.get().samples === usual) settings.set({ ...settings.get(), samples: wants });
+  usual = wants;
+}
 // Under its name in the language of the page, which is from then on the name of the map.
 export async function example(id: string) {
   const e = examples.find((x) => x.id === id);
   if (!e) return;
   try {
     const { map: m } = await ask<{ map: Map }>({ op: "read", text: e.text });
+    enough(id);
     open({ ...m, name: named(m.name ?? id) });
   } catch (why) {
     say((why as Error).message, true);

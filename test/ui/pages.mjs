@@ -124,7 +124,11 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   };
   is("the last map of the list is within reach on a low window, flat", (await open("Maps", "Round columns 2D")) === 2);
   is("and with drones", (await open("Maps", "Rooms 3D+t")) === 3 && (await p.evaluate(() => window.stage.map.obstacles.some((o) => o.motion))));
+  const samples = () => p.evaluate(() => JSON.parse(localStorage.getItem("rrtisan.settings") ?? "{}").samples);
+  await open("Maps", "Spiral 3D+t");
+  is("the hardest one has a path at once, for there it takes more samples", (await samples()) === 40000, await samples());
   is("and with height", (await open("Maps", "Spiral 3D")) === 3);
+  is("where the usual number is enough again", (await samples()) === 5000, await samples());
   // By keys: a letter goes to a name, to the right is the map that was built on it.
   await p.getByRole("button", { name: "Maps" }).click();
   const at = () => p.evaluate(() => document.activeElement.ariaLabel);
