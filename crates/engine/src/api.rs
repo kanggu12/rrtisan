@@ -375,15 +375,7 @@ pub fn call(text: &str, bytes: &[u8], clock: &Clock, go: &Go) -> Result<Reply, S
             }
             let probe = Probe::new(&w);
             let mut r = taut::Rewirer::new(&probe);
-            let (mut q, mut o) = r.path(&p);
-            // A tight path can still have a corner that a longer straight line leaves out.
-            loop {
-                let (x, y) = r.path(&q);
-                if w.path_cost(&x) >= w.path_cost(&q) * (1.0 - 1e-9) {
-                    break;
-                }
-                (q, o) = (x, y);
-            }
+            let (q, o) = r.paths(&p, &|| go(0, f64::INFINITY));
             plain(
                 json!({ "path": out(&q), "cost": w.path_cost(&q), "taut": o.taut, "gradient": if o.gradient.is_finite() { json!(o.gradient) } else { Value::Null }, "verdict": judge(&map, &q, None) }),
             )

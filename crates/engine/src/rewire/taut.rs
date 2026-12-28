@@ -18,6 +18,8 @@ const NONE: usize = usize::MAX;
 const GRAZE: f64 = 1e-8;
 /// Closer than this to the end of its edge a contact is at the end.
 const END: f64 = 1e-6;
+/// Where a path does not come to rest, doing all of it again is worth the time only if the path gets cheaper by this share.
+const CREEP: f64 = 2e-5;
 
 /// A corner of the path; `body` and `edge` say where it touches, if it does.
 #[derive(Clone, Copy, Debug)]
@@ -1189,6 +1191,26 @@ impl<'a, 'b> Rewirer<'a, 'b> {
             r.iter_mut().for_each(|e| e.t = 0.0);
         }
         if free && w.path_cost(&r) <= w.path_cost(p) + 1e-9 { (r, out) } else { (p.to_vec(), Outcome { taut: false, ..out }) }
+    }
+
+    /// The same again and again, as long as `more` allows it: a tight path can still have a corner that a longer straight line leaves out.
+    pub fn paths(&mut self, p: &[Event], more: &dyn Fn() -> bool) -> (Vec<Event>, Outcome) {
+        let w = self.w();
+        let (mut q, mut out) = self.path(p);
+        while more() {
+            let (x, y) = self.path(&q);
+            let gain = 1.0 - w.path_cost(&x) / w.path_cost(&q).max(1e-300);
+            if gain.is_nan() || gain <= 1e-9 {
+                break;
+            }
+            // A corner that creeps along between two bodies would go on for minutes.
+            let creeps = !y.taut && gain < CREEP;
+            (q, out) = (x, y);
+            if creeps {
+                break;
+            }
+        }
+        (q, out)
     }
 }
 

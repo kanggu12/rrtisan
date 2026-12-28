@@ -34,15 +34,8 @@ pub fn improve(c: &mut Ctx, p: &[Event]) -> Vec<Event> {
         let (go, samples, best) = (c.go, c.samples, c.best_cost);
         let more = || go(samples, best);
         r.go = Some(&more);
-        let (mut q, mut out) = r.path(p);
-        // A tight path can still have a corner that a longer straight line leaves out.
-        while c.set.post_mode != "once" && more() {
-            let (x, y) = r.path(&q);
-            if c.w.path_cost(&x) >= c.w.path_cost(&q) * (1.0 - 1e-9) {
-                break;
-            }
-            (q, out) = (x, y);
-        }
+        let again = || c.set.post_mode != "once" && more();
+        let (q, out) = r.paths(p, &again);
         let seen = std::mem::take(&mut r.seen);
         steps(c, seen);
         c.note = if out.taut { "taut: every corner obeys the contact law".into() } else { "not taut: a corner could not be settled".into() };

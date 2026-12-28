@@ -87,15 +87,8 @@ pub extern "C" fn rr_judge(m: &Map, p: *const f64, n: usize) -> f64 {
 pub extern "C" fn rr_tight(m: &Map, p: *const f64, n: usize, took: &mut f64) -> f64 {
     let t = Instant::now();
     let mut r = Rewirer::new(&m.probe);
-    let mut q = r.path(&way(p, n)).0;
     // As the program does it: again, until a longer straight line leaves out no corner any more.
-    loop {
-        let next = r.path(&q).0;
-        if m.w.path_cost(&next) >= m.w.path_cost(&q) * (1.0 - 1e-9) {
-            break;
-        }
-        q = next;
-    }
+    let q = r.paths(&way(p, n), &|| true).0;
     *took = t.elapsed().as_secs_f64() * 1e3;
     cost(m, &q)
 }
