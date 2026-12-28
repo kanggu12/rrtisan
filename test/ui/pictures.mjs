@@ -151,6 +151,8 @@ const shots = {
       await wait(p, 600);
       if (name !== "Steps of time") await p.keyboard.press("Escape");
     }
+    // The sheet has come in whole before it is taken.
+    await wait(p, 1500);
   },
   async map(p) {
     await press(p, radio(p, "Map"));

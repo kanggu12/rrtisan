@@ -975,41 +975,55 @@ export function Scatter({
   const names = useMemo(() => {
     const mids = clouds.filter((c) => c.mid).map((c) => ({ c, mx: x(c.mid![0]), my: y(c.mid![1]) }));
     const marks = clouds.flatMap((c) => c.p.map((q) => [x(q.x), y(q.y)] as const));
-    const put: { c: Cloud; x: number; y: number; w: number; far: number; ax: number; ay: number }[] = [];
-    return mids.map((m) => {
+    // Every place that a name can have: beside its ring, or at the end of a line that leads away from it.
+    type Place = { c: Cloud; x: number; y: number; w: number; far: number; ax: number; ay: number; cost: number };
+    const all = mids.map((m) => {
       const len = longOf(m.c.name) * (leads(m.c.color) ? 1.07 : 1.02);
-      const tries = [0, 16, 30, 44, 60].flatMap((far) =>
-        (far ? [0, -40, 40, -70, 70, 180, -140, 140, -110, 110] : [0, 180]).map((turn) => {
-          const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
-          const [ax_, ay_] = [m.mx + cos * (11 + far), m.my + sin * (11 + far)];
-          return { c: m.c, x: cos >= 0 ? ax_ : ax_ - len, y: ay_ + 4, w: len, far, ax: ax_ + (cos >= 0 ? -3 : 3), ay: ay_ };
-        }),
-      );
-      let best = { cost: Infinity, at: undefined as (typeof tries)[number] | undefined };
-      for (const q of tries) {
-        if (q.x < l + 2 || q.x + q.w > w - 1 || q.y < top + 6 || q.y > height - b - 4) continue;
-        if (mids.some((o) => o !== m && Math.hypot(Math.max(q.x - o.mx, 0, o.mx - q.x - q.w), o.my + 4 - q.y) < 13)) continue;
-        if (put.some((o) => Math.abs(o.y - q.y) < 14 && q.x < o.x + o.w + 5 && o.x < q.x + q.w + 5)) continue;
-        // A line to a name crosses no other name, and no name lies on such a line.
-        const crossed = put.some((o) =>
-          [q, o].some((a, i) => {
-            const [at, on_] = i ? [a, q] : [a, o];
-            const from = i ? mids.find((z) => z.c === o.c)! : m;
-            return (
-              at.far > 0 &&
-              Array.from({ length: 9 }, (_, k) => [from.mx + ((at.ax - from.mx) * k) / 8, from.my + ((at.ay - from.my) * k) / 8]).some(
-                ([px, py]) => px! > on_.x - 3 && px! < on_.x + on_.w + 3 && py! > on_.y - 12 && py! < on_.y + 5,
-              )
-            );
+      return [0, 16, 30, 44, 60, 80, 104]
+        .flatMap((far) =>
+          (far ? [0, -40, 40, -70, 70, 180, -140, 140, -110, 110] : [0, 180]).map((turn): Place => {
+            const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+            const [ax_, ay_] = [m.mx + cos * (11 + far), m.my + sin * (11 + far)];
+            const q = { c: m.c, x: cos >= 0 ? ax_ : ax_ - len, y: ay_ + 4, w: len, far, ax: ax_ + (cos >= 0 ? -3 : 3), ay: ay_ };
+            // What it costs: the dots under the word, those that the line runs through, and the way.
+            const under = marks.filter(([px, py]) => px > q.x - 3 && px < q.x + q.w + 3 && py > q.y - 13 && py < q.y + 6).length;
+            const through = marks.filter(([px, py]) => {
+              const along = (px - m.mx) * cos + (py - m.my) * sin;
+              return along > 9 && along < 11 + far && Math.abs((py - m.my) * cos - (px - m.mx) * sin) < 4;
+            }).length;
+            return { ...q, cost: under + (far ? 0.4 * through : 0) + far / 12 };
           }),
-        );
-        if (crossed) continue;
-        const cost = marks.filter(([px, py]) => px > q.x - 3 && px < q.x + q.w + 3 && py > q.y - 13 && py < q.y + 6).length + q.far / 12;
-        if (cost < best.cost) best = { cost, at: q };
-      }
-      if (best.at) put.push(best.at);
-      return { ...m, at: best.at };
+        )
+        .filter(
+          (q) =>
+            q.x >= l + 2 &&
+            q.x + q.w <= w - 1 &&
+            q.y >= top + 6 &&
+            q.y <= height - b - 4 &&
+            !mids.some((o) => o !== m && Math.hypot(Math.max(q.x - o.mx, 0, o.mx - q.x - q.w), o.my + 4 - q.y) < 13),
+        )
+        .sort((p, q) => p.cost - q.cost);
     });
+    const ring = (q: Place) => mids.find((z) => z.c === q.c)!;
+    // A line to a name crosses no other name.
+    const over = (at: Place, word: Place) =>
+      at.far > 0 &&
+      Array.from({ length: 9 }, (_, k) => [ring(at).mx + ((at.ax - ring(at).mx) * k) / 8, ring(at).my + ((at.ay - ring(at).my) * k) / 8]).some(
+        ([px, py]) => px! > word.x - 3 && px! < word.x + word.w + 3 && py! > word.y - 12 && py! < word.y + 5,
+      );
+    const apart = (p: Place, q: Place) => (Math.abs(p.y - q.y) >= 14 || p.x >= q.x + q.w + 5 || q.x >= p.x + p.w + 5) && !over(p, q) && !over(q, p);
+    // The first one that is placed takes room from the others, so they are placed in more than one order.
+    const turns = mids.map((_, i) => i);
+    const orders = [turns, [...turns].reverse(), [...turns].sort((i, k) => mids[i]!.mx - mids[k]!.mx), [...turns].sort((i, k) => mids[k]!.mx - mids[i]!.mx)];
+    orders.push(...turns.map((i) => [i, ...turns.filter((k) => k !== i)]));
+    let best = { cost: Infinity, put: [] as (Place | undefined)[] };
+    for (const order of orders) {
+      const put: (Place | undefined)[] = mids.map(() => undefined);
+      for (const i of order) put[i] = all[i]!.find((q) => put.every((o) => !o || apart(q, o)));
+      const cost = put.reduce((a, q) => a + (q?.cost ?? 50), 0);
+      if (cost < best.cost) best = { cost, put };
+    }
+    return mids.map((m, i) => ({ ...m, at: best.put[i] }));
   }, [clouds, w, height, xs[0], xs[1], ys[0], ys[1]]);
   const p = over && over.c.p[over.i];
   // Those that no name stands beside are told by their color, in the corner where the slow and bad ones would be.
