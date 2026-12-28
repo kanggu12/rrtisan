@@ -53,7 +53,17 @@ await field("Samples").fill("5000000");
 await field("Samples").press("Enter");
 const stop = p.getByRole("button", { name: /^Stop \(\d+ %, best / });
 await stop.waitFor();
-is("a long run says how far it is and what it has", /^Stop \(\d+ %, best 8\d\d/.test(await stop.innerText()), await stop.innerText());
+is("a long run says how far it is and what it has", /^Stop \(\d+ %, best \d+\.\d+/.test(await stop.innerText()), await stop.innerText());
+// On a slow machine the first path is told before the better ones, so this waits until one of them is there.
+const better = p.getByRole("button", { name: /^Stop \(\d+ %, best 8\d\d/ });
+is(
+  "and tells a better path when it has one",
+  await better.waitFor().then(
+    () => true,
+    () => false,
+  ),
+  await stop.innerText(),
+);
 // Whoever changes a number meanwhile does not have to stop it first.
 await field("Samples").fill("3500");
 await field("Samples").press("Enter");
