@@ -249,7 +249,7 @@ fn api(r: &mut Request) -> Reply {
 
 fn page(name: &str) -> Reply {
     let name = if name.is_empty() { "index.html" } else { name };
-    // Scripts and styles are there in packed form only.
+    // Scripts, styles and the licenses are there in packed form only.
     let whole = App::get(name).map(|f| (f, false));
     match whole.or_else(|| App::get(&format!("{name}.gz")).map(|f| (f, true))) {
         // Files with a hash in their name never change.
@@ -258,6 +258,7 @@ fn page(name: &str) -> Reply {
             let kind = match name.rsplit('.').next() {
                 Some("js") => "text/javascript",
                 Some("css") => "text/css",
+                Some("txt") => "text/plain",
                 _ => f.metadata.mimetype(),
             };
             let kind = if kind.starts_with("text/") { format!("{kind}; charset=utf-8") } else { kind.into() };

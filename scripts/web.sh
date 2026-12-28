@@ -6,4 +6,4 @@ cd "$(dirname "$0")/../web"
 npx tsc --noEmit -p .
 npx vite build --logLevel warn
 # Whoever gets the pages gets the licenses of what is in them, from the program as well, which carries them.
-cat ../LICENSE ../docs/THIRD_PARTY_NOTICES.md > dist/licenses.txt
+cat ../LICENSE ../docs/THIRD_PARTY_NOTICES.md | gzip -9n > dist/licenses.txt.gz

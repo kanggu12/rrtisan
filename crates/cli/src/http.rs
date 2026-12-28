@@ -16,6 +16,8 @@ const HEAD: u64 = 64 << 10;
 const MOST: usize = 256;
 /// How long a connection may wait for its next request, and how long one that has begun may stand still.
 const IDLE: Duration = Duration::from_secs(60);
+/// When a client has asked nothing for so long, the memory that its last answer took goes back to the system.
+const REST: Duration = Duration::from_secs(2);
 const STILL: Duration = Duration::from_secs(20);
 
 pub struct Request<'a> {
@@ -169,6 +171,8 @@ pub fn listen(at: TcpListener, answer: impl Fn(&mut Request) -> Reply + Send + S
             let _seat = seat;
             // Errors here are those of a client that has gone.
             let _ = talk(s, answer);
+            // What the thread leaves behind goes back to the system with it.
+            mimalloc::collect(true);
         };
         // Without another thread the client is turned away, and the others go on.
         let _ = std::thread::Builder::new().name("connection".into()).spawn(run);
@@ -181,7 +185,18 @@ fn talk(s: TcpStream, answer: impl Fn(&mut Request) -> Reply) -> io::Result<()> 
     s.set_nodelay(true)?;
     s.set_write_timeout(Some(STILL))?;
     let mut from = BufReader::new(s);
+    // Whether there was an answer since memory was given back.
+    let mut used = false;
     loop {
+        if std::mem::take(&mut used) {
+            from.get_ref().set_read_timeout(Some(REST))?;
+            match from.fill_buf() {
+                // Nothing has come yet. Windows has another word for that than the others.
+                Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => mimalloc::collect(true),
+                Err(e) => return Err(e),
+                Ok(_) => {}
+            }
+        }
         // An idle connection may stay for longer than one in the middle of a request.
         from.get_ref().set_read_timeout(Some(IDLE))?;
         if from.fill_buf()?.is_empty() {
@@ -211,6 +226,7 @@ fn talk(s: TcpStream, answer: impl Fn(&mut Request) -> Reply) -> io::Result<()> 
         let rest = r.left;
         go_on &= rest == 0;
         send(from.get_mut(), &reply, only_head, go_on)?;
+        used = true;
         if !go_on {
             // The client hears of the end at once, whoever else has a handle of the connection.
             return if rest > 0 { drain(from) } else { from.get_ref().shutdown(Shutdown::Write) };
