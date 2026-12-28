@@ -1,10 +1,13 @@
 //! Contact rewiring on many random maps: its result must always be free, and tight nearly always.
 
+use rrtisan_engine::map::examples;
 use rrtisan_engine::map::random::random;
 use rrtisan_engine::map::scene::Scene;
 use rrtisan_engine::map::world::{Probe, TOUCH, World};
+use rrtisan_engine::math::{Event, V3};
 use rrtisan_engine::planner::{self, Settings};
 use rrtisan_engine::rewire::taut::{Rewirer, chain_of, events};
+use std::cell::Cell;
 
 /// Rewires paths from RRT-Connect; returns how many there were and how many did not end tight.
 fn rewire(kind: &str, count: usize, moving: f64) -> (usize, usize) {
@@ -152,4 +155,34 @@ fn kept_paths_know_what_is_open_now() {
     let f = drill(&s, &set, &Drill::default(), &|| 0.0, &|_, _| true).unwrap();
     assert!(f.verdict.ok, "{}", f.verdict.fault);
     assert!(f.steps.iter().filter(|s| s.kept > 0).count() > f.steps.len() / 2, "hardly anything was kept");
+}
+
+/// A path through the slit whose corner between two bodies moves on by next to nothing, thousands of times: that took one and a half
+/// minutes. The path is worth some hundredths of a second.
+#[test]
+fn a_creeping_corner_is_left_alone() {
+    let s = Scene::read(&examples::text("slit-moving").unwrap()).unwrap();
+    let w = World::new(&s).unwrap();
+    let p = [
+        [52.2, 4.8, 3.0, 0.0],
+        [36.1114, 14.1344, 1.8799, 2.7975],
+        [22.1243, 17.1676, 8.3001, 4.9519],
+        [20.3026, 28.2327, 12.3922, 6.4285],
+        [19.8982, 49.2652, 18.0854, 8.8987],
+        [25.7135, 62.5755, 20.0785, 10.7785],
+        [36.7746, 80.4479, 12.5908, 12.5232],
+        [42.4, 95.4, 3.0, 14.5],
+    ]
+    .map(|[x, y, z, t]| Event { q: V3 { x, y, z }, t });
+    assert!(w.path_free(&p, 0.0));
+    let (probe, turns) = (Probe::new(&w), Cell::new(0));
+    // `more` is asked once for every repetition.
+    let more = || {
+        turns.set(turns.get() + 1);
+        turns.get() < 1000
+    };
+    let (q, _) = Rewirer::new(&probe).paths(&p, &more);
+    assert!(w.path_free(&q, -TOUCH));
+    assert!(w.path_cost(&q) < 500.0, "the path costs {}", w.path_cost(&q));
+    assert!(turns.get() < 50, "the work was repeated {} times", turns.get());
 }
