@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { joined } from "../../web/src/words/ko.ts";
-import { duel, labels, quantile, reading, rings, thin, ticks } from "../../web/src/state/stats.ts";
+import { density, duel, labels, quantile, reading, rings, smooth, spaced, thin, ticks } from "../../web/src/state/stats.ts";
 import { Steps } from "../../web/src/state/steps.ts";
 
 const runs = (...c) => c.map((cost, i) => ({ seed: i + 1, cost }));
@@ -197,4 +197,47 @@ test("a search is told step by step", () => {
   assert.deepEqual([s.at(3).grown, s.at(3).rewired, s.at(3).gone, s.at(3).best], [1, 1, 0, 5]);
   assert.deepEqual([s.at(4).grown, s.at(4).gone], [1, 2]);
   assert.deepEqual([s.next("paths", 0), s.next("paths", 3), s.begun(3), s.begun(4)], [3, null, 0, 1]);
+});
+
+test("a smooth line goes through its points and nowhere beyond them", () => {
+  const p = [
+    [0, 90],
+    [10, 40],
+    [20, 40],
+    [35, 12],
+    [60, 11],
+    [100, 80],
+  ];
+  // The points of the pieces: where one ends, and the two that bend it.
+  const v = smooth(p)
+    .slice(1)
+    .split("C")
+    .map((q) => q.split(" ").map(Number));
+  assert.deepEqual(
+    v.map((q) => q.slice(-2)),
+    p,
+  );
+  // A piece lies between the heights of what bends it, so no value is made up.
+  v.slice(1).forEach((q, i) => {
+    const [lo, hi] = [Math.min(p[i][1], p[i + 1][1]), Math.max(p[i][1], p[i + 1][1])];
+    for (const y of [q[1], q[3]]) assert.ok(y >= lo - 0.05 && y <= hi + 0.05, `${y} is not from ${lo} to ${hi}`);
+  });
+  assert.equal(smooth([[1, 2]]), "M1.0 2.0");
+  assert.equal(smooth([]), "");
+});
+test("a density is highest where most values are, and reaches the ground at both sides", () => {
+  const d = density([10, 11, 12, 11, 50], [3, 20]);
+  const top = d.find((q) => q[1] === 1);
+  assert.ok(Math.abs(top[0] - 11) < 2, top);
+  assert.ok(d[0][1] < 0.02 && d.at(-1)[1] < 0.02);
+  assert.ok(d[0][0] < 10 && d.at(-1)[0] > 50);
+  assert.ok(density([5, 5, 5], [3, 20]).some((q) => q[1] === 1));
+  assert.deepEqual(density([], [3, 20]), []);
+});
+test("words keep their order and their distance, each as near to its own height as it can be", () => {
+  assert.deepEqual(spaced([10, 50, 90], 15, 0, 100), [10, 50, 90]);
+  assert.deepEqual(spaced([50, 50, 50], 10, 0, 100), [40, 50, 60]);
+  assert.deepEqual(spaced([98, 99, 100], 10, 0, 100), [80, 90, 100]);
+  assert.deepEqual(spaced([0, 1, 60], 10, 0, 100), [0, 10, 60]);
+  assert.deepEqual(spaced([], 10, 0, 100), []);
 });

@@ -152,3 +152,78 @@ export function rings(v: number[][], level: number): [number, number][][] {
   }
   return out;
 }
+
+// ---- the forms of curves
+
+type Point = [number, number];
+
+// A smooth line through all points that goes nowhere beyond them: between two of them it only rises or only falls, so what
+// is seen between two measured values is never higher or lower than both. The slopes are those of Steffen (1990).
+export function smooth(p: Point[]): string {
+  const at = (q: number[]) => q.map((v) => v.toFixed(1)).join(" ");
+  if (p.length < 3) return p.map((q, i) => `${i ? "L" : "M"}${at(q)}`).join("");
+  const h = p.slice(1).map((q, i) => q[0] - p[i]![0]);
+  const s = p.slice(1).map((q, i) => (h[i] ? (q[1] - p[i]![1]) / h[i]! : 0));
+  const inner = s.slice(1).map((b, i) => {
+    const a = s[i]!;
+    const mean = (a * h[i + 1]! + b * h[i]!) / (h[i]! + h[i + 1]! || 1);
+    return (Math.sign(a) + Math.sign(b)) * Math.min(Math.abs(a), Math.abs(b), Math.abs(mean) / 2);
+  });
+  // The first and the last piece end as they come.
+  const n = s.length;
+  const m = [(3 * s[0]! - inner[0]!) / 2, ...inner, (3 * s[n - 1]! - inner[n - 2]!) / 2];
+  // Not further than to where they would turn around.
+  for (const [i, k] of [
+    [0, 0],
+    [n, n - 1],
+  ] as const)
+    m[i] = m[i]! * s[k]! <= 0 ? 0 : Math.sign(s[k]!) * Math.min(Math.abs(m[i]!), 3 * Math.abs(s[k]!));
+  return `M${at(p[0]!)}${s
+    .map((_, i) => {
+      const [[x0, y0], [x1, y1]] = [p[i]!, p[i + 1]!];
+      const d = h[i]! / 3;
+      return `C${at([x0 + d, y0 + m[i]! * d, x1 - d, y1 - m[i + 1]! * d, x1, y1])}`;
+    })
+    .join("")}`;
+}
+
+// How densely values lie along a line: places and heights from 0 to 1, every `step` from the first to the last that has any.
+// The width of the bell around each value is that of Silverman, but never less than `least_` nor more than `most_`.
+export function density(v: number[], [least_, most_]: [number, number], step = 2): Point[] {
+  if (!v.length) return [];
+  const n = v.length;
+  const mean = average(v);
+  const sd = Math.sqrt(v.reduce((a, x) => a + (x - mean) ** 2, 0) / Math.max(1, n - 1));
+  const iqr = (quantile(v, 0.75) - quantile(v, 0.25)) / 1.34;
+  const wide = Math.min(most_, Math.max(least_, 0.9 * (iqr > 0 ? Math.min(sd, iqr) : sd) * n ** -0.2));
+  const [from, to] = [least(v) - 3 * wide, most(v) + 3 * wide];
+  const count = Math.max(2, Math.ceil((to - from) / step));
+  // Thousands of values are counted in the steps first.
+  const cells = new Float64Array(count + 1);
+  for (const x of v) cells[Math.round(((x - from) / (to - from)) * count)]!++;
+  const reach = Math.ceil((3 * wide) / ((to - from) / count));
+  const high = Array.from(cells, (_, i) => {
+    let sum = 0;
+    for (let k = Math.max(0, i - reach); k <= Math.min(count, i + reach); k++)
+      if (cells[k]) sum += cells[k]! * Math.exp(-0.5 * (((k - i) * (to - from)) / count / wide) ** 2);
+    return sum;
+  });
+  const top = most(high);
+  return high.map((q, i) => [from + ((to - from) * i) / count, q / top]);
+}
+
+// Where words stand that belong to heights: in the same order, each as near to its own as the others allow that are `gap` away.
+export function spaced(want: number[], gap: number, lo: number, hi: number): number[] {
+  // Without the gaps it is the question for the nearest heights that do not fall.
+  const all: { sum: number; n: number }[] = [];
+  want.forEach((w, i) => {
+    all.push({ sum: w - i * gap, n: 1 });
+    while (all.length > 1 && all.at(-2)!.sum / all.at(-2)!.n > all.at(-1)!.sum / all.at(-1)!.n) {
+      const last = all.pop()!;
+      all.at(-1)!.sum += last.sum;
+      all.at(-1)!.n += last.n;
+    }
+  });
+  const end = Math.max(lo, hi - (want.length - 1) * gap);
+  return all.flatMap((b) => Array<number>(b.n).fill(Math.min(end, Math.max(lo, b.sum / b.n)))).map((y, i) => y + i * gap);
+}
