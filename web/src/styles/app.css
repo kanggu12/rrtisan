@@ -1,5 +1,5 @@
 /* rrtisan's look: the map fills the window, and panes of frosted glass lie over it.
-   Black, white and grays carry the page. Gold is the path and nothing else. Blue is what moves on
+   Black, white and grays carry the page. Gold is the path, and ApexRRT* in charts. Blue is what moves on
    the map, an ice blue marks what is picked and has the focus, and every other color is a status.
    Corners are 2px and square; only what is round by nature is round. Motion answers a change. */
 @import "tailwindcss";
@@ -67,13 +67,13 @@
   --bad: oklch(0.47 0.18 27);
   --bad-dot: oklch(0.6 0.21 25);
   --warn: oklch(0.47 0.098 80);
-  /* Planners in charts. In this order neighbors stay apart also for color-blind eyes; gold is the path's. */
-  --p1: #1f84b5;
-  --p2: #d9651f;
-  --p3: #0ba58c;
-  --p4: #7550cf;
-  --p5: #c23f84;
-  --p6: #3a9015;
+  /* Planners in charts, beside the gold of ApexRRT*. Any two of them stay apart, also for color-blind eyes. */
+  --p1: #2d5593;
+  --p2: #a25d83;
+  --p3: #517d3c;
+  --p4: #9f9ae8;
+  --p5: #36b4a7;
+  --p6: #85381d;
   /* A chart about one thing has the color of the program, and a field of numbers goes from the faint one to the full one. */
   --data: #1f84b5;
   --data-lo: oklch(0.93 0.03 232);
@@ -126,16 +126,16 @@
   --bad: oklch(0.77 0.14 27);
   --bad-dot: oklch(0.67 0.2 25);
   --warn: oklch(0.87 0.13 92);
-  --p1: #62c8f6;
-  --p2: #e07a3c;
-  --p3: #12b29a;
-  --p4: #9585f2;
-  --p5: #d4608f;
-  --p6: #8bcd63;
+  --p1: #529ad9;
+  --p2: #be6ea3;
+  --p3: #87a94e;
+  --p4: #ccb5fb;
+  --p5: #80d8c3;
+  --p6: #ba682b;
   --data: #62c8f6;
   --data-rest: rgb(255 255 255 / 0.3);
   --data-lo: oklch(0.31 0.035 236);
-  --data-hi: oklch(0.83 0.11 228);
+  --data-hi: oklch(0.72 0.1 230);
   --shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 2px 6px -2px rgb(0 0 0 / 0.4), 0 24px 48px -20px rgb(0 0 0 / 0.85);
   --scrim: rgb(6 6 7 / 0.36);
 }

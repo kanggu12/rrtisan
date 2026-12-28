@@ -587,7 +587,6 @@ export const early = new Set(["st-rrt-star", "sipp"]);
 export const slots = kept<Record<string, number>>(
   "slots",
   {
-    "apex-rrt-star": 1,
     "informed-rrt-star": 2,
     "quick-rrt-star-connect": 3,
     "tri-rrt-connect": 4,
@@ -596,15 +595,18 @@ export const slots = kept<Record<string, number>>(
   { whole: true },
 );
 const COLORS = 6;
+// ApexRRT* is what this program is about: it is gold everywhere and takes no place among the others.
+const GOLD: Look = { color: "var(--gold)" };
+const golden = (id: string) => id === "apex-rrt-star";
 const looks = (n?: number): Look => (n ? { color: `var(--p${((n - 1) % COLORS) + 1})`, style: Math.floor((n - 1) / COLORS) } : { color: "var(--ink-3)" });
-export const face = (id: string) => looks(slots.get()[id]);
+export const face = (id: string) => (golden(id) ? GOLD : looks(slots.get()[id]));
 export const tint = (id: string) => face(id).color;
 export function choose(id: string, on: boolean) {
   const c = chosen.get();
   const list = on ? [...c.list, id] : c.list.filter((x) => x !== id);
   slots.set(
     tints(
-      list,
+      list.filter((x) => !golden(x)),
       slots.get(),
       tables.get().flatMap((r) => r.slot ?? []),
     ),
@@ -844,16 +846,24 @@ export const drills = kept<{
     seeds: 20,
     samples: 1000,
     first: 1,
-    // Planned from nothing it is the ApexRRT* of the other pages, and has its color.
-    slots: { "apex-rrt-star": 2, "apex-rrt-star:again": 1, "quick-rrt-star-connect": 3, "rrt-connect": 5 },
+    slots: { "apex-rrt-star": 1, "quick-rrt-star-connect": 3, "rrt-connect": 5 },
   },
   { numbers: ["change"] },
 );
-export const faceOf = (way: string) => looks(drills.get().slots[way]);
+// Planned from nothing it is the ApexRRT* of the other pages, and has its color.
+const ANEW = "apex-rrt-star:again";
+export const faceOf = (way: string) => (way === ANEW ? GOLD : looks(drills.get().slots[way]));
 export function chooseWay(id: string, on: boolean) {
   const c = drills.get();
   const list = on ? [...c.list, id] : c.list.filter((x) => x !== id);
-  drills.set({ ...c, list, slots: tints(list, c.slots) });
+  drills.set({
+    ...c,
+    list,
+    slots: tints(
+      list.filter((x) => x !== ANEW),
+      c.slots,
+    ),
+  });
 }
 export type Sortie = { way: string; seed: number; flown: Flown; flight?: Flight };
 export const sorties = cell<{ way: string; runs: Sortie[]; of: number }[]>([]);
