@@ -27,6 +27,11 @@ The charts are drawn anew. What the planners do has not changed: equal seeds giv
 - Columns and bars have round ends, and a surface under a curve fades to the ground. Pictures saved as PNG, SVG and PDF
   have all of this.
 
+### Fixed
+
+- Names inside a chart that is saved as SVG are seen in every program. Some draw the edge of a letter over it, and there the
+  names were gone.
+
 ## [0.12.0] - 2026-12-28
 
 A faster ApexRRT\* among moving obstacles, two more planners for them, the maps of the papers with drones, and a lighter

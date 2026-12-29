@@ -129,6 +129,16 @@ function drawing(svg: SVGSVGElement, font: string): SVGSVGElement {
         o.setAttribute("font-size", String(parseFloat(s.fontSize)));
         if (+s.fontWeight > 450) o.setAttribute("font-weight", s.fontWeight);
         o.setAttribute("text-anchor", s.textAnchor);
+        // Some programs always draw the edge of a letter over it, and a word with an edge in the color of the ground would be
+        // gone there. So the edge is a word of its own, under the other one.
+        if (s.stroke !== "none") {
+          o.removeAttribute("paint-order");
+          const edge = o.cloneNode(true) as SVGElement;
+          edge.setAttribute("fill", edge.getAttribute("stroke")!);
+          edge.setAttribute("aria-hidden", "true");
+          o.before(edge);
+          for (const k of ["stroke", "stroke-width", "stroke-linejoin"]) o.removeAttribute(k);
+        }
       }
     }
   });

@@ -143,6 +143,13 @@ await p.waitForTimeout(300);
 const [, page] = await file(() => sheet.getByRole("button", { name: "SVG", exact: true }).click());
 const text = String(page);
 is("the drawing is as wide as a column", / width="85mm" /.test(text), text.slice(0, 200));
+// Programs that know no paint-order would draw the edge of a word over it.
+const tags = [...text.matchAll(/<text[^>]*>/g)].map((m) => m[0]);
+is(
+  "no word can be covered by its own edge",
+  tags.every((m) => !m.includes("paint-order") && (!m.includes(` stroke="#`) || m.includes("aria-hidden"))),
+  tags,
+);
 // Letters are 11 units high, and so many units go over the width that they come to 8 points.
 const units = +/viewBox="-2 -2 (\d+)/.exec(text)[1];
 is("its letters have the size that was asked for", Math.abs((11 / units) * (85 / 25.4) * 72 - 8) < 0.03, units);
