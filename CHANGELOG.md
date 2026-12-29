@@ -29,6 +29,7 @@ The charts are drawn anew. What the planners do has not changed: equal seeds giv
 
 ### Fixed
 
+- The boxes of a race no longer jump for a moment when the last planner is done and the clock comes.
 - Names inside a chart that is saved as SVG are seen in every program. Some draw the edge of a letter over it, and there the
   names were gone.
 

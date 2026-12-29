@@ -56,13 +56,19 @@ export function Race({ setup }: { setup: ReactNode }) {
   const all = n + wait.length;
   const shape = (m.area[1][0]! - m.area[0][0]!) / (m.area[1][1]! - m.area[0][1]!);
   // The last cell holds the costs of all. The bar of the clock is counted before it is there, or the boxes would move when it comes.
-  const high = size.h - (n > 0 && !busy ? 0 : BAR);
+  const clock = n > 0 && !busy;
+  const high = size.h - (clock ? 0 : BAR);
   const c = all ? columns(all + 1, size.w, high, m.dim === 3 ? Math.max(1.3, shape) : shape, GAP, HEAD + OVER + FOOT) : 1;
   useLayoutEffect(() => {
     const o = new ResizeObserver(([e]) => setSize({ w: e!.contentRect.width, h: e!.contentRect.height }));
     o.observe(field.current!);
     return () => o.disconnect();
   }, []);
+  // The bar takes its height at once, and the observer tells of it a moment later: for that moment the boxes would jump.
+  useLayoutEffect(() => {
+    const r = field.current!.getBoundingClientRect();
+    setSize({ w: r.width, h: r.height });
+  }, [clock]);
   // The canvas draws into the boxes that the page lays out.
   useLayoutEffect(() => {
     if (!s || !field.current) return;
@@ -81,13 +87,7 @@ export function Race({ setup }: { setup: ReactNode }) {
   });
   const least = Math.min(...now.map((q) => q.cost ?? Infinity));
   return (
-    <Columns
-      names={[t("Planners"), t("Result")]}
-      left={setup}
-      width=""
-      tools={<View trace={false} race={n > 0} />}
-      below={n > 0 && !busy ? <Clock x={x} /> : null}
-    >
+    <Columns names={[t("Planners"), t("Result")]} left={setup} width="" tools={<View trace={false} race={n > 0} />} below={clock ? <Clock x={x} /> : null}>
       <div
         ref={field}
         className="!pointer-events-none my-3 grid min-h-0 flex-1"
