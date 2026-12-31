@@ -251,14 +251,11 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await p.waitForFunction(() => ["var(--gold)", "var(--p1)"].every((c) => document.querySelector(`[aria-label^="Cost of the whole way"] path[stroke="${c}"]`)));
   // The flights come one after the other, and the curves lie over each other when all are there.
   await p.getByRole("button", { name: "Fly", exact: true }).waitFor();
-  const told = await chart.evaluate((c) => [...c.querySelectorAll("text")].map((x) => x.textContent));
   is(
     "the first flight is the one that is shown",
     (await chart.getAttribute("aria-label")) === "Cost of the whole way, flight 1",
     await chart.getAttribute("aria-label"),
   );
-  const each = ["ApexRRT*", "Interval Rewiring"].every((n) => told.filter((x) => x === n).length === 1);
-  is("curves that lie on each other both have their name at the end", each, told);
   const low = (await chart.boundingBox()).height;
   await p.setViewportSize({ width: 3840, height: 2160 });
   // A browser that draws on a slow processor needs seconds for the first picture of that size.

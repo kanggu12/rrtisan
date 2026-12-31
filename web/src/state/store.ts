@@ -596,7 +596,7 @@ export const slots = kept<Record<string, number>>(
 );
 const COLORS = 6;
 // ApexRRT* is what this program is about: it is gold everywhere and takes no place among the others.
-const GOLD: Look = { color: "var(--gold)" };
+const GOLD: Look = { color: "var(--gold)", style: 0 };
 const golden = (id: string) => id === "apex-rrt-star";
 const looks = (n?: number): Look => (n ? { color: `var(--p${((n - 1) % COLORS) + 1})`, style: Math.floor((n - 1) / COLORS) } : { color: "var(--ink-3)" });
 export const face = (id: string) => (golden(id) ? GOLD : looks(slots.get()[id]));

@@ -92,7 +92,7 @@ One sample forward or back, with what it changed in the tree.
 Obstacles with height and motion, and the path follows while you edit.
 </td>
 <td width="50%" valign="top">
-<img alt="Statistics of several planners over many seeds: the costs of the runs as a hill for each planner with a ring at the median, the share of runs with a path, and the cost over time, with the names at the ends of the curves." src="docs/assets/screen-compare-dark.webp" width="100%"><br>
+<img alt="Statistics of several planners over many seeds: the costs of the runs as a hill for each planner with a ring at the median, the share of runs with a path, and the cost over time, with a key over each chart." src="docs/assets/screen-compare-dark.webp" width="100%"><br>
 <b>Compare planners</b><br>
 Many seeds of each, as distributions, curves and who beats whom.
 </td>

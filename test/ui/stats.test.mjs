@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { joined } from "../../web/src/words/ko.ts";
-import { density, duel, labels, quantile, reading, rings, smooth, spaced, thin, ticks } from "../../web/src/state/stats.ts";
+import { density, duel, labels, quantile, reading, rings, smooth, thin, ticks } from "../../web/src/state/stats.ts";
 import { Steps } from "../../web/src/state/steps.ts";
 
 const runs = (...c) => c.map((cost, i) => ({ seed: i + 1, cost }));
@@ -233,11 +233,4 @@ test("a density is highest where most values are, and reaches the ground at both
   assert.ok(d[0][0] < 10 && d.at(-1)[0] > 50);
   assert.ok(density([5, 5, 5], [3, 20]).some((q) => q[1] === 1));
   assert.deepEqual(density([], [3, 20]), []);
-});
-test("words keep their order and their distance, each as near to its own height as it can be", () => {
-  assert.deepEqual(spaced([10, 50, 90], 15, 0, 100), [10, 50, 90]);
-  assert.deepEqual(spaced([50, 50, 50], 10, 0, 100), [40, 50, 60]);
-  assert.deepEqual(spaced([98, 99, 100], 10, 0, 100), [80, 90, 100]);
-  assert.deepEqual(spaced([0, 1, 60], 10, 0, 100), [0, 10, 60]);
-  assert.deepEqual(spaced([], 10, 0, 100), []);
 });

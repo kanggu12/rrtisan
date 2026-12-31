@@ -338,10 +338,10 @@ function Report({ rows }: { rows: Table[] }) {
             />
           )}
           <div className="mt-6 grid gap-x-7 gap-y-6 @[640px]:grid-cols-2">
-            {/* The dots are named where they are, so this one has no key. */}
             <Figure
               title={t("Cost against planning time")}
               note={t("Every run as a dot, the medians as rings. Down and to the left is better.")}
+              keys={keys.map((k) => ({ ...k, form: "dots" }))}
               on={on}
               onKey={setOn}
             >
@@ -373,7 +373,7 @@ function Report({ rows }: { rows: Table[] }) {
                   ax={axis}
                   ay={cost}
                   on={on}
-                  lines={line ? [{ y: line, label: "", name: t("best of all {0}", n6(line)), key: "best" }] : []}
+                  lines={line ? [{ y: line, label: "" }] : []}
                 />
               </Figure>
             )}

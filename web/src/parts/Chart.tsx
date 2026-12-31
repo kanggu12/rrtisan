@@ -1,6 +1,6 @@
 // Charts: one frame with axes, a line under the pointer and a box that says every value there. What is drawn in it
 // is chosen by the question: curves for what develops, dots for two measures of the same runs, steps for shares.
-import { apart, density, labels, least, most, quantile, reading, smooth, spaced, thin, ticks } from "../state/stats";
+import { apart, density, labels, least, most, quantile, reading, smooth, thin, ticks } from "../state/stats";
 import { Copy, FileImage, FilePenLine, Images, ImageDown, PanelsTopLeft } from "lucide-react";
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -149,7 +149,8 @@ export function Print({ name, as = "svg", done, children }: { name: string; as?:
 }
 
 // `style` is the form of a line that shares its color with another one; `dash` marks a level, which is no planner.
-export type Key = { key: string; name: string; color: string; style?: number; dash?: boolean; box?: boolean };
+// `form` is that of the curve: one of dots has a dot in the key and no line.
+export type Key = { key: string; name: string; color: string; style?: number; dash?: boolean; box?: boolean; form?: string };
 // The button for what can be made of a chart or of the map.
 export function Take({
   what,
@@ -192,6 +193,17 @@ export function Take({
 const SMALL = "!h-[26px] !w-[26px] opacity-55 hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100";
 export const TakeChart = (p: { onTake: (as: Out) => void; onAdd: () => void }) => <Take what={t("Save this chart")} className={SMALL} {...p} />;
 
+// The line of a curve in the key: as in the chart, with the dot of its planner on it. A level has a dashed line and no dot.
+function Sample({ color, style = 0, dash, form }: Key) {
+  if (form === "dots") return <Swatch color={color} style={style} />;
+  return (
+    <svg width="22" height="8" aria-hidden="true" className="flex-none">
+      <path d="M0 4H22" stroke={color} strokeWidth={leads(color) ? 3 : 2} strokeDasharray={dash ? "4 3" : dashes[style]} />
+      {!dash && <Dot x={11} y={4} r={leads(color) ? 3.8 : 3.4} color={color} style={style} />}
+    </svg>
+  );
+}
+
 type Framed = {
   title: string;
   // Stands on the page in place of the title, such as a list to choose what is measured.
@@ -211,13 +223,11 @@ export function Figure(p: Framed) {
   const about = useContext(About);
   const on = paper ? null : p.on;
   const [out, setOut] = useState<Out | null>(null);
-  // Curves have their names at their ends where there is room, and the key says only what is left.
+  // On a sheet the names may stand beside the curves, and the key says only what is left.
   const [named, setNamed] = useState("");
-  // The same for as long as the figure is there, so that nothing in it is laid out again.
-  const heard = useRef(onKey);
-  useLayoutEffect(() => void (heard.current = onKey));
-  const calls = useMemo(() => ({ tell: setNamed, point: (k: string | null) => heard.current?.(k) }), []);
-  const rest = keys.filter((k) => !named.split("\n").includes(k.key));
+  const beside = !!paper?.named && keys.length > 1;
+  // What was measured comes first, and the levels to compare it with after that.
+  const rest = (beside ? keys.filter((k) => !named.split("\n").includes(k.key)) : [...keys]).sort((a, b) => +!!a.dash - +!!b.dash);
   return (
     <figure className="min-w-0">
       {paper ? (
@@ -239,7 +249,7 @@ export function Figure(p: Framed) {
         </figcaption>
       )}
       {keys.length > 1 && rest.length > 0 && (
-        <div className="mb-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2">
+        <div className="mb-1.5 flex flex-wrap gap-x-3.5 gap-y-0.5 text-xs text-ink-2">
           {rest.map((k) => (
             <span
               key={k.key}
@@ -249,19 +259,14 @@ export function Figure(p: Framed) {
               onPointerEnter={() => !k.dash && onKey?.(k.key)}
               onPointerLeave={() => onKey?.(null)}
             >
-              {k.box ? (
-                <Swatch color={k.color} style={k.style} box />
-              ) : (
-                <svg width={k.style ? 20 : 14} height="4" aria-hidden="true" className="flex-none">
-                  <path d={`M0 2H${k.style ? 20 : 14}`} stroke={k.color} strokeWidth="2.5" strokeDasharray={k.dash ? "4 3" : dashes[k.style ?? 0]} />
-                </svg>
-              )}
-              {k.name}
+              {k.box ? <Swatch color={k.color} style={k.style} box /> : <Sample {...k} />}
+              {/* Only planners have a style: the bold name is that of ApexRRT*, and not of a part that is gold. */}
+              <span className={leads(k.color) && k.style !== undefined ? "font-semibold text-ink" : ""}>{k.name}</span>
             </span>
           ))}
         </div>
       )}
-      {paper?.named === false || keys.length < 2 ? children : <Named value={calls}>{children}</Named>}
+      {beside ? <Named value={setNamed}>{children}</Named> : children}
       {out && (
         <Print as={out} name={about ? `${about}, ${title}` : title} done={() => setOut(null)}>
           <Figure {...p} />
@@ -321,7 +326,7 @@ export function Axes({
   l: number;
   b: number;
   up: { v: number[]; said: string[] };
-  // Where the chart ends at the right, if the names of its curves stand beside it.
+  // Where the chart ends at the right.
   r?: number;
 }) {
   const all = ax.on
@@ -424,33 +429,7 @@ function value(c: Curve, x: number): number | null {
 
 // ---- the names of curves
 
-// Where a curve ends its name stands beside the chart, and a thin line leads from the one to the other.
-type End = { key: string; name: string; color: string; style?: number; dash?: boolean; x: number; from: number; to: number };
-// The room between the end of a curve and its name.
-const LEAD = 34;
-// So much is left for the chart itself. With less the names stand in a key over it.
-const LEFT = 165;
-const GAP = 15;
-// The curves that go on to the right edge, from the upper one to the lower one. Of two that end at the same place the one
-// that was higher before is the first.
-function endsOf(curves: Curve[], lines: { y: number; name?: string; key?: string }[], x: Scale, y: Scale, right: number): (End & { was: number })[] {
-  const out = curves.flatMap((c): (End & { was: number })[] => {
-    const p = c.p.filter((q) => Number.isFinite(q[1]));
-    const last = p[p.length - 1];
-    if (!last || c.form === "columns" || c.form === "stems") return [];
-    const end = c.step ? right : Math.min(right, x(last[0]));
-    const from = y(last[1]);
-    // One that ends before, or leaves the chart at the top, has its name beside it.
-    if (end < right - 0.13 * (right - x(x.lo)) || from < y(y.hi) - 4) return [];
-    const was = [0.2, 0.4, 0.6, 0.8].map((k) => value(c, x.back(x(x.lo) + k * (right - x(x.lo))))).map((v) => (v === null ? y(y.lo) : y(v)));
-    return [{ key: c.key, name: c.name, color: c.color, style: c.style, dash: c.dash, x: end, from, to: 0, was: was.reduce((a, v) => a + v, 0) }];
-  });
-  for (const q of lines)
-    if (q.name) out.push({ key: q.key ?? q.name, name: q.name, color: "var(--ink-2)", dash: true, x: right, from: y(q.y), to: 0, was: Infinity });
-  return out.sort((a, b) => (Math.abs(a.from - b.from) > 1 ? a.from - b.from : a.was - b.was));
-}
-
-// Where the names of the others can stand: over, under or beside a part of the curve, on nothing else, and nearer to it than
+// Where the names can stand on a sheet that has no key: over, under or beside a part of the curve, on nothing else, and nearer to it than
 // to any other. One that has no such place is left out.
 type Name = { c: Curve; x: number; y: number };
 function names(curves: Curve[], called: Curve[], no: number[][], x: Scale, y: Scale, [l, top, right, low]: number[], long: (s: string) => number): Name[] {
@@ -550,8 +529,8 @@ export function Curves({
   curves: Curve[];
   ax: Axis;
   ay: Axis;
-  // `name` stands at its end like those of the curves, and `key` is what the key over the chart has for it.
-  lines?: { y: number; label: string; name?: string; key?: string }[];
+  // One without words in the chart is told by the key over it.
+  lines?: { y: number; label: string }[];
   // A part of the axis below that the chart is about, with its name.
   span?: { from: number; to: number; label: string };
   height?: number;
@@ -585,24 +564,8 @@ export function Curves({
   // A dot at either end of the scale is seen whole.
   const rim = curves.some((c) => c.dots || c.form === "dots") ? 5 : 0;
   const y = scale(ys[0], ys[1], height - b, top, ay.log);
-  const calls = useContext(Named);
-  // The chart gives room to the names of the curves that go on to its end.
-  const [r, ends, crowded] = useMemo(() => {
-    const whole = Math.max(l + 1, w - 1 - rim);
-    if (!calls || w < 60) return [whole, [] as End[], false];
-    const all = endsOf(curves, lines, scale(xs[0], xs[1], l, whole, ax.log), y, whole);
-    const right = w - LEAD - 9 - Math.ceil(Math.max(0, ...all.map((q) => longOf(q.name) * (leads(q.color) ? 1.07 : 1.02))));
-    if (!all.length || right - l < LEFT || (all.length - 1) * GAP > height - b - top + 8) return [whole, [] as End[], all.length > 0];
-    const to = spaced(
-      all.map((q) => q.from),
-      GAP,
-      top,
-      height - b,
-    );
-    const x = scale(xs[0], xs[1], l, right, ax.log);
-    // What ended a little before the edge does so again.
-    return [right, all.map((q, i) => ({ ...q, x: q.x === whole ? right : x(scale(xs[0], xs[1], l, whole, ax.log).back(q.x)), to: to[i]! })), false];
-  }, [calls, curves, lines, w, height, xs, ys, l, rim, ax.log, ay.log]);
+  const tell = useContext(Named);
+  const r = Math.max(l + 1, w - 1 - rim);
   const x = scale(xs[0], xs[1], l, r, ax.log);
   // Where marks begin: at zero, or at the lower end of a scale that has none.
   const ground = y(Math.max(ys[0], ay.log ? 0 : Math.min(0, ys[1])));
@@ -679,16 +642,14 @@ export function Curves({
       })()
     : null;
   const called = useMemo(() => {
-    // Without room at their ends all are told by the key over the chart, and not some here and some there.
-    if (crowded) return [];
     // Columns are told by the key over the chart.
-    const rest = curves.filter((c) => c.form !== "columns" && !ends.some((q) => q.key === c.key));
+    const rest = curves.filter((c) => c.form !== "columns");
     const no = span && spanned ? [[spanned.x - longOf(span.label) / 2, spanned.y - 11, spanned.x + longOf(span.label) / 2, spanned.y + 4]] : [];
-    return calls && w > 60 && curves.length > 1 ? names(curves, rest, no, x, y, [l, top, r - 1, height - b], (s) => longOf(s) + 16) : [];
-  }, [calls, curves, ends, crowded, span, w, height, xs, ys]);
+    return tell && w > 60 && curves.length > 1 ? names(curves, rest, no, x, y, [l, top, r - 1, height - b], (s) => longOf(s) + 16) : [];
+  }, [tell, curves, span, w, height, xs, ys]);
   // What needs no word in the key any more.
-  const told = [...ends.map((q) => q.key), ...called.map((q) => q.c.key)].join("\n");
-  useLayoutEffect(() => calls?.tell(told), [calls, told]);
+  const told = called.map((q) => q.c.key).join("\n");
+  useLayoutEffect(() => tell?.(told), [tell, told]);
   // Where the name of a line across the chart runs into no curve: at its right or left end, over or under it.
   const spot = (q: { y: number; label: string }) => {
     const long = q.label.length * 6.4 + 8;
@@ -823,33 +784,6 @@ export function Curves({
               {span.label}
             </text>
           )}
-          {ends.map((q) => {
-            const [px, big] = [r + LEAD, leads(q.color)];
-            return (
-              <g
-                key={q.key}
-                style={{ opacity: on && on !== q.key ? 0.35 : 1 }}
-                className="transition-opacity"
-                // A dashed line is a level and not a planner: there is nothing else of it to point out.
-                onPointerEnter={() => !q.dash && calls?.point(q.key)}
-                onPointerLeave={() => calls?.point(null)}
-              >
-                <rect x={px - 8} y={q.to - 8} width={Math.max(0, w - px + 8)} height={GAP} fill="transparent" />
-                <path
-                  d={`M${(q.x + rim).toFixed(1)} ${q.from.toFixed(1)}C${(r + 0.55 * LEAD).toFixed(1)} ${q.from.toFixed(1)} ${(r + 0.35 * LEAD).toFixed(1)} ${q.to.toFixed(1)} ${px + (q.dash ? 4 : 0)} ${q.to.toFixed(1)}`}
-                  fill="none"
-                  stroke={q.color}
-                  strokeWidth="1"
-                  opacity="0.75"
-                  strokeDasharray={q.dash ? "3 3" : undefined}
-                />
-                {!q.dash && <Dot x={px} y={q.to} r={big ? 3.8 : 3.2} color={q.color} style={q.style} />}
-                <text x={px + 8} y={q.to + 4} className={`text-[11px] ${big ? "fill-[var(--ink)] font-semibold" : "fill-[var(--ink-2)]"}`}>
-                  {q.name}
-                </text>
-              </g>
-            );
-          })}
           {called.map(({ c, x: px, y: py }) => (
             <g key={c.key}>
               <path d={`M${px} ${py - 4}h12`} stroke={c.color} strokeWidth="2.5" strokeDasharray={c.dash ? "4 3" : dashes[c.style ?? 0]} />
@@ -970,76 +904,9 @@ export function Scatter({
       onKey?.(next?.c.key ?? null);
     }
   };
-  // Names beside the medians: at the right or the left, or a little away with a line to it, where they hide the fewest dots
-  // of the others.
-  const names = useMemo(() => {
-    const mids = clouds.filter((c) => c.mid).map((c) => ({ c, mx: x(c.mid![0]), my: y(c.mid![1]) }));
-    const marks = clouds.flatMap((c) => c.p.map((q) => [x(q.x), y(q.y)] as const));
-    // Every place that a name can have: beside its ring, or at the end of a line that leads away from it.
-    type Place = { c: Cloud; x: number; y: number; w: number; far: number; ax: number; ay: number; cost: number };
-    const all = mids.map((m) => {
-      const len = longOf(m.c.name) * (leads(m.c.color) ? 1.07 : 1.02);
-      return [0, 16, 30, 44, 60, 80, 104]
-        .flatMap((far) =>
-          (far ? [0, -40, 40, -70, 70, 180, -140, 140, -110, 110] : [0, 180]).map((turn): Place => {
-            const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
-            const [ax_, ay_] = [m.mx + cos * (11 + far), m.my + sin * (11 + far)];
-            const q = { c: m.c, x: cos >= 0 ? ax_ : ax_ - len, y: ay_ + 4, w: len, far, ax: ax_ + (cos >= 0 ? -3 : 3), ay: ay_ };
-            // What it costs: the dots under the word, those that the line runs through, and the way.
-            const under = marks.filter(([px, py]) => px > q.x - 3 && px < q.x + q.w + 3 && py > q.y - 13 && py < q.y + 6).length;
-            const through = marks.filter(([px, py]) => {
-              const along = (px - m.mx) * cos + (py - m.my) * sin;
-              return along > 9 && along < 11 + far && Math.abs((py - m.my) * cos - (px - m.mx) * sin) < 4;
-            }).length;
-            return { ...q, cost: under + (far ? 0.4 * through : 0) + far / 12 };
-          }),
-        )
-        .filter(
-          (q) =>
-            q.x >= l + 2 &&
-            q.x + q.w <= w - 1 &&
-            q.y >= top + 6 &&
-            q.y <= height - b - 4 &&
-            !mids.some((o) => o !== m && Math.hypot(Math.max(q.x - o.mx, 0, o.mx - q.x - q.w), o.my + 4 - q.y) < 13),
-        )
-        .sort((p, q) => p.cost - q.cost);
-    });
-    const ring = (q: Place) => mids.find((z) => z.c === q.c)!;
-    // A line to a name crosses no other name.
-    const over = (at: Place, word: Place) =>
-      at.far > 0 &&
-      Array.from({ length: 9 }, (_, k) => [ring(at).mx + ((at.ax - ring(at).mx) * k) / 8, ring(at).my + ((at.ay - ring(at).my) * k) / 8]).some(
-        ([px, py]) => px! > word.x - 3 && px! < word.x + word.w + 3 && py! > word.y - 12 && py! < word.y + 5,
-      );
-    const apart = (p: Place, q: Place) => (Math.abs(p.y - q.y) >= 14 || p.x >= q.x + q.w + 5 || q.x >= p.x + p.w + 5) && !over(p, q) && !over(q, p);
-    // The first one that is placed takes room from the others, so they are placed in more than one order.
-    const turns = mids.map((_, i) => i);
-    const orders = [turns, [...turns].reverse(), [...turns].sort((i, k) => mids[i]!.mx - mids[k]!.mx), [...turns].sort((i, k) => mids[k]!.mx - mids[i]!.mx)];
-    orders.push(...turns.map((i) => [i, ...turns.filter((k) => k !== i)]));
-    let best = { cost: Infinity, put: [] as (Place | undefined)[] };
-    for (const order of orders) {
-      const put: (Place | undefined)[] = mids.map(() => undefined);
-      for (const i of order) put[i] = all[i]!.find((q) => put.every((o) => !o || apart(q, o)));
-      const cost = put.reduce((a, q) => a + (q?.cost ?? 50), 0);
-      if (cost < best.cost) best = { cost, put };
-    }
-    return mids.map((m, i) => ({ ...m, at: best.put[i] }));
-  }, [clouds, w, height, xs[0], xs[1], ys[0], ys[1]]);
   const p = over && over.c.p[over.i];
-  // Those that no name stands beside are told by their color, in the corner where the slow and bad ones would be.
-  const rest = w > 60 ? names.filter((n) => !n.at).map((n) => n.c) : [];
   return (
     <div ref={box} className="relative" style={{ height }}>
-      {rest.length > 0 && (
-        <div className="absolute top-0 right-0 flex max-w-[60%] flex-wrap justify-end gap-x-3 text-[11px] text-ink-2">
-          {rest.map((c) => (
-            <span key={c.key} className="flex items-center gap-1.5">
-              <Swatch color={c.color} style={c.style} />
-              {c.name}
-            </span>
-          ))}
-        </div>
-      )}
       {w > 60 && (
         <svg
           data-chart
@@ -1062,29 +929,19 @@ export function Scatter({
               ))}
             </g>
           ))}
-          {names.map(({ c, mx, my, at }) => (
-            <g key={c.key} style={{ opacity: on && on !== c.key ? 0.25 : 1 }} className="transition-opacity">
-              {at && at.far > 0 && <path d={`M${mx} ${my}L${at.ax.toFixed(1)} ${at.ay.toFixed(1)}`} stroke={c.color} strokeWidth="1" opacity="0.75" />}
-              <circle cx={mx} cy={my} r="7" className="fill-[var(--panel)]" />
-              <Ring x={mx} y={my} color={c.color} r={leads(c.color) ? 5 : 4.5} />
-              {/* The form of its line, inside the ring. */}
-              {c.style === 1 && <circle cx={mx} cy={my} r="1.6" fill={c.color} />}
-              {(c.style ?? 0) > 1 && <path d={`M${mx - 4} ${my}h8`} stroke={c.color} strokeWidth="2" />}
-              {at && (
-                <text
-                  x={at.x}
-                  y={at.y}
-                  className={`fill-[var(--ink)] text-[11px] ${leads(c.color) ? "font-semibold" : ""}`}
-                  paintOrder="stroke"
-                  stroke="var(--panel)"
-                  strokeWidth="3"
-                  strokeLinejoin="round"
-                >
-                  {c.name}
-                </text>
-              )}
-            </g>
-          ))}
+          {clouds.map((c) => {
+            if (!c.mid) return null;
+            const [mx, my] = [x(c.mid[0]), y(c.mid[1])];
+            return (
+              <g key={c.key} style={{ opacity: on && on !== c.key ? 0.25 : 1 }} className="transition-opacity">
+                <circle cx={mx} cy={my} r="7" className="fill-[var(--panel)]" />
+                <Ring x={mx} y={my} color={c.color} r={leads(c.color) ? 5 : 4.5} />
+                {/* The form of its line, inside the ring. */}
+                {c.style === 1 && <circle cx={mx} cy={my} r="1.6" fill={c.color} />}
+                {(c.style ?? 0) > 1 && <path d={`M${mx - 4} ${my}h8`} stroke={c.color} strokeWidth="2" />}
+              </g>
+            );
+          })}
           {held &&
             clouds.map((c) =>
               c.p.map(

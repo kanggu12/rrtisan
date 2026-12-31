@@ -44,7 +44,7 @@ export const paperOf = kept<{
   // Whether the names of curves stand at them where there is room, in place of a key.
   named: boolean;
   dpi: number;
-}>("figure", { mm: 175, columns: 2, tone: "light", letters: "sans", pt: 8, marks: true, titles: "below", named: true, dpi: 600 });
+}>("figure", { mm: 175, columns: 2, tone: "light", letters: "sans", pt: 8, marks: true, titles: "below", named: false, dpi: 600 });
 
 // Charts are equally high at first, so that a row of them is even. A picture of the map keeps its form: cut at two sides it would lose
 // its start or its goal.

@@ -330,7 +330,7 @@ function Report() {
                   on={on}
                   at={at}
                   onPick={(x) => clock.set(x)}
-                  lines={least ? [{ y: least, label: "", name: t("in hindsight {0}", num(least, 6)), key: "least" }] : []}
+                  lines={least ? [{ y: least, label: "" }] : []}
                 />
               </Figure>
             )}

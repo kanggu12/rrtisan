@@ -110,7 +110,6 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
           <Figure
             title={t("Cost during the search")}
             note={t("Press into the chart to go to a step.")}
-            // The bound is named here: in the chart its line may lie right under the curve.
             keys={[
               ...(search.work.length || bound ? [{ key: "best", name: t("best path"), color: "var(--gold)" }] : []),
               ...(search.work.length ? [{ key: "work", name: t("path in progress"), color: "var(--ink-3)" }] : []),
@@ -125,7 +124,7 @@ export function Analysis({ d, group }: { d: Done; group: Done[] }) {
               ]}
               ax={{ label: t("step"), from: 0, to: trace!.moments }}
               ay={{ label: cost, unit: still }}
-              lines={bound ? [{ y: run.bound, label: "", name: t("bound {0}", num(run.bound, 5)), key: "bound" }] : []}
+              lines={bound ? [{ y: run.bound, label: "" }] : []}
               at={Number.isFinite(at) ? at : undefined}
               onPick={(x) => (bar.set("search"), stride.set(Math.max(1, trace!.moments / 400)), moment.set(x >= trace!.moments ? Infinity : Math.round(x)))}
             />

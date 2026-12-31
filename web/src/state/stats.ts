@@ -211,19 +211,3 @@ export function density(v: number[], [least_, most_]: [number, number], step = 2
   const top = most(high);
   return high.map((q, i) => [from + ((to - from) * i) / count, q / top]);
 }
-
-// Where words stand that belong to heights: in the same order, each as near to its own as the others allow that are `gap` away.
-export function spaced(want: number[], gap: number, lo: number, hi: number): number[] {
-  // Without the gaps it is the question for the nearest heights that do not fall.
-  const all: { sum: number; n: number }[] = [];
-  want.forEach((w, i) => {
-    all.push({ sum: w - i * gap, n: 1 });
-    while (all.length > 1 && all.at(-2)!.sum / all.at(-2)!.n > all.at(-1)!.sum / all.at(-1)!.n) {
-      const last = all.pop()!;
-      all.at(-1)!.sum += last.sum;
-      all.at(-1)!.n += last.n;
-    }
-  });
-  const end = Math.max(lo, hi - (want.length - 1) * gap);
-  return all.flatMap((b) => Array<number>(b.n).fill(Math.min(end, Math.max(lo, b.sum / b.n)))).map((y, i) => y + i * gap);
-}

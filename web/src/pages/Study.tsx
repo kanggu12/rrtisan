@@ -976,8 +976,8 @@ function Ways({ r, m }: { r: Answers["ways"]; m: Map }) {
           title={t("Which way was the right one")}
           note={t("The chance that the network gives to every way around what is in the path. Press on one to see all ways of its choice.")}
           keys={[
-            { key: "no", name: t("other ways"), color: "var(--data)", box: true },
-            { key: "yes", name: t("led to the path"), color: "var(--gold)", box: true },
+            { key: "no", name: t("other ways"), color: "var(--data)", form: "dots" },
+            { key: "yes", name: t("led to the path"), color: "var(--gold)", form: "dots" },
           ]}
         >
           <Scatter

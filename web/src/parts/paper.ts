@@ -15,9 +15,8 @@ export type Print = {
   named?: boolean;
 };
 export const Paper = createContext<Print | null>(null);
-// A chart tells the figure around it which of the keys, one on each line, have their name beside the curve, and which of
-// them is pointed at.
-export const Named = createContext<{ tell: (keys: string) => void; point: (key: string | null) => void } | null>(null);
+// A chart tells the figure around it which of the keys, one on each line, have their name beside the curve.
+export const Named = createContext<((keys: string) => void) | null>(null);
 // What the figures of a pane are about, for the names of their files.
 export const About = createContext("");
 
