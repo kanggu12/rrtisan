@@ -624,6 +624,18 @@ export function Curves({
   const seen = over ?? null;
   // The one that the chart is about lies over all others.
   const drawn = [...curves.entries()].sort((p, q) => +leads(p[1].color) - +leads(q[1].color));
+  // A curve that lies under another one almost everywhere is drawn once more over it, in short strokes that take turns, so
+  // that every name in the key has a line to be seen.
+  const hidden = useMemo(() => {
+    const at = Array.from({ length: 61 }, (_, i) => xs[0] + ((xs[1] - xs[0]) * i) / 60).map((v, i) => (ax.log ? xs[0] * (xs[1] / xs[0]) ** (i / 60) : v));
+    const lies = drawn.map(([, c]) => (c.form || c.dash ? [] : at.map((v) => value(c, v)).map((v) => (v === null ? null : y(v)))));
+    return drawn
+      .filter((_, k) => {
+        const own = lies[k]!.flatMap((v, i) => (v === null ? [] : [[i, v] as const]));
+        return own.length > 1 && lies.slice(k + 1).some((o) => own.filter(([i, v]) => o[i] != null && Math.abs(o[i]! - v) < 1.2).length > 0.9 * own.length);
+      })
+      .map(([, c]) => c);
+  }, [curves, ax.log, ay.log, xs, ys, height]);
   // The name of the part stands in it at the first height at which no curve runs.
   const spanned = span?.label
     ? (() => {
@@ -774,6 +786,19 @@ export function Curves({
                       ),
                   )}
               </g>
+            ))}
+            {hidden.map((c, k) => (
+              <path
+                key={c.key}
+                d={`${path(c)}${c.step ? `H${end(c)}` : ""}`}
+                fill="none"
+                stroke={c.color}
+                strokeWidth="2"
+                strokeDasharray={`6 ${6 * hidden.length}`}
+                strokeDashoffset={-6 * k}
+                style={{ opacity: on && on !== c.key ? 0.18 : 1 }}
+                className="transition-opacity"
+              />
             ))}
             {lines.map((q) => (
               <path key={q.y} d={`M${l} ${y(q.y)}H${r + rim}`} className="stroke-[var(--ink-2)]" strokeWidth="1.5" strokeDasharray="6 4" />

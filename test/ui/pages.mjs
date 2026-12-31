@@ -251,11 +251,14 @@ async function visit(kept = {}, size = { width: 1440, height: 900 }) {
   await p.waitForFunction(() => ["var(--gold)", "var(--p1)"].every((c) => document.querySelector(`[aria-label^="Cost of the whole way"] path[stroke="${c}"]`)));
   // The flights come one after the other, and the curves lie over each other when all are there.
   await p.getByRole("button", { name: "Fly", exact: true }).waitFor();
+  // The one below is drawn once more over the other, in strokes that leave the other to be seen between them.
+  const strokes = () => chart.evaluate((c) => c.querySelectorAll('path[stroke="var(--p1)"][stroke-dasharray]').length);
   is(
     "the first flight is the one that is shown",
     (await chart.getAttribute("aria-label")) === "Cost of the whole way, flight 1",
     await chart.getAttribute("aria-label"),
   );
+  is("of two curves that lie on each other both are seen", (await strokes()) === 1, await strokes());
   const low = (await chart.boundingBox()).height;
   await p.setViewportSize({ width: 3840, height: 2160 });
   // A browser that draws on a slow processor needs seconds for the first picture of that size.
