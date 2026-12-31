@@ -6,6 +6,19 @@ heading gets the date when the release is tagged.
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-31
+
+The charts have clear keys again. What the planners do has not changed: equal seeds give the same paths as with 0.12.
+
+### Changed
+
+- **Every chart with several curves has its key over it again**: the line of each planner with its dot, and
+  ApexRRT\* in bold. The names at the ends of the curves, each on a line that led to its curve, are gone.
+- **Cost against planning time** has a key of dots, and no names and lines among its own.
+- In a figure for a paper the key is what you get first. **Names at the curves** still puts each name beside its curve,
+  without a line.
+- A curve that lies under another one shows over it in short strokes, so every name in the key has a line in the chart.
+
 ## [0.13.0] - 2026-12-29
 
 The charts are drawn anew. What the planners do has not changed: equal seeds give the same paths as with 0.12.
@@ -580,7 +593,8 @@ move.
   OMPL logs.
 - The pages in English and Korean, dark and light.
 
-[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/kanggu12/rrtisan/compare/v0.13.1...HEAD
+[0.13.1]: https://github.com/kanggu12/rrtisan/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/kanggu12/rrtisan/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/kanggu12/rrtisan/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/kanggu12/rrtisan/compare/v0.10.0...v0.11.0
